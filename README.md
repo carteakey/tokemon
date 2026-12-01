@@ -163,7 +163,6 @@ Run `go run ./cmd/tokemon --help` for the full command list.
 ## Documentation
 
 - [v0.2 product spec](https://github.com/carteakey/tokemon/blob/main/docs/tokemon-spec-v0.2.md)
-- [Historical token-bandit spec](https://github.com/carteakey/tokemon/blob/main/docs/token-bandit-spec.md)
 - [Visual style guide](https://github.com/carteakey/tokemon/blob/main/STYLE_GUIDE.md)
 - [Evolution art QA and release checklist](docs/evolution-art-qa.md)
 - [Changelog](CHANGELOG.md)

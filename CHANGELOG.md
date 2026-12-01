@@ -18,7 +18,7 @@
   padded it from `568×640` to `640×640` for a uniform square canvas across all
   19 stages; rescaled `stage-18.png` (`The Singularity`, +`stage-18.webp`) and
   `stage-01.png` (`Bitling`) cleanly via nearest-neighbor for better presence
-  and readability. See `docs/evolution-forms-review-2026-11-24.md`.
+  and readability.
 
 ## 0.5.0
 
