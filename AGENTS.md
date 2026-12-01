@@ -2,17 +2,16 @@
 
 ## Product guardrails
 
-- Treat `docs/tokemon-spec-v0.2.md` as authoritative; `docs/token-bandit-spec.md` is historical context.
+- Treat `docs/tokemon-spec-v0.2.md` as authoritative.
 - Store usage metadata only. Do not collect prompts, responses, source code, repository contents, or conversation titles by default.
 - Prefer the existing Go, SQLite, server-rendered HTML, and deterministic evolution architecture.
 - Keep provider quirks inside adapters and preserve unknown values as unknown.
 
 ## Planning authority
 
-Committed planned work for this repository is authoritative in Linear:
-[carteakey / Tokemon v0.2](https://linear.app/carteakey/project/tokemon-v02-ef3cefe83acc).
-The `carteakey` Linear team is the issue owner; `TODO.md` is reserved for
-speculative notes and must not duplicate committed Linear issues.
+Committed planned work for this repository is authoritative in
+[GitHub Issues](https://github.com/carteakey/tokemon/issues). Do not maintain a
+separate backlog file in the repository.
 
 ## Delivery rule
 
