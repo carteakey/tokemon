@@ -1207,8 +1207,8 @@ func TestInsights_F17_T2_InsightsAuthAndCAR205UnlinkedWithFilters(t *testing.T) 
 	if len(nav) < 2 {
 		t.Fatalf("/insights?period=7d missing <nav class=\"nav\">")
 	}
-	if strings.Contains(nav[1], `href="/insights"`) {
-		t.Fatalf("CAR-205 violation: /insights linked inside primary .nav")
+	if !strings.Contains(nav[1], `href="/insights"`) {
+		t.Fatalf("/insights missing Insights link inside primary .nav")
 	}
 }
 

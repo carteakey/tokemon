@@ -54,6 +54,8 @@ func TestBundledCatalogResolvesCurrentCodingModels(t *testing.T) {
 		{alias: "gpt-5.6-luna", canonical: "gpt-5.6-luna", inputPrice: 1},
 		{alias: "claude-opus-4-7", canonical: "claude-opus-4.5-plus", inputPrice: 5},
 		{alias: "claude-sonnet-4-6", canonical: "claude-sonnet-4", inputPrice: 3},
+		{alias: "gemini-4-neon-xhigh", canonical: "gemini-4-neon", inputPrice: 3},
+		{alias: "gemini-4-hydrogen-tiered-high", canonical: "gemini-4-hydrogen", inputPrice: 1.5},
 	}
 	for _, test := range tests {
 		id, model, ok := catalog.Resolve(test.alias)

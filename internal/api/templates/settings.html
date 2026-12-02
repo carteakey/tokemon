@@ -27,9 +27,20 @@
     .alias-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
     .alias-link:hover, .alias-link:focus-visible { color: var(--text); }
     .alias-control { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .settings-body input { width: 100%; min-width: 0; padding: 8px 9px; border: 1px solid var(--control-border); border-radius: 4px; background: #11130f; color: var(--text); font: 12px var(--font-data); }
-    .settings-body input:focus { border-color: var(--accent); }
-    .settings-body input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .settings-body input, .settings-body select { width: 100%; min-width: 0; padding: 8px 9px; border: 1px solid var(--control-border); border-radius: 4px; background: #11130f; color: var(--text); font: 12px var(--font-data); }
+    .settings-body input:focus, .settings-body select:focus { border-color: var(--accent); }
+    .settings-body input:focus-visible, .settings-body select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .settings-body input[type="checkbox"] { width: auto; }
+    .sub-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 10px; margin-top: 12px; }
+    .ai-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; margin-top: 12px; padding: 14px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
+    .ai-form label { display: grid; gap: 5px; color: var(--faint); font: 700 10px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .ai-check { display: inline-flex !important; align-items: center; gap: 7px; grid-column: 1 / -1; text-transform: none !important; letter-spacing: 0 !important; color: var(--muted) !important; font-weight: 500 !important; }
+    .settings-jump { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+    .settings-jump a { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid var(--line-bright); border-radius: 5px; background: var(--surface); color: var(--muted); font: 700 10px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
+    .settings-jump a:hover, .settings-jump a:focus-visible { border-color: var(--accent); background: rgba(155, 187, 160, .08); color: var(--accent); }
+    .sub-actions-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+    @media (max-width: 720px) { .sub-grid, .ai-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 440px) { .sub-grid, .ai-form { grid-template-columns: 1fr; } }
     .reset-alias { flex: none; min-height: 34px; padding: 7px 10px; border: 1px solid var(--control-border); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
     .reset-alias:hover:not(:disabled), .reset-alias:focus-visible { border-color: var(--accent); color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
     .reset-alias:disabled { border-color: var(--line); color: var(--faint); opacity: .55; cursor: default; }
@@ -89,8 +100,17 @@
   <h1>Settings</h1>
   <p class="intro">Give machines and models short dashboard names. Leave an alias blank to use Tokemon’s compact default. Raw IDs remain available on hover and in the data view.</p>
   <p class="intro">Auth mode: <strong>{{.AuthMode}}</strong> · Dashboard token: <strong>{{.TokenSource}}</strong>.</p>
+  <nav class="settings-jump" aria-label="Settings sections">
+    <a href="#settings-form-title">Display aliases</a>
+    <a href="#quotas-title">Monthly quotas</a>
+    <a href="#subscriptions">Subscriptions</a>
+    <a href="#ai-insights">AI Insights</a>
+    <a href="#backup-title">Backups</a>
+  </nav>
   {{if .Saved}}<div class="notice" role="status">Aliases saved.</div>{{end}}
   {{if .QuotaNotice}}<div class="notice" role="status">{{.QuotaNotice}}</div>{{end}}
+  {{if .SubNotice}}<div class="notice" role="status">{{.SubNotice}}</div>{{end}}
+  {{if .AI.Notice}}<div class="notice" role="status">{{.AI.Notice}}</div>{{end}}
   {{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}</div>{{end}}
   <section class="panel filter-panel" role="search" aria-label="Filter aliases">
     <label for="alias-filter">Filter models and machines</label>
@@ -210,6 +230,139 @@
       <label for="quota-new-cost">USD / month<input id="quota-new-cost" name="cost_per_month" type="number" min="0.01" step="0.01" placeholder="e.g. 100.00"></label>
       <div class="quota-form-actions"><button class="save-aliases" type="submit">Add quota</button></div>
     </form>
+  </section>
+
+  <section class="settings-section" id="subscriptions" aria-labelledby="subscriptions-title">
+    <h2 id="subscriptions-title">Subscriptions &amp; billing periods</h2>
+    <p class="intro">Track flat subscriptions and API billing rules with start and end dates as plans come and go. Insights prorates each period against your exact window and feeds accurate multipliers to AI reports.</p>
+    {{if .Subscriptions}}
+    <div class="quota-list">
+      {{range $index, $sub := .Subscriptions}}
+      <article class="quota-card" data-sub-row>
+        <div class="quota-card-head">
+          <div class="quota-card-title">
+            <strong>{{$sub.Label}}</strong>
+            <span class="quota-badge {{$sub.StatusClass}}">{{$sub.StatusBadge}}</span>
+            <span class="quota-badge">{{$sub.ModeBadge}}</span>
+          </div>
+          <span class="quota-scope">{{$sub.ScopeLabel}} · {{$sub.DateSpan}} · <strong>{{$sub.CostLabel}}</strong></span>
+        </div>
+        <form class="quota-edit-form" action="/settings/subscriptions" method="post" aria-label="Edit subscription {{$sub.Label}}">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="action" value="update">
+          <input type="hidden" name="id" value="{{$sub.ID}}">
+          <label for="sub-label-{{$index}}">Plan label<input id="sub-label-{{$index}}" name="label" value="{{$sub.Label}}" maxlength="80" required></label>
+          <label for="sub-provider-{{$index}}">Provider<input id="sub-provider-{{$index}}" name="provider" value="{{$sub.Provider}}" maxlength="64" required></label>
+          <label for="sub-tool-{{$index}}">Harness (optional)<input id="sub-tool-{{$index}}" name="tool" value="{{$sub.Tool}}" maxlength="64" placeholder="All harnesses"></label>
+          <label for="sub-account-{{$index}}">Account (optional)<input id="sub-account-{{$index}}" name="account_label" value="{{$sub.AccountLabel}}" maxlength="80" placeholder="All accounts"></label>
+          <label for="sub-mode-{{$index}}">Billing mode
+            <select id="sub-mode-{{$index}}" name="billing_mode">
+              <option value="subscription"{{if eq $sub.BillingMode "subscription"}} selected{{end}}>Flat subscription</option>
+              <option value="api"{{if eq $sub.BillingMode "api"}} selected{{end}}>Pay-as-you-go API</option>
+              <option value="free"{{if eq $sub.BillingMode "free"}} selected{{end}}>Included / Free</option>
+            </select>
+          </label>
+          <label for="sub-cost-{{$index}}">Monthly USD<input id="sub-cost-{{$index}}" name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $sub.MonthlyUSD}}"></label>
+          <label for="sub-start-{{$index}}">Start date<input id="sub-start-{{$index}}" name="start_date" type="date" value="{{$sub.StartDate}}" required></label>
+          <label for="sub-end-{{$index}}">End date (blank = active)<input id="sub-end-{{$index}}" name="end_date" type="date" value="{{$sub.EndDate}}"></label>
+          <input type="hidden" name="machine_id" value="{{$sub.MachineID}}">
+          <input type="hidden" name="billing_day" value="{{$sub.BillingDay}}">
+          <div class="quota-form-actions"><button class="quota-save" type="submit">Save plan</button></div>
+        </form>
+        <div class="sub-actions-row">
+          {{if eq $sub.EndDate ""}}
+          <form action="/settings/subscriptions" method="post" aria-label="End subscription {{$sub.Label}} today">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="action" value="end">
+            <input type="hidden" name="id" value="{{$sub.ID}}">
+            <input type="hidden" name="label" value="{{$sub.Label}}">
+            <input type="hidden" name="provider" value="{{$sub.Provider}}">
+            <input type="hidden" name="tool" value="{{$sub.Tool}}">
+            <input type="hidden" name="machine_id" value="{{$sub.MachineID}}">
+            <input type="hidden" name="account_label" value="{{$sub.AccountLabel}}">
+            <input type="hidden" name="billing_mode" value="{{$sub.BillingMode}}">
+            <input type="hidden" name="monthly_usd" value="{{printf "%.2f" $sub.MonthlyUSD}}">
+            <input type="hidden" name="billing_day" value="{{$sub.BillingDay}}">
+            <input type="hidden" name="start_date" value="{{$sub.StartDate}}">
+            <button class="quota-delete" type="submit">End today</button>
+          </form>
+          {{end}}
+          <form action="/settings/subscriptions" method="post" aria-label="Delete subscription {{$sub.Label}}">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="id" value="{{$sub.ID}}">
+            <button class="quota-delete" type="submit">Delete</button>
+          </form>
+        </div>
+      </article>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="empty">No subscriptions recorded yet. Add your active or past plans below so Insights evaluates true date-bounded API-equivalent ROI.</p>
+    {{end}}
+    <form class="quota-add-form" action="/settings/subscriptions" method="post" aria-label="Add subscription or billing period">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="action" value="create">
+      <label for="sub-new-label">Plan label<input id="sub-new-label" name="label" maxlength="80" placeholder="e.g. Claude Max 20x" required></label>
+      <label for="sub-new-provider">Provider<input id="sub-new-provider" name="provider" list="provider-suggestions" maxlength="64" placeholder="anthropic, openai, google" required></label>
+      <label for="sub-new-tool">Harness (optional)<input id="sub-new-tool" name="tool" list="tool-suggestions" maxlength="64" placeholder="claude-code, codex, antigravity"></label>
+      <label for="sub-new-account">Account label (optional)<input id="sub-new-account" name="account_label" maxlength="80" placeholder="Personal, Work (no emails)"></label>
+      <label for="sub-new-mode">Billing mode
+        <select id="sub-new-mode" name="billing_mode">
+          <option value="subscription" selected>Flat subscription</option>
+          <option value="api">Pay-as-you-go API</option>
+          <option value="free">Included / Free</option>
+        </select>
+      </label>
+      <label for="sub-new-cost">Monthly USD<input id="sub-new-cost" name="monthly_usd" type="number" min="0" step="0.01" placeholder="200"></label>
+      <label for="sub-new-start">Start date<input id="sub-new-start" name="start_date" type="date" value="{{.TodayDate}}" required></label>
+      <label for="sub-new-end">End date (blank = active)<input id="sub-new-end" name="end_date" type="date"></label>
+      <label for="sub-new-day">Billing day<input id="sub-new-day" name="billing_day" type="number" min="1" max="31" value="1"></label>
+      <label for="sub-new-machine">Machine (optional)<input id="sub-new-machine" name="machine_id" maxlength="128" placeholder="All machines"></label>
+      <div class="quota-form-actions"><button class="save-aliases" type="submit">Add subscription</button></div>
+    </form>
+    <datalist id="provider-suggestions">{{range .Facets.Providers}}<option value="{{.}}"></option>{{end}}</datalist>
+    <datalist id="tool-suggestions">{{range .Facets.Tools}}<option value="{{.}}"></option>{{end}}</datalist>
+  </section>
+
+  <section class="settings-section" id="ai-insights" aria-labelledby="ai-insights-title">
+    <h2 id="ai-insights-title">AI Insights integration</h2>
+    <p class="intro">Configure any OpenAI or OpenAI-compatible endpoint (llama-swap, vLLM, Ollama, OpenRouter, OpenAI) for aggregate-only AI recaps and multi-chart visual reports. Takes effect immediately without restarting Tokemon.</p>
+    <div class="quota-card" style="margin-top:12px">
+      <div class="quota-card-head">
+        <div class="quota-card-title">
+          <strong>Endpoint status</strong>
+          <span class="quota-badge {{.AI.StatusClass}}">{{.AI.StatusLabel}}</span>
+          <span class="quota-badge">{{.AI.SourceLabel}}</span>
+        </div>
+        <span class="quota-scope">{{if .AI.HasAPIKey}}API key configured (hidden){{else}}No API key stored (keyless local mode){{end}}</span>
+      </div>
+      <form class="ai-form" style="margin-top:12px;border:0;padding:0;background:transparent" action="/settings/ai" method="post" aria-label="AI Insights endpoint configuration">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <label for="ai-base-url">OpenAI-compatible Base URL<input id="ai-base-url" name="ai_base_url" type="url" value="{{.AI.BaseURL}}" placeholder="http://yeti-cachy.llama-alnair.ts.net:8080/v1"></label>
+        <label for="ai-model">Model<input id="ai-model" name="ai_model" value="{{.AI.Model}}" placeholder="inkling-2-mini"></label>
+        <label for="ai-api-mode">API protocol
+          <select id="ai-api-mode" name="ai_api_mode">
+            <option value="auto"{{if or (eq .AI.APIMode "") (eq .AI.APIMode "auto")}} selected{{end}}>Auto (Chat Completions for /v1, Responses for OpenAI)</option>
+            <option value="chat_completions"{{if eq .AI.APIMode "chat_completions"}} selected{{end}}>Chat Completions (/v1/chat/completions)</option>
+            <option value="responses"{{if eq .AI.APIMode "responses"}} selected{{end}}>Responses API (/v1/responses)</option>
+          </select>
+        </label>
+        <label for="ai-api-key">API Key (leave blank to keep existing)<input id="ai-api-key" name="ai_api_key" type="password" autocomplete="new-password" placeholder="{{if .AI.HasAPIKey}}•••••••• (preserved if left blank){{else}}Optional for keyless local servers{{end}}"></label>
+        <label class="ai-check"><input type="checkbox" name="ai_clear_key" value="1"> Clear stored API key (for keyless local servers like Ollama)</label>
+        <div class="quota-form-actions">
+          <button class="quota-save" type="submit" name="action" value="test">Test connection</button>
+          <button class="save-aliases" type="submit" name="action" value="save">Save AI settings</button>
+        </div>
+      </form>
+      {{if .AI.UsingUI}}
+      <form class="quota-delete-form" action="/settings/ai" method="post" aria-label="Reset AI settings to server.env defaults">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="action" value="reset">
+        <button class="quota-delete" type="submit">Reset to server.env defaults</button>
+      </form>
+      {{end}}
+    </div>
   </section>
 
   <section class="settings-section" aria-labelledby="backup-title">

@@ -58,30 +58,36 @@ type Config struct {
 	// EnableTokedex exposes the /tokedex catalog page and its navigation
 	// link. It defaults to false: the catalog UI is still maturing (see
 	// docs/tokedex-roadmap.md), so deployments opt in explicitly.
-	EnableTokedex     bool
-	TrustedProxyCIDRs []string
-	Logger            *slog.Logger
-	Metrics           *Metrics
-	RequestTimeout    time.Duration
-	HealthTimeout     time.Duration
-	HeartbeatTimeout  time.Duration
-	IngestTimeout     time.Duration
-	StaleAgentAfter   time.Duration
-	DatabasePath      string
-	BackupDir         string
-	BackupInterval    time.Duration
-	BackupRetention   int
-	AlertWebhookURL   string
-	AlertNtfyURL      string
-	AlertHTTPClient   *http.Client
+	EnableTokedex         bool
+	TrustedProxyCIDRs     []string
+	Logger                *slog.Logger
+	Metrics               *Metrics
+	RequestTimeout        time.Duration
+	ReportGenerateTimeout time.Duration
+	HealthTimeout         time.Duration
+	HeartbeatTimeout      time.Duration
+	IngestTimeout         time.Duration
+	StaleAgentAfter       time.Duration
+	DatabasePath          string
+	BackupDir             string
+	BackupInterval        time.Duration
+	BackupRetention       int
+	AlertWebhookURL       string
+	AlertNtfyURL          string
+	AlertHTTPClient       *http.Client
+	InsightsAPIKey        string
+	InsightsModel         string
+	InsightsBaseURL       string
+	InsightsAPIMode       string
 }
 
 const (
-	DefaultRequestTimeout   = 30 * time.Second
-	DefaultHealthTimeout    = 5 * time.Second
-	DefaultHeartbeatTimeout = 15 * time.Second
-	DefaultIngestTimeout    = 30 * time.Second
-	DefaultStaleAgentAfter  = 5 * time.Minute
+	DefaultRequestTimeout        = 30 * time.Second
+	DefaultReportGenerateTimeout = 180 * time.Second
+	DefaultHealthTimeout         = 5 * time.Second
+	DefaultHeartbeatTimeout      = 15 * time.Second
+	DefaultIngestTimeout         = 30 * time.Second
+	DefaultStaleAgentAfter       = 5 * time.Minute
 )
 
 func (c Config) normalized() Config {
@@ -96,6 +102,9 @@ func (c Config) normalized() Config {
 	}
 	if c.RequestTimeout <= 0 {
 		c.RequestTimeout = DefaultRequestTimeout
+	}
+	if c.ReportGenerateTimeout <= 0 {
+		c.ReportGenerateTimeout = DefaultReportGenerateTimeout
 	}
 	if c.HealthTimeout <= 0 {
 		c.HealthTimeout = DefaultHealthTimeout

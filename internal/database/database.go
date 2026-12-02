@@ -168,7 +168,7 @@ type TokenComposition struct {
 const activityWeeks = 53
 
 const (
-	databaseSchemaVersion = 6
+	databaseSchemaVersion = 8
 	backupRetention       = 10
 )
 
@@ -453,6 +453,7 @@ type Insights struct {
 	PeakHour    string                `json:"peak_hour,omitempty"`
 	PeakWeekday string                `json:"peak_weekday,omitempty"`
 	Cards       []InsightCard         `json:"cards"`
+	Forensics   *InsightsForensics    `json:"forensics,omitempty"`
 }
 
 // InsightsResult is retained as a descriptive alias for callers that prefer
@@ -574,6 +575,10 @@ func OpenWithLocation(path string, modelCatalog *catalog.Catalog, location *time
 		}
 	}
 	if err := store.migrate(context.Background()); err != nil {
+		_ = store.Close()
+		return nil, err
+	}
+	if _, err := store.RepriceUnpricedEvents(context.Background()); err != nil {
 		_ = store.Close()
 		return nil, err
 	}
@@ -732,6 +737,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
   timestamp TEXT NOT NULL,
   machine_id TEXT NOT NULL,
   project TEXT NOT NULL DEFAULT '',
+  account_key TEXT NOT NULL DEFAULT '',
   provider TEXT NOT NULL,
   raw_model TEXT NOT NULL,
   canonical_model TEXT NOT NULL DEFAULT '',
@@ -780,6 +786,57 @@ CREATE TABLE IF NOT EXISTS quotas (
   updated_at TEXT NOT NULL,
   CHECK (tokens_per_month IS NOT NULL OR cost_per_month IS NOT NULL),
   PRIMARY KEY (provider, model)
+);
+CREATE TABLE IF NOT EXISTS insight_reports (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  subtitle TEXT NOT NULL DEFAULT '',
+  period TEXT NOT NULL DEFAULT '30d',
+  scope_json TEXT NOT NULL DEFAULT '{}',
+  generator TEXT NOT NULL DEFAULT 'agent',
+  model TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  report_json TEXT NOT NULL,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_insight_reports_created ON insight_reports(created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS insight_saved_views (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  view_mode TEXT NOT NULL DEFAULT 'live',
+  period TEXT NOT NULL DEFAULT '30d',
+  dimension TEXT NOT NULL DEFAULT 'projects',
+  machine TEXT NOT NULL DEFAULT '',
+  provider TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  tool TEXT NOT NULL DEFAULT '',
+  report_id TEXT NOT NULL DEFAULT '',
+  section_id TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_insight_saved_views_created ON insight_saved_views(created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  provider TEXT NOT NULL COLLATE NOCASE,
+  tool TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+  machine_id TEXT NOT NULL DEFAULT '',
+  account_label TEXT NOT NULL DEFAULT '',
+  billing_mode TEXT NOT NULL DEFAULT 'subscription' CHECK (billing_mode IN ('subscription', 'api', 'free')),
+  monthly_usd REAL NOT NULL DEFAULT 0 CHECK (monthly_usd >= 0),
+  billing_day INTEGER NOT NULL DEFAULT 1 CHECK (billing_day >= 1 AND billing_day <= 31),
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_provider_dates ON subscriptions(provider, start_date, end_date);
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 `)
 	if err != nil {
@@ -854,6 +911,28 @@ WHERE adapter = 'codex'
 	if err != nil {
 		return err
 	}
+	for _, migration := range []struct {
+		table      string
+		column     string
+		definition string
+	}{
+		{table: "usage_events", column: "account_key", definition: "TEXT NOT NULL DEFAULT ''"},
+		{table: "insight_reports", column: "pinned", definition: "INTEGER NOT NULL DEFAULT 0"},
+		{table: "insight_reports", column: "note", definition: "TEXT NOT NULL DEFAULT ''"},
+	} {
+		exists, err := hasColumn(ctx, s.db, migration.table, migration.column)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			if _, err := s.db.ExecContext(ctx, `ALTER TABLE `+migration.table+` ADD COLUMN `+migration.column+` `+migration.definition); err != nil {
+				return fmt.Errorf("add %s.%s: %w", migration.table, migration.column, err)
+			}
+		}
+	}
+	if _, err := s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_insight_reports_pinned_created ON insight_reports(pinned DESC, created_at DESC, id DESC)`); err != nil {
+		return err
+	}
 	// The covering aggregate indexes reference columns added by the
 	// migrations above (notably project), so they are created last, after the
 	// schema is final. On legacy databases that upgrade in place, the first
@@ -872,6 +951,135 @@ WHERE adapter = 'codex'
 	}
 	_, err = s.db.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, databaseSchemaVersion))
 	return err
+}
+
+// RepriceUnpricedEvents fills in estimated costs for historical events whose
+// cost is NULL when the current model catalog now publishes standard pricing
+// for their model and the event carries component token counts. Existing costs
+// and aggregate-only rows without component counts are never modified.
+func (s *Store) RepriceUnpricedEvents(ctx context.Context) (int64, error) {
+	if s == nil || s.catalog == nil || len(s.catalog.Models) == 0 {
+		return 0, nil
+	}
+	seenNames := make(map[string]struct{})
+	var names []string
+	for id, model := range s.catalog.Models {
+		if model.Pricing.Mode != "standard" || model.Pricing.InputPricePerMillion == nil || model.Pricing.OutputPricePerMillion == nil {
+			continue
+		}
+		if _, ok := seenNames[id]; !ok {
+			seenNames[id] = struct{}{}
+			names = append(names, id)
+		}
+		for _, alias := range model.Aliases {
+			if _, ok := seenNames[alias]; !ok {
+				seenNames[alias] = struct{}{}
+				names = append(names, alias)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return 0, nil
+	}
+	sort.Strings(names)
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(names)), ",")
+	args := make([]any, 0, len(names)*2)
+	for _, name := range names {
+		args = append(args, name)
+	}
+	for _, name := range names {
+		args = append(args, name)
+	}
+
+	rows, err := s.db.QueryContext(ctx, `SELECT event_id, raw_model, canonical_model,
+input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
+FROM usage_events
+WHERE cost IS NULL
+  AND (canonical_model IN (`+placeholders+`) OR raw_model IN (`+placeholders+`))
+  AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL OR cache_read_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL)`, args...)
+	if err != nil {
+		return 0, fmt.Errorf("query unpriced events: %w", err)
+	}
+	type pendingUpdate struct {
+		eventID   string
+		canonical string
+		cost      float64
+	}
+	var updates []pendingUpdate
+	for rows.Next() {
+		var eventID, rawModel, canonicalModel string
+		var input, output, cacheRead, cacheWrite sql.NullInt64
+		if err := rows.Scan(&eventID, &rawModel, &canonicalModel, &input, &output, &cacheRead, &cacheWrite); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		lookup := canonicalModel
+		if lookup == "" {
+			lookup = rawModel
+		}
+		resolvedID, model, ok := s.catalog.Resolve(lookup)
+		if !ok && canonicalModel != "" && rawModel != "" && rawModel != canonicalModel {
+			resolvedID, model, ok = s.catalog.Resolve(rawModel)
+		}
+		if !ok {
+			continue
+		}
+		est, ok := catalog.Estimate(usage.Event{
+			InputTokens:      nullInt64(input),
+			OutputTokens:     nullInt64(output),
+			CacheReadTokens:  nullInt64(cacheRead),
+			CacheWriteTokens: nullInt64(cacheWrite),
+		}, model)
+		if !ok || est == nil {
+			continue
+		}
+		updates = append(updates, pendingUpdate{
+			eventID:   eventID,
+			canonical: resolvedID,
+			cost:      *est,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+	if len(updates) == 0 {
+		return 0, nil
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmt, err := tx.PrepareContext(ctx, `UPDATE usage_events
+SET canonical_model = CASE WHEN canonical_model = '' THEN ? ELSE canonical_model END,
+    cost = ?,
+    cost_estimated = 1
+WHERE event_id = ? AND cost IS NULL`)
+	if err != nil {
+		return 0, err
+	}
+	defer stmt.Close()
+
+	var updated int64
+	for _, u := range updates {
+		res, err := stmt.ExecContext(ctx, u.canonical, u.cost, u.eventID)
+		if err != nil {
+			return 0, err
+		}
+		if n, err := res.RowsAffected(); err == nil {
+			updated += n
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return updated, nil
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {
@@ -1083,11 +1291,11 @@ AND cache_read_tokens IS NULL`, event.MachineID, event.Timestamp.UTC().Format("2
 		}
 		args := usageEventArgs(event, canonicalModel, cost, costEstimated)
 		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO usage_events (
-event_id, timestamp, machine_id, project, provider, raw_model, canonical_model, tool,
+event_id, timestamp, machine_id, project, account_key, provider, raw_model, canonical_model, tool,
 input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
 total_tokens, cost, cost_estimated, currency, session_id, duration_ms, token_accuracy,
 adapter, adapter_version
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			args...,
 		)
 		if err != nil {
@@ -1154,7 +1362,7 @@ adapter, adapter_version
 func usageEventArgs(event usage.Event, canonicalModel string, cost *float64, costEstimated int) []any {
 	return []any{
 		event.EventID, event.Timestamp.UTC().Format("2006-01-02T15:04:05.999999999Z07:00"), event.MachineID,
-		usage.NormalizeProject(event.Project), event.Provider, event.Model, canonicalModel, event.Tool,
+		usage.NormalizeProject(event.Project), strings.TrimSpace(event.AccountKey), event.Provider, event.Model, canonicalModel, event.Tool,
 		ptrValue(event.InputTokens), ptrValue(event.OutputTokens), ptrValue(event.CacheReadTokens), ptrValue(event.CacheWriteTokens), ptrValue(event.ReasoningTokens),
 		ptrValue(event.TotalTokens), cost, costEstimated, currency(event.Currency), nullString(event.SessionID), ptrValue(event.DurationMS),
 		string(event.TokenAccuracy), event.Source.Adapter, event.Source.AdapterVersion,
@@ -1173,7 +1381,7 @@ func refreshUsageEvent(ctx context.Context, tx *sql.Tx, event usage.Event, effec
 	updateArgs := append([]any{args[0]}, args[1:]...)
 	updateArgs = append(updateArgs, event.EventID)
 	res, err := tx.ExecContext(ctx, `UPDATE OR IGNORE usage_events SET
-event_id=?, timestamp=?, machine_id=?, project=?, provider=?, raw_model=?, canonical_model=?, tool=?,
+event_id=?, timestamp=?, machine_id=?, project=?, account_key=?, provider=?, raw_model=?, canonical_model=?, tool=?,
 input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, reasoning_tokens=?,
 total_tokens=?, cost=?, cost_estimated=?, currency=?, session_id=?, duration_ms=?, token_accuracy=?,
 adapter=?, adapter_version=?
@@ -1222,7 +1430,7 @@ WHERE event_id=?`, updateArgs...)
 	updateArgs = append([]any{args[0]}, args[1:]...)
 	updateArgs = append(updateArgs, duplicateID)
 	res, err = tx.ExecContext(ctx, `UPDATE usage_events SET
-event_id=?, timestamp=?, machine_id=?, project=?, provider=?, raw_model=?, canonical_model=?, tool=?,
+event_id=?, timestamp=?, machine_id=?, project=?, account_key=?, provider=?, raw_model=?, canonical_model=?, tool=?,
 input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, reasoning_tokens=?,
 total_tokens=?, cost=?, cost_estimated=?, currency=?, session_id=?, duration_ms=?, token_accuracy=?,
 adapter=?, adapter_version=?
@@ -1990,6 +2198,12 @@ func (s *Store) Insights(ctx context.Context, query AnalyticsQuery) (Insights, e
 	if err != nil {
 		return Insights{}, err
 	}
+	forensicsQuery := canonical
+	forensicsQuery.Now = query.Now
+	forensics, err := s.insightsForensics(ctx, where, args, forensicsQuery, start, end)
+	if err != nil {
+		return Insights{}, err
+	}
 
 	quality := insightQuality(analytics.Summary.Events, analytics.Summary.Tokens, aggregate.unknownEvents, aggregate.accuracy)
 	result := Insights{
@@ -2000,6 +2214,7 @@ func (s *Store) Insights(ctx context.Context, query AnalyticsQuery) (Insights, e
 		StartDate:   analytics.StartDate,
 		EndDate:     analytics.EndDate,
 		DataQuality: quality,
+		Forensics:   forensics,
 	}
 	result.Qualifiers = insightQualifiers(quality, aggregate, analytics.Summary)
 	result.Hourly, result.PeakHour = insightHourly(aggregate, aggregate.knownTokens, s.reportingLocation())

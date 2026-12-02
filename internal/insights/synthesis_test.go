@@ -259,3 +259,118 @@ func TestNestedOutputTextAndJSONFence(t *testing.T) {
 		t.Fatalf("output=%+v error=%v", output, err)
 	}
 }
+
+func TestOpenAICompatibleChatCompletionsAndV1Normalization(t *testing.T) {
+	var seenPath string
+	var seenAuth string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenPath = r.URL.Path
+		seenAuth = r.Header.Get("Authorization")
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("decode chat request: %v", err)
+		}
+		if body["model"] != "inkling-2-mini" {
+			t.Errorf("model = %#v, want inkling-2-mini", body["model"])
+		}
+		if _, ok := body["messages"].([]any); !ok {
+			t.Fatalf("messages missing from chat completions payload: %#v", body)
+		}
+		rf, ok := body["response_format"].(map[string]any)
+		if !ok || rf["type"] != "json_schema" {
+			t.Fatalf("response_format = %#v, want json_schema", body["response_format"])
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id":     "chatcmpl-test",
+			"object": "chat.completion",
+			"choices": []any{map[string]any{
+				"index":         0,
+				"finish_reason": "stop",
+				"message": map[string]any{
+					"role":              "assistant",
+					"reasoning_content": "Internal chain of thought...",
+					"content":           "<think>verify numbers</think>\n```json\n{\"title\":\"Usage pulse\",\"summary\":\"Usage rose to 10%.\",\"evidence_ids\":[\"ev-alpha\"]}\n```",
+				},
+			}},
+		})
+	}))
+	defer server.Close()
+
+	client := New(Config{BaseURL: server.URL + "/v1/", Model: "inkling-2-mini", APIKey: "llama-secret", Timeout: time.Second})
+	if client.Status() != StatusReady {
+		t.Fatalf("Status() = %s, want ready", client.Status())
+	}
+	output, err := client.Synthesize(context.Background(), testInput())
+	if err != nil {
+		t.Fatalf("Synthesize() error = %v", err)
+	}
+	if seenPath != "/v1/chat/completions" {
+		t.Fatalf("path = %q, want /v1/chat/completions", seenPath)
+	}
+	if seenAuth != "Bearer llama-secret" {
+		t.Fatalf("auth = %q, want Bearer llama-secret", seenAuth)
+	}
+	if output.Title != "Usage pulse" || len(output.EvidenceIDs) != 1 || output.EvidenceIDs[0] != "ev-alpha" {
+		t.Fatalf("unexpected output: %+v", output)
+	}
+}
+
+func TestOpenAICompatibleFallbackFrom404AndSchema400(t *testing.T) {
+	var paths []string
+	var chatCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if got := r.Header.Get("Authorization"); got != "" {
+			t.Errorf("expected empty Authorization for keyless local endpoint, got %q", got)
+		}
+		if r.URL.Path == "/v1/responses" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Path != "/v1/chat/completions" {
+			t.Fatalf("unexpected path %q", r.URL.Path)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if chatCalls.Add(1) == 1 {
+			if _, hasRF := body["response_format"]; !hasRF {
+				t.Error("expected response_format on first chat completions attempt")
+			}
+			http.Error(w, `{"error":"json_schema unsupported"}`, http.StatusBadRequest)
+			return
+		}
+		if _, hasRF := body["response_format"]; hasRF {
+			t.Error("expected retry without response_format")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []any{map[string]any{
+				"finish_reason": "stop",
+				"message": map[string]any{
+					"content": `{"title":"Fallback ok","summary":"Usage rose to 10%.","evidence_ids":["ev-alpha"]}`,
+				},
+			}},
+		})
+	}))
+	defer server.Close()
+
+	// Keyless custom base URL without /v1 should be enabled, try /v1/responses,
+	// fall back to /v1/chat/completions, and retry without response_format on 400.
+	client := New(Config{BaseURL: server.URL, Model: "local-model", Timeout: time.Second})
+	if client.Status() != StatusReady {
+		t.Fatalf("keyless custom base Status() = %s, want ready", client.Status())
+	}
+	output, err := client.Synthesize(context.Background(), testInput())
+	if err != nil {
+		t.Fatalf("Synthesize() fallback error = %v", err)
+	}
+	if output.Title != "Fallback ok" {
+		t.Fatalf("unexpected output: %+v", output)
+	}
+	if len(paths) != 3 || paths[0] != "/v1/responses" || paths[1] != "/v1/chat/completions" || paths[2] != "/v1/chat/completions" {
+		t.Fatalf("unexpected request sequence: %v", paths)
+	}
+}

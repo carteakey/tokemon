@@ -1,0 +1,1136 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/tokemon/tokemon/internal/catalog"
+)
+
+// InsightsForensics holds strictly metadata-only behavioral telemetry computed
+// from usage_events for the active window and filters. It intentionally omits
+// session identifiers, raw event timestamps, prompts, responses, and paths.
+type InsightsForensics struct {
+	WindowDays             float64               `json:"window_days"`
+	CacheSurvival          CacheSurvivalReport   `json:"cache_survival"`
+	ContextGrowth          []ContextDepthBucket  `json:"context_growth,omitempty"`
+	Subscriptions          []SubscriptionROI     `json:"subscriptions,omitempty"`
+	UnattributedAPICostUSD float64               `json:"unattributed_api_cost_usd,omitempty"`
+	ProviderEconomics      []ProviderEconomicRow `json:"provider_economics,omitempty"`
+	ModelEconomics         []ModelEconomicRow    `json:"model_economics,omitempty"`
+	SessionArchetypes      []SessionArchetypeRow `json:"session_archetypes,omitempty"`
+	ModelSwitches          ModelSwitchSummary    `json:"model_switches"`
+}
+
+// CacheSurvivalReport tracks prompt cache hit rate across inter-turn idle gaps
+// and quantifies mid-session cold misses.
+type CacheSurvivalReport struct {
+	Buckets            []string              `json:"buckets"`
+	Overall            []CacheGapPoint       `json:"overall,omitempty"`
+	ByProvider         []CacheSurvivalSeries `json:"by_provider,omitempty"`
+	TotalColdMisses    int64                 `json:"total_cold_misses"`
+	ShortGapColdMisses int64                 `json:"short_gap_cold_misses"`
+	ColdMissTokens     int64                 `json:"cold_miss_tokens"`
+	ColdMissPenaltyUSD float64               `json:"cold_miss_penalty_usd"`
+	HasPenalty         bool                  `json:"has_penalty"`
+}
+
+type CacheSurvivalSeries struct {
+	Provider           string          `json:"provider"`
+	Turns              int64           `json:"turns"`
+	OverallHitRate     float64         `json:"overall_hit_rate"`
+	ColdMisses         int64           `json:"cold_misses"`
+	ColdMissPenaltyUSD float64         `json:"cold_miss_penalty_usd"`
+	Points             []CacheGapPoint `json:"points"`
+}
+
+type CacheGapPoint struct {
+	Bucket         string  `json:"bucket"`
+	Turns          int64   `json:"turns"`
+	HitRate        float64 `json:"hit_rate"`
+	HasData        bool    `json:"has_data"`
+	ColdMisses     int64   `json:"cold_misses"`
+	ColdMissTokens int64   `json:"cold_miss_tokens"`
+	PenaltyUSD     float64 `json:"penalty_usd"`
+}
+
+type ContextDepthBucket struct {
+	Label              string  `json:"label"`
+	Turns              int64   `json:"turns"`
+	Tokens             int64   `json:"tokens"`
+	TokenShare         float64 `json:"token_share"`
+	AvgPromptTokens    int64   `json:"avg_prompt_tokens"`
+	AvgOutputTokens    int64   `json:"avg_output_tokens"`
+	AvgReasoningTokens int64   `json:"avg_reasoning_tokens"`
+	HasReasoning       bool    `json:"has_reasoning"`
+	CacheHitRate       float64 `json:"cache_hit_rate"`
+	HasCacheRate       bool    `json:"has_cache_rate"`
+}
+
+type ProviderEconomicRow struct {
+	Provider          string  `json:"provider"`
+	Tokens            int64   `json:"tokens"`
+	Events            int64   `json:"events"`
+	Sessions          int64   `json:"sessions"`
+	PricedTokens      int64   `json:"priced_tokens"`
+	UnpricedTokens    int64   `json:"unpriced_tokens"`
+	APICostUSD        float64 `json:"api_cost_usd"`
+	HasCost           bool    `json:"has_cost"`
+	MonthlyRunRateUSD float64 `json:"monthly_run_rate_usd"`
+	HasMonthlyRunRate bool    `json:"has_monthly_run_rate"`
+	CacheHitRate      float64 `json:"cache_hit_rate"`
+	HasCacheRate      bool    `json:"has_cache_rate"`
+	CacheSavingsUSD   float64 `json:"cache_savings_usd"`
+	HasCacheSavings   bool    `json:"has_cache_savings"`
+	ReasoningShare    float64 `json:"reasoning_share"`
+	HasReasoning      bool    `json:"has_reasoning"`
+	SuggestedPlanUSD  float64 `json:"suggested_plan_usd"`
+}
+
+type ModelEconomicRow struct {
+	Model                   string  `json:"model"`
+	Provider                string  `json:"provider"`
+	Tokens                  int64   `json:"tokens"`
+	Events                  int64   `json:"events"`
+	Sessions                int64   `json:"sessions"`
+	AvgTurnsPerSession      float64 `json:"avg_turns_per_session"`
+	APICostUSD              float64 `json:"api_cost_usd"`
+	HasCost                 bool    `json:"has_cost"`
+	EffectiveCostPerMillion float64 `json:"effective_cost_per_million"`
+	HasEffectiveCost        bool    `json:"has_effective_cost"`
+	CacheHitRate            float64 `json:"cache_hit_rate"`
+	HasCacheRate            bool    `json:"has_cache_rate"`
+	CacheSavingsUSD         float64 `json:"cache_savings_usd"`
+	HasCacheSavings         bool    `json:"has_cache_savings"`
+	ReasoningShare          float64 `json:"reasoning_share"`
+	HasReasoning            bool    `json:"has_reasoning"`
+	OutputInputRatio        float64 `json:"output_input_ratio"`
+	HasOutputInputRatio     bool    `json:"has_output_input_ratio"`
+}
+
+type SessionArchetypeRow struct {
+	Label        string  `json:"label"`
+	Sessions     int64   `json:"sessions"`
+	SessionShare float64 `json:"session_share"`
+	Tokens       int64   `json:"tokens"`
+	TokenShare   float64 `json:"token_share"`
+	AvgTokens    int64   `json:"avg_tokens"`
+	CacheHitRate float64 `json:"cache_hit_rate"`
+	HasCacheRate bool    `json:"has_cache_rate"`
+	CostUSD      float64 `json:"cost_usd"`
+	HasCost      bool    `json:"has_cost"`
+}
+
+type ModelSwitchSummary struct {
+	TotalSwitches        int64   `json:"total_switches"`
+	SessionsWithSwitches int64   `json:"sessions_with_switches"`
+	TotalSessions        int64   `json:"total_sessions"`
+	SwitchTurnHitRate    float64 `json:"switch_turn_hit_rate"`
+	HasSwitchHitRate     bool    `json:"has_switch_hit_rate"`
+	SteadyTurnHitRate    float64 `json:"steady_turn_hit_rate"`
+	HasSteadyHitRate     bool    `json:"has_steady_hit_rate"`
+}
+
+var cacheGapBucketLabels = []string{
+	"First turn",
+	"<30s",
+	"30–60s",
+	"1–2m",
+	"2–5m",
+	"5–15m",
+	"15m+",
+}
+
+var contextDepthLabels = []string{
+	"1–5",
+	"6–15",
+	"16–30",
+	"31–60",
+	"61–120",
+	"121+",
+}
+
+var archetypeLabels = []string{
+	"Quick (1–4 turns)",
+	"Focused (5–20)",
+	"Deep Agentic (21–60)",
+	"Marathon (61+)",
+}
+
+func cacheGapBucketIndex(gapSeconds float64, isFirst bool) int {
+	if isFirst || gapSeconds < 0 {
+		return 0
+	}
+	switch {
+	case gapSeconds < 30:
+		return 1
+	case gapSeconds < 60:
+		return 2
+	case gapSeconds < 120:
+		return 3
+	case gapSeconds < 300:
+		return 4
+	case gapSeconds < 900:
+		return 5
+	default:
+		return 6
+	}
+}
+
+func contextDepthIndex(turnIndex int) int {
+	switch {
+	case turnIndex <= 5:
+		return 0
+	case turnIndex <= 15:
+		return 1
+	case turnIndex <= 30:
+		return 2
+	case turnIndex <= 60:
+		return 3
+	case turnIndex <= 120:
+		return 4
+	default:
+		return 5
+	}
+}
+
+func sessionArchetypeIndex(turns int) int {
+	switch {
+	case turns <= 4:
+		return 0
+	case turns <= 20:
+		return 1
+	case turns <= 60:
+		return 2
+	default:
+		return 3
+	}
+}
+
+func suggestedMonthlyPlanUSD(provider string) float64 {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "anthropic":
+		return 200
+	case "openai", "openai-codex":
+		return 200
+	case "google":
+		return 20
+	default:
+		return 20
+	}
+}
+
+type forensicCacheRates struct {
+	valid          bool
+	inputRate      float64
+	cacheReadRate  float64
+	cacheWriteRate float64
+}
+
+func (s *Store) forensicRatesForModel(modelID string) forensicCacheRates {
+	if s.catalog == nil || modelID == "" {
+		return forensicCacheRates{}
+	}
+	_, model, ok := s.catalog.Resolve(modelID)
+	if !ok || model.Pricing.Mode != "standard" || model.Pricing.InputPricePerMillion == nil {
+		return forensicCacheRates{}
+	}
+	inRate := *model.Pricing.InputPricePerMillion
+	crRate := inRate
+	if model.Pricing.CacheReadPricePerMillion != nil {
+		crRate = *model.Pricing.CacheReadPricePerMillion
+	}
+	cwRate := inRate
+	if model.Pricing.CacheWritePricePerMillion != nil {
+		cwRate = *model.Pricing.CacheWritePricePerMillion
+	}
+	return forensicCacheRates{
+		valid:          true,
+		inputRate:      inRate,
+		cacheReadRate:  crRate,
+		cacheWriteRate: cwRate,
+	}
+}
+
+func (s *Store) insightsForensics(ctx context.Context, where string, args []any, query AnalyticsQuery, start, end time.Time) (*InsightsForensics, error) {
+	subs, _ := s.ListSubscriptions(ctx)
+	loc := s.reportingLocation()
+	nowLocal := query.Now
+	if nowLocal.IsZero() {
+		nowLocal = time.Now().UTC()
+	}
+	nowLocal = nowLocal.In(loc)
+	todayDate := nowLocal.Format("2006-01-02")
+
+	type subAccum struct {
+		sub            Subscription
+		matchedTokens  int64
+		matchedEvents  int64
+		pricedTokens   int64
+		unpricedTokens int64
+		costUSD        float64
+		hasCost        bool
+		cacheSavings   float64
+		hasSavings     bool
+		cycleStart     string
+		cycleEnd       string
+		cycleCostUSD   float64
+		cycleTokens    int64
+		activeNow      bool
+	}
+	subAccums := make([]subAccum, len(subs))
+	for i, sub := range subs {
+		active := sub.StartDate <= todayDate && (sub.EndDate == "" || todayDate <= sub.EndDate)
+		cs, ce := "", ""
+		if active && sub.BillingMode == BillingModeSubscription {
+			cs, ce = currentBillingCycleDates(sub.BillingDay, nowLocal)
+		}
+		subAccums[i] = subAccum{
+			sub:        sub,
+			cycleStart: cs,
+			cycleEnd:   ce,
+			activeNow:  active,
+		}
+	}
+	var unattributedAPICost float64
+
+	rows, err := s.readHandle().QueryContext(ctx, `SELECT
+timestamp, machine_id, tool, provider, COALESCE(account_key, ''),
+COALESCE(NULLIF(canonical_model, ''), raw_model),
+COALESCE(session_id, ''),
+input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens, cost
+FROM usage_events
+WHERE `+where+`
+ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	type gapAccum struct {
+		turns          int64
+		cached         int64
+		prompt         int64
+		coldMisses     int64
+		coldMissTokens int64
+		penaltyUSD     float64
+	}
+	type providerGapAccum struct {
+		provider       string
+		turns          int64
+		cached         int64
+		prompt         int64
+		coldMisses     int64
+		coldMissTokens int64
+		penaltyUSD     float64
+		buckets        [7]gapAccum
+	}
+	type depthAccum struct {
+		turns          int64
+		tokens         int64
+		promptSum      int64
+		promptEvents   int64
+		outputSum      int64
+		outputEvents   int64
+		reasonSum      int64
+		reasonEvents   int64
+		cachedSum      int64
+		cachePromptSum int64
+	}
+	type provEconAccum struct {
+		provider       string
+		tokens         int64
+		events         int64
+		sessions       int64
+		pricedTokens   int64
+		unpricedTokens int64
+		costUSD        float64
+		hasCost        bool
+		cachedSum      int64
+		cachePromptSum int64
+		cacheSavings   float64
+		hasSavings     bool
+		reasonSum      int64
+		reasonOutSum   int64
+		hasReasoning   bool
+	}
+	type modelEconAccum struct {
+		model          string
+		provider       string
+		tokens         int64
+		events         int64
+		sessions       int64
+		pricedTokens   int64
+		costUSD        float64
+		hasCost        bool
+		cachedSum      int64
+		cachePromptSum int64
+		cacheSavings   float64
+		hasSavings     bool
+		reasonSum      int64
+		reasonOutSum   int64
+		hasReasoning   bool
+		inputSum       int64
+		outputSum      int64
+		ioEvents       int64
+	}
+	type archetypeAccum struct {
+		sessions       int64
+		tokens         int64
+		cachedSum      int64
+		cachePromptSum int64
+		costUSD        float64
+		hasCost        bool
+	}
+	type sessionState struct {
+		active         bool
+		key            string
+		turns          int
+		tokens         int64
+		cachedSum      int64
+		cachePromptSum int64
+		costUSD        float64
+		hasCost        bool
+		hasSwitch      bool
+		lastTime       time.Time
+		hasLastTime    bool
+		lastModel      string
+		seenProviders  map[string]struct{}
+		seenModels     map[string]struct{}
+	}
+
+	var (
+		overallGaps        [7]gapAccum
+		providerGaps       = make(map[string]*providerGapAccum)
+		depthBuckets       [6]depthAccum
+		provEcons          = make(map[string]*provEconAccum)
+		modelEcons         = make(map[string]*modelEconAccum)
+		archetypes         [4]archetypeAccum
+		rateCache          = make(map[string]forensicCacheRates)
+		totalWindowTokens  int64
+		totalColdMisses    int64
+		shortGapColdMisses int64
+		coldMissTokens     int64
+		coldMissPenaltyUSD float64
+		hasPenalty         bool
+		totalSessions      int64
+		totalSwitches      int64
+		sessionsWithSwitch int64
+		switchCached       int64
+		switchPrompt       int64
+		steadyCached       int64
+		steadyPrompt       int64
+		minObserved        time.Time
+		maxObserved        time.Time
+		curSession         sessionState
+	)
+
+	getRates := func(modelID string) forensicCacheRates {
+		if r, ok := rateCache[modelID]; ok {
+			return r
+		}
+		r := s.forensicRatesForModel(modelID)
+		rateCache[modelID] = r
+		return r
+	}
+
+	flushSession := func() {
+		if !curSession.active {
+			return
+		}
+		totalSessions++
+		idx := sessionArchetypeIndex(curSession.turns)
+		a := &archetypes[idx]
+		a.sessions++
+		a.tokens += curSession.tokens
+		a.cachedSum += curSession.cachedSum
+		a.cachePromptSum += curSession.cachePromptSum
+		if curSession.hasCost {
+			a.costUSD += curSession.costUSD
+			a.hasCost = true
+		}
+		if curSession.hasSwitch {
+			sessionsWithSwitch++
+		}
+		for p := range curSession.seenProviders {
+			if pe := provEcons[p]; pe != nil {
+				pe.sessions++
+			}
+		}
+		for m := range curSession.seenModels {
+			if me := modelEcons[m]; me != nil {
+				me.sessions++
+			}
+		}
+		curSession = sessionState{}
+	}
+
+	for rows.Next() {
+		var tsRaw, machine, tool, provider, accountKey, model, sessionID string
+		var input, output, cacheRead, cacheWrite, reasoning, total sql.NullInt64
+		var cost sql.NullFloat64
+		if err := rows.Scan(&tsRaw, &machine, &tool, &provider, &accountKey, &model, &sessionID,
+			&input, &output, &cacheRead, &cacheWrite, &reasoning, &total, &cost); err != nil {
+			return nil, err
+		}
+		if provider == "" {
+			provider = "unknown"
+		}
+		if model == "" {
+			model = "unknown"
+		}
+		parsedAt, parseErr := timeParse(tsRaw)
+		if parseErr == nil {
+			if minObserved.IsZero() || parsedAt.Before(minObserved) {
+				minObserved = parsedAt
+			}
+			if maxObserved.IsZero() || parsedAt.After(maxObserved) {
+				maxObserved = parsedAt
+			}
+		}
+
+		// Manage session boundary when sessionID is present.
+		hasSession := sessionID != ""
+		var sessionKey string
+		if hasSession {
+			sessionKey = machine + "\x1f" + tool + "\x1f" + sessionID
+			if !curSession.active || curSession.key != sessionKey {
+				flushSession()
+				curSession = sessionState{
+					active:        true,
+					key:           sessionKey,
+					seenProviders: make(map[string]struct{}, 2),
+					seenModels:    make(map[string]struct{}, 2),
+				}
+			}
+		} else if curSession.active {
+			flushSession()
+		}
+
+		var evTokens int64
+		if total.Valid {
+			evTokens = total.Int64
+			totalWindowTokens += evTokens
+		}
+
+		// Prompt components & true cache hit denominator (includes cache_write for Anthropic).
+		var inVal, crVal, cwVal, outVal, reasonVal int64
+		if input.Valid {
+			inVal = input.Int64
+		}
+		if cacheRead.Valid {
+			crVal = cacheRead.Int64
+		}
+		if cacheWrite.Valid {
+			cwVal = cacheWrite.Int64
+		}
+		if output.Valid {
+			outVal = output.Int64
+		}
+		if reasoning.Valid {
+			reasonVal = reasoning.Int64
+		}
+		promptTokens := inVal + crVal + cwVal
+		cacheEligible := input.Valid && cacheRead.Valid && promptTokens > 0
+
+		rates := getRates(model)
+		var cacheSavings float64
+		hasSavings := false
+		if rates.valid && cacheRead.Valid && crVal > 0 && rates.inputRate > rates.cacheReadRate {
+			cacheSavings = float64(crVal) * (rates.inputRate - rates.cacheReadRate) / 1_000_000
+			hasSavings = true
+		}
+
+		// Provider economics
+		pe := provEcons[provider]
+		if pe == nil {
+			pe = &provEconAccum{provider: provider}
+			provEcons[provider] = pe
+		}
+		pe.events++
+		if total.Valid {
+			pe.tokens += evTokens
+			if cost.Valid {
+				pe.pricedTokens += evTokens
+			} else {
+				pe.unpricedTokens += evTokens
+			}
+		}
+		if cost.Valid {
+			pe.costUSD += cost.Float64
+			pe.hasCost = true
+		}
+		if cacheEligible {
+			pe.cachedSum += crVal
+			pe.cachePromptSum += promptTokens
+		}
+		if hasSavings {
+			pe.cacheSavings += cacheSavings
+			pe.hasSavings = true
+		}
+
+		// Date-bounded subscription attribution
+		if len(subs) > 0 && parseErr == nil {
+			localDate := parsedAt.In(loc).Format("2006-01-02")
+			if sIdx := matchSubscription(subs, localDate, provider, tool, machine, accountKey); sIdx >= 0 {
+				sa := &subAccums[sIdx]
+				sa.matchedEvents++
+				if total.Valid {
+					sa.matchedTokens += evTokens
+					if cost.Valid {
+						sa.pricedTokens += evTokens
+					} else {
+						sa.unpricedTokens += evTokens
+					}
+				}
+				if cost.Valid {
+					sa.costUSD += cost.Float64
+					sa.hasCost = true
+				}
+				if hasSavings {
+					sa.cacheSavings += cacheSavings
+					sa.hasSavings = true
+				}
+				if sa.cycleStart != "" && localDate >= sa.cycleStart && localDate <= sa.cycleEnd {
+					if total.Valid {
+						sa.cycleTokens += evTokens
+					}
+					if cost.Valid {
+						sa.cycleCostUSD += cost.Float64
+					}
+				}
+			} else if cost.Valid {
+				unattributedAPICost += cost.Float64
+			}
+		}
+		if reasoning.Valid && output.Valid && outVal > 0 {
+			pe.reasonSum += reasonVal
+			pe.reasonOutSum += outVal
+			pe.hasReasoning = true
+		}
+
+		// Model economics
+		modelKey := provider + "\x1f" + model
+		me := modelEcons[modelKey]
+		if me == nil {
+			me = &modelEconAccum{model: model, provider: provider}
+			modelEcons[modelKey] = me
+		}
+		me.events++
+		if total.Valid {
+			me.tokens += evTokens
+			if cost.Valid {
+				me.pricedTokens += evTokens
+			}
+		}
+		if cost.Valid {
+			me.costUSD += cost.Float64
+			me.hasCost = true
+		}
+		if cacheEligible {
+			me.cachedSum += crVal
+			me.cachePromptSum += promptTokens
+		}
+		if hasSavings {
+			me.cacheSavings += cacheSavings
+			me.hasSavings = true
+		}
+		if reasoning.Valid && output.Valid && outVal > 0 {
+			me.reasonSum += reasonVal
+			me.reasonOutSum += outVal
+			me.hasReasoning = true
+		}
+		if input.Valid && output.Valid {
+			me.inputSum += inVal + crVal + cwVal
+			me.outputSum += outVal
+			me.ioEvents++
+		}
+
+		// Session-scoped forensics: gap survival, depth bloat, model switches, archetypes.
+		if hasSession {
+			curSession.turns++
+			curSession.tokens += evTokens
+			curSession.seenProviders[provider] = struct{}{}
+			curSession.seenModels[modelKey] = struct{}{}
+			if cacheEligible {
+				curSession.cachedSum += crVal
+				curSession.cachePromptSum += promptTokens
+			}
+			if cost.Valid {
+				curSession.costUSD += cost.Float64
+				curSession.hasCost = true
+			}
+
+			isFirstTurn := curSession.turns == 1
+			var gapSeconds float64
+			if !isFirstTurn && parseErr == nil && curSession.hasLastTime {
+				gapSeconds = parsedAt.Sub(curSession.lastTime).Seconds()
+				if gapSeconds < 0 {
+					gapSeconds = 0
+				}
+			}
+
+			isModelSwitch := !isFirstTurn && curSession.lastModel != "" && curSession.lastModel != model
+			if isModelSwitch {
+				totalSwitches++
+				curSession.hasSwitch = true
+			}
+
+			if cacheEligible {
+				if isModelSwitch {
+					switchCached += crVal
+					switchPrompt += promptTokens
+				} else if !isFirstTurn {
+					steadyCached += crVal
+					steadyPrompt += promptTokens
+				}
+
+				gapIdx := cacheGapBucketIndex(gapSeconds, isFirstTurn || !curSession.hasLastTime)
+
+				// Cold miss detection on follow-up turns (gapIdx > 0):
+				// - Implicit caching (Google/OpenAI): cache_read == 0 on a >=10K prompt
+				// - Explicit cache-write (Anthropic): cache_write >= 10K dominating prompt
+				isColdMiss := false
+				var coldTok int64
+				var penalty float64
+				if gapIdx > 0 {
+					if cwVal >= 10_000 && cwVal > crVal {
+						isColdMiss = true
+						coldTok = cwVal
+						if rates.valid && rates.cacheWriteRate > rates.cacheReadRate {
+							penalty = float64(cwVal) * (rates.cacheWriteRate - rates.cacheReadRate) / 1_000_000
+						}
+					} else if crVal == 0 && inVal >= 10_000 {
+						isColdMiss = true
+						coldTok = inVal
+						if rates.valid && rates.inputRate > rates.cacheReadRate {
+							penalty = float64(inVal) * (rates.inputRate - rates.cacheReadRate) / 1_000_000
+						}
+					}
+				}
+
+				og := &overallGaps[gapIdx]
+				og.turns++
+				og.cached += crVal
+				og.prompt += promptTokens
+				if isColdMiss {
+					og.coldMisses++
+					og.coldMissTokens += coldTok
+					og.penaltyUSD += penalty
+					totalColdMisses++
+					if gapIdx <= 3 { // <2m gap cold miss
+						shortGapColdMisses++
+					}
+					coldMissTokens += coldTok
+					if penalty > 0 {
+						coldMissPenaltyUSD += penalty
+						hasPenalty = true
+					}
+				}
+
+				pg := providerGaps[provider]
+				if pg == nil {
+					pg = &providerGapAccum{provider: provider}
+					providerGaps[provider] = pg
+				}
+				pg.turns++
+				pg.cached += crVal
+				pg.prompt += promptTokens
+				pb := &pg.buckets[gapIdx]
+				pb.turns++
+				pb.cached += crVal
+				pb.prompt += promptTokens
+				if isColdMiss {
+					pg.coldMisses++
+					pg.coldMissTokens += coldTok
+					pg.penaltyUSD += penalty
+					pb.coldMisses++
+					pb.coldMissTokens += coldTok
+					pb.penaltyUSD += penalty
+				}
+			}
+
+			// Context depth bucket
+			dIdx := contextDepthIndex(curSession.turns)
+			db := &depthBuckets[dIdx]
+			db.turns++
+			db.tokens += evTokens
+			if promptTokens > 0 {
+				db.promptSum += promptTokens
+				db.promptEvents++
+			}
+			if output.Valid {
+				db.outputSum += outVal
+				db.outputEvents++
+			}
+			if reasoning.Valid {
+				db.reasonSum += reasonVal
+				db.reasonEvents++
+			}
+			if cacheEligible {
+				db.cachedSum += crVal
+				db.cachePromptSum += promptTokens
+			}
+
+			if parseErr == nil {
+				curSession.lastTime = parsedAt
+				curSession.hasLastTime = true
+			}
+			curSession.lastModel = model
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	flushSession()
+
+	// Determine effective window length in days for 30d run-rate normalization.
+	windowDays := float64(0)
+	if !start.IsZero() && !end.IsZero() && end.After(start) {
+		windowDays = end.Sub(start).Hours() / 24
+	} else if !minObserved.IsZero() && !maxObserved.IsZero() && maxObserved.After(minObserved) {
+		windowDays = math.Max(1, maxObserved.Sub(minObserved).Hours()/24)
+	} else if totalWindowTokens > 0 {
+		windowDays = 1
+	}
+
+	// Build CacheSurvivalReport
+	survival := CacheSurvivalReport{
+		Buckets:            append([]string(nil), cacheGapBucketLabels...),
+		TotalColdMisses:    totalColdMisses,
+		ShortGapColdMisses: shortGapColdMisses,
+		ColdMissTokens:     coldMissTokens,
+		ColdMissPenaltyUSD: coldMissPenaltyUSD,
+		HasPenalty:         hasPenalty,
+	}
+	hasAnySurvival := false
+	overallPts := make([]CacheGapPoint, len(cacheGapBucketLabels))
+	for i, label := range cacheGapBucketLabels {
+		g := overallGaps[i]
+		pt := CacheGapPoint{
+			Bucket:         label,
+			Turns:          g.turns,
+			ColdMisses:     g.coldMisses,
+			ColdMissTokens: g.coldMissTokens,
+			PenaltyUSD:     g.penaltyUSD,
+		}
+		if g.prompt > 0 {
+			pt.HitRate = float64(g.cached) / float64(g.prompt)
+			pt.HasData = true
+			hasAnySurvival = true
+		}
+		overallPts[i] = pt
+	}
+	if hasAnySurvival {
+		survival.Overall = overallPts
+	}
+
+	provSeriesList := make([]*providerGapAccum, 0, len(providerGaps))
+	for _, pg := range providerGaps {
+		if pg.turns >= 5 && pg.prompt > 0 {
+			provSeriesList = append(provSeriesList, pg)
+		}
+	}
+	sort.Slice(provSeriesList, func(i, j int) bool {
+		if provSeriesList[i].turns != provSeriesList[j].turns {
+			return provSeriesList[i].turns > provSeriesList[j].turns
+		}
+		return provSeriesList[i].provider < provSeriesList[j].provider
+	})
+	if len(provSeriesList) > 4 {
+		provSeriesList = provSeriesList[:4]
+	}
+	for _, pg := range provSeriesList {
+		pts := make([]CacheGapPoint, len(cacheGapBucketLabels))
+		for i, label := range cacheGapBucketLabels {
+			b := pg.buckets[i]
+			pt := CacheGapPoint{
+				Bucket:         label,
+				Turns:          b.turns,
+				ColdMisses:     b.coldMisses,
+				ColdMissTokens: b.coldMissTokens,
+				PenaltyUSD:     b.penaltyUSD,
+			}
+			if b.prompt > 0 {
+				pt.HitRate = float64(b.cached) / float64(b.prompt)
+				pt.HasData = true
+			}
+			pts[i] = pt
+		}
+		overallRate := float64(0)
+		if pg.prompt > 0 {
+			overallRate = float64(pg.cached) / float64(pg.prompt)
+		}
+		survival.ByProvider = append(survival.ByProvider, CacheSurvivalSeries{
+			Provider:           pg.provider,
+			Turns:              pg.turns,
+			OverallHitRate:     overallRate,
+			ColdMisses:         pg.coldMisses,
+			ColdMissPenaltyUSD: pg.penaltyUSD,
+			Points:             pts,
+		})
+	}
+
+	// Build ContextGrowth
+	var contextGrowth []ContextDepthBucket
+	for i, label := range contextDepthLabels {
+		b := depthBuckets[i]
+		if b.turns == 0 {
+			continue
+		}
+		row := ContextDepthBucket{
+			Label:  label,
+			Turns:  b.turns,
+			Tokens: b.tokens,
+		}
+		if totalWindowTokens > 0 {
+			row.TokenShare = float64(b.tokens) / float64(totalWindowTokens)
+		}
+		if b.promptEvents > 0 {
+			row.AvgPromptTokens = b.promptSum / b.promptEvents
+		}
+		if b.outputEvents > 0 {
+			row.AvgOutputTokens = b.outputSum / b.outputEvents
+		}
+		if b.reasonEvents > 0 {
+			row.AvgReasoningTokens = b.reasonSum / b.reasonEvents
+			row.HasReasoning = true
+		}
+		if b.cachePromptSum > 0 {
+			row.CacheHitRate = float64(b.cachedSum) / float64(b.cachePromptSum)
+			row.HasCacheRate = true
+		}
+		contextGrowth = append(contextGrowth, row)
+	}
+
+	// Build ProviderEconomics
+	provList := make([]ProviderEconomicRow, 0, len(provEcons))
+	for _, pe := range provEcons {
+		row := ProviderEconomicRow{
+			Provider:         pe.provider,
+			Tokens:           pe.tokens,
+			Events:           pe.events,
+			Sessions:         pe.sessions,
+			PricedTokens:     pe.pricedTokens,
+			UnpricedTokens:   pe.unpricedTokens,
+			APICostUSD:       pe.costUSD,
+			HasCost:          pe.hasCost,
+			CacheSavingsUSD:  pe.cacheSavings,
+			HasCacheSavings:  pe.hasSavings,
+			SuggestedPlanUSD: suggestedMonthlyPlanUSD(pe.provider),
+		}
+		if pe.hasCost && windowDays > 0 {
+			scale := 30.0 / windowDays
+			if query.Period == "30d" && math.Abs(windowDays-30) < 1.5 {
+				scale = 1.0
+			}
+			row.MonthlyRunRateUSD = pe.costUSD * scale
+			row.HasMonthlyRunRate = true
+		}
+		if pe.cachePromptSum > 0 {
+			row.CacheHitRate = float64(pe.cachedSum) / float64(pe.cachePromptSum)
+			row.HasCacheRate = true
+		}
+		if pe.hasReasoning && pe.reasonOutSum > 0 {
+			row.ReasoningShare = float64(pe.reasonSum) / float64(pe.reasonOutSum)
+			row.HasReasoning = true
+		}
+		provList = append(provList, row)
+	}
+	sort.Slice(provList, func(i, j int) bool {
+		if provList[i].APICostUSD != provList[j].APICostUSD {
+			return provList[i].APICostUSD > provList[j].APICostUSD
+		}
+		if provList[i].Tokens != provList[j].Tokens {
+			return provList[i].Tokens > provList[j].Tokens
+		}
+		return provList[i].Provider < provList[j].Provider
+	})
+	if len(provList) > 8 {
+		provList = provList[:8]
+	}
+
+	// Build ModelEconomics
+	modelList := make([]ModelEconomicRow, 0, len(modelEcons))
+	for _, me := range modelEcons {
+		row := ModelEconomicRow{
+			Model:           me.model,
+			Provider:        me.provider,
+			Tokens:          me.tokens,
+			Events:          me.events,
+			Sessions:        me.sessions,
+			APICostUSD:      me.costUSD,
+			HasCost:         me.hasCost,
+			CacheSavingsUSD: me.cacheSavings,
+			HasCacheSavings: me.hasSavings,
+		}
+		if me.sessions > 0 {
+			row.AvgTurnsPerSession = float64(me.events) / float64(me.sessions)
+		}
+		if me.hasCost && me.pricedTokens > 0 {
+			row.EffectiveCostPerMillion = me.costUSD * 1_000_000 / float64(me.pricedTokens)
+			row.HasEffectiveCost = true
+		}
+		if me.cachePromptSum > 0 {
+			row.CacheHitRate = float64(me.cachedSum) / float64(me.cachePromptSum)
+			row.HasCacheRate = true
+		}
+		if me.hasReasoning && me.reasonOutSum > 0 {
+			row.ReasoningShare = float64(me.reasonSum) / float64(me.reasonOutSum)
+			row.HasReasoning = true
+		}
+		if me.ioEvents > 0 && me.inputSum > 0 {
+			row.OutputInputRatio = float64(me.outputSum) / float64(me.inputSum)
+			row.HasOutputInputRatio = true
+		}
+		modelList = append(modelList, row)
+	}
+	sort.Slice(modelList, func(i, j int) bool {
+		if modelList[i].Tokens != modelList[j].Tokens {
+			return modelList[i].Tokens > modelList[j].Tokens
+		}
+		return modelList[i].Model < modelList[j].Model
+	})
+	if len(modelList) > 10 {
+		modelList = modelList[:10]
+	}
+
+	// Build SessionArchetypes
+	var archetypeRows []SessionArchetypeRow
+	if totalSessions > 0 {
+		var archTokens int64
+		for _, a := range archetypes {
+			archTokens += a.tokens
+		}
+		for i, label := range archetypeLabels {
+			a := archetypes[i]
+			row := SessionArchetypeRow{
+				Label:    label,
+				Sessions: a.sessions,
+				Tokens:   a.tokens,
+				CostUSD:  a.costUSD,
+				HasCost:  a.hasCost,
+			}
+			row.SessionShare = float64(a.sessions) / float64(totalSessions)
+			if archTokens > 0 {
+				row.TokenShare = float64(a.tokens) / float64(archTokens)
+			}
+			if a.sessions > 0 {
+				row.AvgTokens = a.tokens / a.sessions
+			}
+			if a.cachePromptSum > 0 {
+				row.CacheHitRate = float64(a.cachedSum) / float64(a.cachePromptSum)
+				row.HasCacheRate = true
+			}
+			archetypeRows = append(archetypeRows, row)
+		}
+	}
+
+	switches := ModelSwitchSummary{
+		TotalSwitches:        totalSwitches,
+		SessionsWithSwitches: sessionsWithSwitch,
+		TotalSessions:        totalSessions,
+	}
+	if switchPrompt > 0 {
+		switches.SwitchTurnHitRate = float64(switchCached) / float64(switchPrompt)
+		switches.HasSwitchHitRate = true
+	}
+	if steadyPrompt > 0 {
+		switches.SteadyTurnHitRate = float64(steadyCached) / float64(steadyPrompt)
+		switches.HasSteadyHitRate = true
+	}
+
+	// Build date-bounded SubscriptionROI rows
+	var subROIRows []SubscriptionROI
+	if len(subAccums) > 0 {
+		winStartDate := ""
+		winEndDate := ""
+		if !start.IsZero() && !end.IsZero() && end.After(start) {
+			winStartDate = start.In(loc).Format("2006-01-02")
+			winEndDate = end.Add(-time.Nanosecond).In(loc).Format("2006-01-02")
+		} else if !minObserved.IsZero() && !maxObserved.IsZero() {
+			winStartDate = minObserved.In(loc).Format("2006-01-02")
+			winEndDate = maxObserved.In(loc).Format("2006-01-02")
+		}
+		for _, sa := range subAccums {
+			overlapDays := subscriptionOverlapDays(sa.sub, winStartDate, winEndDate, todayDate)
+			if overlapDays <= 0 && sa.matchedEvents == 0 {
+				continue
+			}
+			prorated := 0.0
+			if sa.sub.BillingMode == BillingModeSubscription && sa.sub.MonthlyUSD > 0 && overlapDays > 0 {
+				if query.Period == "30d" && math.Abs(overlapDays-30.0) <= 1.5 {
+					prorated = sa.sub.MonthlyUSD
+				} else {
+					prorated = sa.sub.MonthlyUSD * (overlapDays / 30.0)
+				}
+			}
+			row := SubscriptionROI{
+				SubscriptionID:  sa.sub.ID,
+				Label:           sa.sub.Label,
+				Provider:        sa.sub.Provider,
+				Tool:            sa.sub.Tool,
+				MachineID:       sa.sub.MachineID,
+				AccountLabel:    sa.sub.AccountLabel,
+				BillingMode:     sa.sub.BillingMode,
+				MonthlyUSD:      sa.sub.MonthlyUSD,
+				BillingDay:      sa.sub.BillingDay,
+				StartDate:       sa.sub.StartDate,
+				EndDate:         sa.sub.EndDate,
+				ActiveNow:       sa.activeNow,
+				OverlapDays:     overlapDays,
+				ProratedPlanUSD: prorated,
+				MatchedTokens:   sa.matchedTokens,
+				MatchedEvents:   sa.matchedEvents,
+				PricedTokens:    sa.pricedTokens,
+				UnpricedTokens:  sa.unpricedTokens,
+				APICostUSD:      sa.costUSD,
+				HasCost:         sa.hasCost,
+				CacheSavingsUSD: sa.cacheSavings,
+				HasCacheSavings: sa.hasSavings,
+				CycleStartDate:  sa.cycleStart,
+				CycleEndDate:    sa.cycleEnd,
+				CycleAPICostUSD: sa.cycleCostUSD,
+				CycleTokens:     sa.cycleTokens,
+				HasCycleData:    sa.cycleStart != "" && (sa.cycleTokens > 0 || sa.cycleCostUSD > 0),
+			}
+			if sa.sub.BillingMode == BillingModeSubscription && prorated > 0 && sa.hasCost {
+				row.ValueMultiplier = sa.costUSD / prorated
+				row.HasMultiplier = true
+				row.NetSavingsUSD = sa.costUSD - prorated
+			} else if sa.sub.BillingMode == BillingModeAPI && sa.hasCost {
+				row.ValueMultiplier = 1.0
+				row.HasMultiplier = true
+			}
+			subROIRows = append(subROIRows, row)
+		}
+		sort.Slice(subROIRows, func(i, j int) bool {
+			if subROIRows[i].ActiveNow != subROIRows[j].ActiveNow {
+				return subROIRows[i].ActiveNow
+			}
+			if subROIRows[i].APICostUSD != subROIRows[j].APICostUSD {
+				return subROIRows[i].APICostUSD > subROIRows[j].APICostUSD
+			}
+			return subROIRows[i].Label < subROIRows[j].Label
+		})
+	}
+
+	// Ensure unused import guard stays clean if catalog evolves.
+	var _ = catalog.SchemaVersion
+
+	return &InsightsForensics{
+		WindowDays:             windowDays,
+		CacheSurvival:          survival,
+		ContextGrowth:          contextGrowth,
+		Subscriptions:          subROIRows,
+		UnattributedAPICostUSD: unattributedAPICost,
+		ProviderEconomics:      provList,
+		ModelEconomics:         modelList,
+		SessionArchetypes:      archetypeRows,
+		ModelSwitches:          switches,
+	}, nil
+}

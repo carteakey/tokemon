@@ -1617,11 +1617,9 @@ func TestDashboardOmitsDuplicateAndTechnicalCopy(t *testing.T) {
 			t.Fatalf("dashboard still contains unnecessary copy %q", omitted)
 		}
 	}
-	// CAR-205: Insights stays reachable at /insights behind dashboard auth but
-	// is deliberately not linked from primary navigation. Do not "fix" this by
-	// adding a nav link; the page still renders and is still accessibility-gated.
-	if regexp.MustCompile(`<a[^>]*class="[^"]*nav-link[^"]*"[^>]*href="/insights"`).Match(body) {
-		t.Fatal("dashboard still exposes Insights in primary navigation")
+	// Insights is linked from primary navigation alongside Overview and Analytics.
+	if !regexp.MustCompile(`<a[^>]*class="[^"]*nav-link[^"]*"[^>]*href="/insights"`).Match(body) {
+		t.Fatal("dashboard missing Insights link in primary navigation")
 	}
 	if regexp.MustCompile(`(?i)\bknown\b`).Match(body) {
 		t.Fatalf("dashboard still renders known qualifier: %s", body)
@@ -1736,9 +1734,9 @@ func TestAnalyticsPageAndJSONExport(t *testing.T) {
 	if bytes.Contains(pageResponse.Body.Bytes(), []byte(`/api/v1/analytics/overview">Data</a>`)) {
 		t.Fatal("analytics navigation still points directly at the overview JSON")
 	}
-	// CAR-205: Insights is unlinked from primary navigation by design.
-	if regexp.MustCompile(`<a[^>]*class="[^"]*nav-link[^"]*"[^>]*href="/insights"`).Match(pageResponse.Body.Bytes()) {
-		t.Fatal("analytics page still exposes Insights in primary navigation")
+	// Insights is linked from primary navigation.
+	if !regexp.MustCompile(`<a[^>]*class="[^"]*nav-link[^"]*"[^>]*href="/insights"`).Match(pageResponse.Body.Bytes()) {
+		t.Fatal("analytics page missing Insights link in primary navigation")
 	}
 	if regexp.MustCompile(`(?i)\bknown\b`).Match(pageResponse.Body.Bytes()) {
 		t.Fatalf("analytics page still renders known qualifier: %s", pageResponse.Body.String())
@@ -2669,9 +2667,9 @@ func TestInsightsPageAndAPIRespectAnalyticsFilters(t *testing.T) {
 	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(body) {
 		t.Fatalf("insights page still renders known qualifier: %s", body)
 	}
-	// CAR-205: the Insights page is reachable but unlinked from primary navigation.
-	if regexp.MustCompile(`<a[^>]*class="[^"]*nav-link[^"]*"[^>]*href="/insights"`).MatchString(body) {
-		t.Fatal("insights page still exposes Insights in primary navigation")
+	// Insights is linked in primary navigation with active state on /insights.
+	if !regexp.MustCompile(`<a[^>]*class="[^"]*nav-link[^"]*active[^"]*"[^>]*href="/insights"`).MatchString(body) {
+		t.Fatal("insights page missing active Insights link in primary navigation")
 	}
 
 	apiResponse := httptest.NewRecorder()
@@ -3912,8 +3910,8 @@ func TestAuthenticatedPagesShareChromeTopbarActionsAndCAR205(t *testing.T) {
 				t.Errorf("%s missing shared chrome contract %q", path, want)
 			}
 		}
-		if navInsightsPattern.MatchString(body) {
-			t.Errorf("%s exposes /insights in primary navigation (CAR-205 violation)", path)
+		if !navInsightsPattern.MatchString(body) {
+			t.Errorf("%s missing /insights link in primary navigation", path)
 		}
 		if path == "/" {
 			if !strings.Contains(body, `id="refresh-now"`) || !strings.Contains(body, `id="auto-refresh-toggle"`) {
@@ -4071,5 +4069,90 @@ func TestCatalogWhatIfBaselinePreservesParentheticalDisplayNameWithoutUsage(t *t
 	want := `<option value="custom-bedrock-x" data-base-label="Model X (Bedrock)">Model X (Bedrock)</option>`
 	if !strings.Contains(body, want) {
 		t.Fatalf("/tokedex missing data-base-label option %q", want)
+	}
+}
+
+func TestOverviewAllFreshMachineCollapsesAdaptersAndShowsSessionDurations(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	fresh := now.Add(-15 * time.Second).Format(time.RFC3339)
+	server, err := newTestServer(store, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	payload := fmt.Sprintf(`{"machine_id":"clean-box","agent_version":"0.5.0","operating_system":"darwin","architecture":"arm64","adapters":[{"id":"antigravity"},{"id":"codex"},{"id":"opencode"}],"source_count":4,"source_error_count":0,"sources":[
+		{"adapter":"antigravity","identity_hash":"sha256:%064x","last_successful_sync":%q},
+		{"adapter":"antigravity","identity_hash":"sha256:%064x","last_successful_sync":%q},
+		{"adapter":"codex","identity_hash":"sha256:%064x","last_successful_sync":%q},
+		{"adapter":"opencode","identity_hash":"sha256:%064x","last_successful_sync":%q}
+	]}`, 1, fresh, 2, fresh, 3, fresh, 4, fresh)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/agents/heartbeat", strings.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer secret")
+	rec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("heartbeat status = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	if _, err := store.Ingest(context.Background(), []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "ov-ag-1", Timestamp: now.Add(-12 * time.Minute),
+			MachineID: "clean-box", SessionID: "sha256:ag-wall", Provider: "google", Model: "gemini-4-neon-high", Tool: "antigravity",
+			InputTokens: usage.Int64(200_000), CacheReadTokens: usage.Int64(1_000_000), OutputTokens: usage.Int64(50_000), TotalTokens: usage.Int64(1_250_000),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "ov-ag-2", Timestamp: now.Add(-2 * time.Minute),
+			MachineID: "clean-box", SessionID: "sha256:ag-wall", Provider: "google", Model: "gemini-4-neon-high", Tool: "antigravity",
+			InputTokens: usage.Int64(200_000), CacheReadTokens: usage.Int64(1_000_000), OutputTokens: usage.Int64(50_000), TotalTokens: usage.Int64(1_250_000),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "ov-cc-1", Timestamp: now.Add(-8 * time.Minute),
+			MachineID: "clean-box", SessionID: "cc-active", Provider: "anthropic", Model: "claude-opus-5-5", Tool: "claude-code",
+			InputTokens: usage.Int64(10_000), OutputTokens: usage.Int64(5_000), TotalTokens: usage.Int64(15_000),
+			TokenAccuracy: usage.AccuracyDerived, Source: usage.Source{Adapter: "claude-code", AdapterVersion: "0.2.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "ov-cc-2", Timestamp: now.Add(-1 * time.Minute),
+			MachineID: "clean-box", SessionID: "cc-active", Provider: "anthropic", Model: "claude-opus-5-5", Tool: "claude-code",
+			InputTokens: usage.Int64(10_000), OutputTokens: usage.Int64(5_000), TotalTokens: usage.Int64(15_000),
+			DurationMS: usage.Int64(90_000), TokenAccuracy: usage.AccuracyDerived, Source: usage.Source{Adapter: "claude-code", AdapterVersion: "0.2.0"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	page := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
+	if page.Code != http.StatusOK {
+		t.Fatalf("overview status = %d", page.Code)
+	}
+	body := page.Body.String()
+	for _, want := range []string{
+		`darwin · arm64 · 3 adapters`,
+		`4 sources across 3 adapters · all fresh`,
+		`10m 00s<span class="duration-kind"> span</span>`,
+		`1m 30s<span class="duration-kind"> active</span>`,
+		`$3.00 estimated`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("overview missing %q", want)
+		}
+	}
+	// All-fresh healthy machine collapses adapter lines inside <details>, never duplicating them outside.
+	if strings.Contains(body, `<span class="source-health-list">`) {
+		t.Errorf("all-fresh machine should not render uncollapsed .source-health-list outside <details>")
 	}
 }

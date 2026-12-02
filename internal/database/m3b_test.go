@@ -337,6 +337,9 @@ func TestSessionDetailMetadataSwitchesUnknownsAndTimelineBound(t *testing.T) {
 	if det.ReasoningTokens != nil || det.DurationMS != nil {
 		t.Fatalf("partial nil fields should remain nil: reasoning=%v duration=%v", det.ReasoningTokens, det.DurationMS)
 	}
+	if det.ActiveDurationMS == nil || *det.ActiveDurationMS != 2000 || det.DurationEvents != 2 {
+		t.Fatalf("det active duration = %v (events=%d), want 2000 (events=2)", det.ActiveDurationMS, det.DurationEvents)
+	}
 	if det.Cost == nil || *det.Cost < 0.199 || *det.Cost > 0.201 {
 		t.Fatalf("det cost = %v, want ~0.20", det.Cost)
 	}
@@ -380,5 +383,102 @@ func TestSessionDetailMetadataSwitchesUnknownsAndTimelineBound(t *testing.T) {
 	if longDet.Events != 510 || *longDet.TotalTokens != 510 || !longDet.TimelineTruncated || len(longDet.Timeline) != maxSessionDetailTimelineEvents || longDet.Timeline[0].EventID != "tl-010" {
 		t.Fatalf("longDet = events=%d total=%v trunc=%v timelineLen=%d first=%v",
 			longDet.Events, longDet.TotalTokens, longDet.TimelineTruncated, len(longDet.Timeline), longDet.Timeline[0].EventID)
+	}
+}
+
+func TestSessionDurationsAndRepriceUnpricedEvents(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "reprice.db")
+	// First open with empty catalog so events land with cost IS NULL.
+	store, err := Open(dbPath, catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	if _, err := store.Ingest(ctx, []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "claude-turn-1", Timestamp: now.Add(-10 * time.Minute),
+			MachineID: "m1", SessionID: "sess-claude", Provider: "anthropic", Model: "claude-opus-5-5", Tool: "claude-code",
+			InputTokens: usage.Int64(100_000), OutputTokens: usage.Int64(10_000), TotalTokens: usage.Int64(110_000),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "claude-code", AdapterVersion: "1"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "claude-turn-2", Timestamp: now.Add(-2 * time.Minute),
+			MachineID: "m1", SessionID: "sess-claude", Provider: "anthropic", Model: "claude-opus-5-5", Tool: "claude-code",
+			InputTokens: usage.Int64(100_000), OutputTokens: usage.Int64(10_000), TotalTokens: usage.Int64(110_000),
+			DurationMS: usage.Int64(45_000), TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "claude-code", AdapterVersion: "1"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "ag-1", Timestamp: now.Add(-15 * time.Minute),
+			MachineID: "m1", SessionID: "sess-ag", Provider: "google", Model: "gemini-4-neon-xhigh", Tool: "antigravity",
+			InputTokens: usage.Int64(500_000), CacheReadTokens: usage.Int64(1_000_000), OutputTokens: usage.Int64(100_000), TotalTokens: usage.Int64(1_600_000),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "ag-2", Timestamp: now.Add(-5 * time.Minute),
+			MachineID: "m1", SessionID: "sess-ag", Provider: "google", Model: "gemini-4-neon-xhigh", Tool: "antigravity",
+			InputTokens: usage.Int64(500_000), CacheReadTokens: usage.Int64(1_000_000), OutputTokens: usage.Int64(100_000), TotalTokens: usage.Int64(1_600_000),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "agg-only", Timestamp: now.Add(-1 * time.Minute),
+			MachineID: "m1", SessionID: "sess-agg", Provider: "google", Model: "gemini-4-neon-xhigh", Tool: "antigravity",
+			TotalTokens: usage.Int64(500_000), TokenAccuracy: usage.AccuracyEstimated, Source: usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reopen with bundled catalog: gemini-4-neon and claude-opus-5-5 component rows should reprice automatically; aggregate-only stays NULL.
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(dbPath, cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+
+	sessions, err := reopened.Sessions(ctx, AnalyticsQuery{Period: "24h", Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := make(map[string]SessionRecord, len(sessions))
+	for _, s := range sessions {
+		byID[s.SessionID] = s
+	}
+	claude := byID["sess-claude"]
+	if claude.DurationMS != nil || claude.ActiveDurationMS == nil || *claude.ActiveDurationMS != 45_000 || claude.DurationEvents != 1 {
+		t.Fatalf("claude durations = dur:%v active:%v events:%d", claude.DurationMS, claude.ActiveDurationMS, claude.DurationEvents)
+	}
+	if claude.WallDurationMS == nil || *claude.WallDurationMS != 8*60*1000 {
+		t.Fatalf("claude wall duration = %v, want 480000", claude.WallDurationMS)
+	}
+	if claude.Cost == nil || *claude.Cost <= 0 || !claude.CostEstimated {
+		t.Fatalf("claude repriced cost = %v (est=%v), want >0 estimated", claude.Cost, claude.CostEstimated)
+	}
+
+	ag := byID["sess-ag"]
+	if ag.DurationMS != nil || ag.ActiveDurationMS != nil || ag.WallDurationMS == nil || *ag.WallDurationMS != 10*60*1000 {
+		t.Fatalf("ag durations = dur:%v active:%v wall:%v", ag.DurationMS, ag.ActiveDurationMS, ag.WallDurationMS)
+	}
+	// 2 events * (0.5M * $3 + 1M * $0.15 + 0.1M * $15) = 2 * ($1.50 + $0.15 + $1.50) = $6.30
+	if ag.Cost == nil || *ag.Cost < 6.299 || *ag.Cost > 6.301 || !ag.CostEstimated {
+		t.Fatalf("ag repriced cost = %v (est=%v), want 6.30 estimated", ag.Cost, ag.CostEstimated)
+	}
+
+	agg := byID["sess-agg"]
+	if agg.Cost != nil || agg.DurationMS != nil || agg.ActiveDurationMS != nil || agg.WallDurationMS != nil {
+		t.Fatalf("aggregate-only single-event session must keep unknown cost/duration: %+v", agg)
+	}
+
+	// Second call is idempotent (0 rows updated).
+	updated, err := reopened.RepriceUnpricedEvents(ctx)
+	if err != nil || updated != 0 {
+		t.Fatalf("idempotent RepriceUnpricedEvents = %d, err=%v", updated, err)
 	}
 }

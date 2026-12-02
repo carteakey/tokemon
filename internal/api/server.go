@@ -48,7 +48,9 @@ type Server struct {
 	template             *template.Template
 	static               http.Handler
 	assetVersion         string
+	aiMu                 sync.RWMutex
 	recapProvider        InsightsRecapProvider
+	customRecapInjected  bool
 	evolutionMu          sync.Mutex
 	evolutionCache       *evolutionCacheEntry
 	evolutionReady       chan struct{}
@@ -322,12 +324,22 @@ func aggregateAIInput(result database.Insights) insightai.Input {
 type insightsPageData struct {
 	PageChrome
 	database.Insights
-	Facets         database.AnalyticsFacets
-	ModelAliases   map[string]string
-	MachineAliases map[string]string
-	HourlyMax      int64
-	WeekdayMax     int64
-	Recap          InsightsRecap
+	Facets               database.AnalyticsFacets
+	ModelAliases         map[string]string
+	MachineAliases       map[string]string
+	HourlyMax            int64
+	WeekdayMax           int64
+	Recap                InsightsRecap
+	ActiveView           string // "live", "reports", "saved"
+	Reports              []database.InsightReportSummary
+	PinnedReports        []database.InsightReportSummary
+	SavedViews           []database.SavedInsightView
+	ActiveReport         *database.InsightReport
+	LatestReport         *database.InsightReportSummary
+	HasInsightsAPI       bool
+	ActiveFilterCount    int
+	ShowUnknownAlertBar  bool
+	UnknownEventsMessage string
 }
 
 type aliasRow struct {
@@ -377,120 +389,20 @@ type settingsBackupInfo struct {
 
 type settingsPage struct {
 	PageChrome
-	Models      []aliasRow
-	Machines    []aliasRow
-	Quotas      []settingsQuotaRow
-	Backup      settingsBackupInfo
-	Saved       bool
-	QuotaNotice string
-	Error       string
-	AuthMode    string
-	TokenSource string
-}
-
-type tokedexWhatIfRow struct {
-	ID                 string
-	DisplayName        string
-	Provider           string
-	Tier               string
-	Priced             bool
-	InputRate          *float64
-	CacheReadRate      *float64
-	OutputRate         *float64
-	InputEff           float64
-	CacheReadEff       float64
-	CacheWriteEff      float64
-	OutputEff          float64
-	InputRateAttr      string
-	CacheReadRateAttr  string
-	CacheWriteRateAttr string
-	OutputRateAttr     string
-	Cost               float64
-	CostLabel          string
-	Note               string
-	DetailURL          string
-}
-
-type catalogTier struct {
-	Name   string
-	Models []database.CatalogEntry
-}
-
-// catalogTierInfo is one legend row: a tier letter and what it means.
-type catalogTierInfo struct {
-	Name        string
-	Description string
-}
-
-// catalogTierDescriptions explains the bundled tier letters. Tiers are an
-// editorial grouping in catalog/models.yaml, not a measurement of quality,
-// and the legend copy says so explicitly so the page cannot imply otherwise.
-var catalogTierDescriptions = map[string]string{
-	"S":        "Frontier capability — the strongest fit for hard, long-running work.",
-	"A":        "Strong general-purpose models for most coding and analysis work.",
-	"B":        "Balanced everyday models; cheaper defaults for routine tasks.",
-	"C":        "Lightweight models for high-volume or simple jobs.",
-	"D":        "Minimal models; lowest cost, narrow use.",
-	"Unranked": "Not yet tiered; the catalog has no editorial ranking for this family.",
-}
-
-// catalogTierLegend builds one row per tier that actually has models, in the
-// catalog's tier order. A legend for an empty tier would be noise.
-func catalogTierLegend(tiers []catalogTier) []catalogTierInfo {
-	legend := make([]catalogTierInfo, 0, len(tiers))
-	for _, tier := range tiers {
-		description, ok := catalogTierDescriptions[tier.Name]
-		if !ok {
-			description = "Editorial tier from the bundled catalog."
-		}
-		legend = append(legend, catalogTierInfo{Name: tier.Name, Description: description})
-	}
-	return legend
-}
-
-// catalogProviders lists the distinct providers present in the rendered
-// tiers, sorted so the client-side provider filter keeps a stable order.
-func catalogProviders(tiers []catalogTier) []string {
-	seen := make(map[string]bool)
-	providers := make([]string, 0, len(tiers))
-	for _, tier := range tiers {
-		for _, model := range tier.Models {
-			if model.Provider == "" || seen[model.Provider] {
-				continue
-			}
-			seen[model.Provider] = true
-			providers = append(providers, model.Provider)
-		}
-	}
-	sort.Strings(providers)
-	return providers
-}
-
-type catalogPageData struct {
-	PageChrome
-	Tiers                  []catalogTier
-	TierLegend             []catalogTierInfo
-	Providers              []string
-	ModelCount             int
-	Uncataloged            []database.UncatalogedModel
-	ObservedTokens         int64
-	PricedTokens           int64
-	CatalogedUnknownTokens int64
-	UncatalogedModels      int
-	Recent30d              database.ComponentUsageTotals
-	WhatIfRows             []tokedexWhatIfRow
-	WhatIfByID             map[string]tokedexWhatIfRow
-	WhatIfHasUsage         bool
-}
-
-type tokedexDetailPageData struct {
-	PageChrome
-	Detail          database.TokedexModelDetail
-	ModelAliases    map[string]string
-	MachineAliases  map[string]string
-	AnalyticsURL    string
-	SessionsURL     string
-	WeeklyMaxTokens int64
+	Models        []aliasRow
+	Machines      []aliasRow
+	Quotas        []settingsQuotaRow
+	Subscriptions []settingsSubscriptionRow
+	Facets        database.AnalyticsFacets
+	TodayDate     string
+	AI            settingsAIView
+	Backup        settingsBackupInfo
+	Saved         bool
+	QuotaNotice   string
+	SubNotice     string
+	Error         string
+	AuthMode      string
+	TokenSource   string
 }
 
 type activeFilterPill struct {
@@ -2090,9 +2002,21 @@ func insightsViewURL(query database.AnalyticsQuery, dimension string) string {
 	return "/insights?" + analyticsQueryValues(query).Encode()
 }
 
-func insightsPeriodURL(query database.AnalyticsQuery, period string) string {
+func insightsViewTabURL(query database.AnalyticsQuery, view string) string {
+	v := analyticsQueryValues(query)
+	if view != "" && view != "live" {
+		v.Set("view", view)
+	}
+	return "/insights?" + v.Encode()
+}
+
+func insightsPeriodForViewURL(query database.AnalyticsQuery, view, period string) string {
 	query.Period = period
-	return insightsViewURL(query, query.Dimension)
+	v := analyticsQueryValues(query)
+	if view != "" && view != "live" {
+		v.Set("view", view)
+	}
+	return "/insights?" + v.Encode()
 }
 
 func insightBarPercent(value, maximum int64) float64 {
@@ -2402,14 +2326,59 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"analyticsChange":      analyticsChangeLabel,
 		"analyticsChangeClass": analyticsChangeClass,
 		"insightsURL":          insightsViewURL,
-		"insightsPeriodURL":    insightsPeriodURL,
-		"insightBar":           insightBarPercent,
-		"insightCoverage":      insightCoverage,
-		"insightRecapLabel":    insightRecapLabel,
-		"sessionDisplayName":   sessionDisplayName,
-		"copyID":               copyIDButton,
-		"copyIDScript":         func() template.HTML { return template.HTML(copyIDScript) },
-		"sortableHeader":       sortableHeader,
+		"insightsPeriodURL": func(query database.AnalyticsQuery, period string) string {
+			return insightsPeriodForViewURL(query, "", period)
+		},
+		"insightsPeriodViewURL": insightsPeriodForViewURL,
+		"insightsViewTabURL":    insightsViewTabURL,
+		"insightsReportURL":     insightsReportRedirectURL,
+		"savedViewHref":         savedViewHref,
+		"insightBar":            insightBarPercent,
+		"insightCoverage":       insightCoverage,
+		"insightRecapLabel":     insightRecapLabel,
+		"renderReportChart":     renderReportChartHTML,
+		"renderCacheSurvival":   renderForensicCacheSurvivalHTML,
+		"renderContextGrowth":   renderForensicContextGrowthHTML,
+		"hasCacheSurvival": func(f *database.InsightsForensics) bool {
+			return f != nil && (len(f.CacheSurvival.ByProvider) > 0 || len(f.CacheSurvival.Overall) > 0)
+		},
+		"hasSubscriptions": func(f *database.InsightsForensics) bool {
+			return f != nil && len(f.Subscriptions) > 0
+		},
+		"subBarWidth": func(mult float64) float64 {
+			if mult <= 0 {
+				return 2
+			}
+			pct := (mult / 10.0) * 100.0
+			if pct < 4 {
+				pct = 4
+			}
+			if pct > 100 {
+				pct = 100
+			}
+			return pct
+		},
+		"hasPricedProviders": func(f *database.InsightsForensics) bool {
+			if f == nil {
+				return false
+			}
+			for _, p := range f.ProviderEconomics {
+				if p.HasCost && p.APICostUSD > 0 {
+					return true
+				}
+			}
+			return false
+		},
+		"divFloat": func(a, b float64) float64 {
+			if b == 0 {
+				return 0
+			}
+			return a / b
+		},
+		"sessionDisplayName": sessionDisplayName,
+		"copyID":             copyIDButton,
+		"copyIDScript":       func() template.HTML { return template.HTML(copyIDScript) },
+		"sortableHeader":     sortableHeader,
 		"compactTokenValue": func(value *int64) string {
 			if value == nil {
 				return "Unknown"
@@ -2445,6 +2414,40 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 				return "Unknown"
 			}
 			return durationLabel(*value)
+		},
+		"sessionHasDuration": func(record database.SessionRecord) bool {
+			return record.DurationMS != nil || record.ActiveDurationMS != nil || (record.WallDurationMS != nil && *record.WallDurationMS > 0)
+		},
+		"sessionDurationDisplay": func(record database.SessionRecord) template.HTML {
+			switch {
+			case record.DurationMS != nil:
+				return template.HTML(template.HTMLEscapeString(durationLabel(*record.DurationMS)))
+			case record.ActiveDurationMS != nil:
+				return template.HTML(template.HTMLEscapeString(durationLabel(*record.ActiveDurationMS)) + `<span class="duration-kind"> active</span>`)
+			case record.WallDurationMS != nil && *record.WallDurationMS > 0:
+				return template.HTML(template.HTMLEscapeString(durationLabel(*record.WallDurationMS)) + `<span class="duration-kind"> span</span>`)
+			default:
+				return "Unknown"
+			}
+		},
+		"sessionDurationTitle": func(record database.SessionRecord) string {
+			switch {
+			case record.DurationMS != nil:
+				if record.Events == 1 {
+					return "Reported duration (1 event)"
+				}
+				return fmt.Sprintf("Reported duration across %s events", commas(record.Events))
+			case record.ActiveDurationMS != nil:
+				base := fmt.Sprintf("Reported active turn duration across %s of %s events", commas(record.DurationEvents), commas(record.Events))
+				if record.WallDurationMS != nil && *record.WallDurationMS > 0 {
+					return base + " · wall span " + durationLabel(*record.WallDurationMS)
+				}
+				return base
+			case record.WallDurationMS != nil && *record.WallDurationMS > 0:
+				return "Wall-clock span from first to last event (per-turn duration not reported)"
+			default:
+				return "Duration unavailable"
+			}
 		},
 		"priceValue": func(value *float64) string {
 			if value == nil {
@@ -2490,12 +2493,33 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"joinAdapters": func(values []string) string {
 			return strings.Join(values, " · ")
 		},
+		"adapterSummary": func(values []string) string {
+			switch len(values) {
+			case 0:
+				return "no adapters reported"
+			case 1:
+				return values[0]
+			default:
+				return fmt.Sprintf("%d adapters", len(values))
+			}
+		},
 		"glyphCell":    glyphCellClass,
 		"projectGlyph": glyphForProject,
 		"harnessGlyph": glyphForHarness,
 		"modelGlyph":   glyphForModel,
 		"machineGlyph": glyphForMachine,
-		"staticURL":    func(path string) string { return staticAssetURL(path, assetVersion) },
+		"providerIcon": func(provider, model string, size int) template.HTML {
+			return renderProviderIcon(provider, model, assetVersion, size)
+		},
+		"providerIconURL": func(provider, model string) string {
+			path := providerIconAssetPath(provider, model)
+			if path == "" {
+				return ""
+			}
+			return staticAssetURL(path, assetVersion)
+		},
+		"providerLabel": providerDisplayLabel,
+		"staticURL":     func(path string) string { return staticAssetURL(path, assetVersion) },
 		"assetPath": func(stage int) string {
 			return staticAssetURL("/static/tokemon/stage-"+twoDigits(stage)+".png", assetVersion)
 		},
@@ -2516,7 +2540,7 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		return nil, err
 	}
 	bgCtx, bgCancel := context.WithCancel(context.Background())
-	return &Server{
+	srv := &Server{
 		store:                store,
 		config:               config,
 		logger:               config.Logger,
@@ -2529,10 +2553,15 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		static:               http.FileServer(http.FS(staticFiles)),
 		assetVersion:         assetVersion,
 		recapProvider:        recap,
+		customRecapInjected:  recap != nil,
 		alerts:               newQuotaAlertState(config.AlertHTTPClient),
 		bgCtx:                bgCtx,
 		bgCancel:             bgCancel,
-	}, nil
+	}
+	if store != nil && srv.uiAIOverrideActive(context.Background()) {
+		srv.reloadInsightsAI(context.Background())
+	}
+	return srv, nil
 }
 
 func (s *Server) backgroundContext() context.Context {
@@ -2585,7 +2614,20 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /analytics", dashboard(http.HandlerFunc(s.analyticsPage)))
 	mux.Handle("GET /data", dashboard(http.HandlerFunc(s.analyticsPage)))
 	mux.Handle("GET /insights", dashboard(http.HandlerFunc(s.insightsPage)))
+	mux.Handle("POST /insights/reports/generate", s.withDeadline(s.config.ReportGenerateTimeout, s.dashboardAuth(http.HandlerFunc(s.insightsReportGeneratePage))))
+	mux.Handle("POST /insights/reports/{id}/pin", dashboard(http.HandlerFunc(s.insightsReportPinPage)))
+	mux.Handle("POST /insights/reports/{id}/delete", dashboard(http.HandlerFunc(s.insightsReportDeletePage)))
+	mux.Handle("POST /insights/views", dashboard(http.HandlerFunc(s.insightsSaveViewPage)))
+	mux.Handle("POST /insights/views/{id}/delete", dashboard(http.HandlerFunc(s.insightsDeleteViewPage)))
 	mux.Handle("GET /api/v1/insights", dashboard(http.HandlerFunc(s.insightsAPI)))
+	mux.Handle("GET /api/v1/insights/brief", dashboard(http.HandlerFunc(s.insightsBriefAPI)))
+	mux.Handle("GET /api/v1/insights/reports", dashboard(http.HandlerFunc(s.insightsReportsListAPI)))
+	mux.Handle("POST /api/v1/insights/reports", dashboard(http.HandlerFunc(s.insightsReportCreateAPI)))
+	mux.Handle("GET /api/v1/insights/reports/{id}", dashboard(http.HandlerFunc(s.insightsReportGetAPI)))
+	mux.Handle("DELETE /api/v1/insights/reports/{id}", dashboard(http.HandlerFunc(s.insightsReportDeleteAPI)))
+	mux.Handle("GET /api/v1/subscriptions", dashboard(http.HandlerFunc(s.subscriptionsListAPI)))
+	mux.Handle("POST /api/v1/subscriptions", dashboard(http.HandlerFunc(s.subscriptionUpsertAPI)))
+	mux.Handle("DELETE /api/v1/subscriptions/{id}", dashboard(http.HandlerFunc(s.subscriptionDeleteAPI)))
 	mux.Handle("GET /tokedex", dashboard(http.HandlerFunc(s.catalogPage)))
 	mux.Handle("GET /tokedex/{model...}", dashboard(http.HandlerFunc(s.tokedexDetailPage)))
 	mux.Handle("GET /catalog", dashboard(http.HandlerFunc(s.catalogPage)))
@@ -2596,6 +2638,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /settings/aliases", dashboard(http.HandlerFunc(s.settings)))
 	mux.Handle("POST /settings/aliases", dashboard(http.HandlerFunc(s.saveSettings)))
 	mux.Handle("POST /settings/quotas", dashboard(http.HandlerFunc(s.saveQuota)))
+	mux.Handle("POST /settings/subscriptions", dashboard(http.HandlerFunc(s.saveSubscription)))
+	mux.Handle("POST /settings/ai", dashboard(http.HandlerFunc(s.saveInsightsAI)))
 	mux.Handle("POST /api/v1/events/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingest)))
 	mux.Handle("POST /api/v1/agents/heartbeat", s.withDeadline(s.config.HeartbeatTimeout, http.HandlerFunc(s.heartbeat)))
 	mux.Handle("GET /api/v1/machines", dashboard(http.HandlerFunc(s.machines)))
@@ -3896,205 +3940,6 @@ func formatSubDollarCost(amount float64) string {
 	return fmt.Sprintf("$%.4f", amount)
 }
 
-func pricingHasKnownRates(pricing catalog.Pricing) bool {
-	return pricing.Mode == "standard" && pricing.InputPricePerMillion != nil && pricing.OutputPricePerMillion != nil
-}
-
-func catalogWhatIfEstimate(pricing catalog.Pricing, recent30d database.ComponentUsageTotals) (priced bool, inEff, crEff, cwEff, outEff, cost float64, note string) {
-	if !pricingHasKnownRates(pricing) {
-		return false, 0, 0, 0, 0, 0, ""
-	}
-	inEff = *pricing.InputPricePerMillion
-	outEff = *pricing.OutputPricePerMillion
-	crEff = inEff
-	cwEff = inEff
-	cacheFallback := false
-	if pricing.CacheReadPricePerMillion != nil {
-		crEff = *pricing.CacheReadPricePerMillion
-	} else if recent30d.CacheReadTokens > 0 {
-		cacheFallback = true
-	}
-	if pricing.CacheWritePricePerMillion != nil {
-		cwEff = *pricing.CacheWritePricePerMillion
-	} else if recent30d.CacheWriteTokens > 0 {
-		cacheFallback = true
-	}
-	if cacheFallback {
-		note = "cache @ input rate"
-	}
-	if recent30d.ComponentEvents > 0 {
-		cost = (float64(recent30d.InputTokens)*inEff +
-			float64(recent30d.CacheReadTokens)*crEff +
-			float64(recent30d.CacheWriteTokens)*cwEff +
-			float64(recent30d.OutputTokens)*outEff) / 1_000_000.0
-	}
-	return true, inEff, crEff, cwEff, outEff, cost, note
-}
-
-func (s *Server) catalogPage(w http.ResponseWriter, r *http.Request) {
-	if !s.config.EnableTokedex {
-		// The catalog UI is opt-in (TOKEMON_ENABLE_TOKEDEX, see
-		// docs/tokedex-roadmap.md): hide the route instead of rendering a
-		// page the release does not consider finished. The check runs after
-		// dashboard auth, so unauthenticated requests still see 401 and the
-		// read API (/api/v1/catalog) is unaffected.
-		http.NotFound(w, r)
-		return
-	}
-	snapshot, err := s.cachedCatalog(r.Context())
-	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	byTier := make(map[string][]database.CatalogEntry)
-	whatIfRows := make([]tokedexWhatIfRow, 0, len(snapshot.Models))
-	whatIfByID := make(map[string]tokedexWhatIfRow, len(snapshot.Models))
-	hasUsage := snapshot.Recent30d.ComponentEvents > 0
-	for _, model := range snapshot.Models {
-		priced, inEff, crEff, cwEff, outEff, cost, note := catalogWhatIfEstimate(model.Pricing, snapshot.Recent30d)
-		row := tokedexWhatIfRow{
-			ID:            model.ID,
-			DisplayName:   model.DisplayName,
-			Provider:      model.Provider,
-			Tier:          model.Tier,
-			Priced:        priced,
-			InputRate:     model.Pricing.InputPricePerMillion,
-			CacheReadRate: model.Pricing.CacheReadPricePerMillion,
-			OutputRate:    model.Pricing.OutputPricePerMillion,
-			InputEff:      inEff,
-			CacheReadEff:  crEff,
-			CacheWriteEff: cwEff,
-			OutputEff:     outEff,
-			Cost:          cost,
-			Note:          note,
-			DetailURL:     tokedexDetailURL(model.ID),
-		}
-		if priced {
-			row.InputRateAttr = strconv.FormatFloat(inEff, 'f', -1, 64)
-			row.CacheReadRateAttr = strconv.FormatFloat(crEff, 'f', -1, 64)
-			row.CacheWriteRateAttr = strconv.FormatFloat(cwEff, 'f', -1, 64)
-			row.OutputRateAttr = strconv.FormatFloat(outEff, 'f', -1, 64)
-			if hasUsage {
-				row.CostLabel = formatSubDollarCost(cost)
-			} else {
-				row.CostLabel = "—"
-			}
-		} else {
-			row.CostLabel = "Unknown"
-		}
-		byTier[model.Tier] = append(byTier[model.Tier], model)
-		whatIfRows = append(whatIfRows, row)
-		whatIfByID[model.ID] = row
-	}
-	sort.SliceStable(whatIfRows, func(i, j int) bool {
-		if whatIfRows[i].Priced != whatIfRows[j].Priced {
-			return whatIfRows[i].Priced
-		}
-		if whatIfRows[i].Priced && whatIfRows[i].Cost != whatIfRows[j].Cost {
-			return whatIfRows[i].Cost < whatIfRows[j].Cost
-		}
-		return whatIfRows[i].DisplayName < whatIfRows[j].DisplayName
-	})
-	page := catalogPageData{
-		PageChrome:             s.pageChrome("Tokemon · Tokedex", "tokedex", false),
-		Tiers:                  make([]catalogTier, 0, len(snapshot.Tiers)),
-		Uncataloged:            snapshot.Uncataloged,
-		ObservedTokens:         snapshot.ObservedTokens,
-		PricedTokens:           snapshot.PricedTokens,
-		CatalogedUnknownTokens: snapshot.CatalogedUnknownTokens,
-		UncatalogedModels:      snapshot.UncatalogedModels,
-		Recent30d:              snapshot.Recent30d,
-		WhatIfRows:             whatIfRows,
-		WhatIfByID:             whatIfByID,
-		WhatIfHasUsage:         hasUsage,
-	}
-	for _, tier := range snapshot.Tiers {
-		models := byTier[tier]
-		if len(models) == 0 {
-			continue
-		}
-		page.Tiers = append(page.Tiers, catalogTier{Name: tier, Models: models})
-	}
-	page.TierLegend = catalogTierLegend(page.Tiers)
-	page.Providers = catalogProviders(page.Tiers)
-	page.ModelCount = len(snapshot.Models) + len(snapshot.Uncataloged)
-	if err := s.template.ExecuteTemplate(w, "catalog", page); err != nil {
-		return
-	}
-}
-
-func containsBackslashOrControl(value string) bool {
-	for _, r := range value {
-		if r == '\\' || unicode.IsControl(r) {
-			return true
-		}
-	}
-	return false
-}
-
-func (s *Server) tokedexDetailPage(w http.ResponseWriter, r *http.Request) {
-	if !s.config.EnableTokedex {
-		http.NotFound(w, r)
-		return
-	}
-	modelID := strings.TrimSpace(r.PathValue("model"))
-	if modelID == "" || modelID == "." || modelID == ".." || len([]rune(modelID)) > usage.MaxModelLength || containsBackslashOrControl(modelID) {
-		http.NotFound(w, r)
-		return
-	}
-	started := time.Now()
-	detail, err := s.store.TokedexModelDetail(r.Context(), modelID)
-	s.metrics.observeDB(started)
-	if err != nil {
-		if errors.Is(err, database.ErrModelNotFound) {
-			http.NotFound(w, r)
-			return
-		}
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	started = time.Now()
-	aliases, err := s.store.DisplayAliases(r.Context())
-	s.metrics.observeDB(started)
-	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	modelAliases, machineAliases := aliasMaps(aliases)
-	var weeklyMax int64
-	for _, wk := range detail.WeeklyTrend {
-		if wk.Tokens > weeklyMax {
-			weeklyMax = wk.Tokens
-		}
-	}
-	var analyticsURL, sessionsURL string
-	if isDrillableBucket(detail.ID) {
-		analyticsURL = "/analytics?period=all&dimension=projects&model=" + url.QueryEscape(detail.ID)
-		sessionsURL = "/sessions?period=all&model=" + url.QueryEscape(detail.ID)
-	}
-	page := tokedexDetailPageData{
-		PageChrome:      s.pageChrome("Tokemon · "+detail.DisplayName, "tokedex", false),
-		Detail:          detail,
-		ModelAliases:    modelAliases,
-		MachineAliases:  machineAliases,
-		AnalyticsURL:    analyticsURL,
-		SessionsURL:     sessionsURL,
-		WeeklyMaxTokens: weeklyMax,
-	}
-	if err := s.template.ExecuteTemplate(w, "tokedex_detail", page); err != nil {
-		return
-	}
-}
-
 func (s *Server) sessionsPage(w http.ResponseWriter, r *http.Request) {
 	query := analyticsQueryFromRequest(r)
 	sort, dir := database.NormalizeSessionSort(r.URL.Query().Get("sort"), r.URL.Query().Get("dir"))
@@ -4287,11 +4132,17 @@ func (s *Server) analyticsAPI(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+func (s *Server) insightsAPIConfigured(ctx context.Context) bool {
+	cfg, _ := s.effectiveInsightsAIConfig(ctx)
+	return cfg.Enabled()
+}
+
 func (s *Server) insightsRecap(ctx context.Context, result database.Insights) InsightsRecap {
-	if s.recapProvider == nil {
+	provider := s.currentRecapProvider()
+	if provider == nil {
 		return InsightsRecap{Status: InsightsRecapDisabled}
 	}
-	text, err := s.recapProvider.Generate(ctx, result)
+	text, err := provider.Generate(ctx, result)
 	if err != nil || strings.TrimSpace(text) == "" {
 		return InsightsRecap{Status: InsightsRecapUnavailable}
 	}
@@ -4322,15 +4173,87 @@ func (s *Server) insightsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	modelAliases, machineAliases := aliasMaps(aliases)
+	reports, _ := s.store.ListInsightReports(r.Context(), 50)
+	savedViews, _ := s.store.ListSavedInsightViews(r.Context())
+	var pinnedReports []database.InsightReportSummary
+	for _, rep := range reports {
+		if rep.Pinned {
+			pinnedReports = append(pinnedReports, rep)
+		}
+	}
+	var latestReport *database.InsightReportSummary
+	if len(reports) > 0 {
+		cp := reports[0]
+		latestReport = &cp
+	}
+
+	requestedReportID := strings.TrimSpace(r.URL.Query().Get("report"))
+	activeView := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("view")))
+	switch activeView {
+	case "live", "reports", "saved":
+	default:
+		if requestedReportID != "" {
+			activeView = "reports"
+		} else {
+			activeView = "live"
+		}
+	}
+
+	var activeReport *database.InsightReport
+	if activeView == "reports" {
+		if requestedReportID != "" {
+			if loaded, loadErr := s.store.GetInsightReport(r.Context(), requestedReportID); loadErr == nil {
+				activeReport = &loaded
+			}
+		} else if len(reports) > 0 {
+			if loaded, loadErr := s.store.GetInsightReport(r.Context(), reports[0].ID); loadErr == nil {
+				activeReport = &loaded
+			}
+		}
+	}
+	activeFilters := 0
+	for _, v := range []string{result.Filter.Machine, result.Filter.Provider, result.Filter.Model, result.Filter.Tool} {
+		if strings.TrimSpace(v) != "" {
+			activeFilters++
+		}
+	}
+	unknownMsg := ""
+	showUnknownAlert := false
+	if result.DataQuality.UnknownEvents > 0 {
+		if result.DataQuality.UnknownEvents == 1 {
+			unknownMsg = "1 event has unknown token totals"
+		} else {
+			unknownMsg = commas(result.DataQuality.UnknownEvents) + " events have unknown token totals"
+		}
+		// Only show a prominent top alert when coverage drops below 95% or no
+		// events have totals; otherwise render quietly inside the quality bar.
+		if result.DataQuality.KnownEvents == 0 || result.DataQuality.EventCoverage < 0.95 {
+			showUnknownAlert = true
+		}
+	}
+	var recap InsightsRecap
+	if activeView == "live" {
+		recap = s.insightsRecap(r.Context(), result)
+	}
 	page := insightsPageData{
-		PageChrome:     s.pageChrome("Tokemon · Insights", "insights", false),
-		Insights:       result,
-		Facets:         facets,
-		ModelAliases:   modelAliases,
-		MachineAliases: machineAliases,
-		HourlyMax:      insightDistributionMax(result.Hourly),
-		WeekdayMax:     insightDistributionMax(result.Weekdays),
-		Recap:          s.insightsRecap(r.Context(), result),
+		PageChrome:           s.pageChrome("Tokemon · Insights", "insights", false),
+		Insights:             result,
+		Facets:               facets,
+		ModelAliases:         modelAliases,
+		MachineAliases:       machineAliases,
+		HourlyMax:            insightDistributionMax(result.Hourly),
+		WeekdayMax:           insightDistributionMax(result.Weekdays),
+		Recap:                recap,
+		ActiveView:           activeView,
+		Reports:              reports,
+		PinnedReports:        pinnedReports,
+		SavedViews:           savedViews,
+		ActiveReport:         activeReport,
+		LatestReport:         latestReport,
+		HasInsightsAPI:       s.insightsAPIConfigured(r.Context()),
+		ActiveFilterCount:    activeFilters,
+		ShowUnknownAlertBar:  showUnknownAlert,
+		UnknownEventsMessage: unknownMsg,
 	}
 	if err := s.template.ExecuteTemplate(w, "insights", page); err != nil {
 		return
@@ -4912,7 +4835,7 @@ func (s *Server) settingsBackupStatus() settingsBackupInfo {
 	}
 }
 
-func (s *Server) buildSettingsPage(ctx context.Context, saved bool, quotaNotice, errMsg string) (settingsPage, error) {
+func (s *Server) buildSettingsPage(ctx context.Context, saved bool, quotaNotice, subNotice, aiNotice, errMsg string) (settingsPage, error) {
 	started := time.Now()
 	result, err := s.overviewForSettings(ctx)
 	s.metrics.observeDB(started)
@@ -4932,27 +4855,41 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, quotaNotice,
 		return settingsPage{}, err
 	}
 	statuses := s.store.QuotaStatus(ctx, time.Now())
+	subs, _ := s.store.ListSubscriptions(ctx)
+	facets, _ := s.store.Facets(ctx)
+	todayDate := time.Now().In(s.store.Location()).Format("2006-01-02")
 	modelAliases, machineAliases := aliasMaps(aliases)
 	authMode, tokenSource := s.authSummary()
 	return settingsPage{
-		PageChrome:  s.pageChrome("Tokemon · Settings", "settings", false),
-		Models:      modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex),
-		Machines:    machineAliasRows(result.ByMachine, machineAliases),
-		Quotas:      settingsQuotaRows(configuredQuotas, statuses),
-		Backup:      s.settingsBackupStatus(),
-		Saved:       saved,
-		QuotaNotice: quotaNotice,
-		Error:       errMsg,
-		AuthMode:    authMode,
-		TokenSource: tokenSource,
+		PageChrome:    s.pageChrome("Tokemon · Settings", "settings", false),
+		Models:        modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex),
+		Machines:      machineAliasRows(result.ByMachine, machineAliases),
+		Quotas:        settingsQuotaRows(configuredQuotas, statuses),
+		Subscriptions: settingsSubscriptionRows(subs, todayDate),
+		Facets:        facets,
+		TodayDate:     todayDate,
+		AI:            s.settingsAIStatus(ctx, aiNotice, ""),
+		Backup:        s.settingsBackupStatus(),
+		Saved:         saved,
+		QuotaNotice:   quotaNotice,
+		SubNotice:     subNotice,
+		Error:         errMsg,
+		AuthMode:      authMode,
+		TokenSource:   tokenSource,
 	}, nil
 }
 
 func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
+	aiNotice := aiNoticeMessage(r.URL.Query().Get("ai_saved"))
+	if tested := strings.TrimSpace(r.URL.Query().Get("ai_tested")); tested != "" {
+		aiNotice = tested
+	}
 	page, err := s.buildSettingsPage(
 		r.Context(),
 		r.URL.Query().Get("saved") == "1",
 		quotaNoticeMessage(r.URL.Query().Get("quota_saved")),
+		subscriptionNoticeMessage(r.URL.Query().Get("sub_saved")),
+		aiNotice,
 		"",
 	)
 	if err != nil {
@@ -4968,7 +4905,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderSettingsError(w http.ResponseWriter, r *http.Request, status int, errMsg string) {
-	page, err := s.buildSettingsPage(r.Context(), false, "", errMsg)
+	page, err := s.buildSettingsPage(r.Context(), false, "", "", "", errMsg)
 	if err != nil {
 		writeAccessibleError(w, status, errMsg)
 		return

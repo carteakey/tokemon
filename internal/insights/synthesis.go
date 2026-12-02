@@ -24,7 +24,14 @@ const (
 	defaultBaseURL = "https://api.openai.com"
 	defaultModel   = "gpt-5.6-luna"
 
-	defaultTimeout  = 15 * time.Second
+	// APIModeAuto selects /v1/chat/completions for custom OpenAI-compatible /v1
+	// endpoints (or explicit /chat/completions URLs) and /v1/responses otherwise,
+	// falling back to /v1/chat/completions when /v1/responses is unsupported.
+	APIModeAuto            = "auto"
+	APIModeResponses       = "responses"
+	APIModeChatCompletions = "chat_completions"
+
+	defaultTimeout  = 25 * time.Second
 	defaultCacheTTL = 5 * time.Minute
 
 	maxPeriodLabel   = 120
@@ -128,16 +135,24 @@ const (
 	StatusUnavailable Status = "unavailable"
 )
 
-// Config controls the OpenAI Responses API client. A blank API key disables
-// network synthesis. HTTPClient is useful for tests and for callers with
-// custom transport policy; it is never persisted by this package.
+// Config controls the OpenAI Responses / OpenAI-compatible Chat Completions
+// client. A blank API key disables network synthesis for the default OpenAI
+// host; custom non-OpenAI compatible base URLs may operate with or without a
+// bearer key. HTTPClient is useful for tests and for callers with custom
+// transport policy; it is never persisted by this package.
 type Config struct {
 	BaseURL    string
 	Model      string
 	APIKey     string
+	APIMode    string
 	Timeout    time.Duration
 	CacheTTL   time.Duration
 	HTTPClient *http.Client
+}
+
+// Enabled reports whether Config can issue network synthesis requests.
+func (cfg Config) Enabled() bool {
+	return strings.TrimSpace(cfg.APIKey) != "" || isCustomBaseURL(cfg.BaseURL)
 }
 
 // Synthesizer is the narrow seam used by API/dashboard callers. A fake can
@@ -215,15 +230,17 @@ func StatusOf(err error) Status {
 	return StatusError
 }
 
-// Client is an in-memory, TTL-cached Responses API synthesizer. No input,
-// output, or API credential is written to disk.
+// Client is an in-memory, TTL-cached OpenAI / OpenAI-compatible synthesizer.
+// No input, output, or API credential is written to disk.
 type Client struct {
-	baseURL    string
-	model      string
-	apiKey     string
-	timeout    time.Duration
-	cacheTTL   time.Duration
-	httpClient *http.Client
+	baseURL       string
+	model         string
+	apiKey        string
+	apiMode       string
+	customBaseURL bool
+	timeout       time.Duration
+	cacheTTL      time.Duration
+	httpClient    *http.Client
 
 	mu    sync.Mutex
 	cache map[string]cacheEntry
@@ -236,7 +253,8 @@ type cacheEntry struct {
 
 // New constructs an optional synthesizer. It does not make a network request.
 func New(cfg Config) *Client {
-	base := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	rawBase := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	base := rawBase
 	if base == "" {
 		base = defaultBaseURL
 	}
@@ -253,13 +271,15 @@ func New(cfg Config) *Client {
 		ttl = defaultCacheTTL
 	}
 	return &Client{
-		baseURL:    base,
-		model:      model,
-		apiKey:     strings.TrimSpace(cfg.APIKey),
-		timeout:    timeout,
-		cacheTTL:   ttl,
-		httpClient: cfg.HTTPClient,
-		cache:      make(map[string]cacheEntry),
+		baseURL:       base,
+		model:         model,
+		apiKey:        strings.TrimSpace(cfg.APIKey),
+		apiMode:       strings.TrimSpace(cfg.APIMode),
+		customBaseURL: isCustomBaseURL(rawBase),
+		timeout:       timeout,
+		cacheTTL:      ttl,
+		httpClient:    cfg.HTTPClient,
+		cache:         make(map[string]cacheEntry),
 	}
 }
 
@@ -269,7 +289,7 @@ func Disabled() *Client { return New(Config{}) }
 
 // Status reports configuration state without making a request.
 func (c *Client) Status() Status {
-	if c == nil || c.apiKey == "" {
+	if c == nil || (!c.customBaseURL && c.apiKey == "") {
 		return StatusDisabled
 	}
 	if c.invalidConfiguration() {
@@ -307,7 +327,7 @@ func (c *Client) Synthesize(ctx context.Context, input Input) (Output, error) {
 
 // SynthesizeResult is the status-aware form of Synthesize.
 func (c *Client) SynthesizeResult(ctx context.Context, input Input) Result {
-	if c == nil || c.apiKey == "" {
+	if c == nil || (!c.customBaseURL && c.apiKey == "") {
 		return Result{Status: StatusDisabled, Fallback: true, Err: &SynthesisError{Status: StatusDisabled, Err: ErrDisabled}}
 	}
 	if c.invalidConfiguration() {
@@ -372,11 +392,85 @@ func inputHash(input Input) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func (c *Client) request(ctx context.Context, input Input) (Output, Status, error) {
-	body, err := buildRequestBody(c.model, input)
-	if err != nil {
-		return Output{}, StatusInvalid, err
+func isCustomBaseURL(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
 	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Host == "" {
+		return true
+	}
+	return !strings.EqualFold(u.Hostname(), "api.openai.com")
+}
+
+func resolveEndpointMode(baseURL, mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "chat", "chat_completions", "chat-completions":
+		return APIModeChatCompletions
+	case "responses":
+		return APIModeResponses
+	}
+	trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if strings.HasSuffix(trimmed, "/chat/completions") {
+		return APIModeChatCompletions
+	}
+	if strings.HasSuffix(trimmed, "/responses") {
+		return APIModeResponses
+	}
+	if strings.HasSuffix(trimmed, "/v1") && isCustomBaseURL(trimmed) {
+		return APIModeChatCompletions
+	}
+	return APIModeResponses
+}
+
+func allowsAutoFallback(mode string) bool {
+	m := strings.ToLower(strings.TrimSpace(mode))
+	return m == "" || m == APIModeAuto
+}
+
+func buildEndpointURL(baseURL, mode string) string {
+	trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if trimmed == "" {
+		trimmed = defaultBaseURL
+	}
+	if mode == APIModeChatCompletions {
+		if strings.HasSuffix(trimmed, "/chat/completions") {
+			return trimmed
+		}
+		if strings.HasSuffix(trimmed, "/responses") {
+			trimmed = strings.TrimSuffix(trimmed, "/responses")
+			return trimmed + "/chat/completions"
+		}
+		if strings.HasSuffix(trimmed, "/v1") {
+			return trimmed + "/chat/completions"
+		}
+		return trimmed + "/v1/chat/completions"
+	}
+	if strings.HasSuffix(trimmed, "/responses") {
+		return trimmed
+	}
+	if strings.HasSuffix(trimmed, "/chat/completions") {
+		trimmed = strings.TrimSuffix(trimmed, "/chat/completions")
+		return trimmed + "/responses"
+	}
+	if strings.HasSuffix(trimmed, "/v1") {
+		return trimmed + "/responses"
+	}
+	return trimmed + "/v1/responses"
+}
+
+func isEndpointUnsupportedStatus(statusCode int) bool {
+	return statusCode == http.StatusNotFound || statusCode == http.StatusMethodNotAllowed || statusCode == http.StatusNotImplemented
+}
+
+func setAuthHeader(req *http.Request, apiKey string) {
+	if key := strings.TrimSpace(apiKey); key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+}
+
+func (c *Client) request(ctx context.Context, input Input) (Output, Status, error) {
 	client := c.httpClient
 	if client == nil {
 		client = &http.Client{Timeout: c.timeout}
@@ -388,36 +482,100 @@ func (c *Client) request(ctx context.Context, input Input) (Output, Status, erro
 	var cancel context.CancelFunc
 	requestCtx, cancel = context.WithTimeout(requestCtx, c.timeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(requestCtx, http.MethodPost, c.baseURL+"/v1/responses", bytes.NewReader(body))
+
+	mode := resolveEndpointMode(c.baseURL, c.apiMode)
+	if mode == APIModeChatCompletions {
+		return c.requestChatCompletions(requestCtx, client, input)
+	}
+	output, status, statusCode, err := c.requestResponses(requestCtx, client, input)
+	if err != nil && allowsAutoFallback(c.apiMode) && isEndpointUnsupportedStatus(statusCode) {
+		return c.requestChatCompletions(requestCtx, client, input)
+	}
+	return output, status, err
+}
+
+func (c *Client) requestResponses(ctx context.Context, client *http.Client, input Input) (Output, Status, int, error) {
+	body, err := buildRequestBody(c.model, input)
 	if err != nil {
-		return Output{}, StatusUnavailable, err
+		return Output{}, StatusInvalid, 0, err
+	}
+	endpoint := buildEndpointURL(c.baseURL, APIModeResponses)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return Output{}, StatusUnavailable, 0, err
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("Authorization", "Bearer "+c.apiKey)
+	setAuthHeader(request, c.apiKey)
 	response, err := client.Do(request)
 	if err != nil {
-		if errors.Is(requestCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
-			return Output{}, StatusTimeout, err
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+			return Output{}, StatusTimeout, 0, err
 		}
-		return Output{}, StatusError, err
+		return Output{}, StatusError, 0, err
 	}
 	defer response.Body.Close()
 	responseBody, readErr := io.ReadAll(io.LimitReader(response.Body, maxHTTPBodyBytes+1))
 	if readErr != nil {
-		return Output{}, StatusError, readErr
+		return Output{}, StatusError, response.StatusCode, readErr
 	}
 	if len(responseBody) > maxHTTPBodyBytes {
-		return Output{}, StatusError, errors.New("responses API body exceeds size limit")
+		return Output{}, StatusError, response.StatusCode, errors.New("responses API body exceeds size limit")
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return Output{}, StatusError, fmt.Errorf("responses API returned %s: %s", response.Status, compactBody(responseBody))
+		return Output{}, StatusError, response.StatusCode, fmt.Errorf("responses API returned %s: %s", response.Status, compactBody(responseBody))
 	}
 	output, status, parseErr := parseResponse(responseBody, input.Evidence)
 	if parseErr != nil {
-		return Output{}, status, parseErr
+		return Output{}, status, response.StatusCode, parseErr
 	}
-	return output, StatusReady, nil
+	return output, StatusReady, response.StatusCode, nil
+}
+
+func (c *Client) requestChatCompletions(ctx context.Context, client *http.Client, input Input) (Output, Status, error) {
+	output, status, statusCode, err := c.doChatCompletions(ctx, client, input, true)
+	if err != nil && (statusCode == http.StatusBadRequest || statusCode == http.StatusUnprocessableEntity) {
+		output, status, _, err = c.doChatCompletions(ctx, client, input, false)
+	}
+	return output, status, err
+}
+
+func (c *Client) doChatCompletions(ctx context.Context, client *http.Client, input Input, includeSchema bool) (Output, Status, int, error) {
+	body, err := buildChatCompletionsBody(c.model, input, includeSchema)
+	if err != nil {
+		return Output{}, StatusInvalid, 0, err
+	}
+	endpoint := buildEndpointURL(c.baseURL, APIModeChatCompletions)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return Output{}, StatusUnavailable, 0, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "application/json")
+	setAuthHeader(request, c.apiKey)
+	response, err := client.Do(request)
+	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+			return Output{}, StatusTimeout, 0, err
+		}
+		return Output{}, StatusError, 0, err
+	}
+	defer response.Body.Close()
+	responseBody, readErr := io.ReadAll(io.LimitReader(response.Body, maxHTTPBodyBytes+1))
+	if readErr != nil {
+		return Output{}, StatusError, response.StatusCode, readErr
+	}
+	if len(responseBody) > maxHTTPBodyBytes {
+		return Output{}, StatusError, response.StatusCode, errors.New("chat completions API body exceeds size limit")
+	}
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return Output{}, StatusError, response.StatusCode, fmt.Errorf("chat completions API returned %s: %s", response.Status, compactBody(responseBody))
+	}
+	output, status, parseErr := parseChatCompletionsResponse(responseBody, input.Evidence)
+	if parseErr != nil {
+		return Output{}, status, response.StatusCode, parseErr
+	}
+	return output, StatusReady, response.StatusCode, nil
 }
 
 func compactBody(body []byte) string {
@@ -499,7 +657,7 @@ type promptEvidence struct {
 	Basis       string `json:"basis,omitempty"`
 }
 
-func buildRequestBody(model string, input Input) ([]byte, error) {
+func buildPromptCardJSON(input Input) ([]byte, error) {
 	card := promptCard{
 		PeriodLabel: input.PeriodLabel,
 		Timezone:    input.Timezone,
@@ -515,7 +673,11 @@ func buildRequestBody(model string, input Input) ([]byte, error) {
 	for index, evidence := range input.Evidence {
 		card.Evidence[index] = promptEvidence(evidence)
 	}
-	cardJSON, err := json.Marshal(card)
+	return json.Marshal(card)
+}
+
+func buildRequestBody(model string, input Input) ([]byte, error) {
+	cardJSON, err := buildPromptCardJSON(input)
 	if err != nil {
 		return nil, err
 	}
@@ -532,6 +694,40 @@ func buildRequestBody(model string, input Input) ([]byte, error) {
 		}},
 	}
 	return json.Marshal(body)
+}
+
+func buildChatCompletionsBody(model string, input Input, includeSchema bool) ([]byte, error) {
+	cardJSON, err := buildPromptCardJSON(input)
+	if err != nil {
+		return nil, err
+	}
+	payload := map[string]any{
+		"model":      model,
+		"max_tokens": 1500,
+		"messages": []map[string]string{
+			{
+				"role":    "system",
+				"content": "Create a concise aggregate insight. Return only valid JSON with exact keys title, summary, and evidence_ids. Use only supplied evidence IDs and repeat only numbers that appear verbatim in the supplied evidence observations or bases; do not introduce new numbers, percentages, or day counts. Never use the standalone word \"known\".",
+			},
+			{
+				"role":    "user",
+				"content": "Aggregate card:\n" + string(cardJSON),
+			},
+		},
+	}
+	if includeSchema {
+		payload["reasoning_effort"] = "low"
+		payload["response_format"] = map[string]any{
+			"type": "json_schema",
+			"json_schema": map[string]any{
+				"name":        "tokemon_insight",
+				"description": "A short aggregate-only insight with references to supplied evidence IDs.",
+				"strict":      true,
+				"schema":      outputSchema,
+			},
+		}
+	}
+	return json.Marshal(payload)
 }
 
 var sensitiveKeyPattern = regexp.MustCompile(`(?i)(?:^|["'{}\s,])(?:session|project|machine|provider|model|tool|timestamp|prompt|response|repository|repo|path|hostname|username|email|api[_-]?key|secret|credential|token[_-]?id)(?:["'{}\s_-]*:)`)
@@ -681,6 +877,63 @@ type responseEnvelope struct {
 	Error      json.RawMessage   `json:"error"`
 }
 
+type chatCompletionsEnvelope struct {
+	Choices []struct {
+		FinishReason string `json:"finish_reason"`
+		Message      struct {
+			Content any    `json:"content"`
+			Refusal string `json:"refusal"`
+		} `json:"message"`
+	} `json:"choices"`
+	Error json.RawMessage `json:"error"`
+}
+
+func extractChatMessageContent(raw any) string {
+	switch value := raw.(type) {
+	case string:
+		return strings.TrimSpace(value)
+	case []any:
+		var parts []string
+		for _, item := range value {
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			if text, ok := m["text"].(string); ok && strings.TrimSpace(text) != "" {
+				parts = append(parts, text)
+			}
+		}
+		return strings.TrimSpace(strings.Join(parts, "\n"))
+	default:
+		return ""
+	}
+}
+
+func parseChatCompletionsResponse(body []byte, evidence []Evidence) (Output, Status, error) {
+	var envelope chatCompletionsEnvelope
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return Output{}, StatusInvalid, fmt.Errorf("%w: response is not JSON: %v", ErrInvalidOutput, err)
+	}
+	if len(envelope.Error) > 0 && string(envelope.Error) != "null" {
+		return Output{}, StatusError, fmt.Errorf("chat completions API returned an error: %s", compactBody(envelope.Error))
+	}
+	if len(envelope.Choices) == 0 {
+		return Output{}, StatusInvalid, fmt.Errorf("%w: response contained no choices", ErrInvalidOutput)
+	}
+	choice := envelope.Choices[0]
+	if refusal := strings.TrimSpace(choice.Message.Refusal); refusal != "" {
+		return Output{}, StatusRefused, fmt.Errorf("%w: %s", ErrRefused, refusal)
+	}
+	text := extractChatMessageContent(choice.Message.Content)
+	if text == "" {
+		if strings.EqualFold(strings.TrimSpace(choice.FinishReason), "length") {
+			return Output{}, StatusError, errors.New("chat completions API truncated before producing content")
+		}
+		return Output{}, StatusInvalid, fmt.Errorf("%w: response did not contain message content", ErrInvalidOutput)
+	}
+	return decodeValidatedOutput(text, evidence)
+}
+
 func parseResponse(body []byte, evidence []Evidence) (Output, Status, error) {
 	var envelope responseEnvelope
 	if err := json.Unmarshal(body, &envelope); err != nil {
@@ -707,7 +960,11 @@ func parseResponse(body []byte, evidence []Evidence) (Output, Status, error) {
 	if text == "" {
 		return Output{}, StatusInvalid, fmt.Errorf("%w: response did not contain output text", ErrInvalidOutput)
 	}
-	text = stripJSONFence(text)
+	return decodeValidatedOutput(text, evidence)
+}
+
+func decodeValidatedOutput(text string, evidence []Evidence) (Output, Status, error) {
+	text = stripJSONFence(stripThinkBlocks(text))
 	var rawOutput map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(text), &rawOutput); err != nil {
 		return Output{}, StatusInvalid, fmt.Errorf("%w: %v", ErrInvalidOutput, err)
@@ -735,6 +992,12 @@ func parseResponse(body []byte, evidence []Evidence) (Output, Status, error) {
 		return Output{}, StatusInvalid, err
 	}
 	return output, StatusReady, nil
+}
+
+var thinkBlockPattern = regexp.MustCompile(`(?is)<think>.*?</think>`)
+
+func stripThinkBlocks(text string) string {
+	return strings.TrimSpace(thinkBlockPattern.ReplaceAllString(text, ""))
 }
 
 func stripJSONFence(text string) string {

@@ -1,0 +1,816 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/tokemon/tokemon/internal/database"
+	insightai "github.com/tokemon/tokemon/internal/insights"
+)
+
+// insightsBriefPayload is the strictly metadata-only telemetry dossier exposed
+// at GET /api/v1/insights/brief for local coding agents (Claude Code, Codex,
+// Antigravity) or API models to author custom visualization reports.
+type insightsBriefPayload struct {
+	SchemaVersion string            `json:"schema_version"`
+	GeneratedAt   string            `json:"generated_at"`
+	Insights      database.Insights `json:"insights"`
+	AuthorPrompt  string            `json:"author_prompt"`
+}
+
+func (s *Server) insightsBriefAPI(w http.ResponseWriter, r *http.Request) {
+	result, err := s.cachedInsights(r.Context(), analyticsQueryFromRequest(r))
+	if err != nil {
+		if clientGone(err) {
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "insights brief unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, insightsBriefPayload{
+		SchemaVersion: insightai.ReportSchemaVersion,
+		GeneratedAt:   time.Now().UTC().Format(time.RFC3339),
+		Insights:      result,
+		AuthorPrompt:  insightai.ReportAuthorPrompt,
+	})
+}
+
+func (s *Server) insightsReportsListAPI(w http.ResponseWriter, r *http.Request) {
+	reports, err := s.store.ListInsightReports(r.Context(), 50)
+	if err != nil {
+		if clientGone(err) {
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not list insight reports"})
+		return
+	}
+	if reports == nil {
+		reports = []database.InsightReportSummary{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reports": reports})
+}
+
+func (s *Server) insightsReportGetAPI(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	report, err := s.store.GetInsightReport(r.Context(), id)
+	if errors.Is(err, database.ErrReportNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "report not found"})
+		return
+	}
+	if err != nil {
+		if clientGone(err) {
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not load report"})
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+func (s *Server) requireAPIMutationOrigin(r *http.Request) bool {
+	// Bearer/Basic API clients are not ambient-cookie requests; cookie-backed
+	// browser mutations must pass same-origin verification.
+	if strings.TrimSpace(r.Header.Get("Authorization")) != "" {
+		return true
+	}
+	return s.validSettingsOrigin(r)
+}
+
+func (s *Server) insightsReportCreateAPI(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAPIMutationOrigin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-origin mutation rejected"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, insightai.MaxReportJSONBytes+16*1024)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "could not read request body"})
+		return
+	}
+	var envelope struct {
+		Generator string                `json:"generator"`
+		Model     string                `json:"model"`
+		Spec      *insightai.ReportSpec `json:"spec"`
+	}
+	var spec insightai.ReportSpec
+	var generator, model string
+	if err := json.Unmarshal(body, &envelope); err == nil && envelope.Spec != nil {
+		spec = *envelope.Spec
+		generator = envelope.Generator
+		model = envelope.Model
+	} else {
+		parsed, parseErr := insightai.ParseAndValidateReport(body)
+		if parseErr != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": parseErr.Error()})
+			return
+		}
+		spec = parsed
+		generator = strings.TrimSpace(r.Header.Get("X-Tokemon-Generator"))
+		model = strings.TrimSpace(r.Header.Get("X-Tokemon-Model"))
+	}
+	saved, err := s.store.SaveInsightReport(r.Context(), generator, model, spec)
+	if err != nil {
+		if errors.Is(err, insightai.ErrInvalidReport) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not save insight report"})
+		return
+	}
+	writeJSON(w, http.StatusCreated, saved)
+}
+
+func (s *Server) insightsReportDeleteAPI(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAPIMutationOrigin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-origin mutation rejected"})
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	err := s.store.DeleteInsightReport(r.Context(), id)
+	if errors.Is(err, database.ErrReportNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "report not found"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not delete report"})
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) insightsReportGeneratePage(w http.ResponseWriter, r *http.Request) {
+	reportTimeout := s.config.ReportGenerateTimeout
+	if reportTimeout <= 0 {
+		reportTimeout = DefaultReportGenerateTimeout
+	}
+	if rc := http.NewResponseController(w); rc != nil {
+		_ = rc.SetWriteDeadline(time.Now().Add(reportTimeout + 5*time.Second))
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	if err := r.ParseForm(); err != nil {
+		writeAccessibleError(w, http.StatusBadRequest, "Invalid report generation request.")
+		return
+	}
+	if !s.validSettingsOrigin(r) || !s.validCSRFToken(r.Form.Get("csrf_token")) {
+		writeAccessibleError(w, http.StatusForbidden, "The form could not be verified. Reload the page and try again.")
+		return
+	}
+	query := database.AnalyticsQuery{
+		Period:    strings.TrimSpace(r.Form.Get("period")),
+		Dimension: strings.TrimSpace(r.Form.Get("dimension")),
+		Machine:   strings.TrimSpace(r.Form.Get("machine")),
+		Provider:  strings.TrimSpace(r.Form.Get("provider")),
+		Model:     strings.TrimSpace(r.Form.Get("model")),
+		Tool:      strings.TrimSpace(r.Form.Get("tool")),
+	}
+	result, err := s.cachedInsights(r.Context(), query)
+	if err != nil {
+		writeAccessibleError(w, http.StatusInternalServerError, "Could not compute telemetry for the report.")
+		return
+	}
+
+	generator := "tokemon-forensics"
+	model := "deterministic"
+	var spec insightai.ReportSpec
+	mode := strings.ToLower(strings.TrimSpace(r.Form.Get("mode")))
+
+	aiCfg, _ := s.effectiveInsightsAIConfig(r.Context())
+	if mode != "baseline" && aiCfg.Enabled() {
+		briefBytes, marshalErr := json.Marshal(insightsBriefPayload{
+			SchemaVersion: insightai.ReportSchemaVersion,
+			GeneratedAt:   time.Now().UTC().Format(time.RFC3339),
+			Insights:      result,
+		})
+		if marshalErr == nil {
+			aiCtx, cancel := context.WithTimeout(r.Context(), reportTimeout)
+			aiSpec, aiErr := insightai.AuthorReportWithAPI(aiCtx, insightai.Config{
+				APIKey:  aiCfg.APIKey,
+				Model:   aiCfg.Model,
+				BaseURL: aiCfg.BaseURL,
+				APIMode: aiCfg.APIMode,
+				Timeout: reportTimeout,
+			}, briefBytes)
+			cancel()
+			if aiErr == nil {
+				spec = aiSpec
+				generator = "ai-agent-api"
+				model = aiCfg.Model
+				if model == "" {
+					model = "gpt-5.6-luna"
+				}
+			} else if s.logger != nil {
+				s.logger.Warn("insights_report_api_fallback", "error", aiErr.Error())
+			}
+		}
+	}
+	if spec.Title == "" {
+		spec = database.BuildBaselineForensicReport(result)
+	}
+	saved, err := s.store.SaveInsightReport(r.Context(), generator, model, spec)
+	if err != nil {
+		writeAccessibleError(w, http.StatusInternalServerError, "Could not store generated report.")
+		return
+	}
+	target := insightsReportRedirectURL(result.Filter, saved.ID)
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func (s *Server) insightsReportDeletePage(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
+	if err := r.ParseForm(); err != nil {
+		writeAccessibleError(w, http.StatusBadRequest, "Invalid delete request.")
+		return
+	}
+	if !s.validSettingsOrigin(r) || !s.validCSRFToken(r.Form.Get("csrf_token")) {
+		writeAccessibleError(w, http.StatusForbidden, "The form could not be verified. Reload the page and try again.")
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	_ = s.store.DeleteInsightReport(r.Context(), id)
+	period := strings.TrimSpace(r.Form.Get("period"))
+	if period == "" {
+		period = "30d"
+	}
+	http.Redirect(w, r, "/insights?view=reports&period="+url.QueryEscape(period), http.StatusSeeOther)
+}
+
+func insightsReportRedirectURL(filter database.AnalyticsQuery, reportID string) string {
+	v := url.Values{}
+	v.Set("view", "reports")
+	if filter.Period != "" {
+		v.Set("period", filter.Period)
+	}
+	if filter.Dimension != "" {
+		v.Set("dimension", filter.Dimension)
+	}
+	if filter.Machine != "" {
+		v.Set("machine", filter.Machine)
+	}
+	if filter.Provider != "" {
+		v.Set("provider", filter.Provider)
+	}
+	if filter.Model != "" {
+		v.Set("model", filter.Model)
+	}
+	if filter.Tool != "" {
+		v.Set("tool", filter.Tool)
+	}
+	if reportID != "" {
+		v.Set("report", reportID)
+	}
+	return "/insights?" + v.Encode()
+}
+
+// --- Native SVG/HTML Chart Renderers for Insights & Agent Reports ---
+
+func chartToneColor(tone string) string {
+	switch strings.ToLower(strings.TrimSpace(tone)) {
+	case "warm":
+		return "#d2a477"
+	case "blue":
+		return "#7fa7c5"
+	case "violet":
+		return "#a995d3"
+	case "danger":
+		return "#d88b7e"
+	case "muted":
+		return "#858b80"
+	default:
+		return "#9bbba0"
+	}
+}
+
+func formatChartValue(v float64, unit string) string {
+	switch unit {
+	case "%":
+		return fmt.Sprintf("%.1f%%", v)
+	case "USD", "$":
+		if math.Abs(v) >= 100 {
+			return fmt.Sprintf("$%.0f", v)
+		}
+		return fmt.Sprintf("$%.2f", v)
+	case "x", "×":
+		return fmt.Sprintf("%.1f×", v)
+	case "K":
+		if math.Abs(v) >= 100 {
+			return fmt.Sprintf("%.0fK", v)
+		}
+		return fmt.Sprintf("%.1fK", v)
+	case "M":
+		return fmt.Sprintf("%.1fM", v)
+	case "tokens":
+		return compact(int64(math.Round(v)))
+	default:
+		if math.Abs(v-math.Round(v)) < 0.05 {
+			return fmt.Sprintf("%.0f%s", v, unit)
+		}
+		return fmt.Sprintf("%.1f%s", v, unit)
+	}
+}
+
+func renderReportChartHTML(chart *insightai.ReportChart) template.HTML {
+	if chart == nil {
+		return ""
+	}
+	switch chart.Type {
+	case "line":
+		return renderLineChartHTML(chart)
+	case "bar":
+		return renderBarChartHTML(chart)
+	case "stacked_bar":
+		return renderStackedBarChartHTML(chart)
+	case "scatter":
+		return renderScatterChartHTML(chart)
+	case "heatmap":
+		return renderHeatmapChartHTML(chart)
+	case "table":
+		return renderTableChartHTML(chart)
+	default:
+		return ""
+	}
+}
+
+func renderLineChartHTML(chart *insightai.ReportChart) template.HTML {
+	if len(chart.Labels) == 0 || len(chart.Series) == 0 {
+		return ""
+	}
+	const (
+		width  = 660.0
+		height = 224.0
+		padL   = 48.0
+		padR   = 20.0
+		padT   = 18.0
+		padB   = 34.0
+	)
+	plotW := width - padL - padR
+	plotH := height - padT - padB
+
+	maxVal := 0.0
+	minVal := 0.0
+	if chart.Unit == "%" {
+		maxVal = 100.0
+	} else {
+		for _, s := range chart.Series {
+			for _, v := range s.Values {
+				if v != nil && *v > maxVal {
+					maxVal = *v
+				}
+				if v != nil && *v < minVal {
+					minVal = *v
+				}
+			}
+		}
+		if maxVal <= minVal {
+			maxVal = minVal + 10
+		}
+		maxVal *= 1.1
+	}
+
+	xFor := func(i int) float64 {
+		if len(chart.Labels) <= 1 {
+			return padL + plotW/2
+		}
+		return padL + (float64(i)/float64(len(chart.Labels)-1))*plotW
+	}
+	yFor := func(v float64) float64 {
+		ratio := (v - minVal) / (maxVal - minVal)
+		if ratio < 0 {
+			ratio = 0
+		}
+		if ratio > 1 {
+			ratio = 1
+		}
+		return padT + plotH*(1-ratio)
+	}
+
+	var b strings.Builder
+	b.WriteString(`<div class="viz-chart viz-line">`)
+	// Legend
+	b.WriteString(`<div class="viz-legend" aria-label="Chart legend">`)
+	for _, s := range chart.Series {
+		fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="viz-swatch" style="background:%s" aria-hidden="true"></i>%s</span>`,
+			chartToneColor(s.Tone), template.HTMLEscapeString(s.Name))
+	}
+	b.WriteString(`</div>`)
+
+	ariaTitle := chart.Title
+	if ariaTitle == "" {
+		ariaTitle = "Line chart"
+	}
+	fmt.Fprintf(&b, `<svg class="viz-svg" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s">`, width, height, template.HTMLEscapeString(ariaTitle))
+	// Gridlines & Y labels
+	for step := 0; step <= 4; step++ {
+		frac := float64(step) / 4.0
+		val := minVal + frac*(maxVal-minVal)
+		y := padT + plotH*(1-frac)
+		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#30352d" stroke-width="1"%s/>`,
+			padL, y, width-padR, y, map[bool]string{true: ` stroke-dasharray="3 3"`, false: ""}[step > 0])
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#a5ad9c" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			padL-7, y+3, template.HTMLEscapeString(formatChartValue(val, chart.Unit)))
+	}
+	// X labels
+	stepX := 1
+	if len(chart.Labels) > 10 {
+		stepX = (len(chart.Labels) + 7) / 8
+	}
+	for i, lbl := range chart.Labels {
+		if i%stepX != 0 && i != len(chart.Labels)-1 {
+			continue
+		}
+		x := xFor(i)
+		anchor := "middle"
+		if i == 0 {
+			anchor = "start"
+		} else if i == len(chart.Labels)-1 {
+			anchor = "end"
+		}
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a5ad9c" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			x, height-10, anchor, template.HTMLEscapeString(lbl))
+	}
+	// Polylines & dots
+	for _, s := range chart.Series {
+		color := chartToneColor(s.Tone)
+		var seg []string
+		flushSeg := func() {
+			if len(seg) >= 2 {
+				fmt.Fprintf(&b, `<polyline fill="none" stroke="%s" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="%s"/>`, color, strings.Join(seg, " "))
+			}
+			seg = seg[:0]
+		}
+		for i, v := range s.Values {
+			if v == nil {
+				flushSeg()
+				continue
+			}
+			x, y := xFor(i), yFor(*v)
+			seg = append(seg, fmt.Sprintf("%.1f,%.1f", x, y))
+		}
+		flushSeg()
+		for i, v := range s.Values {
+			if v == nil {
+				continue
+			}
+			x, y := xFor(i), yFor(*v)
+			tip := fmt.Sprintf("%s · %s: %s", s.Name, chart.Labels[i], formatChartValue(*v, chart.Unit))
+			fmt.Fprintf(&b, `<circle cx="%.1f" cy="%.1f" r="3.6" fill="%s" stroke="#171916" stroke-width="1.4"><title>%s</title></circle>`,
+				x, y, color, template.HTMLEscapeString(tip))
+		}
+	}
+	b.WriteString(`</svg>`)
+
+	// Accessible sr-only data table
+	b.WriteString(`<div class="sr-only"><table><caption>` + template.HTMLEscapeString(ariaTitle) + `</caption><thead><tr><th scope="col">Bucket</th>`)
+	for _, s := range chart.Series {
+		b.WriteString(`<th scope="col">` + template.HTMLEscapeString(s.Name) + `</th>`)
+	}
+	b.WriteString(`</tr></thead><tbody>`)
+	for i, lbl := range chart.Labels {
+		b.WriteString(`<tr><th scope="row">` + template.HTMLEscapeString(lbl) + `</th>`)
+		for _, s := range chart.Series {
+			cell := "—"
+			if i < len(s.Values) && s.Values[i] != nil {
+				cell = formatChartValue(*s.Values[i], chart.Unit)
+			}
+			b.WriteString(`<td>` + template.HTMLEscapeString(cell) + `</td>`)
+		}
+		b.WriteString(`</tr>`)
+	}
+	b.WriteString(`</tbody></table></div></div>`)
+	return template.HTML(b.String())
+}
+
+func renderBarChartHTML(chart *insightai.ReportChart) template.HTML {
+	if len(chart.Labels) == 0 || len(chart.Series) == 0 {
+		return ""
+	}
+	maxVal := 0.0
+	for _, s := range chart.Series {
+		for _, v := range s.Values {
+			if v != nil && *v > maxVal {
+				maxVal = *v
+			}
+		}
+	}
+	if maxVal <= 0 {
+		maxVal = 1
+	}
+
+	var b strings.Builder
+	b.WriteString(`<div class="viz-chart viz-bar">`)
+	if len(chart.Series) > 1 {
+		b.WriteString(`<div class="viz-legend" aria-label="Chart legend">`)
+		for _, s := range chart.Series {
+			fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="viz-swatch" style="background:%s" aria-hidden="true"></i>%s</span>`,
+				chartToneColor(s.Tone), template.HTMLEscapeString(s.Name))
+		}
+		b.WriteString(`</div>`)
+	}
+
+	if chart.Orientation == "horizontal" {
+		b.WriteString(`<div class="viz-hbars">`)
+		for i, lbl := range chart.Labels {
+			b.WriteString(`<div class="viz-hbar-group"><div class="viz-hbar-label">` + template.HTMLEscapeString(lbl) + `</div><div class="viz-hbar-tracks">`)
+			for _, s := range chart.Series {
+				if i >= len(s.Values) || s.Values[i] == nil {
+					continue
+				}
+				val := *s.Values[i]
+				pct := math.Max(1.5, math.Min(100, val*100/maxVal))
+				color := chartToneColor(s.Tone)
+				fmt.Fprintf(&b, `<div class="viz-hbar-row" title="%s · %s: %s"><span class="viz-hbar-track"><span class="viz-hbar-fill" style="width:%.1f%%;background:%s"></span></span><span class="viz-hbar-val">%s</span></div>`,
+					template.HTMLEscapeString(lbl), template.HTMLEscapeString(s.Name), template.HTMLEscapeString(formatChartValue(val, chart.Unit)),
+					pct, color, template.HTMLEscapeString(formatChartValue(val, chart.Unit)))
+			}
+			b.WriteString(`</div></div>`)
+		}
+		b.WriteString(`</div>`)
+	} else {
+		fmt.Fprintf(&b, `<div class="viz-vbars" style="--cols:%d">`, len(chart.Labels))
+		for i, lbl := range chart.Labels {
+			b.WriteString(`<div class="viz-vbar-col"><div class="viz-vbar-pair">`)
+			for _, s := range chart.Series {
+				val := 0.0
+				has := i < len(s.Values) && s.Values[i] != nil
+				if has {
+					val = *s.Values[i]
+				}
+				pct := 0.0
+				if has && val > 0 {
+					pct = math.Max(3, math.Min(100, val*100/maxVal))
+				}
+				color := chartToneColor(s.Tone)
+				valLabel := "—"
+				if has {
+					valLabel = formatChartValue(val, chart.Unit)
+				}
+				fmt.Fprintf(&b, `<div class="viz-vbar-slot" title="%s · %s: %s"><span class="viz-vbar-top">%s</span><span class="viz-vbar-bar" style="height:%.1f%%;background:%s"></span></div>`,
+					template.HTMLEscapeString(lbl), template.HTMLEscapeString(s.Name), template.HTMLEscapeString(valLabel),
+					template.HTMLEscapeString(valLabel), pct, color)
+			}
+			b.WriteString(`</div><span class="viz-vbar-lbl">` + template.HTMLEscapeString(lbl) + `</span></div>`)
+		}
+		b.WriteString(`</div>`)
+	}
+	b.WriteString(`</div>`)
+	return template.HTML(b.String())
+}
+
+func renderStackedBarChartHTML(chart *insightai.ReportChart) template.HTML {
+	if len(chart.Labels) == 0 || len(chart.Series) == 0 {
+		return ""
+	}
+	maxTotal := 0.0
+	totals := make([]float64, len(chart.Labels))
+	for i := range chart.Labels {
+		sum := 0.0
+		for _, s := range chart.Series {
+			if i < len(s.Values) && s.Values[i] != nil && *s.Values[i] > 0 {
+				sum += *s.Values[i]
+			}
+		}
+		totals[i] = sum
+		if sum > maxTotal {
+			maxTotal = sum
+		}
+	}
+	if maxTotal <= 0 {
+		maxTotal = 1
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="viz-chart viz-stacked"><div class="viz-legend" aria-label="Chart legend">`)
+	for _, s := range chart.Series {
+		fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="viz-swatch" style="background:%s" aria-hidden="true"></i>%s</span>`,
+			chartToneColor(s.Tone), template.HTMLEscapeString(s.Name))
+	}
+	b.WriteString(`</div><div class="viz-hbars">`)
+	for i, lbl := range chart.Labels {
+		b.WriteString(`<div class="viz-hbar-group"><div class="viz-hbar-label">` + template.HTMLEscapeString(lbl) + `</div><div class="viz-hbar-row"><span class="viz-stacked-track">`)
+		for _, s := range chart.Series {
+			if i >= len(s.Values) || s.Values[i] == nil || *s.Values[i] <= 0 {
+				continue
+			}
+			pct := (*s.Values[i] / maxTotal) * 100
+			fmt.Fprintf(&b, `<span class="viz-stacked-seg" style="width:%.2f%%;background:%s" title="%s · %s: %s"></span>`,
+				pct, chartToneColor(s.Tone), template.HTMLEscapeString(lbl), template.HTMLEscapeString(s.Name),
+				template.HTMLEscapeString(formatChartValue(*s.Values[i], chart.Unit)))
+		}
+		fmt.Fprintf(&b, `</span><span class="viz-hbar-val">%s</span></div></div>`, template.HTMLEscapeString(formatChartValue(totals[i], chart.Unit)))
+	}
+	b.WriteString(`</div></div>`)
+	return template.HTML(b.String())
+}
+
+func renderScatterChartHTML(chart *insightai.ReportChart) template.HTML {
+	if len(chart.Points) == 0 {
+		return ""
+	}
+	const (
+		width  = 660.0
+		height = 230.0
+		padL   = 52.0
+		padR   = 24.0
+		padT   = 18.0
+		padB   = 38.0
+	)
+	plotW := width - padL - padR
+	plotH := height - padT - padB
+	minX, maxX := chart.Points[0].X, chart.Points[0].X
+	minY, maxY := chart.Points[0].Y, chart.Points[0].Y
+	maxSize := 1.0
+	for _, p := range chart.Points {
+		if p.X < minX {
+			minX = p.X
+		}
+		if p.X > maxX {
+			maxX = p.X
+		}
+		if p.Y < minY {
+			minY = p.Y
+		}
+		if p.Y > maxY {
+			maxY = p.Y
+		}
+		if p.Size > maxSize {
+			maxSize = p.Size
+		}
+	}
+	if maxX <= minX {
+		maxX = minX + 1
+	}
+	if maxY <= minY {
+		maxY = minY + 1
+	}
+	var b strings.Builder
+	ariaTitle := chart.Title
+	if ariaTitle == "" {
+		ariaTitle = "Scatter chart"
+	}
+	fmt.Fprintf(&b, `<div class="viz-chart viz-scatter"><svg class="viz-svg" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s">`, width, height, template.HTMLEscapeString(ariaTitle))
+	for step := 0; step <= 4; step++ {
+		frac := float64(step) / 4.0
+		y := padT + plotH*(1-frac)
+		valY := minY + frac*(maxY-minY)
+		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#30352d" stroke-width="1" stroke-dasharray="3 3"/>`, padL, y, width-padR, y)
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#a5ad9c" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.1f</text>`, padL-7, y+3, valY)
+	}
+	if chart.XLabel != "" {
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" fill="#a5ad9c" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			padL+plotW/2, height-8, template.HTMLEscapeString(chart.XLabel))
+	}
+	for _, p := range chart.Points {
+		cx := padL + ((p.X-minX)/(maxX-minX))*plotW
+		cy := padT + plotH*(1-((p.Y-minY)/(maxY-minY)))
+		r := 5.0
+		if p.Size > 0 {
+			r = 4.5 + 8.5*math.Sqrt(p.Size/maxSize)
+		}
+		tip := fmt.Sprintf("%s (%.1f, %.1f)", p.Label, p.X, p.Y)
+		if p.Detail != "" {
+			tip += " · " + p.Detail
+		}
+		fmt.Fprintf(&b, `<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" fill-opacity="0.72" stroke="%s" stroke-width="1.5"><title>%s</title></circle>`,
+			cx, cy, r, chartToneColor(p.Tone), chartToneColor(p.Tone), template.HTMLEscapeString(tip))
+	}
+	b.WriteString(`</svg></div>`)
+	return template.HTML(b.String())
+}
+
+func renderHeatmapChartHTML(chart *insightai.ReportChart) template.HTML {
+	if len(chart.Labels) == 0 || len(chart.YLabels) == 0 {
+		return ""
+	}
+	maxVal := 0.0
+	for _, row := range chart.Rows {
+		for _, v := range row {
+			if v > maxVal {
+				maxVal = v
+			}
+		}
+	}
+	if maxVal <= 0 {
+		maxVal = 1
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="viz-chart viz-heatmap"><div class="table-scroll"><table class="viz-heat-table"><thead><tr><th scope="col"></th>`)
+	for _, lbl := range chart.Labels {
+		b.WriteString(`<th scope="col">` + template.HTMLEscapeString(lbl) + `</th>`)
+	}
+	b.WriteString(`</tr></thead><tbody>`)
+	for rIdx, yLbl := range chart.YLabels {
+		b.WriteString(`<tr><th scope="row">` + template.HTMLEscapeString(yLbl) + `</th>`)
+		for cIdx := range chart.Labels {
+			v := 0.0
+			if rIdx < len(chart.Rows) && cIdx < len(chart.Rows[rIdx]) {
+				v = chart.Rows[rIdx][cIdx]
+			}
+			alpha := 0.08 + 0.55*math.Max(0, math.Min(1, v/maxVal))
+			fmt.Fprintf(&b, `<td style="background:rgba(155,187,160,%.2f)">%s</td>`, alpha, template.HTMLEscapeString(formatChartValue(v, chart.Unit)))
+		}
+		b.WriteString(`</tr>`)
+	}
+	b.WriteString(`</tbody></table></div></div>`)
+	return template.HTML(b.String())
+}
+
+func renderTableChartHTML(chart *insightai.ReportChart) template.HTML {
+	if chart.Table == nil || len(chart.Table.Columns) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="viz-chart viz-table"><div class="table-scroll"><table class="forensic-table"><thead><tr>`)
+	for _, col := range chart.Table.Columns {
+		b.WriteString(`<th scope="col">` + template.HTMLEscapeString(col) + `</th>`)
+	}
+	b.WriteString(`</tr></thead><tbody>`)
+	for _, row := range chart.Table.Rows {
+		b.WriteString(`<tr>`)
+		for _, cell := range row {
+			cls := ""
+			if cell == "Unknown" || cell == "—" {
+				cls = ` class="unknown-value"`
+			}
+			b.WriteString(`<td` + cls + `>` + template.HTMLEscapeString(cell) + `</td>`)
+		}
+		b.WriteString(`</tr>`)
+	}
+	b.WriteString(`</tbody></table></div></div>`)
+	return template.HTML(b.String())
+}
+
+// renderForensicCacheSurvivalHTML turns live Store.InsightsForensics cache
+// survival data into the same crisp interactive SVG line chart format.
+func renderForensicCacheSurvivalHTML(report database.CacheSurvivalReport) template.HTML {
+	if len(report.ByProvider) == 0 && len(report.Overall) == 0 {
+		return ""
+	}
+	tones := []string{"sage", "warm", "blue", "violet"}
+	series := make([]insightai.ReportSeries, 0, len(report.ByProvider)+1)
+	if len(report.ByProvider) > 0 {
+		for i, ps := range report.ByProvider {
+			vals := make([]*float64, len(report.Buckets))
+			for j, pt := range ps.Points {
+				if pt.HasData && j < len(vals) {
+					v := pt.HitRate * 100
+					vals[j] = &v
+				}
+			}
+			series = append(series, insightai.ReportSeries{
+				Name:   ps.Provider,
+				Tone:   tones[i%len(tones)],
+				Values: vals,
+			})
+		}
+	} else {
+		vals := make([]*float64, len(report.Buckets))
+		for j, pt := range report.Overall {
+			if pt.HasData && j < len(vals) {
+				v := pt.HitRate * 100
+				vals[j] = &v
+			}
+		}
+		series = append(series, insightai.ReportSeries{
+			Name:   "All providers",
+			Tone:   "sage",
+			Values: vals,
+		})
+	}
+	return renderLineChartHTML(&insightai.ReportChart{
+		Type:   "line",
+		Title:  "Prompt cache hit rate by inter-turn idle gap",
+		Unit:   "%",
+		Labels: report.Buckets,
+		Series: series,
+	})
+}
+
+func renderForensicContextGrowthHTML(buckets []database.ContextDepthBucket) template.HTML {
+	if len(buckets) == 0 {
+		return ""
+	}
+	labels := make([]string, len(buckets))
+	promptK := make([]*float64, len(buckets))
+	for i, b := range buckets {
+		labels[i] = b.Label
+		v := float64(b.AvgPromptTokens) / 1000.0
+		promptK[i] = &v
+	}
+	return renderBarChartHTML(&insightai.ReportChart{
+		Type:        "bar",
+		Orientation: "vertical",
+		Title:       "Average prompt size (K tokens) by turn depth",
+		Unit:        "K",
+		Labels:      labels,
+		Series: []insightai.ReportSeries{
+			{Name: "Avg prompt (K)", Tone: "blue", Values: promptK},
+		},
+	})
+}

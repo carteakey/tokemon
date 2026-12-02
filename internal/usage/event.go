@@ -22,6 +22,7 @@ const (
 	MaxMachineIDLength    = 256
 	MaxSessionIDLength    = 256
 	MaxProjectLength      = 256
+	MaxAccountKeyLength   = 128
 	MaxProviderLength     = 128
 	MaxModelLength        = 256
 	MaxCanonicalLength    = 256
@@ -67,6 +68,7 @@ type Event struct {
 	MachineID        string         `json:"machine_id"`
 	SessionID        string         `json:"session_id,omitempty"`
 	Project          string         `json:"project,omitempty"`
+	AccountKey       string         `json:"account_key,omitempty"`
 	Provider         string         `json:"provider"`
 	Model            string         `json:"model"`
 	CanonicalModel   string         `json:"canonical_model,omitempty"`
@@ -120,6 +122,12 @@ func (e Event) validateAt(now time.Time) error {
 	}
 	if strings.ContainsAny(e.Project, `/\\`) {
 		return errors.New("project must be a label, not a filesystem path")
+	}
+	if err := validateText("account_key", e.AccountKey, MaxAccountKeyLength, false); err != nil {
+		return err
+	}
+	if strings.ContainsAny(e.AccountKey, `@/\\`) {
+		return errors.New("account_key must be an opaque label, not an email or filesystem path")
 	}
 	if err := validateText("provider", e.Provider, MaxProviderLength, true); err != nil {
 		return err
@@ -217,7 +225,7 @@ func SanitizeOutbound(event Event) Event {
 
 func validateText(name, value string, max int, allowWhitespace bool) error {
 	if strings.TrimSpace(value) == "" {
-		if name == "session_id" || name == "project" || name == "canonical_model" || name == "source.identity" {
+		if name == "session_id" || name == "project" || name == "account_key" || name == "canonical_model" || name == "source.identity" {
 			return nil
 		}
 		return fmt.Errorf("%s is required", name)

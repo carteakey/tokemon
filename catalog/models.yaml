@@ -434,11 +434,15 @@ models:
     provider: google
     display_name: Gemini 4 Neon
     aliases: [gemini-4-neon, gemini-4-neon-medium, gemini-4-neon-high, gemini-4-neon-xhigh, gemini-4-neon-tiered-high, google/gemini-4-neon]
+    tier: S
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
+      mode: standard
+      verified_at: 2026-11-27
       source: https://ai.google.dev/gemini-api/docs/pricing
+      input_per_million: 3
+      cached_input_per_million: 0.15
+      output_per_million: 15
 
   gemini-4-carbon:
     provider: google
@@ -447,18 +451,22 @@ models:
     pricing:
       currency: USD
       mode: unknown
-      verified_at: 2026-11-23
+      verified_at: 2026-11-27
       source: https://ai.google.dev/gemini-api/docs/pricing
 
   gemini-4-hydrogen:
     provider: google
     display_name: Gemini 4 Hydrogen
     aliases: [gemini-4-hydrogen, gemini-4-hydrogen-medium, gemini-4-hydrogen-high, gemini-4-hydrogen-tiered-high, google/gemini-4-hydrogen]
+    tier: A
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
+      mode: standard
+      verified_at: 2026-11-27
       source: https://ai.google.dev/gemini-api/docs/pricing
+      input_per_million: 1.5
+      cached_input_per_million: 0.075
+      output_per_million: 7.5
 
   gemini-4-argon:
     provider: google

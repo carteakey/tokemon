@@ -25,6 +25,8 @@ type SessionDetail struct {
 	LastSeen          string               `json:"last_seen"`
 	WallDurationMS    int64                `json:"wall_duration_ms"`
 	DurationMS        *int64               `json:"duration_ms,omitempty"`
+	ActiveDurationMS  *int64               `json:"active_duration_ms,omitempty"`
+	DurationEvents    int64                `json:"duration_events,omitempty"`
 	Machine           string               `json:"machine"`
 	Machines          []string             `json:"machines"`
 	Provider          string               `json:"provider"`
@@ -226,6 +228,8 @@ ORDER BY timestamp ASC, event_id ASC`, sessionID)
 	totSum := newNullableIntSum()
 	durSum := newNullableIntSum()
 	var (
+		activeDurSum  int64
+		durEvents     int64
 		hasCost       bool
 		costSum       float64
 		accuracy      usage.Accuracy
@@ -329,6 +333,10 @@ ORDER BY timestamp ASC, event_id ASC`, sessionID)
 		reasonSum.add(ev.ReasoningTokens)
 		totSum.add(ev.TotalTokens)
 		durSum.add(ev.DurationMS)
+		if ev.DurationMS != nil {
+			activeDurSum += *ev.DurationMS
+			durEvents++
+		}
 		if ev.Cost != nil {
 			hasCost = true
 			costSum += *ev.Cost
@@ -391,6 +399,11 @@ ORDER BY timestamp ASC, event_id ASC`, sessionID)
 	detail.ReasoningTokens = reasonSum.ptr()
 	detail.TotalTokens = totSum.ptr()
 	detail.DurationMS = durSum.ptr()
+	if durEvents > 0 {
+		v := activeDurSum
+		detail.ActiveDurationMS = &v
+		detail.DurationEvents = durEvents
+	}
 	if hasCost {
 		c := costSum
 		detail.Cost = &c

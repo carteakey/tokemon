@@ -661,11 +661,11 @@ func TestOverview_F1_T1_MultiMachineIsolation(t *testing.T) {
 	html := overviewWaitHTMLContains(t, client, s.BaseURL, "Heartbeat metadata only")
 
 	health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
-	boxASeg := overviewSectionBetween(t, health, "<td>host-alpha-one", "</tr>")
+	boxASeg := overviewSectionBetween(t, health, `data-machine="host-alpha-one"`, "</tr>")
 	if !strings.Contains(boxASeg, `class="source-health"`) || !strings.Contains(boxASeg, "read_failed") {
 		t.Fatalf("expected host-alpha-one to render grouped .source-health with read_failed; got %s", boxASeg)
 	}
-	boxBSeg := overviewSectionBetween(t, health, "<td>host-beta-two", "</tr>")
+	boxBSeg := overviewSectionBetween(t, health, `data-machine="host-beta-two"`, "</tr>")
 	if !strings.Contains(boxBSeg, "Heartbeat metadata only") {
 		t.Fatalf("expected host-beta-two to render Heartbeat metadata only; got %s", boxBSeg)
 	}

@@ -667,35 +667,42 @@ const refreshControlInvariantJS = `(() => {
 			problems.push('auto-refresh toggle has an unexpected label: ' + announcedName(toggle));
 		}
 	}
-	// Phone width renders both controls icon-only: the visible glyph replaces
-	// the text label, the announced name stays on aria-label, and the touch
-	// target grows to at least 32x32. The rules are scoped to the widths where
-	// the phone layout is active so the same invariant gates every viewport.
-	if (window.innerWidth <= 500) {
-		for (const control of [refresh, toggle]) {
-			if (!control) continue;
-			const box = control.getBoundingClientRect();
-			if (box.width < 32 || box.height < 32) {
-				problems.push(control.id + ' touch target is ' + Math.round(box.width) + 'x' + Math.round(box.height) + ', want at least 32x32');
-			}
-			const glyph = control.querySelector('.refresh-glyph');
-			const label = control.querySelector('.refresh-label');
-			if (!glyph || getComputedStyle(glyph).display === 'none') {
-				problems.push(control.id + ' has no visible icon glyph at phone width');
-			}
-			if (!label || getComputedStyle(label).display !== 'none') {
-				problems.push(control.id + ' still renders its text label at phone width; expected icon-only');
-			}
-			if (!announcedName(control)) {
-				problems.push(control.id + ' has no accessible name at phone width');
-			}
+	// All viewports render both refresh controls as uniform icon-only buttons:
+	// an inline SVG icon stays visible, the text label stays visually hidden,
+	// the accessible name stays on aria-label, and touch targets stay at least
+	// 32x32.
+	for (const control of [refresh, toggle]) {
+		if (!control) continue;
+		const box = control.getBoundingClientRect();
+		if (box.width < 32 || box.height < 32) {
+			problems.push(control.id + ' touch target is ' + Math.round(box.width) + 'x' + Math.round(box.height) + ', want at least 32x32');
 		}
-		if (toggle) {
-			const pressed = toggle.getAttribute('aria-pressed');
-			const want = pressed === 'true' ? '\u25B6' : '\u23F8';
-			const glyph = toggle.querySelector('.refresh-glyph');
-			if (!glyph || glyph.textContent !== want) {
-				problems.push('pause glyph at aria-pressed=' + pressed + ' is ' + (glyph ? glyph.textContent : 'none') + ', want ' + want);
+		const glyph = control.querySelector('.refresh-glyph');
+		const label = control.querySelector('.refresh-label');
+		if (!glyph || getComputedStyle(glyph).display === 'none' || !glyph.querySelector('svg')) {
+			problems.push(control.id + ' has no visible SVG icon glyph');
+		}
+		if (!label || getComputedStyle(label).display !== 'none') {
+			problems.push(control.id + ' still renders its visible text label; expected icon-only');
+		}
+		if (!announcedName(control)) {
+			problems.push(control.id + ' has no accessible name');
+		}
+	}
+	if (toggle) {
+		const pressed = toggle.getAttribute('aria-pressed') === 'true';
+		const pauseIcon = toggle.querySelector('.icon-pause');
+		const playIcon = toggle.querySelector('.icon-play');
+		if (!pauseIcon || !playIcon) {
+			problems.push('auto-refresh toggle missing pause/play SVG icons');
+		} else {
+			const pauseVisible = getComputedStyle(pauseIcon).display !== 'none';
+			const playVisible = getComputedStyle(playIcon).display !== 'none';
+			if (pressed && (!playVisible || pauseVisible)) {
+				problems.push('paused auto-refresh toggle did not swap to play icon');
+			}
+			if (!pressed && (!pauseVisible || playVisible)) {
+				problems.push('live auto-refresh toggle did not show pause icon');
 			}
 		}
 	}

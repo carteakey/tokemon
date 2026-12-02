@@ -1,0 +1,250 @@
+package database
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/tokemon/tokemon/internal/catalog"
+	insightai "github.com/tokemon/tokemon/internal/insights"
+	"github.com/tokemon/tokemon/internal/usage"
+)
+
+func TestDateBoundedSubscriptionsProrationAndAccountAttribution(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	now := time.Date(2026, 11, 27, 15, 0, 0, 0, time.UTC)
+
+	// Two sequential Anthropic subscriptions (plan downgrade over time),
+	// plus an API billing rule for OpenCode and an account-scoped Google plan.
+	_, err = store.UpsertSubscription(ctx, Subscription{
+		Label:       "Claude Max 20x",
+		Provider:    "anthropic",
+		Tool:        "claude-code",
+		BillingMode: BillingModeSubscription,
+		MonthlyUSD:  200,
+		BillingDay:  1,
+		StartDate:   "2026-10-01",
+		EndDate:     "2026-10-31",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.UpsertSubscription(ctx, Subscription{
+		Label:       "Claude Pro",
+		Provider:    "anthropic",
+		Tool:        "claude-code",
+		BillingMode: BillingModeSubscription,
+		MonthlyUSD:  20,
+		BillingDay:  1,
+		StartDate:   "2026-11-01",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.UpsertSubscription(ctx, Subscription{
+		Label:       "Anthropic Direct API",
+		Provider:    "anthropic",
+		Tool:        "opencode",
+		BillingMode: BillingModeAPI,
+		StartDate:   "2026-01-01",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.UpsertSubscription(ctx, Subscription{
+		Label:        "Google AI Personal",
+		Provider:     "google",
+		AccountLabel: "acct-personal",
+		BillingMode:  BillingModeSubscription,
+		MonthlyUSD:   20,
+		BillingDay:   15,
+		StartDate:    "2026-11-01",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	events := []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "sub-ev-oct-max",
+			Timestamp:     time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC),
+			MachineID:     "mac",
+			SessionID:     "s1",
+			Provider:      "anthropic",
+			Model:         "claude-opus-4-6",
+			Tool:          "claude-code",
+			InputTokens:   usage.Int64(100_000),
+			OutputTokens:  usage.Int64(50_000),
+			TotalTokens:   usage.Int64(150_000),
+			Cost:          usage.Float64(400.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "sub-ev-nov-pro",
+			Timestamp:     time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC),
+			MachineID:     "mac",
+			SessionID:     "s2",
+			Provider:      "anthropic",
+			Model:         "claude-sonnet-4-6",
+			Tool:          "claude-code",
+			InputTokens:   usage.Int64(100_000),
+			OutputTokens:  usage.Int64(50_000),
+			TotalTokens:   usage.Int64(150_000),
+			Cost:          usage.Float64(90.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "sub-ev-nov-api",
+			Timestamp:     time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC),
+			MachineID:     "mac",
+			SessionID:     "s3",
+			Provider:      "anthropic",
+			Model:         "claude-sonnet-4-6",
+			Tool:          "opencode",
+			InputTokens:   usage.Int64(50_000),
+			OutputTokens:  usage.Int64(10_000),
+			TotalTokens:   usage.Int64(60_000),
+			Cost:          usage.Float64(15.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "opencode", AdapterVersion: "1.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "sub-ev-google-personal",
+			Timestamp:     time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC),
+			MachineID:     "mac",
+			SessionID:     "s4",
+			AccountKey:    "acct-personal",
+			Provider:      "google",
+			Model:         "gemini-4-neon",
+			Tool:          "antigravity",
+			InputTokens:   usage.Int64(100_000),
+			OutputTokens:  usage.Int64(20_000),
+			TotalTokens:   usage.Int64(120_000),
+			Cost:          usage.Float64(120.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+	}
+	if _, err := store.Ingest(ctx, events); err != nil {
+		t.Fatal(err)
+	}
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "90d", Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ins.Forensics == nil || len(ins.Forensics.Subscriptions) != 4 {
+		t.Fatalf("expected 4 subscription ROI rows, got %+v", ins.Forensics)
+	}
+	byLabel := make(map[string]SubscriptionROI)
+	for _, row := range ins.Forensics.Subscriptions {
+		byLabel[row.Label] = row
+	}
+	octMax := byLabel["Claude Max 20x"]
+	if octMax.ActiveNow || octMax.APICostUSD != 400.0 || octMax.OverlapDays != 31 {
+		t.Fatalf("unexpected Oct Max row: %+v", octMax)
+	}
+	novPro := byLabel["Claude Pro"]
+	if !novPro.ActiveNow || novPro.APICostUSD != 90.0 || !novPro.HasCycleData || novPro.CycleAPICostUSD != 90.0 {
+		t.Fatalf("unexpected Nov Pro row: %+v", novPro)
+	}
+	directAPI := byLabel["Anthropic Direct API"]
+	if directAPI.BillingMode != BillingModeAPI || directAPI.APICostUSD != 15.0 || directAPI.ValueMultiplier != 1.0 {
+		t.Fatalf("unexpected API row: %+v", directAPI)
+	}
+	googleSub := byLabel["Google AI Personal"]
+	if googleSub.APICostUSD != 120.0 || !googleSub.HasMultiplier {
+		t.Fatalf("expected account_key-matched Google sub, got %+v", googleSub)
+	}
+}
+
+func TestPinnedReportsSavedViewsAndAISettingsPersistence(t *testing.T) {
+	store, err := Open(t.TempDir()+"/tokemon.db", catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+
+	mkSpec := func(title string) insightai.ReportSpec {
+		return insightai.ReportSpec{
+			SchemaVersion:    insightai.ReportSchemaVersion,
+			Title:            title,
+			Headline:         "Headline",
+			ExecutiveSummary: "Summary.",
+			Sections:         []insightai.ReportSection{{ID: "s1", Title: "Sec", Narrative: "Text."}},
+		}
+	}
+	first, err := store.SaveInsightReport(ctx, "antigravity", "gemini-4-neon", mkSpec("First Report"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	_, err = store.SaveInsightReport(ctx, "ai-agent-api", "inkling-2-mini", mkSpec("Second Report"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetInsightReportPinned(ctx, first.ID, true, "keep"); err != nil {
+		t.Fatal(err)
+	}
+	list, err := store.ListInsightReports(ctx, 10)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("ListInsightReports = %v, %v", list, err)
+	}
+	if list[0].ID != first.ID || !list[0].Pinned {
+		t.Fatalf("expected pinned report first, got %+v", list)
+	}
+
+	view, err := store.SaveInsightView(ctx, SavedInsightView{
+		Name: "Anthropic 30d", ViewMode: "live", Period: "30d", Provider: "anthropic",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	views, err := store.ListSavedInsightViews(ctx)
+	if err != nil || len(views) != 1 || views[0].ID != view.ID {
+		t.Fatalf("ListSavedInsightViews = %+v, %v", views, err)
+	}
+	if err := store.DeleteSavedInsightView(ctx, view.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	savedAI, err := store.SaveInsightsAISettings(ctx, "http://yeti-cachy.llama-alnair.ts.net:8080/v1", "inkling-2-mini", "chat_completions", "secret-key", true, false)
+	if err != nil || !savedAI.Configured || !savedAI.HasAPIKey || savedAI.APIKey != "secret-key" {
+		t.Fatalf("SaveInsightsAISettings = %+v, %v", savedAI, err)
+	}
+	// Updating model while leaving key blank preserves existing key.
+	savedAI, err = store.SaveInsightsAISettings(ctx, "http://yeti-cachy.llama-alnair.ts.net:8080/v1", "inkling-3", "auto", "", true, false)
+	if err != nil || savedAI.Model != "inkling-3" || savedAI.APIKey != "secret-key" {
+		t.Fatalf("expected key preserved: %+v, %v", savedAI, err)
+	}
+	// Clearing key works for keyless local endpoints.
+	savedAI, err = store.SaveInsightsAISettings(ctx, "http://localhost:11434/v1", "llama3", "auto", "", true, true)
+	if err != nil || savedAI.HasAPIKey || savedAI.APIKey != "" {
+		t.Fatalf("expected key cleared: %+v, %v", savedAI, err)
+	}
+	if err := store.ResetInsightsAISettings(ctx); err != nil {
+		t.Fatal(err)
+	}
+	afterReset, err := store.GetInsightsAISettings(ctx)
+	if err != nil || afterReset.Configured {
+		t.Fatalf("expected reset unconfigured: %+v, %v", afterReset, err)
+	}
+}

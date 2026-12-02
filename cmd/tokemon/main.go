@@ -88,6 +88,8 @@ func run(args []string) error {
 		return runCatalog(args[1:])
 	case "art":
 		return runArt(args[1:])
+	case "insights":
+		return runInsights(args[1:])
 	case "passwd":
 		return runPasswd(args[1:])
 	case "version":
@@ -229,14 +231,10 @@ func runServe(args []string) error {
 		return err
 	}
 	defer store.Close()
-	insightsAPIKey := configuredSecret(configValues, "TOKEMON_INSIGHTS_OPENAI_API_KEY")
+	insightsCfg := configuredInsightsConfig(configValues)
 	var insightsSynthesizer insightai.Synthesizer
-	if insightsAPIKey != "" {
-		insightsSynthesizer = insightai.New(insightai.Config{
-			APIKey:  insightsAPIKey,
-			Model:   configuredValue(configValues, "TOKEMON_INSIGHTS_OPENAI_MODEL"),
-			BaseURL: configuredValue(configValues, "TOKEMON_INSIGHTS_OPENAI_BASE_URL"),
-		})
+	if insightsCfg.Enabled() {
+		insightsSynthesizer = insightai.New(insightsCfg)
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	server, err := api.NewWithConfigAndInsightsAI(store, api.Config{
@@ -254,6 +252,10 @@ func runServe(args []string) error {
 		BackupRetention:        *backupRetention,
 		AlertWebhookURL:        *alertWebhookURL,
 		AlertNtfyURL:           *alertNtfyURL,
+		InsightsAPIKey:         insightsCfg.APIKey,
+		InsightsModel:          insightsCfg.Model,
+		InsightsBaseURL:        insightsCfg.BaseURL,
+		InsightsAPIMode:        insightsCfg.APIMode,
 		Logger:                 logger,
 	}, insightsSynthesizer)
 	if err != nil {
@@ -298,6 +300,31 @@ func configuredSecret(values map[string]string, name string) string {
 		return value
 	}
 	return values[name]
+}
+
+func configuredInsightsConfig(values map[string]string) insightai.Config {
+	apiKey := configuredSecret(values, "TOKEMON_INSIGHTS_OPENAI_API_KEY")
+	if apiKey == "" {
+		apiKey = configuredSecret(values, "TOKEMON_INSIGHTS_API_KEY")
+	}
+	model := configuredValue(values, "TOKEMON_INSIGHTS_OPENAI_MODEL")
+	if model == "" {
+		model = configuredValue(values, "TOKEMON_INSIGHTS_MODEL")
+	}
+	baseURL := configuredValue(values, "TOKEMON_INSIGHTS_OPENAI_BASE_URL")
+	if baseURL == "" {
+		baseURL = configuredValue(values, "TOKEMON_INSIGHTS_BASE_URL")
+	}
+	apiMode := configuredValue(values, "TOKEMON_INSIGHTS_OPENAI_API_MODE")
+	if apiMode == "" {
+		apiMode = configuredValue(values, "TOKEMON_INSIGHTS_API_MODE")
+	}
+	return insightai.Config{
+		APIKey:  apiKey,
+		Model:   model,
+		BaseURL: baseURL,
+		APIMode: apiMode,
+	}
 }
 
 // bcrypt only digests the first 72 bytes of a password — the algorithm's
@@ -1789,6 +1816,7 @@ Commands:
   discover    report supported local tool locations
   catalog     validate the model pricing catalog
   art         validate evolution art assets and manifest
+  insights    export telemetry briefs and publish agent visualization reports
   purge       delete events before a date
   backup      create, verify, or restore SQLite snapshots
 
@@ -1798,6 +1826,7 @@ Examples:
   tokemon status --short
   tokemon version
   tokemon import --database ./data/tokemon.db usage.jsonl
+  tokemon insights generate --runner claude --period 30d
   tokemon backup create --database ./data/tokemon.db --destination /mnt/off-host/tokemon
   tokemon backup verify /mnt/off-host/tokemon/tokemon-backup-v4-20260810T000000.000000000Z.db
   tokemon inspect usage.jsonl
