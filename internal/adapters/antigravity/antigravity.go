@@ -525,6 +525,10 @@ func decodeTrajectoryProject(data []byte) string {
 		return ""
 	}
 
+	if len(rawURI) >= 3 && ((rawURI[0] >= 'a' && rawURI[0] <= 'z') || (rawURI[0] >= 'A' && rawURI[0] <= 'Z')) && rawURI[1] == ':' && (rawURI[2] == '\\' || rawURI[2] == '/') {
+		return usage.ResolveProject(rawURI)
+	}
+
 	parsed, err := url.Parse(rawURI)
 	if err != nil {
 		return ""
@@ -532,10 +536,25 @@ func decodeTrajectoryProject(data []byte) string {
 	projectPath := rawURI
 	if strings.EqualFold(parsed.Scheme, "file") {
 		projectPath = parsed.Path
+		if projectPath == "" && parsed.Opaque != "" {
+			projectPath = parsed.Opaque
+		}
+		if parsed.Host != "" && !strings.EqualFold(parsed.Host, "localhost") {
+			if len(parsed.Host) == 2 && parsed.Host[1] == ':' {
+				projectPath = parsed.Host + projectPath
+			} else {
+				projectPath = "/" + parsed.Host + projectPath
+			}
+		}
+		if unescaped, err := url.PathUnescape(projectPath); err == nil {
+			projectPath = unescaped
+		}
 	} else if parsed.Scheme != "" {
 		return ""
+	} else if unescaped, err := url.PathUnescape(projectPath); err == nil {
+		projectPath = unescaped
 	}
-	return usage.NormalizeProject(projectPath)
+	return usage.ResolveProject(projectPath)
 }
 
 func (a *Adapter) rememberParse(path string, signature sourceSignature, identity string, cursor adapters.Cursor, result adapters.ParseResult, err error) (adapters.ParseResult, error) {

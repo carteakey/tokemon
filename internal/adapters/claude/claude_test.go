@@ -326,6 +326,50 @@ func TestClaudeProjectLabelPrefersCWDFallsBackToFolderSegment(t *testing.T) {
 	}
 }
 
+func TestClaudeProjectLabelResolvesWorktreesAndFiltersEphemeral(t *testing.T) {
+	root := t.TempDir()
+	repoDir := filepath.Join(root, "repos", "Orcherd")
+	wtAdmin := filepath.Join(repoDir, ".git", "worktrees", "neon1")
+	wtDir := filepath.Join(root, "seats", "neon1")
+	if err := os.MkdirAll(wtAdmin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtAdmin, "commondir"), []byte("../..\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(wtDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtDir, ".git"), []byte("gitdir: "+wtAdmin+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name       string
+		cwd        string
+		sourcePath string
+		want       string
+	}{
+		{"on-disk linked worktree cwd", wtDir, "/home/user/.claude/projects/-seats-neon1/session.jsonl", "orcherd"},
+		{"deleted wt cwd", "/home/kchauhan/repos/l3ms-wt/builder-a", "/home/user/.claude/projects/-home-kchauhan-repos-l3ms-wt-builder-a/session.jsonl", "l3ms"},
+		{"encoded wt fallback", "", "/home/user/.claude/projects/-home-kchauhan-repos-l3ms-wt-builder-a/session.jsonl", "l3ms"},
+		{"encoded orcherd wt fallback", "", "/home/user/.claude/projects/-home-kchauhan-repos-orcherd-wt-neon-review/session.jsonl", "orcherd"},
+		{"encoded cartebase wt fallback", "", "/home/user/.claude/projects/-home-kchauhan-repos-cartebase-wt-agent-trajectories/session.jsonl", "cartebase"},
+		{"encoded dot-worktrees fallback", "", "/home/user/.claude/projects/-Users-kchauhan-repos-tokemon--worktrees-slice-1/session.jsonl", "tokemon"},
+		{"encoded codex worktrees fallback", "", "/home/user/.claude/projects/-Users-kchauhan--codex-worktrees-9f8a-tokemon/session.jsonl", "tokemon"},
+		{"encoded orcherd worktrees fallback", "", "/home/user/.claude/projects/-Users-kchauhan--orcherd-worktrees-tokemon-w4/session.jsonl", "tokemon"},
+		{"ephemeral cwd does not fall back to folder", "/Users/kchauhan/draft-1f04e47d-073b-43d1-af53-5a6accb97a25", "/home/user/.claude/projects/-Users-kchauhan-draft-1f04e47d-073b-43d1-af53-5a6accb97a25/session.jsonl", ""},
+		{"ephemeral encoded draft fallback", "", "/home/user/.claude/projects/-Users-kchauhan-draft-1f04e47d-073b-43d1-af53-5a6accb97a25/session.jsonl", ""},
+		{"ephemeral encoded scratch fallback", "", "/home/user/.claude/projects/-tmp-scratch-2026-10-13-2ab3cc/session.jsonl", ""},
+		{"ephemeral encoded https fallback", "", "/home/user/.claude/projects/-Users-kchauhan-https-luna-amazon-ca-claims-home/session.jsonl", ""},
+	}
+	for _, tc := range cases {
+		if got := claudeProjectLabel(tc.cwd, tc.sourcePath); got != tc.want {
+			t.Errorf("%s: claudeProjectLabel(%q, %q) = %q, want %q", tc.name, tc.cwd, tc.sourcePath, got, tc.want)
+		}
+	}
+}
+
 // End to end: the label comes from the transcript cwd when present and from
 // the folder-segment fallback when the transcript never carries one. In both
 // cases every event of the session reports the same project.

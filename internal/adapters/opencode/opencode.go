@@ -199,7 +199,7 @@ ORDER BY time_created, id`)
 			Timestamp:        timestamp,
 			MachineID:        machineID,
 			SessionID:        normalizedSessionID,
-			Project:          usage.NormalizeProject(workingDirectory),
+			Project:          usage.ResolveProject(workingDirectory),
 			Provider:         provider,
 			Model:            model,
 			Tool:             "opencode",

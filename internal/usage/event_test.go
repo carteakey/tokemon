@@ -71,10 +71,15 @@ func TestValidateRejectsUnsafeValues(t *testing.T) {
 
 func TestNormalizeProjectDropsPathAndCase(t *testing.T) {
 	for input, want := range map[string]string{
-		"/Users/alice/repos/Carteakey.dev": `carteakey.dev`,
-		`C:\\Users\\alice\\repos\\TOKEMON`: `tokemon`,
-		"project-name":                     `project-name`,
-		"/":                                ``,
+		"/Users/alice/repos/Carteakey.dev":       `carteakey.dev`,
+		`C:\\Users\\alice\\repos\\TOKEMON`:       `tokemon`,
+		"project-name":                           `project-name`,
+		"/":                                      ``,
+		"/home/kchauhan/repos/l3ms-wt/builder-a": `l3ms`,
+		"/Users/kchauhan/.codex/worktrees/9f8a/tokemon": `tokemon`,
+		"draft-1f04e47d-073b-43d1-af53-5a6accb97a25":    ``,
+		"scratch-2026-10-13-2ab3cc":                     ``,
+		"https-luna-amazon-ca-claims-home":              ``,
 	} {
 		if got := NormalizeProject(input); got != want {
 			t.Errorf("NormalizeProject(%q) = %q, want %q", input, got, want)

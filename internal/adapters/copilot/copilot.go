@@ -158,7 +158,7 @@ func (a *Adapter) parseUncached(ctx context.Context, source adapters.Source, req
 				if normalized := usage.NormalizeSessionID(data.SessionID); normalized != "" {
 					sessionID = normalized
 				}
-				project = firstNonEmpty(project, usage.NormalizeProject(data.Context.CWD))
+				project = firstNonEmpty(project, usage.ResolveProject(data.Context.CWD))
 				if parsed, err := time.Parse(time.RFC3339Nano, data.StartTime); err == nil {
 					sessionStart = parsed
 				}
@@ -166,7 +166,7 @@ func (a *Adapter) parseUncached(ctx context.Context, source adapters.Source, req
 		case "session.context_changed":
 			var data contextChangedData
 			if err := json.Unmarshal(event.Data, &data); err == nil {
-				if normalized := usage.NormalizeProject(data.CWD); normalized != "" {
+				if normalized := usage.ResolveProject(data.CWD); normalized != "" {
 					project = normalized
 				}
 			}

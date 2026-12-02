@@ -411,18 +411,10 @@ func Int64(value int64) *int64 { return &value }
 
 func Float64(value float64) *float64 { return &value }
 
-// NormalizeProject reduces a working directory or explicit project label to a
-// case-insensitive basename. Full filesystem paths must never leave an agent.
+// NormalizeProject reduces a working directory, file:// URI, or explicit
+// project label to a case-insensitive, privacy-safe project name. It resolves
+// common worktree container patterns purely from the string and drops
+// ephemeral/non-project labels. Full filesystem paths must never leave an agent.
 func NormalizeProject(value string) string {
-	value = strings.TrimSpace(strings.ReplaceAll(value, "\\", "/"))
-	value = strings.TrimRight(value, "/")
-	if value == "" {
-		return ""
-	}
-	parts := strings.Split(value, "/")
-	name := strings.TrimSpace(parts[len(parts)-1])
-	if name == "" || name == "." || name == ".." {
-		return ""
-	}
-	return strings.ToLower(name)
+	return normalizeProject(value)
 }

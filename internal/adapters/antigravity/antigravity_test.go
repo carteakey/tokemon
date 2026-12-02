@@ -241,6 +241,41 @@ func TestDecodeTrajectoryProjectNormalizesFileURI(t *testing.T) {
 	if project := decodeTrajectoryProject(fixtureTrajectoryMetadata()); project != "carteakey.dev" {
 		t.Fatalf("project = %q, want carteakey.dev", project)
 	}
+
+	root := t.TempDir()
+	repoDir := filepath.Join(root, "repos", "Tokemon")
+	wtAdmin := filepath.Join(repoDir, ".git", "worktrees", "w4")
+	wtDir := filepath.Join(root, "seats", "w4")
+	if err := os.MkdirAll(wtAdmin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtAdmin, "commondir"), []byte("../..\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(wtDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtDir, ".git"), []byte("gitdir: "+wtAdmin+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		uri  string
+		want string
+	}{
+		{"file:///home/kchauhan/repos/l3ms-wt/builder-a", "l3ms"},
+		{"file:///Users/alice/repos/My%20Project", "my project"},
+		{"file:///home/kchauhan/repos/orcherd-wt/neon%20review", "orcherd"},
+		{"file://" + filepath.ToSlash(wtDir), "tokemon"},
+		{"file:///Users/alice/draft-1f04e47d-073b-43d1-af53-5a6accb97a25", ""},
+		{"https://luna.amazon.ca/claims/home", ""},
+	}
+	for _, tc := range cases {
+		blob := message(bytesField(1, bytesField(1, []byte(tc.uri))))
+		if got := decodeTrajectoryProject(blob); got != tc.want {
+			t.Errorf("decodeTrajectoryProject(%q) = %q, want %q", tc.uri, got, tc.want)
+		}
+	}
 }
 
 func TestParseSkipsUnchangedDatabase(t *testing.T) {

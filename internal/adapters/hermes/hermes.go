@@ -219,7 +219,7 @@ func (a *Adapter) parseUncached(ctx context.Context, path, machineID, identity, 
 		}
 		result.Events = append(result.Events, a.event(
 			machineID, identity, "session-residual", session.id,
-			timestamp, usage.NormalizeProject(session.cwd), session.provider,
+			timestamp, usage.ResolveProject(session.cwd), session.provider,
 			session.model, residual, estimated, actual,
 		))
 	}
@@ -320,7 +320,7 @@ ORDER BY u.session_id, u.model, 3, 4, 5, 6`
 		rowKey := strings.Join([]string{model, provider, baseURL, billingMode, task}, "\x00")
 		events = append(events, a.event(
 			machineID, identity, rowKey, sessionID, timestamp,
-			usage.NormalizeProject(cwd), provider, model, tokens, estimated, actual,
+			usage.ResolveProject(cwd), provider, model, tokens, estimated, actual,
 		))
 		current := attributed[sessionID]
 		current.input += tokens.input

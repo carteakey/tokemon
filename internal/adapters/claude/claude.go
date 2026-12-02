@@ -51,15 +51,69 @@ func (a *Adapter) Capabilities() adapters.Capabilities {
 }
 
 // claudeProjectLabel returns the project label for one event: the transcript
-// record's cwd normalized like every other adapter. Transcripts that never
-// carry a cwd fall back to the last dash-segment of the encoded
-// ~/.claude/projects folder — a privacy-safe hint that never exposes the full
-// encoded path — or to empty, which the dashboard buckets as Unknown project.
+// record's cwd resolved like every other adapter. Transcripts that never carry
+// a cwd fall back to extracting the project from the encoded ~/.claude/projects
+// folder — recognizing encoded worktree container patterns and ephemeral labels
+// before falling back to the last dash-segment, a privacy-safe hint that never
+// exposes the full encoded path — or to empty, which the dashboard buckets as
+// Unknown project.
 func claudeProjectLabel(cwd, sourcePath string) string {
-	if label := usage.NormalizeProject(cwd); label != "" {
-		return label
+	if strings.TrimSpace(cwd) != "" {
+		return usage.ResolveProject(cwd)
 	}
-	folder := strings.TrimLeft(filepath.Base(filepath.Dir(sourcePath)), "-")
+	return claudeEncodedFolderProject(filepath.Base(filepath.Dir(sourcePath)))
+}
+
+func claudeEncodedFolderProject(rawFolder string) string {
+	folder := strings.TrimLeft(strings.TrimSpace(rawFolder), "-")
+	if folder == "" {
+		return ""
+	}
+	lower := strings.ToLower(folder)
+
+	for _, marker := range []string{"--codex-worktrees-", "-codex-worktrees-"} {
+		if idx := strings.Index(lower, marker); idx >= 0 {
+			rest := strings.TrimLeft(folder[idx+len(marker):], "-")
+			if dash := strings.Index(rest, "-"); dash >= 0 {
+				return usage.NormalizeProject(rest[dash+1:])
+			}
+			return ""
+		}
+	}
+
+	for _, marker := range []string{"--orcherd-worktrees-", "-orcherd-worktrees-"} {
+		if idx := strings.Index(lower, marker); idx >= 0 {
+			rest := strings.TrimLeft(folder[idx+len(marker):], "-")
+			if dash := strings.Index(rest, "-"); dash >= 0 {
+				rest = rest[:dash]
+			}
+			return usage.NormalizeProject(rest)
+		}
+	}
+
+	for _, marker := range []string{"--git-worktrees-", "--worktrees-", "-worktrees-", "-worktree-", "-wt-", "_worktrees-", "_worktree-", "_wt-"} {
+		if idx := strings.Index(lower, marker); idx > 0 {
+			before := strings.TrimRight(folder[:idx], "-")
+			if dash := strings.LastIndex(before, "-"); dash >= 0 {
+				before = before[dash+1:]
+			}
+			if label := usage.NormalizeProject(before); label != "" {
+				return label
+			}
+		}
+	}
+
+	for _, prefix := range []string{"draft-", "scratch-", "https-", "http-"} {
+		if strings.HasPrefix(lower, prefix) && usage.NormalizeProject(folder) == "" {
+			return ""
+		}
+		if idx := strings.LastIndex(lower, "-"+prefix); idx >= 0 {
+			if usage.NormalizeProject(folder[idx+1:]) == "" {
+				return ""
+			}
+		}
+	}
+
 	if dash := strings.LastIndex(folder, "-"); dash >= 0 {
 		folder = folder[dash+1:]
 	}

@@ -124,7 +124,7 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 	}
 
 	sessionID := usage.NormalizeSessionID(firstNonEmpty(header.ID, header.SessionID, header.SessionIDAlt, sessionIDFromPath(source.Path)))
-	project := usage.NormalizeProject(header.CWD)
+	project := usage.ResolveProject(header.CWD)
 	reader := bufio.NewReaderSize(file, 64*1024)
 	position := offset
 	var events []usage.Event
@@ -196,8 +196,8 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 
 		currentSessionID := usage.NormalizeSessionID(firstNonEmpty(record.SessionID, record.SessionIDAlt, sessionID))
 		currentProject := firstNonEmpty(
-			usage.NormalizeProject(record.CWD),
-			usage.NormalizeProject(record.Message.CWD),
+			usage.ResolveProject(record.CWD),
+			usage.ResolveProject(record.Message.CWD),
 			project,
 		)
 		provider := firstNonEmpty(record.Message.Provider, record.Provider, "unknown")

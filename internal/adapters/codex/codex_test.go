@@ -1274,6 +1274,118 @@ func TestSimultaneousJSONLAndZstdWithShiftedLinesZeroDoubleCount(t *testing.T) {
 	}
 }
 
+func TestParseResolvesGitWorktreeAndFiltersEphemeralProjects(t *testing.T) {
+	home := t.TempDir()
+
+	// Real on-disk linked worktree under a non-*-wt directory.
+	repoDir := filepath.Join(home, "repos", "Tokemon")
+	wtAdmin := filepath.Join(repoDir, ".git", "worktrees", "w4")
+	wtDir := filepath.Join(home, "seats", "w4")
+	if err := os.MkdirAll(wtAdmin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtAdmin, "commondir"), []byte("../..\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(wtDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtDir, ".git"), []byte("gitdir: "+wtAdmin+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Session log with on-disk worktree CWD and deleted worktree turn CWD.
+	sessionRoot := filepath.Join(home, ".codex", "sessions", "2026", "12", "02")
+	if err := os.MkdirAll(sessionRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wtJSON, err := json.Marshal(wtDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := strings.Join([]string{
+		`{"timestamp":"2026-12-02T12:00:00Z","type":"session_meta","payload":{"id":"wt-session","model_provider":"openai","cwd":` + string(wtJSON) + `}}`,
+		`{"timestamp":"2026-12-02T12:00:01Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":100,"output_tokens":20,"total_tokens":120}}}}`,
+		`{"timestamp":"2026-12-02T12:00:02Z","type":"turn_context","payload":{"model":"gpt-5.6-luna","cwd":"/home/kchauhan/repos/l3ms-wt/builder-a"}}`,
+		`{"timestamp":"2026-12-02T12:00:03Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":150,"output_tokens":30,"total_tokens":180}}}}`,
+	}, "\n") + "\n"
+	sessionPath := filepath.Join(sessionRoot, "worktree.jsonl")
+	if err := os.WriteFile(sessionPath, []byte(log), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Thread snapshot DB covering .codex/worktrees, on-disk worktree, and ephemeral scratch.
+	dbPath := filepath.Join(home, ".codex", "state_5.sqlite")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE threads (
+id TEXT PRIMARY KEY,
+created_at_ms INTEGER NOT NULL,
+updated_at_ms INTEGER NOT NULL,
+model_provider TEXT NOT NULL,
+model TEXT,
+cwd TEXT NOT NULL,
+tokens_used INTEGER NOT NULL DEFAULT 0
+)`); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO threads (id, created_at_ms, updated_at_ms, model_provider, model, cwd, tokens_used) VALUES
+('t-codex-wt', 1783787474000, 1783787475000, 'openai', 'gpt-5.6', '/Users/kchauhan/.codex/worktrees/9f8a/tokemon', 50),
+('t-disk-wt',  1783787476000, 1783787477000, 'openai', 'gpt-5.6', ?, 60),
+('t-scratch',  1783787478000, 1783787479000, 'openai', 'gpt-5.6', '/tmp/scratch-2026-10-13-2ab3cc', 70)`, wtDir); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	adapter := New(home)
+	sources, err := adapter.Discover(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sources) != 2 {
+		t.Fatalf("sources = %d, want 2", len(sources))
+	}
+
+	var sessionEvents, snapshotEvents []usage.Event
+	for _, src := range sources {
+		res, err := adapter.Parse(context.Background(), src, adapters.ParseRequest{MachineID: "machine"})
+		if err != nil {
+			t.Fatalf("Parse(%s): %v", src.Path, err)
+		}
+		if err := usage.ValidateOutboundBatch(res.Events); err != nil {
+			t.Fatalf("ValidateOutboundBatch(%s): %v", src.Path, err)
+		}
+		if src.Path == sessionPath {
+			sessionEvents = res.Events
+		} else {
+			snapshotEvents = res.Events
+		}
+	}
+
+	if len(sessionEvents) != 2 || sessionEvents[0].Project != "tokemon" || sessionEvents[1].Project != "l3ms" {
+		t.Fatalf("session projects = %+v, want [tokemon, l3ms]", sessionEvents)
+	}
+	wantSnapshots := map[string]string{
+		"t-codex-wt": "tokemon",
+		"t-disk-wt":  "tokemon",
+		"t-scratch":  "",
+	}
+	if len(snapshotEvents) != len(wantSnapshots) {
+		t.Fatalf("snapshot events = %d, want %d", len(snapshotEvents), len(wantSnapshots))
+	}
+	for _, ev := range snapshotEvents {
+		if want, ok := wantSnapshots[ev.SessionID]; !ok || ev.Project != want {
+			t.Errorf("snapshot %q project = %q, want %q", ev.SessionID, ev.Project, want)
+		}
+	}
+}
+
 func encodeZstdBytes(t *testing.T, content string) []byte {
 	t.Helper()
 	var buf strings.Builder

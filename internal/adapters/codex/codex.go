@@ -693,14 +693,14 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 			sessionID = firstNonEmpty(sessionID, usage.NormalizeSessionID(metadata.ID), usage.NormalizeSessionID(metadata.SessionID))
 			sourceSessionID = firstNonEmpty(sourceSessionID, usage.NormalizeSessionID(metadata.SessionID), usage.NormalizeSessionID(metadata.ID))
 			provider = firstNonEmpty(metadata.ModelProvider, provider)
-			project = firstNonEmpty(usage.NormalizeProject(metadata.CWD), project)
+			project = firstNonEmpty(usage.ResolveProject(metadata.CWD), project)
 		case "turn_context":
 			var turn turnContext
 			if json.Unmarshal(record.Payload, &turn) != nil {
 				continue
 			}
 			model = firstNonEmpty(a.NormalizeModel(turn.Model), model)
-			project = firstNonEmpty(usage.NormalizeProject(turn.CWD), project)
+			project = firstNonEmpty(usage.ResolveProject(turn.CWD), project)
 		case "event_msg":
 			var payload eventPayload
 			if json.Unmarshal(record.Payload, &payload) != nil || payload.Type != "token_count" || payload.Info == nil || (payload.Info.LastTokenUsage == nil && payload.Info.TotalTokenUsage == nil) {
@@ -886,7 +886,7 @@ ORDER BY created_at_ms, id`)
 		}
 		events = append(events, usage.Event{
 			SchemaVersion: usage.SchemaVersion, EventID: usage.DeterministicID(request.MachineID, adapterID, sourceIdentity, 0, "snapshot", sessionID),
-			Timestamp: timestamp, MachineID: request.MachineID, SessionID: sessionID, Project: usage.NormalizeProject(cwd), Provider: provider, Model: model,
+			Timestamp: timestamp, MachineID: request.MachineID, SessionID: sessionID, Project: usage.ResolveProject(cwd), Provider: provider, Model: model,
 			Tool: "codex", TotalTokens: usage.Int64(tokens), DurationMS: adapters.DurationMS(createdAt, updatedAt), Currency: "USD",
 			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: adapterID, AdapterVersion: "0.2.0", Identity: sourceIdentity},
 		})
