@@ -358,6 +358,14 @@ func extractProjectFromParts(parts []string) string {
 			return ""
 		}
 
+		// orca/workspaces/<repo>[/<seat>[/...]]
+		if seg == "orca" && i+1 < len(parts) && strings.EqualFold(parts[i+1], "workspaces") {
+			if i+2 < len(parts) {
+				return parts[i+2]
+			}
+			return ""
+		}
+
 		// <repo>-wt/<seat>[/...], <repo>-worktrees/<seat>[/...], etc.
 		if i+1 < len(parts) {
 			if repo, ok := stripWorktreeContainerSuffix(parts[i]); ok {
@@ -435,7 +443,7 @@ func isEphemeralProject(lower string) bool {
 	case "tmp", "temp", "private", "var":
 		return true
 	}
-	if isDraftUUID(lower) || isDatedScratch(lower) {
+	if isDraftUUID(lower) || isLocalUUID(lower) || isDatedScratch(lower) {
 		return true
 	}
 	if (strings.HasPrefix(lower, "https-") && len(lower) > len("https-")) ||
@@ -449,10 +457,20 @@ func isEphemeralProject(lower string) bool {
 // "draft-1f04e47d-073b-43d1-af53-5a6accb97a25" (prefix "draft-", total length
 // >= 20, remainder consists solely of hex digits and dashes).
 func isDraftUUID(lower string) bool {
-	if !strings.HasPrefix(lower, "draft-") || len(lower) < 20 {
+	return isPrefixedHexUUID(lower, "draft-")
+}
+
+// isLocalUUID matches ephemeral Claude local session folders such as
+// "local_b3a2d2e7-5fc2-4de5-b293-1989793242bb".
+func isLocalUUID(lower string) bool {
+	return isPrefixedHexUUID(lower, "local_")
+}
+
+func isPrefixedHexUUID(lower, prefix string) bool {
+	if !strings.HasPrefix(lower, prefix) || len(lower) < len(prefix)+14 {
 		return false
 	}
-	rest := lower[len("draft-"):]
+	rest := lower[len(prefix):]
 	hexDigits := 0
 	for i := 0; i < len(rest); i++ {
 		c := rest[i]

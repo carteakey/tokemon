@@ -266,7 +266,7 @@
               <tbody><tr><td>{{$.RateShort .Pricing.InputPricePerMillion}}</td><td>{{$.RateShort .Pricing.CacheReadPricePerMillion}}</td><td>{{$.RateShort .Pricing.CacheWritePricePerMillion}}</td><td>{{$.RateShort .Pricing.OutputPricePerMillion}}</td></tr></tbody>
             </table>
             {{else}}
-            <p class="dialog-unknown-box">Rates not published yet · cost estimates stay Unknown, not zero{{if .Pricing.VerifiedAt}} · status checked {{.Pricing.VerifiedAt}}{{end}}</p>
+            <p class="dialog-unknown-box pricing-unknown">Rates not published yet · cost estimates stay Unknown, not zero{{if .Pricing.VerifiedAt}} · status checked {{.Pricing.VerifiedAt}}{{end}}</p>
             {{end}}
             <div class="dialog-stats-grid">
               <div class="dialog-stat"><div class="dialog-stat-label">Observed</div><div class="dialog-stat-value">{{if .UsageEvents}}{{compact .UsageTokens}}{{else}}—{{end}}</div><div class="dialog-stat-sub">{{if .UsageEvents}}{{commas .UsageTokens}} tokens · {{commas .UsageEvents}} event{{if ne .UsageEvents 1}}s{{end}}{{else}}No usage recorded yet{{end}}</div></div>
@@ -315,7 +315,7 @@
             <tbody><tr><td>{{$.RateShort .Pricing.InputPricePerMillion}}</td><td>{{$.RateShort .Pricing.CacheReadPricePerMillion}}</td><td>{{$.RateShort .Pricing.CacheWritePricePerMillion}}</td><td>{{$.RateShort .Pricing.OutputPricePerMillion}}</td></tr></tbody>
           </table>
           {{else}}
-          <p class="dialog-unknown-box">Rates not published yet · cost estimates stay Unknown, not zero{{if .Pricing.VerifiedAt}} · status checked {{.Pricing.VerifiedAt}}{{end}}</p>
+          <p class="dialog-unknown-box pricing-unknown">Rates not published yet · cost estimates stay Unknown, not zero{{if .Pricing.VerifiedAt}} · status checked {{.Pricing.VerifiedAt}}{{end}}</p>
           {{end}}
           <div class="dialog-stats-grid">
             <div class="dialog-stat"><div class="dialog-stat-label">Observed</div><div class="dialog-stat-value">{{if .UsageEvents}}{{compact .UsageTokens}}{{else}}—{{end}}</div><div class="dialog-stat-sub">{{if .UsageEvents}}{{commas .UsageTokens}} tokens · {{commas .UsageEvents}} event{{if ne .UsageEvents 1}}s{{end}}{{else}}No usage recorded yet{{end}}</div></div>

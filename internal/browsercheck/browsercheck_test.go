@@ -170,8 +170,7 @@ const tokedexInvariantJS = `(() => {
 	} else if (!unknown[0].textContent.includes('Rates not published yet')) {
 		problems.push('unpublished-rates card lacks the standard copy');
 	}
-	const zeroHeading = document.querySelector('h3[title="smoke-zero-usage"]');
-	const zeroCard = zeroHeading ? zeroHeading.closest('.model-card') : null;
+	const zeroCard = document.querySelector('.model-card[data-model-id="smoke-zero-usage"]');
 	if (!zeroCard) {
 		problems.push('zero-usage catalog model card is missing');
 	} else {
@@ -1491,10 +1490,18 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/tokedex")); err != nil {
 			t.Fatalf("navigate /tokedex: %v", err)
 		}
-		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`a.model-card-link[href="/tokedex/claude-sonnet-4"]`)); err != nil {
-			t.Fatalf("model card link missing: %v", err)
+		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`.model-card[data-model-id="claude-sonnet-4"]`)); err != nil {
+			t.Fatalf("model card missing: %v", err)
 		}
-		if _, err := chromedp.RunResponse(ctx, chromedp.Click(`a.model-card-link[href="/tokedex/claude-sonnet-4"]`)); err != nil {
+		// Clicking a dense card opens the native inspector dialog, and its primary
+		// action navigates through to the full model detail page.
+		if _, err := chromedp.Run(ctx, chromedp.Click(`.model-card[data-model-id="claude-sonnet-4"]`)); err != nil {
+			t.Fatalf("open model inspector dialog failed: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`#tokedex-model-dialog[open] a[data-dialog-detail-link][href="/tokedex/claude-sonnet-4"]`)); err != nil {
+			t.Fatalf("model inspector dialog detail link missing: %v", err)
+		}
+		if _, err := chromedp.RunResponse(ctx, chromedp.Click(`#tokedex-model-dialog[open] a[data-dialog-detail-link]`)); err != nil {
 			t.Fatalf("tokedex detail click-through failed: %v", err)
 		}
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`a[href="/sessions/smoke-sess-alpha"]`)); err != nil {

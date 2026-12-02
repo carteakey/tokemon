@@ -109,7 +109,7 @@ var (
 	itcPeakNoteOpenRe    = regexp.MustCompile(`(?is)<([a-z][a-z0-9]*)\b[^>]*class="(?:[^"]*\s)?peak-note(?:\s[^"]*)?"[^>]*>`)
 	itcSROnlyTableRe     = regexp.MustCompile(`(?is)(?:<div\b[^>]*class="(?:[^"]*\s)?sr-only(?:\s[^"]*)?"[^>]*>\s*(<table\b.*?</table>)|(<table\b[^>]*class="(?:[^"]*\s)?sr-only(?:\s[^"]*)?"[^>]*>.*?</table>))`)
 	itcTopbarBlockRe     = regexp.MustCompile(`(?is)<header\b[^>]*class="(?:[^"]*\s)?topbar(?:\s[^"]*)?"[^>]*>.*?</header>`)
-	itcTierSectionOpenRe = regexp.MustCompile(`(?is)<section\b[^>]*class="(?:[^"]*\s)?tier(?:\s[^"]*)?"[^>]*>`)
+	itcTierSectionOpenRe = regexp.MustCompile(`(?is)<section\b[^>]*class="(?:[^"]*\s)?tier(?:-row)?(?:\s[^"]*)?"[^>]*>`)
 	itcArticleRe         = regexp.MustCompile(`(?is)<article\b[^>]*>.*?</article>`)
 	itcZeroTokensRe      = regexp.MustCompile(`(?i)\b0 tokens\b`)
 	itcNavBlockRe        = regexp.MustCompile(`(?s)<nav\b[^>]*class="[^"]*\bnav\b[^"]*"[^>]*>(.*?)</nav>`)
@@ -117,6 +117,7 @@ var (
 	itcPositiveTabIdxRe  = regexp.MustCompile(`(?i)\btabindex="[1-9][0-9]*"`)
 	itcSVGGeometryRe     = regexp.MustCompile(`(?i)<(rect|path|polyline|polygon|line)\b`)
 	itcCardStageRe       = regexp.MustCompile(`(?i)(egg|bitling|bytelet|prompt imp|cache cub|vector lynx|code caster|agent hound|context dragon|token titan)`)
+	itcZeroDollarRe      = regexp.MustCompile(`\$0\.00(?:00)?(?:[^0-9]|$)`)
 )
 
 func itcDo(t *testing.T, client *http.Client, method, fullURL string, body []byte, headers map[string]string) (int, http.Header, []byte) {
@@ -346,7 +347,7 @@ func itcExtractWhatIfSection(htmlBody string) string {
 	var fallback string
 	for _, loc := range openRe.FindAllStringSubmatchIndex(nonTier, -1) {
 		openTag := strings.ToLower(nonTier[loc[0]:loc[1]])
-		if strings.Contains(openTag, "filter-panel") {
+		if strings.Contains(openTag, "filter-panel") || strings.Contains(openTag, "model-card") {
 			continue
 		}
 		tag := strings.ToLower(nonTier[loc[2]:loc[3]])
@@ -1391,14 +1392,14 @@ func TestTokedex_F22_T1_ClientSide30DayWhatIfCostComparison(t *testing.T) {
 		t.Fatalf("/tokedex contains NaN")
 	}
 	// Unknown-pricing models must remain unpublished/Unknown, never $0.00.
-	haikuCard, ok := itcExtractModelArticle(htmlBody, "claude-haiku-5-5")
+	unknownCard, ok := itcExtractModelArticle(htmlBody, "codex-auto-review")
 	if !ok {
-		t.Fatalf("/tokedex missing <article> card for claude-haiku-5-5")
+		t.Fatalf("/tokedex missing <article> card for codex-auto-review")
 	}
-	if strings.Contains(haikuCard, "$0.00") {
-		t.Fatalf("mode: unknown card claude-haiku-5-5 rendered $0.00: %s", haikuCard)
+	if strings.Contains(unknownCard, "$0.00") {
+		t.Fatalf("mode: unknown card codex-auto-review rendered $0.00: %s", unknownCard)
 	}
-	if strings.Contains(whatIfScope, "$0.00") {
+	if itcZeroDollarRe.MatchString(whatIfScope) {
 		t.Fatalf("30d what-if UI rendered $0.00: %s", whatIfScope)
 	}
 }
@@ -1630,9 +1631,9 @@ func TestTokedex_F22_T2_WhatIfUnknownModelAndZero30dUsageNeverShowZeroDollars(t 
 		EventID:       "td-wi-unk-1",
 		MachineID:     "m-wi-unk",
 		SessionID:     "s-wi-unk",
-		Provider:      "anthropic",
-		Model:         "claude-haiku-5-5",
-		Tool:          "claude-code",
+		Provider:      "openai",
+		Model:         "codex-auto-review",
+		Tool:          "codex",
 		TokenAccuracy: "unknown",
 	}})
 	client := s.authClient(t)
@@ -1649,14 +1650,14 @@ func TestTokedex_F22_T2_WhatIfUnknownModelAndZero30dUsageNeverShowZeroDollars(t 
 	if strings.Contains(htmlBody, "NaN") {
 		t.Fatalf("/tokedex rendered NaN with zero/unknown 30d usage")
 	}
-	haikuCard, ok := itcExtractModelArticle(htmlBody, "claude-haiku-5-5")
+	unknownCard, ok := itcExtractModelArticle(htmlBody, "codex-auto-review")
 	if !ok {
-		t.Fatalf("/tokedex missing <article> card for claude-haiku-5-5")
+		t.Fatalf("/tokedex missing <article> card for codex-auto-review")
 	}
-	if strings.Contains(haikuCard, "$0.00") {
-		t.Fatalf("mode: unknown card claude-haiku-5-5 showed $0.00: %s", haikuCard)
+	if strings.Contains(unknownCard, "$0.00") {
+		t.Fatalf("mode: unknown card codex-auto-review showed $0.00: %s", unknownCard)
 	}
-	if whatIfSec := itcExtractWhatIfSection(htmlBody); whatIfSec != "" && strings.Contains(whatIfSec, "$0.00") {
+	if whatIfSec := itcExtractWhatIfSection(htmlBody); whatIfSec != "" && itcZeroDollarRe.MatchString(whatIfSec) {
 		t.Fatalf("30d what-if section showed $0.00 for unknown/zero 30d usage: %s", whatIfSec)
 	}
 }

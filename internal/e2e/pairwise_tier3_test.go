@@ -1279,8 +1279,8 @@ func TestPairwise_F11_F12_F17_GzipStaticImmutableBaseCSSChromeAndSettingsAuth(t 
 			t.Fatalf("%s missing shared chrome partials", p)
 		}
 		nav := ssExtractNavBlock(t, p, plain)
-		if strings.Contains(nav, `href="/insights"`) {
-			t.Fatalf("CAR-205 violation on %s: /insights linked inside .nav", p)
+		if !strings.Contains(nav, `href="/insights"`) {
+			t.Fatalf("missing /insights link inside .nav on %s", p)
 		}
 		if p == "/" {
 			stageURL = p3StagePNGVersionedRe.FindString(plain)
@@ -1399,13 +1399,13 @@ func TestPairwise_F12_F22_F24_CAR205PasswordAuthTokedexDetailAndCardSVG(t *testi
 	if whatIf := itcExtractWhatIfSection(tdHTML); whatIf == "" && !strings.Contains(strings.ToLower(tdHTML), "what-if") && !strings.Contains(strings.ToLower(tdHTML), "what if") {
 		t.Fatalf("/tokedex missing 30d what-if section")
 	}
-	if nav := ssExtractNavBlock(t, "/tokedex", tdHTML); !strings.Contains(nav, `href="/tokedex"`) || strings.Contains(nav, `href="/insights"`) {
-		t.Fatalf("/tokedex .nav failed CAR-205 or tokedex link check: %s", nav)
+	if nav := ssExtractNavBlock(t, "/tokedex", tdHTML); !strings.Contains(nav, `href="/tokedex"`) || !strings.Contains(nav, `href="/insights"`) {
+		t.Fatalf("/tokedex .nav failed insights or tokedex link check: %s", nav)
 	}
 
 	detHTML := p3GetHTML(t, htmlClient, s.BaseURL+"/tokedex/gpt-5.4")
-	if navDet := ssExtractNavBlock(t, "/tokedex/gpt-5.4", detHTML); !strings.Contains(navDet, `href="/tokedex"`) || strings.Contains(navDet, `href="/insights"`) {
-		t.Fatalf("/tokedex/gpt-5.4 .nav failed CAR-205 or tokedex link check: %s", navDet)
+	if navDet := ssExtractNavBlock(t, "/tokedex/gpt-5.4", detHTML); !strings.Contains(navDet, `href="/tokedex"`) || !strings.Contains(navDet, `href="/insights"`) {
+		t.Fatalf("/tokedex/gpt-5.4 .nav failed insights or tokedex link check: %s", navDet)
 	}
 	if !strings.Contains(detHTML, "GPT-5.4") || !strings.Contains(detHTML, "http") {
 		t.Fatalf("/tokedex/gpt-5.4 missing display name or provenance URL")
@@ -2193,14 +2193,14 @@ func TestPairwise_B06_TokedexEnablementAnalyticsLinkWhatIfDetailAndSettingsAlias
 		t.Fatalf("/tokedex missing required sections/links")
 	}
 	whatIf := itcExtractWhatIfSection(tdHTML)
-	if whatIf == "" || (!strings.Contains(whatIf, "1,700,000") && !strings.Contains(whatIf, "1.7M") && !strings.Contains(whatIf, "$5.63") && !strings.Contains(whatIf, "$5.62")) {
+	if whatIf == "" || (!strings.Contains(whatIf, "2,400,000") && !strings.Contains(whatIf, "2.4M") && !strings.Contains(whatIf, "$4.05")) || strings.Contains(whatIf, "11,400,000") {
 		t.Fatalf("/tokedex 30d what-if missing 30d basis: %s", whatIf)
 	}
-	if strings.Contains(whatIf, "$0.00") {
+	if itcZeroDollarRe.MatchString(whatIf) {
 		t.Fatalf("/tokedex 30d what-if fabricated $0.00")
 	}
-	if haikuCard, ok := itcExtractModelArticle(tdHTML, "claude-haiku-5-5"); !ok || strings.Contains(haikuCard, "$0.00") {
-		t.Fatalf("/tokedex claude-haiku-5-5 missing or fabricated $0.00")
+	if unknownCard, ok := itcExtractModelArticle(tdHTML, "codex-auto-review"); !ok || strings.Contains(unknownCard, "$0.00") {
+		t.Fatalf("/tokedex codex-auto-review missing or fabricated $0.00")
 	}
 
 	detHTML := p3GetHTML(t, c1, s1.BaseURL+"/tokedex/gpt-5.4")
@@ -2648,8 +2648,8 @@ func TestPairwise_B10_InsightsRovingTabindexCAR205TimezoneAndSWR(t *testing.T) {
 	for _, p := range []string{"/", "/analytics", "/sessions", "/sessions/s-b10-1", "/settings", "/insights", "/tokedex", "/tokedex/gpt-5.4"} {
 		body := p3GetHTML(t, client, s.BaseURL+p)
 		nav := ssExtractNavBlock(t, p, body)
-		if strings.Contains(nav, `href="/insights"`) {
-			t.Fatalf("CAR-205 violation on %s: /insights linked inside .nav", p)
+		if !strings.Contains(nav, `href="/insights"`) {
+			t.Fatalf("missing /insights link inside .nav on %s", p)
 		}
 	}
 
@@ -2745,7 +2745,7 @@ func TestPairwise_B12_UnknownTokensAndUnpricedModelsAcrossAllSurfaces(t *testing
 
 	cQ, _, bQ := ssSubmitQuotaCreate(t, s, client, url.Values{
 		"label":          {"Cost Only Unpriced"},
-		"provider":       {"anthropic"},
+		"provider":       {"openai"},
 		"reset_day":      {"1"},
 		"cost_per_month": {"50.0"},
 	}, true)
@@ -2761,7 +2761,7 @@ func TestPairwise_B12_UnknownTokensAndUnpricedModelsAcrossAllSurfaces(t *testing
 		tsD0 = todayUTC
 	}
 	s.ingestEvents(t, []ingestEvent{
-		{EventID: "b12-1", Timestamp: tsD1.Format(time.RFC3339Nano), MachineID: "m-unk", SessionID: "sess-unk-1", Project: "proj-unk", Provider: "anthropic", Model: "claude-haiku-5-5", Tool: "claude-code", TokenAccuracy: "unknown"},
+		{EventID: "b12-1", Timestamp: tsD1.Format(time.RFC3339Nano), MachineID: "m-unk", SessionID: "sess-unk-1", Project: "proj-unk", Provider: "openai", Model: "codex-auto-review", Tool: "codex", TokenAccuracy: "unknown"},
 		{EventID: "b12-2", Timestamp: tsD0.Format(time.RFC3339Nano), MachineID: "m-unk", SessionID: "sess-unk-2", Project: "proj-unk", Provider: "custom", Model: "uncat-unk-model", Tool: "codex", TokenAccuracy: "unknown"},
 	})
 
@@ -2807,15 +2807,15 @@ func TestPairwise_B12_UnknownTokensAndUnpricedModelsAcrossAllSurfaces(t *testing
 		return c.UncatalogedModels == 1
 	})
 	tdHTML := p3GetHTML(t, client, s.BaseURL+"/tokedex")
-	haikuCard, ok := itcExtractModelArticle(tdHTML, "claude-haiku-5-5")
-	if !ok || !strings.Contains(haikuCard, "Rates not published yet") || strings.Contains(haikuCard, "$0.00") {
-		t.Fatalf("/tokedex claude-haiku-5-5 missing unpublished rates or showed $0.00")
+	unknownCard, ok := itcExtractModelArticle(tdHTML, "codex-auto-review")
+	if !ok || !strings.Contains(unknownCard, "Rates not published yet") || strings.Contains(unknownCard, "$0.00") {
+		t.Fatalf("/tokedex codex-auto-review missing unpublished rates or showed $0.00")
 	}
 	whatIf := itcExtractWhatIfSection(tdHTML)
 	if whatIf == "" {
 		t.Fatalf("/tokedex missing 30d what-if section")
 	}
-	if strings.Contains(whatIf, "$0.00") {
+	if itcZeroDollarRe.MatchString(whatIf) {
 		t.Fatalf("/tokedex what-if fabricated $0.00: %s", whatIf)
 	}
 

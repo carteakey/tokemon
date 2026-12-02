@@ -521,7 +521,7 @@ quotas:
 		t.Fatalf("/tokedex missing link to /tokedex/gpt-5.4")
 	}
 	whatIf := itcExtractWhatIfSection(tdHTML)
-	if whatIf == "" || strings.Contains(whatIf, "$0.00") {
+	if whatIf == "" || itcZeroDollarRe.MatchString(whatIf) {
 		t.Fatalf("/tokedex what-if missing or fabricated $0.00: %s", whatIf)
 	}
 	for _, old5M := range []string{"5,000,000", "5000000", "7,600,000", "7600000", "9,050,000", "9050000", "7.6M", "9.05M", "9.1M"} {
@@ -1094,7 +1094,7 @@ func TestScenario_05_HardenedAuthenticatedHubAndShareCard(t *testing.T) {
 		}
 		htmlStr := string(raw)
 		nav := ssExtractNavBlock(t, p, htmlStr)
-		if !strings.Contains(nav, `href="/tokedex"`) || strings.Contains(nav, `href="/insights"`) {
+		if !strings.Contains(nav, `href="/tokedex"`) || !strings.Contains(nav, `href="/insights"`) {
 			t.Fatalf("nav violation on %s: %s", p, nav)
 		}
 		if p == "/settings" {

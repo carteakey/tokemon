@@ -1094,8 +1094,8 @@ func TestAuth_CAR205InsightsReachableButUnlinkedInNav(t *testing.T) {
 		if len(navMatch) < 2 {
 			t.Fatalf("page %s missing <nav class=\"nav\">", page)
 		}
-		if navInsightsLnkRe.Match(navMatch[1]) || strings.Contains(string(navMatch[1]), `href="/insights"`) {
-			t.Fatalf("CAR-205 violation on %s: /insights linked inside primary .nav:\n%s", page, string(navMatch[1]))
+		if !navInsightsLnkRe.Match(navMatch[1]) && !strings.Contains(string(navMatch[1]), `href="/insights"`) {
+			t.Fatalf("missing /insights link inside primary .nav on %s:\n%s", page, string(navMatch[1]))
 		}
 	}
 }

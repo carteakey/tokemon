@@ -576,7 +576,7 @@ func TestChrome_F12_T1_ActiveNavStateMatchesCurrentRoute(t *testing.T) {
 		{"/sessions", "/sessions", false},
 		{"/sessions/" + url.PathEscape(sessID), "/sessions", false},
 		{"/settings", "", true},
-		{"/insights", "", false},
+		{"/insights", "/insights", false},
 	}
 
 	for _, tc := range cases {
@@ -645,8 +645,8 @@ func TestChrome_F12_T1_CAR205ExtendedToDetailRoutes(t *testing.T) {
 	for _, p := range []string{"/sessions/" + url.PathEscape(sessID), "/tokedex/" + url.PathEscape(modelID)} {
 		body := ssGetHTML(t, client, s.BaseURL+p)
 		nav := ssExtractNavBlock(t, p, body)
-		if strings.Contains(nav, `href="/insights"`) {
-			t.Fatalf("CAR-205 violation on %s: primary nav linked /insights: %s", p, nav)
+		if !strings.Contains(nav, `href="/insights"`) {
+			t.Fatalf("missing /insights link in primary nav on %s: %s", p, nav)
 		}
 	}
 }

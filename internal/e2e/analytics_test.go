@@ -2153,8 +2153,8 @@ func TestAnalytics_F20_T1_MixedPricedAndUnpricedWindowReportsPartialSavingsHones
 	s.ingestEvents(t, []ingestEvent{
 		// gpt-5.4: $4.50 cost, $4.50 saved, 3.1M priced tokens.
 		{EventID: "an-f20-mix1", MachineID: "m-mix", Provider: "openai", Model: "gpt-5.4", Tool: "codex", InputTokens: i64(1_000_000), CacheReadTokens: i64(2_000_000), OutputTokens: i64(100_000), TotalTokens: i64(3_100_000)},
-		// claude-haiku-5-5 is mode: unknown in catalog -> 2M unpriced tokens, 0 priced savings.
-		{EventID: "an-f20-mix2", MachineID: "m-mix", Provider: "anthropic", Model: "claude-haiku-5-5", Tool: "claude-code", InputTokens: i64(1_000_000), CacheReadTokens: i64(1_000_000), OutputTokens: i64(0), TotalTokens: i64(2_000_000)},
+		// codex-auto-review is mode: unknown in catalog -> 2M unpriced tokens, 0 priced savings.
+		{EventID: "an-f20-mix2", MachineID: "m-mix", Provider: "openai", Model: "codex-auto-review", Tool: "codex", InputTokens: i64(1_000_000), CacheReadTokens: i64(1_000_000), OutputTokens: i64(0), TotalTokens: i64(2_000_000)},
 	})
 
 	client := s.authClient(t)

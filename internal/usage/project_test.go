@@ -246,6 +246,7 @@ func TestResolveProjectFiltersEphemeralAndPreservesLegitimateNames(t *testing.T)
 		"vault-76",
 		"k-squared",
 		"draft-notes",
+		"local_notes",
 		"scratchpad",
 	}
 	for _, input := range legitimate {
@@ -255,6 +256,13 @@ func TestResolveProjectFiltersEphemeralAndPreservesLegitimateNames(t *testing.T)
 		if got := NormalizeProject(input); got != input {
 			t.Errorf("NormalizeProject(%q) = %q, want %q", input, got, input)
 		}
+	}
+
+	if got := NormalizeProject("/home/alice/orca/workspaces/k-squared/cerith"); got != "k-squared" {
+		t.Errorf("NormalizeProject(orca workspace) = %q, want k-squared", got)
+	}
+	if got := NormalizeProject("local_b3a2d2e7-5fc2-4de5-b293-1989793242bb"); got != "" {
+		t.Errorf("NormalizeProject(local_uuid) = %q, want empty", got)
 	}
 }
 
