@@ -206,6 +206,7 @@
     .sub-row-name { color: var(--text); font: 700 12px/1.2 var(--font-data); }
     .harness-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     .harness-chip { padding: 2px 6px; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; color: var(--muted); font: 600 9px/1.1 var(--font-data); }
+    .harness-chip.machine-chip { border-color: var(--line); color: var(--faint); font-weight: 500; }
     .sub-plan-wrap { display: inline-flex; align-items: center; gap: 5px; color: var(--faint); font: 10px var(--font-data); }
     .plan-input { width: 64px; padding: 3px 6px; font-size: 11px; text-align: right; }
     .sub-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 8px; margin-top: 6px; }
@@ -579,8 +580,8 @@
                   <div class="sub-row-id">
                     {{providerIcon $acct.Provider "" 16}}
                     <span class="sub-row-name">{{$acct.Label}}</span>
-                    {{if $acct.Harnesses}}
-                    <span class="harness-chips">{{range $acct.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}</span>
+                    {{if or $acct.Harnesses $acct.Machines}}
+                    <span class="harness-chips">{{range $acct.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}{{if ne $acct.AccountKey $acct.Provider}}{{range $acct.Machines}}<span class="harness-chip machine-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}{{end}}</span>
                     {{end}}
                   </div>
                   <label class="sub-plan-wrap">$/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" $acct.SuggestedPlanUSD}}" aria-label="Monthly plan cost in USD for {{$acct.Label}}"></label>
@@ -1013,9 +1014,9 @@
         });
         if (visibleLabels.length === 0) return;
         visibleLabels.sort((a, b) => a.rawY - b.rawY);
-        const minGap = 13;
-        const topLimit = 24;
-        const botLimit = 198;
+        const minGap = Number(chart.dataset.labelGap || 12);
+        const topLimit = Number(chart.dataset.labelTop || 22);
+        const botLimit = Number(chart.dataset.labelBot || 192);
         if (visibleLabels[0].y < topLimit) visibleLabels[0].y = topLimit;
         for (let i = 1; i < visibleLabels.length; i++) {
           if (visibleLabels[i].y < visibleLabels[i - 1].y + minGap) {

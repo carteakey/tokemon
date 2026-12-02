@@ -280,6 +280,7 @@ type lineChartOptions struct {
 	storageKey    string
 	seriesKeys    []string
 	defaultHidden []bool
+	wide          bool
 }
 
 func shortSeriesLabel(name string, maxRunes int) string {
@@ -366,14 +367,32 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 	if len(chart.Labels) == 0 || len(chart.Series) == 0 {
 		return ""
 	}
-	const (
-		width  = 680.0
-		height = 232.0
-		padL   = 44.0
-		padR   = 96.0
-		padT   = 18.0
-		padB   = 32.0
-	)
+	width := 680.0
+	height := 224.0
+	padL := 42.0
+	padR := 104.0
+	padT := 16.0
+	padB := 28.0
+	axisFont := 8.5
+	endFont := 8.5
+	strokeW := 1.9
+	dotR := 3.0
+	minGap := 12.0
+	if opts.wide {
+		// Full-width panels scale ~1.15x at desktop widths; a wider viewBox keeps
+		// axis ticks and direct end-of-line series labels crisp and proportional.
+		width = 960.0
+		height = 224.0
+		padL = 42.0
+		padR = 116.0
+		padT = 16.0
+		padB = 28.0
+		axisFont = 9.0
+		endFont = 8.5
+		strokeW = 1.8
+		dotR = 2.8
+		minGap = 12.0
+	}
 	plotW := width - padL - padR
 	plotH := height - padT - padB
 	plotRight := width - padR
@@ -458,6 +477,8 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 			}
 		}
 	}
+	topLimit := padT + 6.0
+	botLimit := baselineY - 2.0
 	if len(activeLabels) > 0 {
 		sort.Slice(activeLabels, func(i, j int) bool {
 			if activeLabels[i].rawY != activeLabels[j].rawY {
@@ -465,9 +486,6 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 			}
 			return activeLabels[i].sIdx < activeLabels[j].sIdx
 		})
-		const minGap = 13.0
-		topLimit := padT + 6.0
-		botLimit := baselineY - 2.0
 		if activeLabels[0].y < topLimit {
 			activeLabels[0].y = topLimit
 		}
@@ -494,7 +512,8 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 	if opts.storageKey != "" {
 		fmt.Fprintf(&b, ` data-storage-key="%s"`, template.HTMLEscapeString(opts.storageKey))
 	}
-	fmt.Fprintf(&b, ` data-labels="%s">`, template.HTMLEscapeString(string(labelsJSON)))
+	fmt.Fprintf(&b, ` data-labels="%s" data-label-gap="%.0f" data-label-top="%.0f" data-label-bot="%.0f">`,
+		template.HTMLEscapeString(string(labelsJSON)), minGap, topLimit, botLimit)
 
 	// Interactive legend & filter toggle chips
 	b.WriteString(`<div class="viz-legend-bar"><div class="viz-legend" role="group" aria-label="Toggle chart series">`)
@@ -544,8 +563,8 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 		}
 		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"%s/>`,
 			padL, y, plotRight, y, stroke, dash)
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#858b80" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
-			padL-7, y+3, template.HTMLEscapeString(formatChartValue(val, chart.Unit)))
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#858b80" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			padL-7, y+3, axisFont, template.HTMLEscapeString(formatChartValue(val, chart.Unit)))
 	}
 	// X labels
 	stepX := 1
@@ -563,8 +582,8 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 		} else if i == len(chart.Labels)-1 {
 			anchor = "end"
 		}
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a2a69b" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
-			x, height-10, anchor, template.HTMLEscapeString(lbl))
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a2a69b" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			x, height-9, anchor, axisFont, template.HTMLEscapeString(lbl))
 	}
 
 	// Interactive vertical hover crosshair
@@ -606,8 +625,8 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 					seg[0].x, baselineY,
 				)
 				fmt.Fprintf(&b, `<polygon class="viz-area" fill="url(#viz-grad-%d-%d)" points="%s"/>`, chartID, sIdx, areaPts)
-				fmt.Fprintf(&b, `<polyline class="viz-line-path" pathLength="100" fill="none" stroke="%s" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="%s"/>`,
-					color, strings.Join(pts, " "))
+				fmt.Fprintf(&b, `<polyline class="viz-line-path" pathLength="100" fill="none" stroke="%s" stroke-width="%.1f" stroke-linejoin="round" stroke-linecap="round" points="%s"/>`,
+					color, strokeW, strings.Join(pts, " "))
 			}
 			seg = seg[:0]
 		}
@@ -630,8 +649,8 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 			}
 			x, y := xFor(i), yFor(*v)
 			tip := fmt.Sprintf("%s · %s: %s", s.Name, chart.Labels[i], formatChartValue(*v, chart.Unit))
-			fmt.Fprintf(&b, `<circle class="viz-dot" style="--i:%d" cx="%.1f" cy="%.1f" r="3.4" fill="%s" stroke="#11130f" stroke-width="1.4"><title>%s</title></circle>`,
-				dotOrder, x, y, color, template.HTMLEscapeString(tip))
+			fmt.Fprintf(&b, `<circle class="viz-dot" style="--i:%d" cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="#11130f" stroke-width="1.3"><title>%s</title></circle>`,
+				dotOrder, x, y, dotR, color, template.HTMLEscapeString(tip))
 			dotOrder++
 		}
 
@@ -640,9 +659,9 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 				fmt.Fprintf(&b, `<line class="viz-end-guide" x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-opacity="0.32" stroke-width="1" stroke-dasharray="2 2"/>`,
 					xFor(el.lastIdx)+4, el.rawY, plotRight+3, el.y, color)
 			}
-			endText := fmt.Sprintf("%s %s", shortSeriesLabel(s.Name, 10), formatChartValue(el.lastVal, chart.Unit))
-			fmt.Fprintf(&b, `<text class="viz-end-label" data-raw-y="%.1f" x="%.1f" y="%.1f" fill="%s" font-size="9" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
-				el.rawY, plotRight+6, el.y+3, color, template.HTMLEscapeString(endText))
+			endText := fmt.Sprintf("%s %s", shortSeriesLabel(s.Name, 11), formatChartValue(el.lastVal, chart.Unit))
+			fmt.Fprintf(&b, `<text class="viz-end-label" data-raw-y="%.1f" x="%.1f" y="%.1f" fill="%s" font-size="%.1f" font-weight="500" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+				el.rawY, plotRight+7, el.y+3, color, endFont, template.HTMLEscapeString(endText))
 		}
 		b.WriteString(`</g>`)
 	}
@@ -979,6 +998,7 @@ func renderForensicCacheSurvivalHTML(report database.CacheSurvivalReport) templa
 	series := make([]insightai.ReportSeries, 0, len(report.ByProvider)+1)
 	opts := lineChartOptions{
 		storageKey: "tokemon-cache-series-v1",
+		wide:       true,
 	}
 	if len(report.ByProvider) > 0 {
 		opts.seriesKeys = make([]string, 0, len(report.ByProvider))

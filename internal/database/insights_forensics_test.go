@@ -316,3 +316,96 @@ func TestInsightsForensicsAccountEconomicsZaiDefaultHiddenAndEightProviders(t *t
 		t.Errorf("baseline ExecutiveSummary too long (%d chars): %q", len([]rune(spec.ExecutiveSummary)), spec.ExecutiveSummary)
 	}
 }
+
+func TestInsightsForensicsSplitsMultipleGoogleAccountsWithMachines(t *testing.T) {
+	ctx := context.Background()
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(filepath.Join(t.TempDir(), "google-accounts.db"), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Date(2026, 12, 2, 18, 0, 0, 0, time.UTC)
+	events := []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "g-acct-1-m1",
+			Timestamp:     now.Add(-2 * time.Hour),
+			MachineID:     "m1",
+			SessionID:     "s1",
+			AccountKey:    "google-a5e9dbc3",
+			Provider:      "google",
+			Model:         "gemini-4-carbon",
+			Tool:          "antigravity",
+			InputTokens:   usage.Int64(1_000_000),
+			OutputTokens:  usage.Int64(200_000),
+			TotalTokens:   usage.Int64(1_200_000),
+			Cost:          usage.Float64(8.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "g-acct-1-kpc",
+			Timestamp:     now.Add(-90 * time.Minute),
+			MachineID:     "kpc",
+			SessionID:     "s2",
+			AccountKey:    "google-a5e9dbc3",
+			Provider:      "google",
+			Model:         "gemini-4-carbon",
+			Tool:          "antigravity",
+			InputTokens:   usage.Int64(1_000_000),
+			OutputTokens:  usage.Int64(200_000),
+			TotalTokens:   usage.Int64(1_200_000),
+			Cost:          usage.Float64(12.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "g-acct-2-m2",
+			Timestamp:     now.Add(-60 * time.Minute),
+			MachineID:     "m2",
+			SessionID:     "s3",
+			AccountKey:    "google-a77452a8",
+			Provider:      "google",
+			Model:         "gemini-4-neon",
+			Tool:          "antigravity",
+			InputTokens:   usage.Int64(1_000_000),
+			OutputTokens:  usage.Int64(200_000),
+			TotalTokens:   usage.Int64(1_200_000),
+			Cost:          usage.Float64(6.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+	}
+	if _, err := store.Ingest(ctx, events); err != nil {
+		t.Fatalf("Ingest: %v", err)
+	}
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: now})
+	if err != nil {
+		t.Fatalf("Insights: %v", err)
+	}
+	if ins.Forensics == nil || len(ins.Forensics.AccountEconomics) != 2 {
+		t.Fatalf("expected 2 split Google AccountEconomics rows, got %+v", ins.Forensics)
+	}
+	first := ins.Forensics.AccountEconomics[0]
+	second := ins.Forensics.AccountEconomics[1]
+	if first.AccountKey != "google-a5e9dbc3" || first.Label != "Google · a5e9dbc3" || first.APICostUSD != 20.0 {
+		t.Fatalf("unexpected primary Google account row: %+v", first)
+	}
+	if len(first.Machines) != 2 || first.Machines[0] != "kpc" || first.Machines[1] != "m1" {
+		t.Fatalf("unexpected primary Google account machines: %+v", first.Machines)
+	}
+	if second.AccountKey != "google-a77452a8" || second.Label != "Google · a77452a8" || second.APICostUSD != 6.0 {
+		t.Fatalf("unexpected secondary Google account row: %+v", second)
+	}
+	if len(second.Machines) != 1 || second.Machines[0] != "m2" {
+		t.Fatalf("unexpected secondary Google account machines: %+v", second.Machines)
+	}
+}

@@ -56,6 +56,7 @@ type Adapter struct {
 
 	directories map[string]directoryEntry
 	parsed      map[string]parseEntry
+	accounts    map[string]accountCacheEntry
 	open        func(context.Context, string) (*sql.DB, error)
 	readDir     func(string) ([]os.DirEntry, error)
 }
@@ -69,6 +70,7 @@ func New(home string) *Adapter {
 		},
 		directories: make(map[string]directoryEntry),
 		parsed:      make(map[string]parseEntry),
+		accounts:    make(map[string]accountCacheEntry),
 		open:        adapters.OpenReadOnly,
 		readDir:     os.ReadDir,
 	}
@@ -227,6 +229,7 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 	if err != nil {
 		return a.rememberParse(source.Path, signature, identity, request.Cursor, adapters.ParseResult{}, err)
 	}
+	timeline := a.accountTimelineForSource(source.Path)
 	sessionID := usage.HashSessionID(source.Path)
 	// Antigravity moved generation counters out of gen_metadata's record value
 	// into the steps table. When the newest generation record no longer carries
@@ -238,7 +241,7 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 		return a.rememberParse(source.Path, signature, identity, request.Cursor, adapters.ParseResult{}, err)
 	}
 	if useSteps {
-		events, nextOffset, err := a.parseGenerationSteps(ctx, db, request, eventIdentity, sessionID, project, stepsStart)
+		events, nextOffset, err := a.parseGenerationSteps(ctx, db, request, eventIdentity, sessionID, project, timeline, stepsStart)
 		if err != nil {
 			return a.rememberParse(source.Path, signature, identity, request.Cursor, adapters.ParseResult{}, err)
 		}
@@ -276,6 +279,11 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 		if !ok || !totalOK || total <= 0 || metadata.Timestamp.IsZero() {
 			continue
 		}
+		provider := providerForModel(metadata.Model)
+		accountKey := ""
+		if provider == "google" {
+			accountKey = timeline.lookup(metadata.Timestamp)
+		}
 		events = append(events, usage.Event{
 			SchemaVersion:   usage.SchemaVersion,
 			EventID:         usage.DeterministicID(request.MachineID, adapterID, eventIdentity, idx, metadata.Timestamp.Format(time.RFC3339Nano), sessionID),
@@ -283,7 +291,8 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 			MachineID:       request.MachineID,
 			SessionID:       sessionID,
 			Project:         project,
-			Provider:        providerForModel(metadata.Model),
+			AccountKey:      accountKey,
+			Provider:        provider,
 			Model:           a.NormalizeModel(metadata.Model),
 			Tool:            "antigravity",
 			InputTokens:     usage.Int64(metadata.InputTokens),
@@ -449,8 +458,9 @@ func conversationModel(ctx context.Context, db *sql.DB) string {
 	return ""
 }
 
-func (a *Adapter) parseGenerationSteps(ctx context.Context, db *sql.DB, request adapters.ParseRequest, eventIdentity, sessionID, project string, start int64) ([]usage.Event, int64, error) {
+func (a *Adapter) parseGenerationSteps(ctx context.Context, db *sql.DB, request adapters.ParseRequest, eventIdentity, sessionID, project string, timeline accountTimeline, start int64) ([]usage.Event, int64, error) {
 	model := conversationModel(ctx, db)
+	provider := providerForModel(model)
 	rows, err := db.QueryContext(ctx, `SELECT metadata FROM steps WHERE step_type = 15 AND metadata IS NOT NULL ORDER BY idx`)
 	if err != nil {
 		return nil, start, fmt.Errorf("read Antigravity generation steps: %w", err)
@@ -473,6 +483,10 @@ func (a *Adapter) parseGenerationSteps(ctx context.Context, db *sql.DB, request 
 		if !ok || !totalOK || total <= 0 {
 			continue
 		}
+		accountKey := ""
+		if provider == "google" {
+			accountKey = timeline.lookup(metadata.Timestamp)
+		}
 		events = append(events, usage.Event{
 			SchemaVersion:   usage.SchemaVersion,
 			EventID:         usage.DeterministicID(request.MachineID, adapterID, eventIdentity, current, metadata.Timestamp.Format(time.RFC3339Nano), sessionID),
@@ -480,7 +494,8 @@ func (a *Adapter) parseGenerationSteps(ctx context.Context, db *sql.DB, request 
 			MachineID:       request.MachineID,
 			SessionID:       sessionID,
 			Project:         project,
-			Provider:        providerForModel(model),
+			AccountKey:      accountKey,
+			Provider:        provider,
 			Model:           a.NormalizeModel(model),
 			Tool:            "antigravity",
 			InputTokens:     usage.Int64(metadata.InputTokens),

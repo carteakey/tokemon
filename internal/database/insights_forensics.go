@@ -79,6 +79,7 @@ type AccountEconomicRow struct {
 	Label             string   `json:"label"`
 	Provider          string   `json:"provider"`
 	Harnesses         []string `json:"harnesses,omitempty"`
+	Machines          []string `json:"machines,omitempty"`
 	Tokens            int64    `json:"tokens"`
 	Events            int64    `json:"events"`
 	Sessions          int64    `json:"sessions"`
@@ -288,6 +289,14 @@ func normalizeForensicProvider(provider string) string {
 
 func accountDisplayLabel(normProvider, accountKey string) string {
 	if trimmed := strings.TrimSpace(accountKey); trimmed != "" {
+		// Format opaque hashed provider keys such as "google-a5e9dbc3" as
+		// "Google · a5e9dbc3" while keeping user-defined labels verbatim.
+		if prefix, suffix, ok := strings.Cut(trimmed, "-"); ok && isShortHexHash(suffix) {
+			provName := providerShortName(normalizeForensicProvider(prefix))
+			if provName != "" {
+				return provName + " · " + strings.ToLower(suffix)
+			}
+		}
 		return trimmed
 	}
 	switch normProvider {
@@ -325,6 +334,54 @@ func accountDisplayLabel(normProvider, accountKey string) string {
 		return "Unknown Account"
 	default:
 		return strings.ToUpper(normProvider[:1]) + normProvider[1:] + " Account"
+	}
+}
+
+func isShortHexHash(s string) bool {
+	if len(s) != 8 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+func providerShortName(normProvider string) string {
+	switch normProvider {
+	case "google":
+		return "Google"
+	case "anthropic":
+		return "Anthropic"
+	case "openai":
+		return "OpenAI"
+	case "zai":
+		return "Z.ai"
+	case "deepseek":
+		return "DeepSeek"
+	case "github":
+		return "GitHub"
+	case "xai", "spacexai":
+		return "xAI"
+	case "mistral":
+		return "Mistral"
+	case "alibaba", "qwen":
+		return "Alibaba"
+	case "moonshot":
+		return "Moonshot"
+	case "minimax":
+		return "MiniMax"
+	case "meta":
+		return "Meta"
+	case "nvidia":
+		return "NVIDIA"
+	case "opencode", "opencode-go":
+		return "OpenCode"
+	default:
+		return ""
 	}
 }
 
@@ -477,6 +534,7 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		label          string
 		provider       string
 		harnesses      map[string]struct{}
+		machines       map[string]struct{}
 		tokens         int64
 		events         int64
 		sessions       int64
@@ -761,13 +819,9 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		acctLabel := accountDisplayLabel(normProv, "")
 		if trimmedAcct != "" {
 			acctLower := strings.ToLower(trimmedAcct)
-			if strings.HasPrefix(acctLower, "acct:") {
-				acctKeyField = acctLower
-			} else {
-				acctKeyField = "acct:" + acctLower
-			}
+			acctKeyField = strings.TrimPrefix(acctLower, "acct:")
 			acctMapKey = normProv + "\x1f" + acctKeyField
-			acctLabel = trimmedAcct
+			acctLabel = accountDisplayLabel(normProv, trimmedAcct)
 		}
 		ae := acctEcons[acctMapKey]
 		if ae == nil {
@@ -776,12 +830,16 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 				label:      acctLabel,
 				provider:   normProv,
 				harnesses:  make(map[string]struct{}, 2),
+				machines:   make(map[string]struct{}, 2),
 			}
 			acctEcons[acctMapKey] = ae
 		}
 		ae.events++
 		if toolNorm != "" {
 			ae.harnesses[toolNorm] = struct{}{}
+		}
+		if mach := strings.TrimSpace(machine); mach != "" {
+			ae.machines[mach] = struct{}{}
 		}
 		if total.Valid {
 			ae.tokens += evTokens
@@ -1206,6 +1264,7 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			Label:            ae.label,
 			Provider:         ae.provider,
 			Harnesses:        sortedStringSet(ae.harnesses),
+			Machines:         sortedStringSet(ae.machines),
 			Tokens:           ae.tokens,
 			Events:           ae.events,
 			Sessions:         ae.sessions,
