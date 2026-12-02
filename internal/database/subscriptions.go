@@ -46,36 +46,37 @@ type Subscription struct {
 // SubscriptionROI summarizes window-attributed API-equivalent spend versus
 // prorated subscription cost for one date-bounded billing plan.
 type SubscriptionROI struct {
-	SubscriptionID  string  `json:"subscription_id"`
-	Label           string  `json:"label"`
-	Provider        string  `json:"provider"`
-	Tool            string  `json:"tool,omitempty"`
-	MachineID       string  `json:"machine_id,omitempty"`
-	AccountLabel    string  `json:"account_label,omitempty"`
-	BillingMode     string  `json:"billing_mode"`
-	MonthlyUSD      float64 `json:"monthly_usd"`
-	BillingDay      int     `json:"billing_day"`
-	StartDate       string  `json:"start_date"`
-	EndDate         string  `json:"end_date,omitempty"`
-	ActiveNow       bool    `json:"active_now"`
-	OverlapDays     float64 `json:"overlap_days"`
-	ProratedPlanUSD float64 `json:"prorated_plan_usd"`
-	MatchedTokens   int64   `json:"matched_tokens"`
-	MatchedEvents   int64   `json:"matched_events"`
-	PricedTokens    int64   `json:"priced_tokens"`
-	UnpricedTokens  int64   `json:"unpriced_tokens"`
-	APICostUSD      float64 `json:"api_cost_usd"`
-	HasCost         bool    `json:"has_cost"`
-	CacheSavingsUSD float64 `json:"cache_savings_usd"`
-	HasCacheSavings bool    `json:"has_cache_savings"`
-	ValueMultiplier float64 `json:"value_multiplier"`
-	HasMultiplier   bool    `json:"has_multiplier"`
-	NetSavingsUSD   float64 `json:"net_savings_usd"`
-	CycleStartDate  string  `json:"cycle_start_date,omitempty"`
-	CycleEndDate    string  `json:"cycle_end_date,omitempty"`
-	CycleAPICostUSD float64 `json:"cycle_api_cost_usd,omitempty"`
-	CycleTokens     int64   `json:"cycle_tokens,omitempty"`
-	HasCycleData    bool    `json:"has_cycle_data,omitempty"`
+	SubscriptionID  string   `json:"subscription_id"`
+	Label           string   `json:"label"`
+	Provider        string   `json:"provider"`
+	Tool            string   `json:"tool,omitempty"`
+	MachineID       string   `json:"machine_id,omitempty"`
+	AccountLabel    string   `json:"account_label,omitempty"`
+	Harnesses       []string `json:"harnesses,omitempty"`
+	BillingMode     string   `json:"billing_mode"`
+	MonthlyUSD      float64  `json:"monthly_usd"`
+	BillingDay      int      `json:"billing_day"`
+	StartDate       string   `json:"start_date"`
+	EndDate         string   `json:"end_date,omitempty"`
+	ActiveNow       bool     `json:"active_now"`
+	OverlapDays     float64  `json:"overlap_days"`
+	ProratedPlanUSD float64  `json:"prorated_plan_usd"`
+	MatchedTokens   int64    `json:"matched_tokens"`
+	MatchedEvents   int64    `json:"matched_events"`
+	PricedTokens    int64    `json:"priced_tokens"`
+	UnpricedTokens  int64    `json:"unpriced_tokens"`
+	APICostUSD      float64  `json:"api_cost_usd"`
+	HasCost         bool     `json:"has_cost"`
+	CacheSavingsUSD float64  `json:"cache_savings_usd"`
+	HasCacheSavings bool     `json:"has_cache_savings"`
+	ValueMultiplier float64  `json:"value_multiplier"`
+	HasMultiplier   bool     `json:"has_multiplier"`
+	NetSavingsUSD   float64  `json:"net_savings_usd"`
+	CycleStartDate  string   `json:"cycle_start_date,omitempty"`
+	CycleEndDate    string   `json:"cycle_end_date,omitempty"`
+	CycleAPICostUSD float64  `json:"cycle_api_cost_usd,omitempty"`
+	CycleTokens     int64    `json:"cycle_tokens,omitempty"`
+	HasCycleData    bool     `json:"has_cycle_data,omitempty"`
 }
 
 // SavedInsightView stores a user-bookmarked Insights lens (Live Telemetry
@@ -282,7 +283,10 @@ func matchSubscription(subs []Subscription, eventDate, provider, tool, machineID
 	if len(subs) == 0 || eventDate == "" {
 		return -1
 	}
-	prov := strings.ToLower(strings.TrimSpace(provider))
+	prov := normalizeForensicProvider(provider)
+	if prov == "" {
+		return -1
+	}
 	tl := strings.ToLower(strings.TrimSpace(tool))
 	mach := strings.TrimSpace(machineID)
 	acct := strings.ToLower(strings.TrimSpace(accountKey))
@@ -290,8 +294,16 @@ func matchSubscription(subs []Subscription, eventDate, provider, tool, machineID
 	bestIdx := -1
 	bestScore := -1
 	bestStart := ""
+
+	// Track account-labeled subscriptions separately when the event carries no
+	// account_key so they serve as a fallback only when no unlabeled matching
+	// subscription covers the same provider+date+scope.
+	fallbackIdx := -1
+	fallbackScore := -1
+	fallbackStart := ""
+
 	for i, sub := range subs {
-		if !strings.EqualFold(sub.Provider, prov) {
+		if normalizeForensicProvider(sub.Provider) != prov {
 			continue
 		}
 		if eventDate < sub.StartDate {
@@ -301,11 +313,17 @@ func matchSubscription(subs []Subscription, eventDate, provider, tool, machineID
 			continue
 		}
 		score := 1
+		isAccountFallback := false
 		if sub.AccountLabel != "" {
-			if acct == "" || !strings.EqualFold(sub.AccountLabel, acct) {
-				continue
+			if acct != "" {
+				if !strings.EqualFold(sub.AccountLabel, acct) {
+					continue
+				}
+				score += 8
+			} else {
+				isAccountFallback = true
+				score++
 			}
-			score += 8
 		}
 		if sub.Tool != "" {
 			if tl == "" || !strings.EqualFold(sub.Tool, tl) {
@@ -319,13 +337,24 @@ func matchSubscription(subs []Subscription, eventDate, provider, tool, machineID
 			}
 			score += 2
 		}
+		if isAccountFallback {
+			if score > fallbackScore || (score == fallbackScore && sub.StartDate > fallbackStart) {
+				fallbackIdx = i
+				fallbackScore = score
+				fallbackStart = sub.StartDate
+			}
+			continue
+		}
 		if score > bestScore || (score == bestScore && sub.StartDate > bestStart) {
 			bestIdx = i
 			bestScore = score
 			bestStart = sub.StartDate
 		}
 	}
-	return bestIdx
+	if bestIdx >= 0 {
+		return bestIdx
+	}
+	return fallbackIdx
 }
 
 // subscriptionOverlapDays computes how many inclusive calendar days a

@@ -312,3 +312,185 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatalf("DELETE /api/v1/insights/reports/%s = %d, want 204", saved.ID, delRec.Code)
 	}
 }
+
+func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	var seed []usage.Event
+	addSession := func(prefix, provider, model, tool string, cost float64) {
+		offsets := []time.Duration{
+			-25 * time.Minute,
+			-24*time.Minute - 45*time.Second,
+			-24*time.Minute - 10*time.Second,
+			-22*time.Minute - 30*time.Second,
+			-16 * time.Minute,
+		}
+		for i, off := range offsets {
+			cr := int64(40_000)
+			inTok := int64(2_000)
+			if i == 0 {
+				cr = 0
+				inTok = 42_000
+			}
+			seed = append(seed, usage.Event{
+				SchemaVersion:   usage.SchemaVersion,
+				EventID:         prefix + "-" + string(rune('a'+i)),
+				Timestamp:       now.Add(off),
+				MachineID:       "mac",
+				SessionID:       "sess-" + prefix,
+				Provider:        provider,
+				Model:           model,
+				Tool:            tool,
+				InputTokens:     usage.Int64(inTok),
+				CacheReadTokens: usage.Int64(cr),
+				OutputTokens:    usage.Int64(3_000),
+				TotalTokens:     usage.Int64(inTok + cr + 3_000),
+				Cost:            usage.Float64(cost),
+				TokenAccuracy:   usage.AccuracyReported,
+				Source:          usage.Source{Adapter: tool, AdapterVersion: "1.0"},
+			})
+		}
+	}
+	addSession("ant-cc", "anthropic", "claude-sonnet-4-6", "claude-code", 18.0)
+	addSession("ant-ag", "anthropic", "claude-opus-4-6", "antigravity", 12.0)
+	addSession("zai", "account:zai-start-plan", "glm-5", "opencode", 4.0)
+
+	if _, err := store.Ingest(context.Background(), seed); err != nil {
+		t.Fatal(err)
+	}
+
+	// Also save a report containing both line & scatter charts plus evidence/methodology.
+	v1, v2 := 94.0, 62.5
+	_, err = store.SaveInsightReport(context.Background(), "claude-code", "claude-opus-5-5", insightai.ReportSpec{
+		SchemaVersion:    insightai.ReportSchemaVersion,
+		Title:            "Compact Telemetry Report",
+		Period:           "30d",
+		Headline:         "Anthropic holds 94% cache hit under 2m",
+		ExecutiveSummary: "Fast turns stay cached; long pauses force re-reads.",
+		Methodology:      "Metadata-only telemetry basis.",
+		Sections: []insightai.ReportSection{
+			{
+				ID:        "sec-line",
+				Kicker:    "CACHING",
+				Title:     "Survival curve",
+				Narrative: "Cache holds through 2m before decaying.",
+				Evidence:  "Measured on 5 follow-up turns.",
+				Chart: &insightai.ReportChart{
+					Type:   "line",
+					Title:  "Cache hit %",
+					Unit:   "%",
+					Labels: []string{"<30s", "5–15m"},
+					Series: []insightai.ReportSeries{{Name: "Anthropic", Tone: "sage", Values: []*float64{&v1, &v2}}},
+				},
+			},
+			{
+				ID:        "sec-scatter",
+				Kicker:    "MODELS",
+				Title:     "Cost vs turns",
+				Narrative: "Higher depth clusters raise session spend.",
+				Chart: &insightai.ReportChart{
+					Type:   "scatter",
+					Title:  "Depth vs cost",
+					XLabel: "Turns",
+					YLabel: "USD",
+					Points: []insightai.ReportScatterPoint{{Label: "claude-sonnet", X: 12, Y: 18, Size: 50, Tone: "warm"}},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server, err := newTestServer(store, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	// 1. Live Telemetry tab checks
+	liveRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(liveRec, httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil))
+	if liveRec.Code != http.StatusOK {
+		t.Fatalf("GET /insights = %d", liveRec.Code)
+	}
+	liveBody := liveRec.Body.String()
+	for _, want := range []string{
+		`data-storage-key="tokemon-cache-series-v1"`,
+		`data-series-key="zai" data-default-hidden="true" aria-pressed="false"`,
+		`class="viz-series is-hidden"`,
+		`class="viz-line-path" pathLength="100"`,
+		`class="viz-area"`,
+		`class="viz-end-label"`,
+		`class="viz-crosshair"`,
+		`class="viz-hover-col"`,
+		`data-viz-readout`,
+		`data-viz-reset`,
+		`data-mult-mode="account"`,
+		`data-mult-mode="harness"`,
+		`Anthropic Account`,
+		`Claude Code`,
+		`Antigravity`,
+		`provider-icon`,
+		`Cost (Est.)`,
+		`@media (prefers-reduced-motion: no-preference)`,
+		`viz-draw-line`,
+		`viz-rise-y`,
+		`viz-grow-x`,
+		`viz-pop-dot`,
+	} {
+		if !strings.Contains(liveBody, want) {
+			t.Errorf("/insights live tab missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		`class="heading-copy"`,
+		`Measures how well each lab preserves`,
+		`Tracks how prompt weight scales`,
+	} {
+		if strings.Contains(liveBody, unwanted) {
+			t.Errorf("/insights live tab should not contain %q", unwanted)
+		}
+	}
+	if idx := strings.Index(liveBody, `class="forensics-grid"`); idx >= 0 {
+		if strings.Contains(liveBody[idx:], "account:zai-start-plan") {
+			t.Errorf("/insights forensics section leaked raw provider account:zai-start-plan")
+		}
+	}
+	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(liveBody) {
+		t.Fatal("/insights live tab violated no-standalone-known invariant")
+	}
+
+	// 2. AI Reports Studio tab checks
+	repRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, "/insights?view=reports&period=30d", nil))
+	if repRec.Code != http.StatusOK {
+		t.Fatalf("GET /insights?view=reports = %d", repRec.Code)
+	}
+	repBody := repRec.Body.String()
+	for _, want := range []string{
+		`class="report-evidence-toggle"`,
+		`<summary>Basis</summary>`,
+		`<summary>Methodology</summary>`,
+		`class="viz-scatter-dot"`,
+		`class="viz-scatter-label"`,
+		`claude-sonnet`,
+		`class="viz-line-path" pathLength="100"`,
+	} {
+		if !strings.Contains(repBody, want) {
+			t.Errorf("/insights?view=reports missing %q", want)
+		}
+	}
+	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(repBody) {
+		t.Fatal("/insights?view=reports violated no-standalone-known invariant")
+	}
+}

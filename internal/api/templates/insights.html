@@ -3,231 +3,269 @@
 <head>
   {{template "head" .}}
   <style>
-    .heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding: 20px 10px 12px; }
+    .heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; padding: 12px 6px 8px; }
     .eyebrow, .label { color: var(--accent); font: 700 10px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    h1 { margin: 8px 0 0; font: 700 clamp(27px, 4vw, 40px)/1 var(--font-display); letter-spacing: .01em; }
+    h1 { margin: 5px 0 0; font: 700 clamp(24px, 3.6vw, 34px)/1 var(--font-display); letter-spacing: .01em; }
     h2, h3 { margin: 0; }
-    .heading-copy { max-width: 640px; margin: 8px 0 0; color: var(--muted); font-size: 13px; }
-    .heading-actions { display: flex; align-items: end; flex-direction: column; gap: 8px; }
-    .heading-cta-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 8px; }
+    .heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 8px; }
+    .heading-cta-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .inline-form { display: inline-flex; margin: 0; }
 
     /* Workspace view tabs (Live Telemetry | AI Reports | Saved) */
-    .workspace-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-top: 4px; padding: 0 2px 10px; border-bottom: 1px solid var(--line); }
+    .workspace-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 2px; padding: 0 2px 8px; border-bottom: 1px solid var(--line); }
     .view-tabs { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-    .view-tab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid var(--line-bright); border-radius: 5px; background: var(--surface); color: var(--muted); font: 700 11px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
+    .view-tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border: 1px solid var(--line-bright); border-radius: 5px; background: var(--surface); color: var(--muted); font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
     .view-tab svg { display: block; flex: none; }
     .view-tab:hover, .view-tab:focus-visible { border-color: var(--accent); background: rgba(155, 187, 160, .06); color: var(--text); }
     .view-tab.active { border-color: var(--accent); background: rgba(155, 187, 160, .14); color: var(--text); }
     .tab-count { padding: 2px 5px; border-radius: 999px; background: var(--surface-raised); color: var(--accent); font-size: 9px; }
     .workspace-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 11px/1 var(--font-data); }
 
-    .filter-panel { margin-top: 10px; padding: 11px 14px; }
+    .filter-panel { margin-top: 8px; padding: 9px 12px; }
     .filter-details { width: 100%; }
-    .filter-summary { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 5px 10px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; list-style: none; }
+    .filter-summary { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 4px 9px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; list-style: none; }
     .filter-summary::-webkit-details-marker { display: none; }
     .filter-summary:hover, .filter-summary:focus-visible { border-color: var(--accent); color: var(--accent); }
     .filter-count { color: var(--warm); }
-    .filter-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-    .filter-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .filter-quality { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--muted); font: 11px var(--font-data); }
+    .filter-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .filter-quality { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; color: var(--muted); font: 11px var(--font-data); }
     .filter-quality strong { color: var(--text); }
     .filter-quality .confidence { color: var(--accent); text-transform: uppercase; }
     .quality-unknown-chip { color: var(--warm); font-size: 10px; }
-    .filter-form { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; gap: 9px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-    .filter-form label { display: grid; gap: 5px; color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    select, .plan-input, .save-view-input { width: 100%; min-width: 0; padding: 8px 9px; border: 1px solid var(--control-border); border-radius: 4px; background: #11130f; color: var(--text); font: 12px var(--font-data); }
+    .filter-form { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .filter-form label { display: grid; gap: 4px; color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
+    select, .plan-input, .save-view-input { width: 100%; min-width: 0; padding: 7px 8px; border: 1px solid var(--control-border); border-radius: 4px; background: #11130f; color: var(--text); font: 12px var(--font-data); }
     select:focus-visible, .plan-input:focus-visible, .save-view-input:focus-visible, a:focus-visible, button:focus-visible, summary:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
     .filter-actions { display: flex; justify-content: end; gap: 7px; grid-column: span 5; }
-    .save-view-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+    .save-view-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
     .save-view-input { max-width: 280px; padding: 6px 9px; font-size: 11px; }
 
-    .action { min-height: 30px; padding: 7px 11px; border: 1px solid var(--control-border); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
+    .action { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 6px 10px; border: 1px solid var(--control-border); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
     .action:hover { border-color: var(--accent); background: transparent; color: var(--accent); }
     .action:focus-visible { border-color: var(--accent); background: transparent; color: var(--accent); outline: 2px solid var(--warm); outline-offset: 2px; }
     .action.apply { border-color: var(--warm); color: var(--warm); }
     .action.primary { border-color: var(--accent); background: rgba(155, 187, 160, .1); color: var(--accent); }
     .action.primary:hover { background: rgba(155, 187, 160, .18); color: var(--text); }
     .action.pinned { border-color: var(--warm); background: rgba(210, 164, 119, .12); color: var(--warm); }
-    .action.subtle { min-height: 26px; padding: 5px 8px; font-size: 9px; }
+    .action.subtle { min-height: 24px; padding: 4px 8px; font-size: 9px; }
 
-    .state { margin-top: 10px; padding: 9px 13px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 12px; }
+    .state { margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 12px; }
     .state.unknown { border-color: rgba(210, 164, 119, .52); color: var(--warm); }
     .state.baseline { border-color: rgba(155, 187, 160, .36); color: var(--accent); }
-    .section-head { align-items: baseline; gap: 12px; padding: 12px 14px 9px; }
+    .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; padding: 9px 12px 7px; }
+    .section-head-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .section-meta { color: var(--faint); font: 10px var(--font-data); }
 
     /* Compact Latest Report Banner on Live Telemetry tab */
-    .latest-report-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 10px; padding: 11px 14px; border: 1px solid rgba(155, 187, 160, .35); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--surface); }
+    .latest-report-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-top: 8px; padding: 9px 12px; border: 1px solid rgba(155, 187, 160, .35); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--surface); }
     .latest-report-copy { min-width: 0; flex: 1 1 320px; }
-    .latest-report-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font: 700 9px/1 var(--font-data); letter-spacing: .09em; text-transform: uppercase; color: var(--accent); }
-    .latest-report-title { margin-top: 5px; color: var(--text); font: 700 14px/1.25 var(--font-data); }
-    .latest-report-sub { margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .latest-report-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 700 9px/1 var(--font-data); letter-spacing: .09em; text-transform: uppercase; color: var(--accent); }
+    .latest-report-title { margin-top: 4px; color: var(--text); font: 700 13px/1.2 var(--font-data); }
+    .latest-report-sub { margin-top: 2px; color: var(--muted); font-size: 11px; }
 
     /* Agent Visualization Report Studio */
-    .report-studio { margin-top: 10px; overflow: hidden; }
-    .report-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--surface-raised); }
-    .report-shelf { display: grid; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: rgba(17, 19, 15, .45); }
+    .report-studio { margin-top: 8px; overflow: hidden; }
+    .report-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--surface-raised); }
+    .report-shelf { display: grid; gap: 6px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: rgba(17, 19, 15, .45); }
     .report-shelf-label { color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    .report-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .report-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line-bright); border-radius: 4px; background: var(--surface); color: var(--muted); font: 600 10px/1.2 var(--font-data); }
+    .report-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .report-pill { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid var(--line-bright); border-radius: 4px; background: var(--surface); color: var(--muted); font: 600 10px/1.2 var(--font-data); }
     .report-pill:hover, .report-pill:focus-visible { border-color: var(--accent); color: var(--text); }
     .report-pill.active { border-color: var(--accent); background: rgba(155, 187, 160, .14); color: var(--text); }
     .pin-star { color: var(--warm); font-size: 11px; }
     .gen-badge { padding: 2px 5px; border: 1px solid var(--line-bright); border-radius: 3px; color: var(--warm); font: 700 8px/1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
     .gen-badge.ai { border-color: rgba(155, 187, 160, .45); color: var(--accent); }
-    .report-hero { padding: 16px 16px 14px; border-bottom: 1px solid var(--line); }
-    .report-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--faint); font: 10px/1.2 var(--font-data); }
-    .report-title { margin-top: 8px; color: var(--text); font: 700 clamp(20px, 2.5vw, 28px)/1.12 var(--font-display); }
-    .report-headline { margin: 8px 0 0; color: var(--accent); font: 700 13px/1.35 var(--font-data); }
-    .report-exec { margin: 8px 0 0; max-width: 820px; color: var(--muted); font-size: 13px; line-height: 1.55; }
-    .report-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 9px; margin-top: 14px; }
-    .report-metric { min-width: 0; padding: 10px 12px; border: 1px solid var(--line-bright); border-left-width: 3px; border-radius: 5px; background: var(--surface-raised); }
+    .report-hero { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+    .report-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--faint); font: 10px/1.2 var(--font-data); }
+    .report-title { margin-top: 6px; color: var(--text); font: 700 clamp(19px, 2.3vw, 25px)/1.12 var(--font-display); }
+    .report-headline { margin: 5px 0 0; color: var(--accent); font: 700 12px/1.3 var(--font-data); }
+    .report-exec { margin: 5px 0 0; max-width: 780px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+    .report-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 8px; margin-top: 10px; }
+    .report-metric { min-width: 0; padding: 8px 10px; border: 1px solid var(--line-bright); border-left-width: 3px; border-radius: 5px; background: var(--surface-raised); }
     .report-metric.tone-sage { border-left-color: var(--accent); }
     .report-metric.tone-warm { border-left-color: var(--warm); }
     .report-metric.tone-danger { border-left-color: #d88b7e; }
     .report-metric-label { color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .09em; text-transform: uppercase; }
-    .report-metric-val { margin-top: 6px; color: var(--text); font: 700 19px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
-    .report-metric-detail { margin-top: 4px; color: var(--muted); font: 10px/1.25 var(--font-data); }
-    .report-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px; }
-    .report-sec { display: flex; flex-direction: column; min-width: 0; padding: 14px 15px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--bg); }
+    .report-metric-val { margin-top: 5px; color: var(--text); font: 700 18px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+    .report-metric-detail { margin-top: 3px; color: var(--muted); font: 10px/1.2 var(--font-data); }
+    .report-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px 12px; }
+    .report-sec { display: flex; flex-direction: column; min-width: 0; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--bg); }
     .report-sec.wide { grid-column: 1 / -1; }
+    .report-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
     .report-sec-kicker { color: var(--warm); font: 700 9px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    .report-sec h3 { margin-top: 6px; color: var(--text); font: 700 17px/1.2 var(--font-display); }
-    .report-sec-narrative { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
-    .report-callout { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line-bright); border-left: 3px solid var(--warm); border-radius: 4px; background: var(--surface); font: 11px/1.4 var(--font-data); color: var(--text); }
+    .report-sec h3 { margin-top: 3px; color: var(--text); font: 700 16px/1.18 var(--font-display); }
+    .report-sec-narrative { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+    .report-callout { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 7px; padding: 5px 8px; border: 1px solid var(--line-bright); border-left: 3px solid var(--warm); border-radius: 4px; background: var(--surface); font: 11px/1.3 var(--font-data); color: var(--text); }
     .report-callout.tone-sage { border-left-color: var(--accent); }
     .report-callout.tone-danger { border-left-color: #d88b7e; }
-    .report-callout strong { display: block; margin-bottom: 3px; color: var(--warm); font-size: 9px; letter-spacing: .09em; text-transform: uppercase; }
+    .report-callout strong { color: var(--warm); font-size: 9px; letter-spacing: .09em; text-transform: uppercase; }
     .report-callout.tone-sage strong { color: var(--accent); }
-    .report-sec-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
-    .report-sec-evidence { color: var(--faint); font: 10px/1.3 var(--font-data); }
-    .report-recs { padding: 0 14px 14px; }
-    .report-recs-title { margin-bottom: 8px; color: var(--accent); font: 700 10px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    .report-recs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 9px; }
-    .report-rec { padding: 11px 13px; border: 1px dashed var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
+    .report-callout.tone-danger strong { color: #d88b7e; }
+    .report-sec-foot { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 10px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }
+    .report-evidence-toggle { flex: 1 1 220px; min-width: 0; }
+    .report-evidence-toggle summary { display: inline-flex; align-items: center; gap: 5px; list-style: none; cursor: pointer; color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .report-evidence-toggle summary::-webkit-details-marker { display: none; }
+    .report-evidence-toggle summary::before { content: "▸"; display: inline-block; color: var(--accent); font-size: 10px; }
+    .report-evidence-toggle[open] > summary::before { rotate: 90deg; }
+    .report-evidence-toggle summary:hover, .report-evidence-toggle summary:focus-visible { color: var(--accent); }
+    .report-sec-evidence { margin: 5px 0 0; color: var(--faint); font: 10px/1.35 var(--font-data); }
+    .report-methodology { padding: 8px 12px; border-top: 1px solid var(--line); }
+    .report-recs { padding: 0 12px 12px; }
+    .report-recs-title { margin-bottom: 6px; color: var(--accent); font: 700 10px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
+    .report-recs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+    .report-rec { padding: 9px 11px; border: 1px dashed var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
     .report-rec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
     .report-rec-cat { color: var(--accent); font: 700 9px/1 var(--font-data); letter-spacing: .09em; text-transform: uppercase; }
     .report-rec-impact { color: var(--warm); font: 700 10px/1 var(--font-data); }
-    .report-rec h4 { margin: 6px 0 0; color: var(--text); font: 700 13px/1.25 var(--font-data); }
-    .report-rec p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
-    .report-empty { padding: 20px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .report-rec h4 { margin: 5px 0 0; color: var(--text); font: 700 12px/1.25 var(--font-data); }
+    .report-rec p { margin: 4px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+    .report-empty { padding: 16px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
     .report-empty-copy { max-width: 640px; }
-    .report-empty-copy h2 { color: var(--text); font: 700 18px/1.2 var(--font-display); }
-    .report-empty-copy p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
-    .agent-howto { border-top: 1px solid var(--line); padding: 10px 14px; background: rgba(17, 19, 15, .55); }
+    .report-empty-copy h2 { color: var(--text); font: 700 17px/1.2 var(--font-display); }
+    .report-empty-copy p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+    .agent-howto { border-top: 1px solid var(--line); padding: 9px 12px; background: rgba(17, 19, 15, .55); }
     .agent-howto summary { cursor: pointer; color: var(--accent); font: 700 10px/1.3 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
-    .agent-howto-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 10px; }
-    .agent-cmd-card { padding: 10px 11px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
+    .agent-howto-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; margin-top: 8px; }
+    .agent-cmd-card { padding: 9px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
     .agent-cmd-card strong { display: block; color: var(--text); font: 700 10px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; }
-    .agent-cmd-card code { display: block; margin-top: 6px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 4px; background: #11130f; color: var(--accent); font: 11px/1.35 var(--font-data); white-space: pre-wrap; overflow-wrap: anywhere; }
-    .agent-cmd-card span { display: block; margin-top: 5px; color: var(--faint); font-size: 11px; }
+    .agent-cmd-card code { display: block; margin-top: 5px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: #11130f; color: var(--accent); font: 11px/1.35 var(--font-data); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .agent-cmd-card span { display: block; margin-top: 4px; color: var(--faint); font-size: 11px; }
 
     /* Saved Views & Pinned Reports tab */
-    .saved-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
-    .saved-list { display: grid; gap: 8px; padding: 12px 14px 14px; }
-    .saved-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
+    .saved-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    .saved-list { display: grid; gap: 7px; padding: 10px 12px; }
+    .saved-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
     .saved-card-meta { min-width: 0; flex: 1 1 220px; }
     .saved-card-title { color: var(--text); font: 700 13px/1.25 var(--font-data); }
-    .saved-card-sub { margin-top: 4px; color: var(--muted); font: 10px/1.3 var(--font-data); }
+    .saved-card-sub { margin-top: 3px; color: var(--muted); font: 10px/1.3 var(--font-data); }
     .saved-card-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
     /* Shared Native SVG & HTML Chart Components */
-    .viz-chart { margin-top: 12px; }
-    .viz-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 8px; color: var(--muted); font: 10px/1.1 var(--font-data); }
+    .viz-chart { margin-top: 8px; }
+    .viz-legend-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 6px; }
+    .viz-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; color: var(--muted); font: 10px/1.1 var(--font-data); }
     .viz-legend-item { display: inline-flex; align-items: center; gap: 5px; }
-    .viz-swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+    .viz-series-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--line-bright); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 600 10px/1 var(--font-data); cursor: pointer; transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
+    .viz-series-toggle:hover, .viz-series-toggle:focus-visible { border-color: var(--accent); }
+    .viz-series-toggle[aria-pressed="false"] { border-style: dashed; border-color: var(--line-bright); background: #11130f; color: var(--faint); }
+    .viz-series-toggle[aria-pressed="false"] .viz-swatch { opacity: .32; }
+    .viz-series-toggle[aria-pressed="false"] span { text-decoration: line-through; }
+    .viz-series-reset { padding: 3px 7px; border: 1px solid var(--line-bright); border-radius: 3px; background: transparent; color: var(--warm); font: 700 9px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+    .viz-series-reset:hover, .viz-series-reset:focus-visible { border-color: var(--warm); color: var(--text); }
+    .viz-swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
     .viz-svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
-    .viz-hbars { display: grid; gap: 10px; }
-    .viz-hbar-group { display: grid; gap: 4px; }
+    .viz-series.is-hidden { display: none; }
+    .viz-hover-col { cursor: crosshair; }
+    .viz-hover-col:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .viz-readout { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 26px; margin-top: 5px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-raised); font: 10px/1.25 var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; }
+    .viz-readout-bucket { color: var(--text); font-weight: 700; }
+    .viz-readout-item { display: inline-flex; align-items: center; gap: 4px; color: var(--text); }
+    .viz-readout-hint { color: var(--faint); }
+    .viz-hbars { display: grid; gap: 8px; }
+    .viz-hbar-group { display: grid; gap: 3px; }
     .viz-hbar-label { color: var(--text); font: 600 11px/1.2 var(--font-data); }
     .viz-hbar-tracks { display: grid; gap: 4px; }
     .viz-hbar-row { display: grid; grid-template-columns: minmax(0, 1fr) 68px; align-items: center; gap: 8px; }
-    .viz-hbar-track, .viz-stacked-track { display: flex; height: 11px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: #11130f; }
+    .viz-hbar-track, .viz-stacked-track { display: flex; height: 10px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: #11130f; }
     .viz-hbar-fill, .viz-stacked-seg { display: block; height: 100%; }
     .viz-hbar-val { color: var(--muted); font: 600 11px/1 var(--font-data); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .viz-vbars { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); align-items: end; gap: 8px; padding: 10px 8px 6px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
-    .viz-vbar-col { display: grid; gap: 6px; text-align: center; min-width: 0; }
-    .viz-vbar-pair { display: flex; align-items: end; justify-content: center; gap: 4px; height: 132px; }
+    .viz-vbars { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); align-items: end; gap: 6px; padding: 9px 8px 6px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
+    .viz-vbar-col { display: grid; gap: 5px; text-align: center; min-width: 0; }
+    .viz-vbar-pair { display: flex; align-items: end; justify-content: center; gap: 4px; height: 124px; }
     .viz-vbar-slot { display: flex; flex: 1; max-width: 32px; height: 100%; flex-direction: column; justify-content: end; align-items: center; gap: 3px; }
     .viz-vbar-top { color: var(--faint); font: 8px/1 var(--font-data); white-space: nowrap; }
     .viz-vbar-bar { display: block; width: 100%; min-height: 2px; border-radius: 2px 2px 0 0; }
     .viz-vbar-lbl { overflow: hidden; color: var(--muted); font: 9px/1.15 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
     .viz-heat-table { min-width: 420px; border-collapse: separate; border-spacing: 2px; }
-    .viz-heat-table th, .viz-heat-table td { padding: 6px 8px; border: 0; border-radius: 3px; font: 10px/1.2 var(--font-data); text-align: center; }
+    .viz-heat-table th, .viz-heat-table td { padding: 5px 7px; border: 0; border-radius: 3px; font: 10px/1.2 var(--font-data); text-align: center; }
     .viz-heat-table tbody th { text-align: left; color: var(--text); }
     .viz-heat-table td { color: var(--text); font-variant-numeric: tabular-nums; }
 
     /* Live Forensic Telemetry Lab */
-    .forensics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+    .forensics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
     .forensic-panel { min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
     .forensic-panel.wide { grid-column: 1 / -1; }
-    .forensic-body { padding: 12px 14px 14px; flex: 1; }
+    .forensic-body { padding: 10px 12px; flex: 1; }
     .forensic-sub { color: var(--muted); font-size: 12px; margin: 0; }
-    .forensic-kpis { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); font: 11px/1.3 var(--font-data); color: var(--muted); }
+    .forensic-kpis { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); font: 11px/1.3 var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; }
     .forensic-kpis strong { color: var(--text); }
     .forensic-kpis strong.warm { color: var(--warm); }
     .forensic-kpis strong.accent { color: var(--accent); }
-    .sub-rows { display: grid; gap: 10px; margin-top: 12px; }
-    .sub-row { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-raised); }
-    .sub-row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
-    .sub-row-name { color: var(--text); font: 700 13px/1.2 var(--font-data); }
-    .sub-row-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .sub-plan-wrap { display: inline-flex; align-items: center; gap: 6px; color: var(--faint); font: 10px var(--font-data); }
-    .plan-input { width: 74px; padding: 4px 7px; font-size: 11px; text-align: right; }
-    .sub-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px; align-items: center; gap: 10px; margin-top: 8px; }
-    .sub-track { height: 12px; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; }
-    .sub-fill { height: 100%; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); transition: width 240ms ease; }
+
+    /* Subscription Value Multiplier (Account | Harness toggle + chips) */
+    .mult-mode-toggle { display: inline-flex; padding: 2px; border: 1px solid var(--line-bright); border-radius: 4px; background: #11130f; gap: 2px; }
+    .mult-mode-btn { padding: 4px 8px; border: 0; border-radius: 3px; background: transparent; color: var(--muted); font: 700 9px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; cursor: pointer; }
+    .mult-mode-btn:hover { color: var(--text); }
+    .mult-mode-btn.active { background: rgba(155, 187, 160, .18); color: var(--accent); }
+    .mult-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; margin-bottom: 8px; }
+    .mult-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .sub-rows { display: grid; gap: 7px; }
+    .sub-row { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-raised); }
+    .sub-row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+    .sub-row-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+    .sub-row-name { color: var(--text); font: 700 12px/1.2 var(--font-data); }
+    .harness-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .harness-chip { padding: 2px 6px; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; color: var(--muted); font: 600 9px/1.1 var(--font-data); }
+    .sub-plan-wrap { display: inline-flex; align-items: center; gap: 5px; color: var(--faint); font: 10px var(--font-data); }
+    .plan-input { width: 64px; padding: 3px 6px; font-size: 11px; text-align: right; }
+    .sub-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 8px; margin-top: 6px; }
+    .sub-track { height: 10px; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; }
+    .sub-fill { height: 100%; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); }
     .sub-fill.high { background: linear-gradient(90deg, #9a7449, var(--warm)); }
-    .sub-mult { color: var(--warm); font: 700 14px/1 var(--font-data); text-align: right; font-variant-numeric: tabular-nums; }
-    .sub-meta { margin-top: 6px; color: var(--faint); font: 10px/1.3 var(--font-data); display: flex; flex-wrap: wrap; gap: 4px 12px; }
-    .sub-cycle-note { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); color: var(--accent); font: 10px/1.3 var(--font-data); }
-    .forensic-table { min-width: 520px; width: 100%; border-collapse: collapse; }
-    .forensic-table th, .forensic-table td { padding: 8px 0; border-bottom: 1px solid var(--line); font: 11px/1.25 var(--font-data); }
+    .sub-mult { color: var(--warm); font: 700 13px/1 var(--font-data); text-align: right; font-variant-numeric: tabular-nums; }
+    .sub-meta { margin-top: 5px; color: var(--faint); font: 10px/1.25 var(--font-data); display: flex; flex-wrap: wrap; gap: 3px 10px; font-variant-numeric: tabular-nums; }
+    .sub-meta strong { color: var(--muted); }
+    .sub-cycle-note { margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--line); color: var(--accent); font: 10px/1.25 var(--font-data); }
+    .sub-unattributed { margin-top: 7px; color: var(--faint); font: 10px/1.3 var(--font-data); }
+    .sub-unattributed strong { color: var(--warm); }
+
+    .forensic-table { min-width: 500px; width: 100%; border-collapse: collapse; }
+    .forensic-table th, .forensic-table td { padding: 6px 0; border-bottom: 1px solid var(--line); font: 11px/1.25 var(--font-data); }
     .forensic-table th { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
-    .forensic-table th:not(:first-child), .forensic-table td:not(:first-child) { padding-left: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .forensic-table th:not(:first-child), .forensic-table td:not(:first-child) { padding-left: 10px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .forensic-table td:first-child { color: var(--text); font-weight: 600; }
-    .arch-list { display: grid; gap: 9px; margin-top: 12px; }
-    .arch-row { display: grid; gap: 5px; }
-    .arch-head { display: flex; justify-content: space-between; gap: 10px; font: 11px/1.2 var(--font-data); }
+    .model-cell { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+    .arch-list { display: grid; gap: 7px; margin-top: 8px; }
+    .arch-row { display: grid; gap: 4px; }
+    .arch-head { display: flex; justify-content: space-between; gap: 8px; font: 11px/1.2 var(--font-data); }
     .arch-head strong { color: var(--text); }
     .arch-head span { color: var(--muted); font-variant-numeric: tabular-nums; }
     .arch-bars { display: grid; gap: 3px; }
-    .arch-bar-line { display: grid; grid-template-columns: 56px minmax(0, 1fr) 44px; align-items: center; gap: 7px; font: 9px/1 var(--font-data); color: var(--faint); }
+    .arch-bar-line { display: grid; grid-template-columns: 52px minmax(0, 1fr) 42px; align-items: center; gap: 6px; font: 9px/1 var(--font-data); color: var(--faint); }
     .arch-track { height: 7px; border-radius: 2px; background: #11130f; border: 1px solid var(--line); overflow: hidden; }
     .arch-fill-sess { display: block; height: 100%; background: var(--accent-dim); }
     .arch-fill-tok { display: block; height: 100%; background: var(--warm); }
 
     /* Existing Evidence Cards, 24h Rhythm, Weekday & AI Recap */
-    .insight-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
-    .insight-card { min-width: 0; padding: 14px 15px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
+    .insight-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    .insight-card { min-width: 0; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
     .insight-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .card-category { color: var(--warm); font: 700 9px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    .insight-card h2 { margin-top: 7px; color: var(--text); font: 700 18px/1.15 var(--font-display); }
-    .narrative { margin: 8px 0 0; color: var(--muted); }
-    .observation { margin: 11px 0 0; color: var(--text); font: 700 12px/1.35 var(--font-data); }
-    .insight-card details { margin-top: 13px; border-top: 1px solid var(--line); }
-    .insight-card summary { padding: 10px 0 3px; color: var(--accent); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .08em; list-style-position: inside; text-transform: uppercase; }
-    .evidence { display: grid; gap: 7px; padding: 6px 0 1px 17px; color: var(--muted); font-size: 12px; }
+    .insight-card h2 { margin-top: 5px; color: var(--text); font: 700 17px/1.15 var(--font-display); }
+    .narrative { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.42; }
+    .observation { margin: 8px 0 0; color: var(--text); font: 700 12px/1.3 var(--font-data); }
+    .insight-card details { margin-top: 9px; border-top: 1px solid var(--line); }
+    .insight-card summary { padding: 8px 0 2px; color: var(--accent); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .08em; list-style-position: inside; text-transform: uppercase; }
+    .evidence { display: grid; gap: 6px; padding: 5px 0 1px 16px; color: var(--muted); font-size: 12px; }
     .evidence p { margin: 0; }
     .evidence strong { color: var(--text); font: 700 10px/1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
     .qualifiers { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0; padding: 0; list-style: none; }
-    .qualifiers li { padding: 3px 6px; border: 1px solid var(--line); border-radius: 3px; color: var(--faint); font: 10px var(--font-data); }
-    .analytics-deep-link { display: inline-block; margin-top: 3px; color: var(--accent); font: 700 10px var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
+    .qualifiers li { padding: 2px 6px; border: 1px solid var(--line); border-radius: 3px; color: var(--faint); font: 10px var(--font-data); }
+    .analytics-deep-link { display: inline-block; margin-top: 2px; color: var(--accent); font: 700 10px var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
     .analytics-deep-link:hover { color: var(--warm); }
     .analytics-deep-link:focus-visible { color: var(--warm); outline: 2px solid var(--accent); outline-offset: 2px; }
-    .empty-cards { margin-top: 10px; padding: 26px 15px; text-align: center; }
-    .empty-cards strong { display: block; color: var(--text); font: 700 17px/1.2 var(--font-display); }
-    .empty-cards span { display: block; margin-top: 7px; color: var(--faint); font-size: 12px; }
-    .distribution-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 10px; margin-top: 10px; }
+    .empty-cards { margin-top: 8px; padding: 20px 12px; text-align: center; }
+    .empty-cards strong { display: block; color: var(--text); font: 700 16px/1.2 var(--font-display); }
+    .empty-cards span { display: block; margin-top: 5px; color: var(--faint); font-size: 12px; }
+    .distribution-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 8px; margin-top: 8px; }
     .distribution { min-width: 0; }
-    .rhythm-readout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 46px; margin: 12px 14px 0; padding: 8px 11px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); }
+    .rhythm-readout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 40px; margin: 8px 12px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); }
     .readout-kicker { color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .09em; text-transform: uppercase; }
-    .readout-value { overflow: hidden; color: var(--text); font: 700 14px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .readout-value { overflow: hidden; color: var(--text); font: 700 13px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
     .readout-mix { overflow: hidden; color: var(--muted); font: 10px/1.2 var(--font-data); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-    .histogram { display: grid; grid-template-columns: repeat(24, minmax(8px, 1fr)); align-items: end; gap: 3px; min-height: 148px; padding: 14px 13px 8px; }
-    .hour { display: grid; width: 100%; min-width: 0; grid-template-rows: 112px 14px; align-items: end; gap: 5px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; text-align: center; }
-    .hour-track { display: flex; width: 100%; min-width: 0; height: 112px; align-items: end; justify-content: center; }
+    .histogram { display: grid; grid-template-columns: repeat(24, minmax(8px, 1fr)); align-items: end; gap: 3px; min-height: 136px; padding: 10px 12px 6px; }
+    .hour { display: grid; width: 100%; min-width: 0; grid-template-rows: 104px 14px; align-items: end; gap: 4px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; text-align: center; }
+    .hour-track { display: flex; width: 100%; min-width: 0; height: 104px; align-items: end; justify-content: center; }
     .hour-bar { display: block; width: min(100%, 18px); min-height: 2px; border: 1px solid var(--accent-dim); border-bottom-color: var(--accent); border-radius: 2px 2px 0 0; background: var(--accent-dim); }
     .hour-label { width: 100%; min-width: 0; overflow: hidden; color: var(--faint); font: 8px/1 var(--font-data); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
     .hour:hover .hour-bar { border-color: var(--accent); background: var(--accent); }
@@ -235,33 +273,106 @@
     .hour.selected .hour-bar { border-color: var(--text); box-shadow: 0 0 0 1px rgba(240, 237, 229, .2); }
     .hour:hover .hour-label, .hour.selected .hour-label { color: var(--text); }
     .hour:focus-visible { border-radius: 3px; outline: 2px solid var(--accent); outline-offset: 2px; }
-    .weekday-list { display: grid; gap: 7px; padding: 14px; }
-    .weekday-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 44px; align-items: center; gap: 8px; color: var(--muted); font: 10px var(--font-data); }
-    .weekday-track { height: 10px; overflow: hidden; border: 1px solid var(--line); border-radius: 2px; background: #11130f; }
+    .weekday-list { display: grid; gap: 6px; padding: 10px 12px; }
+    .weekday-row { display: grid; grid-template-columns: 74px minmax(0, 1fr) 42px; align-items: center; gap: 8px; color: var(--muted); font: 10px var(--font-data); }
+    .weekday-track { height: 9px; overflow: hidden; border: 1px solid var(--line); border-radius: 2px; background: #11130f; }
     .weekday-bar { display: block; height: 100%; min-width: 2px; background: var(--warm); }
     .weekday-value { color: var(--text); text-align: right; white-space: nowrap; }
-    .peak-note { padding: 0 14px 13px; color: var(--faint); font: 10px var(--font-data); }
+    .peak-note { padding: 0 12px 10px; color: var(--faint); font: 10px var(--font-data); }
     .peak-note strong { color: var(--warm); }
-    .ai-recap { margin-top: 10px; }
-    .ai-recap-body { padding: 12px 14px; color: var(--muted); font-size: 12px; }
+    .ai-recap { margin-top: 8px; }
+    .ai-recap-body { padding: 9px 12px; color: var(--muted); font-size: 12px; }
     .ai-recap-body p { margin: 0; }
     .ai-status { color: var(--faint); font: 10px var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
     .ai-status.generated { color: var(--accent); }
     .ai-status.unavailable { color: var(--warm); }
-    .privacy-footnote { margin-top: 16px; padding: 8px 12px; border-top: 1px solid var(--line); color: var(--faint); font: 10px/1.4 var(--font-data); }
+    .privacy-footnote { margin-top: 12px; padding: 7px 10px; border-top: 1px solid var(--line); color: var(--faint); font: 10px/1.4 var(--font-data); }
     .privacy-footnote strong { color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-right: 6px; }
+
+    /* Composited, reduced-motion-safe chart animations */
+    @keyframes viz-draw-line {
+      from { stroke-dashoffset: 100; }
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes viz-fade-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes viz-pop-dot {
+      from { opacity: 0; transform: scale(.35); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes viz-rise-y {
+      from { transform: scaleY(0); }
+      to { transform: scaleY(1); }
+    }
+    @keyframes viz-grow-x {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .viz-line-path {
+        stroke-dasharray: 100;
+        stroke-dashoffset: 100;
+        animation: viz-draw-line 700ms cubic-bezier(.22, 1, .36, 1) forwards;
+        animation-delay: calc(var(--s, 0) * 90ms);
+      }
+      .viz-area {
+        opacity: 0;
+        animation: viz-fade-in 450ms ease-out 200ms forwards;
+      }
+      .viz-dot {
+        transform-box: fill-box;
+        transform-origin: center;
+        opacity: 0;
+        animation: viz-pop-dot 320ms cubic-bezier(.22, 1, .36, 1) forwards;
+        animation-delay: calc(220ms + var(--i, 0) * 35ms);
+      }
+      .viz-end-label, .viz-end-guide {
+        opacity: 0;
+        animation: viz-fade-in 360ms ease-out 420ms forwards;
+      }
+      .viz-vbar-bar, .hour-bar {
+        transform-origin: bottom;
+        animation: viz-rise-y 520ms cubic-bezier(.22, 1, .36, 1) both;
+        animation-delay: calc(var(--i, 0) * 32ms);
+      }
+      .viz-hbar-fill, .viz-stacked-seg, .sub-fill, .arch-fill-sess, .arch-fill-tok, .weekday-bar {
+        transform-origin: left;
+        animation: viz-grow-x 540ms cubic-bezier(.22, 1, .36, 1) both;
+        animation-delay: calc(var(--i, 0) * 40ms);
+      }
+      .sub-fill {
+        transition: width 240ms cubic-bezier(.22, 1, .36, 1);
+      }
+      .viz-scatter-dot {
+        transform-box: fill-box;
+        transform-origin: center;
+        opacity: 0;
+        animation: viz-pop-dot 400ms cubic-bezier(.22, 1, .36, 1) forwards;
+        animation-delay: calc(var(--i, 0) * 45ms);
+      }
+      .viz-scatter-label {
+        opacity: 0;
+        animation: viz-fade-in 320ms ease-out forwards;
+        animation-delay: calc(180ms + var(--i, 0) * 45ms);
+      }
+      .report-evidence-toggle summary::before {
+        transition: rotate 160ms ease-out;
+      }
+    }
+
     @media (max-width: 960px) { .forensics-grid, .report-sections, .saved-grid { grid-template-columns: 1fr; } .forensic-panel.wide, .report-sec.wide { grid-column: auto; } .filter-form { grid-template-columns: repeat(3, minmax(0, 1fr)); } .filter-actions { grid-column: span 3; } .distribution-grid { grid-template-columns: 1fr; } }
-    @media (max-width: 700px) { .heading { align-items: start; flex-direction: column; padding: 16px 8px 12px; } .heading-actions { width: 100%; align-items: stretch; } .heading-cta-row { justify-content: start; } .window-nav { display: grid; grid-template-columns: repeat(5, 1fr); } .window-link { text-align: center; } .filter-panel { padding: 12px; } .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-actions { grid-column: span 2; } .filter-actions .action { flex: 1; } .insight-cards { grid-template-columns: 1fr; } .insight-card:last-child:nth-child(odd) { grid-column: auto; } .rhythm-readout { grid-template-columns: 1fr; gap: 5px; } .readout-mix { text-align: left; white-space: normal; } }
-    @media (max-width: 430px) { .filter-form { grid-template-columns: 1fr; } .filter-actions { grid-column: auto; } .histogram { padding-inline: 7px; gap: 2px; } .hour-label { font-size: 7px; } }
+    @media (max-width: 700px) { .heading { align-items: start; flex-direction: column; padding: 10px 6px 8px; } .heading-actions { width: 100%; justify-content: start; } .window-nav { display: grid; width: 100%; grid-template-columns: repeat(5, 1fr); } .window-link { text-align: center; } .filter-panel { padding: 10px; } .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-actions { grid-column: span 2; } .filter-actions .action { flex: 1; } .insight-cards { grid-template-columns: 1fr; } .insight-card:last-child:nth-child(odd) { grid-column: auto; } .rhythm-readout { grid-template-columns: 1fr; gap: 4px; } .readout-mix { text-align: left; white-space: normal; } }
+    @media (max-width: 430px) { .filter-form { grid-template-columns: 1fr; } .filter-actions { grid-column: auto; } .histogram { padding-inline: 6px; gap: 2px; } .hour-label { font-size: 7px; } }
   </style>
 </head>
 <body>{{template "topbar" .}}
 
   <section class="heading">
     <div>
-      <div class="eyebrow">Telemetry forensics &amp; agent reports</div>
+      <div class="eyebrow">Telemetry forensics &amp; reports</div>
       <h1>Insights</h1>
-      <p class="heading-copy">Prompt cache survival curves, date-bounded subscription ROI, context depth, and agent-authored visual deep dives.</p>
     </div>
     <div class="heading-actions">
       <nav class="window-nav" aria-label="Time window">
@@ -280,18 +391,18 @@
           <input type="hidden" name="provider" value="{{.Filter.Provider}}">
           <input type="hidden" name="model" value="{{.Filter.Model}}">
           <input type="hidden" name="tool" value="{{.Filter.Tool}}">
-          <button class="action primary" type="submit" data-generate-btn><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 3v4M21 5h-4"/></svg><span>{{if .HasInsightsAPI}}Generate AI report{{else}}Snapshot forensic report{{end}}</span></button>
+          <button class="action primary" type="submit" data-generate-btn><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 3v4M21 5h-4"/></svg><span>{{if .HasInsightsAPI}}Generate AI report{{else}}Snapshot report{{end}}</span></button>
         </form>
-        <a class="action" href="/api/v1/insights/brief?period={{.Filter.Period}}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Brief JSON</span></a>
+        <a class="action" href="/api/v1/insights/brief?period={{.Filter.Period}}"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Brief</span></a>
       </div>
     </div>
   </section>
 
   <div class="workspace-bar">
     <nav class="view-tabs" aria-label="Insights workspace sections">
-      <a class="view-tab{{if eq .ActiveView "live"}} active{{end}}" href="{{insightsViewTabURL .Filter "live"}}"{{if eq .ActiveView "live"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Live Telemetry</span></a>
-      <a class="view-tab{{if eq .ActiveView "reports"}} active{{end}}" href="{{insightsViewTabURL .Filter "reports"}}"{{if eq .ActiveView "reports"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 4 3 5-6"/></svg><span>AI Reports</span>{{if .Reports}} <span class="tab-count">{{len .Reports}}</span>{{end}}</a>
-      <a class="view-tab{{if eq .ActiveView "saved"}} active{{end}}" href="{{insightsViewTabURL .Filter "saved"}}"{{if eq .ActiveView "saved"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Saved</span>{{if or .PinnedReports .SavedViews}} <span class="tab-count">{{len .PinnedReports}}★ · {{len .SavedViews}}</span>{{end}}</a>
+      <a class="view-tab{{if eq .ActiveView "live"}} active{{end}}" href="{{insightsViewTabURL .Filter "live"}}"{{if eq .ActiveView "live"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Live Telemetry</span></a>
+      <a class="view-tab{{if eq .ActiveView "reports"}} active{{end}}" href="{{insightsViewTabURL .Filter "reports"}}"{{if eq .ActiveView "reports"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 4 3 5-6"/></svg><span>AI Reports</span>{{if .Reports}} <span class="tab-count">{{len .Reports}}</span>{{end}}</a>
+      <a class="view-tab{{if eq .ActiveView "saved"}} active{{end}}" href="{{insightsViewTabURL .Filter "saved"}}"{{if eq .ActiveView "saved"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Saved</span>{{if or .PinnedReports .SavedViews}} <span class="tab-count">{{len .PinnedReports}}★ · {{len .SavedViews}}</span>{{end}}</a>
     </nav>
     <div class="workspace-links">
       <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Plans &amp; billing</a>
@@ -309,7 +420,7 @@
           <input type="hidden" name="period" value="{{.Filter.Period}}">
           <label>Breakdown<select name="dimension"><option value="projects"{{if eq .Filter.Dimension "projects"}} selected{{end}}>Projects</option><option value="harnesses"{{if eq .Filter.Dimension "harnesses"}} selected{{end}}>Harnesses</option><option value="providers"{{if eq .Filter.Dimension "providers"}} selected{{end}}>Providers</option><option value="models"{{if eq .Filter.Dimension "models"}} selected{{end}}>Models</option><option value="machines"{{if eq .Filter.Dimension "machines"}} selected{{end}}>Machines</option></select></label>
           <label>Machine<select name="machine"><option value="">All machines</option>{{if and .Filter.Machine (not (hasString .Facets.Machines .Filter.Machine))}}<option value="{{.Filter.Machine}}" selected>{{machineDisplayName $.MachineAliases .Filter.Machine}}</option>{{end}}{{range .Facets.Machines}}<option value="{{.}}"{{if eq $.Filter.Machine .}} selected{{end}}>{{machineDisplayName $.MachineAliases .}}</option>{{end}}</select></label>
-          <label>Provider<select name="provider"><option value="">All providers</option>{{if and .Filter.Provider (not (hasString .Facets.Providers .Filter.Provider))}}<option value="{{.Filter.Provider}}" selected>{{.Filter.Provider}}</option>{{end}}{{range .Facets.Providers}}<option value="{{.}}"{{if eq $.Filter.Provider .}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+          <label>Provider<select name="provider"><option value="">All providers</option>{{if and .Filter.Provider (not (hasString .Facets.Providers .Filter.Provider))}}<option value="{{.Filter.Provider}}" selected>{{providerLabel .Filter.Provider}}</option>{{end}}{{range .Facets.Providers}}<option value="{{.}}"{{if eq $.Filter.Provider .}} selected{{end}}>{{providerLabel .}}</option>{{end}}</select></label>
           <label>Model<select name="model"><option value="">All models</option>{{if and .Filter.Model (not (hasString .Facets.Models .Filter.Model))}}<option value="{{.Filter.Model}}" selected>{{modelDisplayName $.ModelAliases .Filter.Model}}</option>{{end}}{{range .Facets.Models}}<option value="{{.}}"{{if eq $.Filter.Model .}} selected{{end}}>{{modelDisplayName $.ModelAliases .}}</option>{{end}}</select></label>
           <label>Harness<select name="tool"><option value="">All harnesses</option>{{if and .Filter.Tool (not (hasString .Facets.Tools .Filter.Tool))}}<option value="{{.Filter.Tool}}" selected>{{harnessName .Filter.Tool}}</option>{{end}}{{range .Facets.Tools}}<option value="{{.}}"{{if eq $.Filter.Tool .}} selected{{end}}>{{harnessName .}}</option>{{end}}</select></label>
           <div class="filter-actions"><button class="action apply" type="submit">Apply filters</button><a class="action" href="/insights?view={{.ActiveView}}">Reset</a></div>
@@ -331,7 +442,7 @@
       <div class="filter-quality" aria-label="Insight data quality">
         <span><strong>{{commas .DataQuality.KnownEvents}}</strong> events</span>
         <span><strong>{{commas .DataQuality.KnownTokens}}</strong> tokens</span>
-        <span>Event-total coverage <strong>{{insightCoverage .DataQuality.EventCoverage}}</strong></span>
+        <span>Coverage <strong>{{insightCoverage .DataQuality.EventCoverage}}</strong></span>
         <span class="confidence">{{if .DataQuality.Confidence}}{{.DataQuality.Confidence}}{{else}}Unknown confidence{{end}}</span>
         {{if and .UnknownEventsMessage (not .ShowUnknownAlertBar)}}<span class="quality-unknown-chip" title="Events without token totals remain unknown and are never treated as zero.">· {{.UnknownEventsMessage}}</span>{{end}}
       </div>
@@ -365,7 +476,7 @@
 
   <section class="panel ai-recap" aria-labelledby="ai-recap-title" data-ai-status="{{.Recap.Status}}">
     <div class="section-head"><h2 class="section-title" id="ai-recap-title">AI recap</h2><span class="ai-status {{.Recap.Status}}">{{insightRecapLabel .Recap.Status}}</span></div>
-    <div class="ai-recap-body">{{if eq .Recap.Status "generated"}}<p class="ai-status generated">Optional AI interpretation of aggregate evidence</p><p>{{.Recap.Text}}</p>{{else if eq .Recap.Status "unavailable"}}<p>The recap service is temporarily unavailable. Deterministic Insights remain available.</p>{{else}}<p>AI recap is disabled or unconfigured. Configure an OpenAI-compatible endpoint in <a class="analytics-deep-link" style="margin-top:0" href="/settings#ai-insights">Settings</a> to enable live recaps.</p>{{end}}</div>
+    <div class="ai-recap-body">{{if eq .Recap.Status "generated"}}<p class="ai-status generated">Optional AI interpretation of aggregate evidence</p><p>{{.Recap.Text}}</p>{{else if eq .Recap.Status "unavailable"}}<p>The recap service is temporarily unavailable. Deterministic Insights remain available.</p>{{else}}<p>AI recap is disabled or unconfigured. Configure an OpenAI-compatible endpoint in <a class="analytics-deep-link" style="margin-top:0" href="/settings#ai-insights">Settings</a>.</p>{{end}}</div>
   </section>
 
   {{if .Forensics}}
@@ -373,14 +484,16 @@
   <section class="forensics-grid" aria-label="Live telemetry forensics">
     {{if hasCacheSurvival $f}}
     <article class="panel forensic-panel wide" aria-labelledby="cache-survival-title">
-      <div class="section-head"><h2 class="section-title" id="cache-survival-title">Prompt cache survival &amp; eviction curve</h2><span class="section-meta">True hit rate = cache_read / (input + cache_read + cache_write)</span></div>
+      <div class="section-head">
+        <h2 class="section-title" id="cache-survival-title">Prompt cache survival &amp; eviction curve</h2>
+        <span class="section-meta">cache_read / (input + cache_read + cache_write)</span>
+      </div>
       <div class="forensic-body">
-        <p class="forensic-sub">Measures how well each lab preserves your KV prompt cache as elapsed idle time grows between consecutive turns inside the same session.</p>
         <div class="forensic-kpis">
-          <span>Mid-session cold misses (&ge;10K prompt): <strong class="warm">{{commas $f.CacheSurvival.TotalColdMisses}}</strong></span>
-          <span>Short-gap (&lt;2m) evictions: <strong class="warm">{{commas $f.CacheSurvival.ShortGapColdMisses}}</strong></span>
-          <span>Cold re-read volume: <strong>{{compact $f.CacheSurvival.ColdMissTokens}}</strong></span>
-          {{if $f.CacheSurvival.HasPenalty}}<span>Est. cold-miss penalty: <strong class="warm">{{money $f.CacheSurvival.ColdMissPenaltyUSD}}</strong></span>{{end}}
+          <span>Cold misses (&ge;10K): <strong class="warm">{{commas $f.CacheSurvival.TotalColdMisses}}</strong></span>
+          <span>&lt;2m evictions: <strong class="warm">{{commas $f.CacheSurvival.ShortGapColdMisses}}</strong></span>
+          <span>Cold volume: <strong>{{compact $f.CacheSurvival.ColdMissTokens}}</strong></span>
+          {{if $f.CacheSurvival.HasPenalty}}<span>Est. penalty: <strong class="warm">{{money $f.CacheSurvival.ColdMissPenaltyUSD}}</strong></span>{{end}}
         </div>
         {{renderCacheSurvival $f.CacheSurvival}}
       </div>
@@ -388,81 +501,159 @@
     {{end}}
 
     {{if or (hasSubscriptions $f) (hasPricedProviders $f)}}
-    <article class="panel forensic-panel" aria-labelledby="sub-value-title">
+    <article class="panel forensic-panel" aria-labelledby="sub-value-title" data-mult-panel>
       <div class="section-head">
         <h2 class="section-title" id="sub-value-title">Subscription value multiplier</h2>
-        <span class="section-meta">{{if hasSubscriptions $f}}Date-bounded plans vs API-equivalent burn{{else}}30d API-equivalent run rate vs monthly plan{{end}}</span>
+        <div class="section-head-controls">
+          <div class="mult-mode-toggle" role="group" aria-label="Multiplier basis">
+            <button type="button" class="mult-mode-btn active" data-mult-mode="account" aria-pressed="true">Account</button>
+            <button type="button" class="mult-mode-btn" data-mult-mode="harness" aria-pressed="false">Harness</button>
+          </div>
+          <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Plans &rarr;</a>
+        </div>
       </div>
       <div class="forensic-body">
-        {{if hasSubscriptions $f}}
-        <p class="forensic-sub">Prorated against each subscription's exact active date range in this window. <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Manage plans &rarr;</a></p>
-        <div class="sub-rows">
-          {{range $f.Subscriptions}}
-          <div class="sub-row">
-            <div class="sub-row-head">
-              <div class="sub-row-badges">
-                <span class="sub-row-name">{{.Label}}</span>
-                <span class="gen-badge{{if .ActiveNow}} ai{{end}}">{{if .ActiveNow}}Active{{else}}Ended{{end}}</span>
-                {{if eq .BillingMode "api"}}<span class="gen-badge">API</span>{{else if eq .BillingMode "free"}}<span class="gen-badge">Free</span>{{end}}
-              </div>
-              <span class="section-meta">{{.Provider}}{{if .Tool}} · {{harnessName .Tool}}{{end}}{{if .AccountLabel}} · {{.AccountLabel}}{{end}}</span>
+        <div class="mult-view" data-mult-view="account">
+          {{if hasSubscriptions $f}}
+          <div class="mult-filter-bar" data-mult-filter-bar="account">
+            <div class="mult-filter-chips" role="group" aria-label="Toggle subscriptions">
+              {{range $f.Subscriptions}}
+              <button type="button" class="viz-series-toggle" data-mult-item-toggle="sub:{{.SubscriptionID}}" data-default-excluded="false" aria-pressed="true">{{providerIcon .Provider "" 14}}<span>{{.Label}}</span></button>
+              {{end}}
             </div>
-            {{if eq .BillingMode "subscription"}}
-            <div class="sub-bar-row">
-              <div class="sub-track" role="img" aria-label="API value multiplier for {{.Label}}"><div class="sub-fill{{if ge .ValueMultiplier 5.0}} high{{end}}" style="width: {{printf "%.1f" (subBarWidth .ValueMultiplier)}}%"></div></div>
-              <span class="sub-mult">{{if .HasMultiplier}}{{printf "%.1f×" .ValueMultiplier}}{{else}}—{{end}}</span>
+            <button type="button" class="viz-series-reset" data-mult-reset="account" hidden>Reset</button>
+          </div>
+          <div class="sub-rows">
+            {{range $idx, $sub := $f.Subscriptions}}
+            <div class="sub-row" data-mult-item-key="sub:{{$sub.SubscriptionID}}" data-default-excluded="false">
+              <div class="sub-row-head">
+                <div class="sub-row-id">
+                  {{providerIcon $sub.Provider "" 16}}
+                  <span class="sub-row-name">{{$sub.Label}}</span>
+                  <span class="gen-badge{{if $sub.ActiveNow}} ai{{end}}">{{if $sub.ActiveNow}}Active{{else}}Ended{{end}}</span>
+                  {{if eq $sub.BillingMode "api"}}<span class="gen-badge">API</span>{{else if eq $sub.BillingMode "free"}}<span class="gen-badge">Free</span>{{end}}
+                </div>
+                <div class="harness-chips">
+                  {{range $sub.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}
+                  {{if $sub.AccountLabel}}<span class="harness-chip">{{$sub.AccountLabel}}</span>{{end}}
+                </div>
+              </div>
+              {{if eq $sub.BillingMode "subscription"}}
+              <div class="sub-bar-row">
+                <div class="sub-track" role="img" aria-label="API value multiplier for {{$sub.Label}}"><div class="sub-fill{{if ge $sub.ValueMultiplier 5.0}} high{{end}}" style="--i:{{$idx}}; width: {{printf "%.1f" (subBarWidth $sub.ValueMultiplier)}}%"></div></div>
+                <span class="sub-mult">{{if $sub.HasMultiplier}}{{printf "%.1f×" $sub.ValueMultiplier}}{{else}}—{{end}}</span>
+              </div>
+              {{end}}
+              <div class="sub-meta">
+                <span>{{$sub.StartDate}} &rarr; {{if $sub.EndDate}}{{$sub.EndDate}}{{else}}Present{{end}} ({{printf "%.0f" $sub.OverlapDays}}d)</span>
+                {{if eq $sub.BillingMode "subscription"}}<span>Plan: <strong>{{money $sub.ProratedPlanUSD}}</strong></span>{{end}}
+                <span>Cost (Est.): <strong>{{if $sub.HasCost}}{{money $sub.APICostUSD}}{{else}}Unknown{{end}}</strong></span>
+                {{if and (eq $sub.BillingMode "subscription") $sub.HasMultiplier (gt $sub.NetSavingsUSD 0.0)}}<span>Net: <strong style="color:var(--accent)">+{{money $sub.NetSavingsUSD}}</strong></span>{{end}}
+                {{if $sub.HasCacheSavings}}<span>Cache: <strong>{{money $sub.CacheSavingsUSD}}</strong></span>{{end}}
+              </div>
+              {{if $sub.HasCycleData}}
+              <div class="sub-cycle-note">Cycle {{$sub.CycleStartDate}} &rarr; {{$sub.CycleEndDate}}: {{compact $sub.CycleTokens}} · {{money $sub.CycleAPICostUSD}}</div>
+              {{end}}
             </div>
             {{end}}
-            <div class="sub-meta">
-              <span>Active: <strong>{{.StartDate}} &rarr; {{if .EndDate}}{{.EndDate}}{{else}}Present{{end}}</strong> ({{printf "%.0f" .OverlapDays}}d in window)</span>
-              {{if eq .BillingMode "subscription"}}<span>Prorated plan: <strong>{{money .ProratedPlanUSD}}</strong></span>{{end}}
-              <span>API equiv: <strong>{{if .HasCost}}{{money .APICostUSD}}{{else}}Unknown{{end}}</strong></span>
-              {{if and (eq .BillingMode "subscription") .HasMultiplier (gt .NetSavingsUSD 0.0)}}<span>Net value: <strong style="color:var(--accent)">+{{money .NetSavingsUSD}}</strong></span>{{end}}
-              {{if .HasCacheSavings}}<span>Cache saved: <strong>{{money .CacheSavingsUSD}}</strong></span>{{end}}
+          </div>
+          {{if gt $f.UnattributedAPICostUSD 0.01}}
+          <div class="sub-unattributed">Outside configured plans: <strong>{{money $f.UnattributedAPICostUSD}}</strong></div>
+          {{end}}
+          {{else}}
+          <div class="mult-filter-bar" data-mult-filter-bar="account">
+            <div class="mult-filter-chips" role="group" aria-label="Toggle accounts">
+              {{range $f.AccountEconomics}}
+                {{if and .HasCost (gt .APICostUSD 0.0)}}
+                <button type="button" class="viz-series-toggle" data-mult-item-toggle="acct:{{.AccountKey}}" data-default-excluded="{{.DefaultExcluded}}" aria-pressed="{{if .DefaultExcluded}}false{{else}}true{{end}}">{{providerIcon .Provider "" 14}}<span>{{.Label}}</span></button>
+                {{end}}
+              {{end}}
             </div>
-            {{if .HasCycleData}}
-            <div class="sub-cycle-note">Current billing cycle ({{.CycleStartDate}} &rarr; {{.CycleEndDate}}): {{compact .CycleTokens}} tokens · {{money .CycleAPICostUSD}} API-equivalent burn</div>
+            <button type="button" class="viz-series-reset" data-mult-reset="account" hidden>Reset</button>
+          </div>
+          <div class="sub-rows" id="sub-multiplier-list" data-mult-estimator="account">
+            {{range $idx, $acct := $f.AccountEconomics}}
+              {{if and $acct.HasCost (gt $acct.APICostUSD 0.0)}}
+              <div class="sub-row" data-mult-item-key="acct:{{$acct.AccountKey}}" data-provider="{{$acct.AccountKey}}" data-runrate="{{printf "%.2f" $acct.MonthlyRunRateUSD}}" data-default-plan="{{printf "%.0f" $acct.SuggestedPlanUSD}}" data-default-excluded="{{$acct.DefaultExcluded}}"{{if $acct.DefaultExcluded}} hidden{{end}}>
+                <div class="sub-row-head">
+                  <div class="sub-row-id">
+                    {{providerIcon $acct.Provider "" 16}}
+                    <span class="sub-row-name">{{$acct.Label}}</span>
+                    {{if $acct.Harnesses}}
+                    <span class="harness-chips">{{range $acct.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}</span>
+                    {{end}}
+                  </div>
+                  <label class="sub-plan-wrap">$/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" $acct.SuggestedPlanUSD}}" aria-label="Monthly plan cost in USD for {{$acct.Label}}"></label>
+                </div>
+                <div class="sub-bar-row">
+                  <div class="sub-track" role="img" aria-label="API value multiplier bar for {{$acct.Label}}"><div class="sub-fill" style="--i:{{$idx}}; width: 10%"></div></div>
+                  <span class="sub-mult">{{printf "%.1f×" (divFloat $acct.MonthlyRunRateUSD $acct.SuggestedPlanUSD)}}</span>
+                </div>
+                <div class="sub-meta">
+                  <span>Window: <strong>{{money $acct.APICostUSD}}</strong></span>
+                  <span>30d rate: <strong>{{money $acct.MonthlyRunRateUSD}}/mo</strong></span>
+                  {{if $acct.HasCacheSavings}}<span>Cache: <strong>{{money $acct.CacheSavingsUSD}}</strong></span>{{end}}
+                  {{if $acct.UnpricedTokens}}<span>Unpriced: {{compact $acct.UnpricedTokens}}</span>{{end}}
+                </div>
+              </div>
+              {{end}}
             {{end}}
           </div>
           {{end}}
         </div>
-        {{if gt $f.UnattributedAPICostUSD 0.01}}
-        <p class="forensic-sub" style="margin-top:10px;font-size:11px">Unattributed API-equivalent spend outside configured plan dates/scopes: <strong style="color:var(--warm)">{{money $f.UnattributedAPICostUSD}}</strong>.</p>
-        {{end}}
-        {{else}}
-        <p class="forensic-sub">Quick browser estimator by provider. <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Add date-bounded subscriptions in Settings &rarr;</a> for exact historical &amp; per-harness ROI.</p>
-        <div class="sub-rows" id="sub-multiplier-list">
-          {{range $f.ProviderEconomics}}
-            {{if and .HasCost (gt .APICostUSD 0.0)}}
-            <div class="sub-row" data-provider="{{.Provider}}" data-runrate="{{printf "%.2f" .MonthlyRunRateUSD}}" data-default-plan="{{printf "%.0f" .SuggestedPlanUSD}}">
-              <div class="sub-row-head">
-                <span class="sub-row-name" style="text-transform:uppercase">{{.Provider}}</span>
-                <label class="sub-plan-wrap">Plan $/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" .SuggestedPlanUSD}}" aria-label="Monthly plan cost in USD for {{.Provider}}"></label>
-              </div>
-              <div class="sub-bar-row">
-                <div class="sub-track" role="img" aria-label="API value multiplier bar for {{.Provider}}"><div class="sub-fill" style="width: 10%"></div></div>
-                <span class="sub-mult">{{printf "%.1f×" (divFloat .MonthlyRunRateUSD .SuggestedPlanUSD)}}</span>
-              </div>
-              <div class="sub-meta">
-                <span>Window API cost: <strong>{{money .APICostUSD}}</strong></span>
-                <span>30d run rate: <strong>{{money .MonthlyRunRateUSD}}/mo</strong></span>
-                {{if .HasCacheSavings}}<span>Cache saved: <strong>{{money .CacheSavingsUSD}}</strong></span>{{end}}
-                {{if .UnpricedTokens}}<span>Unpriced: {{compact .UnpricedTokens}}</span>{{end}}
-              </div>
+
+        <div class="mult-view" data-mult-view="harness" hidden>
+          {{$hasHarnessRows := false}}
+          {{range $f.HarnessEconomics}}{{if and .HasCost (gt .APICostUSD 0.0)}}{{$hasHarnessRows = true}}{{end}}{{end}}
+          {{if $hasHarnessRows}}
+          <div class="mult-filter-bar" data-mult-filter-bar="harness">
+            <div class="mult-filter-chips" role="group" aria-label="Toggle harnesses">
+              {{range $f.HarnessEconomics}}
+                {{if and .HasCost (gt .APICostUSD 0.0)}}
+                <button type="button" class="viz-series-toggle" data-mult-item-toggle="harness:{{.Key}}" data-default-excluded="{{.DefaultExcluded}}" aria-pressed="{{if .DefaultExcluded}}false{{else}}true{{end}}">{{providerIcon .Provider "" 14}}<span>{{harnessName .Tool}} · {{providerLabel .Provider}}</span></button>
+                {{end}}
+              {{end}}
             </div>
+            <button type="button" class="viz-series-reset" data-mult-reset="harness" hidden>Reset</button>
+          </div>
+          <div class="sub-rows" data-mult-estimator="harness">
+            {{range $idx, $h := $f.HarnessEconomics}}
+              {{if and $h.HasCost (gt $h.APICostUSD 0.0)}}
+              <div class="sub-row" data-mult-item-key="harness:{{$h.Key}}" data-provider="{{$h.Key}}" data-runrate="{{printf "%.2f" $h.MonthlyRunRateUSD}}" data-default-plan="{{printf "%.0f" $h.SuggestedPlanUSD}}" data-default-excluded="{{$h.DefaultExcluded}}"{{if $h.DefaultExcluded}} hidden{{end}}>
+                <div class="sub-row-head">
+                  <div class="sub-row-id">
+                    {{providerIcon $h.Provider "" 16}}
+                    <span class="sub-row-name">{{harnessName $h.Tool}}</span>
+                    <span class="harness-chip">{{providerLabel $h.Provider}}</span>
+                  </div>
+                  <label class="sub-plan-wrap">$/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" $h.SuggestedPlanUSD}}" aria-label="Monthly plan cost in USD for {{harnessName $h.Tool}} on {{providerLabel $h.Provider}}"></label>
+                </div>
+                <div class="sub-bar-row">
+                  <div class="sub-track" role="img" aria-label="API value multiplier bar for {{harnessName $h.Tool}}"><div class="sub-fill" style="--i:{{$idx}}; width: 10%"></div></div>
+                  <span class="sub-mult">{{printf "%.1f×" (divFloat $h.MonthlyRunRateUSD $h.SuggestedPlanUSD)}}</span>
+                </div>
+                <div class="sub-meta">
+                  <span>Window: <strong>{{money $h.APICostUSD}}</strong></span>
+                  <span>30d rate: <strong>{{money $h.MonthlyRunRateUSD}}/mo</strong></span>
+                  {{if $h.HasCacheSavings}}<span>Cache: <strong>{{money $h.CacheSavingsUSD}}</strong></span>{{end}}
+                  {{if $h.UnpricedTokens}}<span>Unpriced: {{compact $h.UnpricedTokens}}</span>{{end}}
+                </div>
+              </div>
+              {{end}}
             {{end}}
+          </div>
+          {{else}}
+          <p class="forensic-sub">No priced harness activity in this window.</p>
           {{end}}
         </div>
-        {{end}}
       </div>
     </article>
     {{end}}
 
     {{if $f.ContextGrowth}}
     <article class="panel forensic-panel" aria-labelledby="context-depth-title">
-      <div class="section-head"><h2 class="section-title" id="context-depth-title">Context depth &amp; prompt bloat</h2><span class="section-meta">Average prompt tokens per turn</span></div>
+      <div class="section-head"><h2 class="section-title" id="context-depth-title">Context depth &amp; prompt bloat</h2><span class="section-meta">Avg prompt K / turn</span></div>
       <div class="forensic-body">
-        <p class="forensic-sub">Tracks how prompt weight scales as agent loops run deeper within a single thread.</p>
         {{renderContextGrowth $f.ContextGrowth}}
       </div>
     </article>
@@ -473,19 +664,19 @@
       <div class="section-head"><h2 class="section-title" id="archetypes-title">Session archetypes &amp; model switches</h2><span class="section-meta">{{commas $f.ModelSwitches.TotalSessions}} threads</span></div>
       <div class="forensic-body">
         <div class="forensic-kpis">
-          <span>Mid-session model switches: <strong class="warm">{{commas $f.ModelSwitches.TotalSwitches}}</strong></span>
-          <span>Threads with switches: <strong>{{commas $f.ModelSwitches.SessionsWithSwitches}}</strong></span>
+          <span>Switches: <strong class="warm">{{commas $f.ModelSwitches.TotalSwitches}}</strong></span>
+          <span>Threads w/ switches: <strong>{{commas $f.ModelSwitches.SessionsWithSwitches}}</strong></span>
           {{if and $f.ModelSwitches.HasSwitchHitRate $f.ModelSwitches.HasSteadyHitRate}}
-          <span>Switch-turn cache hit: <strong class="warm">{{printf "%.1f%%" (mul $f.ModelSwitches.SwitchTurnHitRate 100)}}</strong> vs steady <strong class="accent">{{printf "%.1f%%" (mul $f.ModelSwitches.SteadyTurnHitRate 100)}}</strong></span>
+          <span>Switch hit: <strong class="warm">{{printf "%.1f%%" (mul $f.ModelSwitches.SwitchTurnHitRate 100)}}</strong> vs <strong class="accent">{{printf "%.1f%%" (mul $f.ModelSwitches.SteadyTurnHitRate 100)}}</strong></span>
           {{end}}
         </div>
         <div class="arch-list">
-          {{range $f.SessionArchetypes}}
+          {{range $idx, $a := $f.SessionArchetypes}}
           <div class="arch-row">
-            <div class="arch-head"><strong>{{.Label}}</strong><span>{{commas .Sessions}} threads · {{compact .Tokens}} tokens{{if .HasCacheRate}} · {{printf "%.1f%%" (mul .CacheHitRate 100)}} cache{{end}}</span></div>
+            <div class="arch-head"><strong>{{$a.Label}}</strong><span>{{commas $a.Sessions}} threads · {{compact $a.Tokens}}{{if $a.HasCacheRate}} · {{printf "%.1f%%" (mul $a.CacheHitRate 100)}} cache{{end}}</span></div>
             <div class="arch-bars">
-              <div class="arch-bar-line"><span>Threads</span><span class="arch-track"><span class="arch-fill-sess" style="width: {{printf "%.1f" (mul .SessionShare 100)}}%"></span></span><span>{{printf "%.1f%%" (mul .SessionShare 100)}}</span></div>
-              <div class="arch-bar-line"><span>Tokens</span><span class="arch-track"><span class="arch-fill-tok" style="width: {{printf "%.1f" (mul .TokenShare 100)}}%"></span></span><span>{{printf "%.1f%%" (mul .TokenShare 100)}}</span></div>
+              <div class="arch-bar-line"><span>Threads</span><span class="arch-track"><span class="arch-fill-sess" style="--i:{{$idx}}; width: {{printf "%.1f" (mul $a.SessionShare 100)}}%"></span></span><span>{{printf "%.1f%%" (mul $a.SessionShare 100)}}</span></div>
+              <div class="arch-bar-line"><span>Tokens</span><span class="arch-track"><span class="arch-fill-tok" style="--i:{{$idx}}; width: {{printf "%.1f" (mul $a.TokenShare 100)}}%"></span></span><span>{{printf "%.1f%%" (mul $a.TokenShare 100)}}</span></div>
             </div>
           </div>
           {{end}}
@@ -500,11 +691,11 @@
       <div class="forensic-body">
         <div class="table-scroll" tabindex="0" role="region" aria-label="Model economics table, scrollable">
           <table class="forensic-table" aria-label="Model economics">
-            <thead><tr><th scope="col">Model</th><th scope="col">Tokens</th><th scope="col">Cache</th><th scope="col">Reasoning</th><th scope="col">Eff. $/1M</th><th scope="col">API Cost</th></tr></thead>
+            <thead><tr><th scope="col">Model</th><th scope="col">Tokens</th><th scope="col">Cache</th><th scope="col">Reasoning</th><th scope="col">Eff. $/1M</th><th scope="col">Cost (Est.)</th></tr></thead>
             <tbody>
               {{range $f.ModelEconomics}}
               <tr>
-                <td><a class="analytics-deep-link" style="margin-top:0;text-transform:none;font-size:11px" href="/analytics?period={{$.Filter.Period}}&amp;model={{urlquery .Model}}">{{modelDisplayName $.ModelAliases .Model}}</a></td>
+                <td><span class="model-cell">{{providerIcon .Provider .Model 16}}<a class="analytics-deep-link" style="margin-top:0;text-transform:none;font-size:11px" href="/analytics?period={{$.Filter.Period}}&amp;model={{urlquery .Model}}">{{modelDisplayName $.ModelAliases .Model}}</a></span></td>
                 <td>{{compact .Tokens}}</td>
                 <td>{{if .HasCacheRate}}{{printf "%.1f%%" (mul .CacheHitRate 100)}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
                 <td>{{if .HasReasoning}}{{printf "%.1f%%" (mul .ReasoningShare 100)}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
@@ -528,12 +719,12 @@
     {{end}}
   </section>
   {{else}}
-  <section class="panel empty-cards" role="status"><strong>No strong signals in this window.</strong><span>{{if .DataQuality.KnownEvents}}There is not enough metadata to form a deterministic card yet. Try a wider window or different filters.{{else}}No token metadata matches these filters yet. Insights will appear after usage is recorded.{{end}}</span></section>
+  <section class="panel empty-cards" role="status"><strong>No strong signals in this window.</strong><span>{{if .DataQuality.KnownEvents}}Not enough metadata to form a deterministic card yet. Try a wider window or different filters.{{else}}No token metadata matches these filters yet. Insights will appear after usage is recorded.{{end}}</span></section>
   {{end}}
 
   <section class="distribution-grid" aria-label="Usage rhythm">
-    <article class="panel distribution"><div class="section-head"><h2 class="section-title">24-hour rhythm</h2><span class="section-meta">Local time · {{.Timezone}}</span></div>{{if .Hourly}}{{$hourStop := -1}}{{range $index, $bucket := .Hourly}}{{if and (lt $hourStop 0) (ne $.PeakHour "") (eq $bucket.Label $.PeakHour)}}{{$hourStop = $index}}{{end}}{{end}}{{if lt $hourStop 0}}{{$hourStop = 0}}{{end}}{{$initialHour := index .Hourly $hourStop}}<div class="rhythm-readout" aria-live="polite"><span class="readout-kicker" id="rhythm-readout-kicker">{{if $.PeakHour}}Peak hour{{else}}Selected hour{{end}}</span><strong class="readout-value" id="rhythm-readout-value">{{$initialHour.Label}} · {{commas $initialHour.Tokens}} tokens</strong><span class="readout-mix" id="rhythm-readout-mix">{{commas $initialHour.Events}} event{{if ne $initialHour.Events 1}}s{{end}} · {{printf "%.1f%%" (mul $initialHour.Share 100)}} of window</span></div><div class="histogram" role="region" aria-label="24-hour token rhythm">{{range $index, $bucket := .Hourly}}<button type="button" class="hour{{if and (ne $.PeakHour "") (eq .Label $.PeakHour)}} peak{{end}}{{if eq $index $hourStop}} selected{{end}}" tabindex="{{if eq $index $hourStop}}0{{else}}-1{{end}}" data-label="{{.Label}}" data-tokens="{{.Tokens}}" data-events="{{.Events}}" data-share="{{printf "%.1f" (mul .Share 100)}}" aria-label="{{.Label}} · {{commas .Tokens}} tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}"><span class="hour-track"><span class="hour-bar" style="height: {{insightBar .Tokens $.HourlyMax}}%"></span></span><span class="hour-label">{{.Label}}</span></button>{{end}}</div><div class="peak-note">Peak hour <strong>{{if .PeakHour}}{{.PeakHour}}{{else}}—{{end}}</strong></div><div class="sr-only" id="rhythm-data-table"><table aria-label="24-hour rhythm data table"><caption>Tokens and events by local hour</caption><thead><tr><th scope="col">Hour</th><th scope="col">Tokens</th><th scope="col">Events</th><th scope="col">Share</th></tr></thead><tbody>{{range .Hourly}}<tr><th scope="row">{{.Label}}</th><td>{{commas .Tokens}}</td><td>{{commas .Events}}</td><td>{{printf "%.1f%%" (mul .Share 100)}}</td></tr>{{end}}</tbody></table></div>{{else}}<div class="empty-cards">No hourly rhythm to show yet.</div>{{end}}</article>
-    <article class="panel distribution"><div class="section-head"><h2 class="section-title">Weekday distribution</h2><span class="section-meta">Tokens</span></div>{{if .Weekdays}}<div class="weekday-list">{{range .Weekdays}}<div class="weekday-row"><span>{{.Label}}</span><span class="weekday-track"><span class="weekday-bar" style="width: {{insightBar .Tokens $.WeekdayMax}}%"></span></span><span class="weekday-value">{{printf "%.1f%%" (mul .Share 100)}}</span></div>{{end}}</div><div class="peak-note">Peak weekday <strong>{{if .PeakWeekday}}{{.PeakWeekday}}{{else}}—{{end}}</strong></div>{{else}}<div class="empty-cards">No weekday distribution to show yet.</div>{{end}}</article>
+    <article class="panel distribution"><div class="section-head"><h2 class="section-title">24-hour rhythm</h2><span class="section-meta">{{.Timezone}}</span></div>{{if .Hourly}}{{$hourStop := -1}}{{range $index, $bucket := .Hourly}}{{if and (lt $hourStop 0) (ne $.PeakHour "") (eq $bucket.Label $.PeakHour)}}{{$hourStop = $index}}{{end}}{{end}}{{if lt $hourStop 0}}{{$hourStop = 0}}{{end}}{{$initialHour := index .Hourly $hourStop}}<div class="rhythm-readout" aria-live="polite"><span class="readout-kicker" id="rhythm-readout-kicker">{{if $.PeakHour}}Peak hour{{else}}Selected hour{{end}}</span><strong class="readout-value" id="rhythm-readout-value">{{$initialHour.Label}} · {{commas $initialHour.Tokens}} tokens</strong><span class="readout-mix" id="rhythm-readout-mix">{{commas $initialHour.Events}} event{{if ne $initialHour.Events 1}}s{{end}} · {{printf "%.1f%%" (mul $initialHour.Share 100)}} of window</span></div><div class="histogram" role="region" aria-label="24-hour token rhythm">{{range $index, $bucket := .Hourly}}<button type="button" class="hour{{if and (ne $.PeakHour "") (eq .Label $.PeakHour)}} peak{{end}}{{if eq $index $hourStop}} selected{{end}}" tabindex="{{if eq $index $hourStop}}0{{else}}-1{{end}}" data-label="{{.Label}}" data-tokens="{{.Tokens}}" data-events="{{.Events}}" data-share="{{printf "%.1f" (mul .Share 100)}}" aria-label="{{.Label}} · {{commas .Tokens}} tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}"><span class="hour-track"><span class="hour-bar" style="--i:{{$index}}; height: {{insightBar .Tokens $.HourlyMax}}%"></span></span><span class="hour-label">{{.Label}}</span></button>{{end}}</div><div class="peak-note">Peak hour <strong>{{if .PeakHour}}{{.PeakHour}}{{else}}—{{end}}</strong></div><div class="sr-only" id="rhythm-data-table"><table aria-label="24-hour rhythm data table"><caption>Tokens and events by local hour</caption><thead><tr><th scope="col">Hour</th><th scope="col">Tokens</th><th scope="col">Events</th><th scope="col">Share</th></tr></thead><tbody>{{range .Hourly}}<tr><th scope="row">{{.Label}}</th><td>{{commas .Tokens}}</td><td>{{commas .Events}}</td><td>{{printf "%.1f%%" (mul .Share 100)}}</td></tr>{{end}}</tbody></table></div>{{else}}<div class="empty-cards">No hourly rhythm to show yet.</div>{{end}}</article>
+    <article class="panel distribution"><div class="section-head"><h2 class="section-title">Weekday distribution</h2><span class="section-meta">Tokens</span></div>{{if .Weekdays}}<div class="weekday-list">{{range $idx, $w := .Weekdays}}<div class="weekday-row"><span>{{$w.Label}}</span><span class="weekday-track"><span class="weekday-bar" style="--i:{{$idx}}; width: {{insightBar $w.Tokens $.WeekdayMax}}%"></span></span><span class="weekday-value">{{printf "%.1f%%" (mul $w.Share 100)}}</span></div>{{end}}</div><div class="peak-note">Peak weekday <strong>{{if .PeakWeekday}}{{.PeakWeekday}}{{else}}—{{end}}</strong></div>{{else}}<div class="empty-cards">No weekday distribution to show yet.</div>{{end}}</article>
   </section>
 
   {{/* ==================== TAB 2: AI REPORTS STUDIO ==================== */}}
@@ -541,7 +732,7 @@
 
   <section class="panel report-studio" aria-labelledby="report-studio-title">
     <div class="report-topbar">
-      <div class="section-title" id="report-studio-title">Agent Visualization Report Studio</div>
+      <div class="section-title" id="report-studio-title">AI Report Studio</div>
       <div class="heading-cta-row">
         <form class="inline-form" method="post" action="/insights/reports/generate">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -554,7 +745,7 @@
 
     {{if .Reports}}
     <div class="report-shelf" role="navigation" aria-label="Saved visualization reports">
-      <div class="report-shelf-label">Saved reports ({{len .Reports}} · pinned reports stay first)</div>
+      <div class="report-shelf-label">Reports ({{len .Reports}})</div>
       <div class="report-tabs">
         {{range $r := .Reports}}
         <a class="report-pill{{if and $.ActiveReport (eq $.ActiveReport.ID $r.ID)}} active{{end}}" href="{{insightsReportURL $.Filter $r.ID}}">
@@ -572,16 +763,16 @@
     <div class="report-hero">
       <div class="report-meta-row">
         <span class="gen-badge{{if ne $rep.Generator "tokemon-forensics"}} ai{{end}}">{{$rep.Generator}}</span>
-        {{if $rep.Model}}<span>model: {{$rep.Model}}</span>{{end}}
-        <span>window: {{$rep.Period}}</span>
-        <span>generated {{analyticsTime $rep.CreatedAt}}</span>
+        {{if $rep.Model}}<span>{{$rep.Model}}</span>{{end}}
+        <span>{{$rep.Period}}</span>
+        <span>{{analyticsTime $rep.CreatedAt}}</span>
         <form class="inline-form" method="post" action="/insights/reports/{{$rep.ID}}/pin">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
           <input type="hidden" name="period" value="{{.Filter.Period}}">
           <input type="hidden" name="pinned" value="{{if $rep.Pinned}}0{{else}}1{{end}}">
           <button class="action subtle{{if $rep.Pinned}} pinned{{end}}" type="submit">{{if $rep.Pinned}}★ Pinned{{else}}☆ Pin report{{end}}</button>
         </form>
-        <a class="analytics-deep-link" style="margin-top:0" href="/api/v1/insights/reports/{{$rep.ID}}">Report JSON</a>
+        <a class="analytics-deep-link" style="margin-top:0" href="/api/v1/insights/reports/{{$rep.ID}}">JSON</a>
         <form class="inline-form" method="post" action="/insights/reports/{{$rep.ID}}/delete">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
           <input type="hidden" name="period" value="{{.Filter.Period}}">
@@ -590,7 +781,7 @@
       </div>
       <h2 class="report-title">{{$rep.Spec.Title}}</h2>
       <p class="report-headline">{{$rep.Spec.Headline}}</p>
-      <p class="report-exec">{{$rep.Spec.ExecutiveSummary}}</p>
+      {{if $rep.Spec.ExecutiveSummary}}<p class="report-exec">{{$rep.Spec.ExecutiveSummary}}</p>{{end}}
       {{if $rep.Spec.Metrics}}
       <div class="report-metrics" aria-label="Report headline metrics">
         {{range $rep.Spec.Metrics}}
@@ -607,14 +798,23 @@
     <div class="report-sections">
       {{range $rep.Spec.Sections}}
       <article class="report-sec{{if and .Chart (or (eq .Chart.Type "line") (eq .Chart.Type "table") (eq .Chart.Type "heatmap"))}} wide{{end}}" id="rep-{{.ID}}">
-        {{if .Kicker}}<div class="report-sec-kicker">{{.Kicker}}</div>{{end}}
-        <h3>{{.Title}}</h3>
-        <p class="report-sec-narrative">{{.Narrative}}</p>
-        {{if .Callout}}<div class="report-callout tone-{{.Callout.Tone}}"><strong>{{.Callout.Label}}</strong>{{.Callout.Text}}</div>{{end}}
+        <div class="report-sec-head">
+          <div>
+            {{if .Kicker}}<div class="report-sec-kicker">{{.Kicker}}</div>{{end}}
+            <h3>{{.Title}}</h3>
+          </div>
+          {{if .Callout}}<div class="report-callout tone-{{.Callout.Tone}}"><strong>{{.Callout.Label}}</strong><span>{{.Callout.Text}}</span></div>{{end}}
+        </div>
+        {{if .Narrative}}<p class="report-sec-narrative">{{.Narrative}}</p>{{end}}
         {{if .Chart}}{{renderReportChart .Chart}}{{end}}
         {{if or .Evidence .DrillURL}}
         <div class="report-sec-foot">
-          <span class="report-sec-evidence">{{.Evidence}}</span>
+          {{if .Evidence}}
+          <details class="report-evidence-toggle">
+            <summary>Basis</summary>
+            <p class="report-sec-evidence">{{.Evidence}}</p>
+          </details>
+          {{end}}
           {{if .DrillURL}}<a class="analytics-deep-link" href="{{.DrillURL}}">Inspect slice &rarr;</a>{{end}}
         </div>
         {{end}}
@@ -624,7 +824,7 @@
 
     {{if $rep.Spec.Recommendations}}
     <div class="report-recs">
-      <div class="report-recs-title">Recommended workflow adjustments</div>
+      <div class="report-recs-title">Actions</div>
       <div class="report-recs-grid">
         {{range $rep.Spec.Recommendations}}
         <article class="report-rec">
@@ -640,32 +840,39 @@
       </div>
     </div>
     {{end}}
+
+    {{if $rep.Spec.Methodology}}
+    <details class="report-evidence-toggle report-methodology">
+      <summary>Methodology</summary>
+      <p class="report-sec-evidence">{{$rep.Spec.Methodology}}</p>
+    </details>
+    {{end}}
     {{else}}
     <div class="report-empty">
       <div class="report-empty-copy">
         <h2>No visual report published yet</h2>
-        <p>Click <strong>{{if .HasInsightsAPI}}Generate AI report{{else}}Snapshot forensic report{{end}}</strong> above, or run Claude Code, Codex, or Antigravity against Tokemon's metadata brief to publish a bespoke multi-chart investigation.</p>
+        <p>Click <strong>{{if .HasInsightsAPI}}Generate AI report{{else}}Snapshot report{{end}}</strong> above or run <code>tokemon insights generate</code>.</p>
       </div>
     </div>
     {{end}}
 
     <details class="agent-howto">
-      <summary>Author custom visual reports with Claude Code, Codex, or Antigravity</summary>
+      <summary>CLI &amp; agent publishing commands</summary>
       <div class="agent-howto-grid">
         <div class="agent-cmd-card">
-          <strong>Configured OpenAI-compatible model</strong>
+          <strong>Configured API endpoint</strong>
           <code>tokemon insights generate --runner api --period {{.Filter.Period}}</code>
-          <span>Calls the endpoint configured in Settings → AI Insights (or server.env) and publishes the validated chart report.</span>
+          <span>Uses Settings → AI Insights endpoint.</span>
         </div>
         <div class="agent-cmd-card">
-          <strong>Claude Code (flat sub, zero API key)</strong>
+          <strong>Claude Code</strong>
           <code>tokemon insights generate --runner claude --period {{.Filter.Period}}</code>
-          <span>Pipes the metadata-only telemetry brief to Claude Code and publishes the validated chart report directly to /insights.</span>
+          <span>Pipes metadata brief to Claude Code and publishes directly.</span>
         </div>
         <div class="agent-cmd-card">
-          <strong>Codex CLI / custom agent</strong>
+          <strong>Codex / custom agent</strong>
           <code>tokemon insights generate --runner codex --period {{.Filter.Period}}</code>
-          <span>Runs Codex over the same metadata-only dossier, or export via <code>tokemon insights brief</code> and upload with <code>tokemon insights publish</code>.</span>
+          <span>Or export via <code>tokemon insights brief</code> and upload with <code>tokemon insights publish</code>.</span>
         </div>
       </div>
     </details>
@@ -698,7 +905,7 @@
         </div>
         {{end}}
         {{else}}
-        <p class="forensic-sub">No pinned reports yet. Open any report in <a class="analytics-deep-link" style="margin-top:0" href="{{insightsViewTabURL .Filter "reports"}}">AI Reports</a> and click <strong>Pin report</strong> to keep it here permanently.</p>
+        <p class="forensic-sub">No pinned reports yet. Open any report in <a class="analytics-deep-link" style="margin-top:0" href="{{insightsViewTabURL .Filter "reports"}}">AI Reports</a> and click <strong>Pin report</strong>.</p>
         {{end}}
       </div>
     </article>
@@ -724,7 +931,7 @@
         </div>
         {{end}}
         {{else}}
-        <p class="forensic-sub">No saved views yet. Expand <strong>Filters</strong> on Live Telemetry or AI Reports and click <strong>Save view</strong> to bookmark any period, provider, model, or report slice.</p>
+        <p class="forensic-sub">No saved views yet. Expand <strong>Filters</strong> and click <strong>Save view</strong>.</p>
         {{end}}
       </div>
     </article>
@@ -737,6 +944,200 @@
   {{template "footer" .}}
 <script>
   (() => {
+    const readJSON = (key, fallback) => {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? (JSON.parse(raw) || fallback) : fallback;
+      } catch (_) {
+        return fallback;
+      }
+    };
+    const writeJSON = (key, value) => {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {}
+    };
+    const removeKey = (key) => {
+      try { localStorage.removeItem(key); } catch (_) {}
+    };
+
+    // 1. Interactive SVG line charts: selective series toggle, localStorage persistence,
+    // end-of-line label collision layout, hover crosshair & live readout strip.
+    document.querySelectorAll('[data-viz-line]').forEach((chartEl) => {
+      const storageKey = chartEl.dataset.storageKey || '';
+      const svg = chartEl.querySelector('.viz-svg');
+      const readout = chartEl.querySelector('[data-viz-readout]');
+      const crosshair = svg ? svg.querySelector('.viz-crosshair') : null;
+      const resetBtn = chartEl.querySelector('[data-viz-reset]');
+      const toggles = Array.from(chartEl.querySelectorAll('.viz-series-toggle'));
+      const groups = Array.from(chartEl.querySelectorAll('.viz-series'));
+      const hoverCols = Array.from(chartEl.querySelectorAll('.viz-hover-col'));
+      let bucketLabels = [];
+      try { bucketLabels = JSON.parse(chartEl.dataset.labels || '[]') || []; } catch (_) {}
+
+      const seriesMeta = groups.map((g) => {
+        let values = [];
+        try { values = JSON.parse(g.dataset.values || '[]') || []; } catch (_) {}
+        return {
+          idx: Number(g.dataset.seriesIdx || 0),
+          key: g.dataset.seriesKey || '',
+          name: g.dataset.seriesName || '',
+          color: g.dataset.seriesColor || '#9bbba0',
+          group: g,
+          values,
+        };
+      });
+
+      const defaultState = {};
+      toggles.forEach((btn) => {
+        const key = btn.dataset.seriesKey || btn.dataset.seriesIdx || '';
+        defaultState[key] = btn.dataset.defaultHidden !== 'true';
+      });
+      const currentState = Object.assign({}, defaultState);
+      if (storageKey) {
+        const saved = readJSON(storageKey, null);
+        if (saved && typeof saved === 'object') {
+          Object.keys(defaultState).forEach((k) => {
+            if (typeof saved[k] === 'boolean') currentState[k] = saved[k];
+          });
+        }
+      }
+
+      let activeBucket = -1;
+      const layoutEndLabels = () => {
+        const visibleLabels = [];
+        groups.forEach((g) => {
+          if (g.classList.contains('is-hidden')) return;
+          const txt = g.querySelector('.viz-end-label');
+          if (!txt) return;
+          const rawY = Number(txt.dataset.rawY || 0);
+          visibleLabels.push({ txt, guide: g.querySelector('.viz-end-guide'), rawY, y: rawY });
+        });
+        if (visibleLabels.length === 0) return;
+        visibleLabels.sort((a, b) => a.rawY - b.rawY);
+        const minGap = 13;
+        const topLimit = 24;
+        const botLimit = 198;
+        if (visibleLabels[0].y < topLimit) visibleLabels[0].y = topLimit;
+        for (let i = 1; i < visibleLabels.length; i++) {
+          if (visibleLabels[i].y < visibleLabels[i - 1].y + minGap) {
+            visibleLabels[i].y = visibleLabels[i - 1].y + minGap;
+          }
+        }
+        const last = visibleLabels[visibleLabels.length - 1];
+        if (last.y > botLimit) {
+          last.y = botLimit;
+          for (let i = visibleLabels.length - 2; i >= 0; i--) {
+            if (visibleLabels[i].y > visibleLabels[i + 1].y - minGap) {
+              visibleLabels[i].y = visibleLabels[i + 1].y - minGap;
+            }
+          }
+          if (visibleLabels[0].y < topLimit) visibleLabels[0].y = topLimit;
+        }
+        visibleLabels.forEach((item) => {
+          item.txt.setAttribute('y', (item.y + 3).toFixed(1));
+          if (item.guide) item.guide.setAttribute('y2', item.y.toFixed(1));
+        });
+      };
+
+      const renderReadout = (idx) => {
+        if (!readout) return;
+        readout.textContent = '';
+        if (idx < 0 || idx >= bucketLabels.length) {
+          const hint = document.createElement('span');
+          hint.className = 'viz-readout-hint';
+          hint.textContent = 'Hover or focus plot columns to inspect bucket values';
+          readout.appendChild(hint);
+          return;
+        }
+        const bSpan = document.createElement('span');
+        bSpan.className = 'viz-readout-bucket';
+        bSpan.textContent = bucketLabels[idx];
+        readout.appendChild(bSpan);
+        let shown = 0;
+        seriesMeta.forEach((s) => {
+          if (s.group.classList.contains('is-hidden')) return;
+          const val = s.values[idx];
+          if (!val) return;
+          const item = document.createElement('span');
+          item.className = 'viz-readout-item';
+          const sw = document.createElement('i');
+          sw.className = 'viz-swatch';
+          sw.style.background = s.color;
+          sw.setAttribute('aria-hidden', 'true');
+          item.appendChild(sw);
+          item.appendChild(document.createTextNode(s.name + ' ' + val));
+          readout.appendChild(item);
+          shown++;
+        });
+        if (shown === 0) {
+          const none = document.createElement('span');
+          none.className = 'viz-readout-hint';
+          none.textContent = 'No data in visible series';
+          readout.appendChild(none);
+        }
+      };
+
+      const syncChart = () => {
+        let customized = false;
+        toggles.forEach((btn) => {
+          const key = btn.dataset.seriesKey || btn.dataset.seriesIdx || '';
+          const visible = Boolean(currentState[key]);
+          if (visible !== defaultState[key]) customized = true;
+          btn.setAttribute('aria-pressed', visible ? 'true' : 'false');
+          const idx = Number(btn.dataset.seriesIdx || 0);
+          const g = groups[idx];
+          if (g) g.classList.toggle('is-hidden', !visible);
+        });
+        if (resetBtn) resetBtn.hidden = !customized;
+        layoutEndLabels();
+        if (activeBucket >= 0) renderReadout(activeBucket);
+      };
+
+      toggles.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.seriesKey || btn.dataset.seriesIdx || '';
+          currentState[key] = !currentState[key];
+          if (storageKey) writeJSON(storageKey, currentState);
+          syncChart();
+        });
+      });
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          Object.keys(defaultState).forEach((k) => { currentState[k] = defaultState[k]; });
+          if (storageKey) removeKey(storageKey);
+          syncChart();
+        });
+      }
+
+      const inspectBucket = (col) => {
+        const idx = Number(col.dataset.bucketIdx || -1);
+        activeBucket = idx;
+        if (crosshair) {
+          const x = col.dataset.x || '0';
+          crosshair.setAttribute('x1', x);
+          crosshair.setAttribute('x2', x);
+          crosshair.setAttribute('visibility', 'visible');
+        }
+        renderReadout(idx);
+      };
+      const clearInspect = () => {
+        activeBucket = -1;
+        if (crosshair) crosshair.setAttribute('visibility', 'hidden');
+        renderReadout(-1);
+      };
+      hoverCols.forEach((col) => {
+        col.addEventListener('mouseenter', () => inspectBucket(col));
+        col.addEventListener('focus', () => inspectBucket(col));
+      });
+      if (svg) {
+        svg.addEventListener('mouseleave', clearInspect);
+        svg.addEventListener('focusout', (ev) => {
+          if (!svg.contains(ev.relatedTarget)) clearInspect();
+        });
+      }
+      syncChart();
+    });
+
+    // 2. 24-hour rhythm interactive histogram
     const number = new Intl.NumberFormat('en-US');
     const kicker = document.getElementById('rhythm-readout-kicker');
     const value = document.getElementById('rhythm-readout-value');
@@ -773,21 +1174,53 @@
       });
     }
 
-    // Fallback browser-local multiplier comparator when no SQLite subscriptions exist yet.
-    const STORAGE_KEY = 'tokemon-sub-plans-v1';
-    const subRows = Array.from(document.querySelectorAll('#sub-multiplier-list .sub-row'));
-    if (subRows.length > 0) {
-      let savedPlans = {};
-      try { savedPlans = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; } catch (_) {}
-      const updateMultipliers = () => {
-        const computed = subRows.map((row) => {
+    // 3. Subscription Value Multiplier: Account | Harness toggle, selective hide/show chips,
+    // and inline $/mo plan estimator persisted in localStorage.
+    const multPanel = document.querySelector('[data-mult-panel]');
+    if (multPanel) {
+      const MODE_KEY = 'tokemon-mult-mode-v1';
+      const HIDDEN_KEY = 'tokemon-mult-hidden-v1';
+      const PLANS_KEY = 'tokemon-sub-plans-v1';
+
+      const modeBtns = Array.from(multPanel.querySelectorAll('[data-mult-mode]'));
+      const views = Array.from(multPanel.querySelectorAll('[data-mult-view]'));
+      const savedPlans = readJSON(PLANS_KEY, {});
+      const savedHidden = readJSON(HIDDEN_KEY, {});
+
+      const setMode = (mode) => {
+        const target = mode === 'harness' ? 'harness' : 'account';
+        modeBtns.forEach((btn) => {
+          const on = btn.dataset.multMode === target;
+          btn.classList.toggle('active', on);
+          btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        views.forEach((v) => {
+          v.hidden = v.dataset.multView !== target;
+        });
+      };
+
+      const savedMode = readJSON(MODE_KEY, 'account');
+      setMode(savedMode);
+      modeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.dataset.multMode || 'account';
+          writeJSON(MODE_KEY, next);
+          setMode(next);
+          recomputeAllEstimators();
+        });
+      });
+
+      const recomputeEstimator = (listEl) => {
+        const rows = Array.from(listEl.querySelectorAll('.sub-row'));
+        if (rows.length === 0) return;
+        const computed = rows.map((row) => {
           const runRate = Number(row.dataset.runrate || 0);
           const input = row.querySelector('.plan-input');
           const plan = Math.max(1, Number(input ? input.value : row.dataset.defaultPlan) || 20);
-          const mult = runRate / plan;
-          return { row, mult, plan };
+          return { row, mult: runRate / plan, visible: !row.hidden };
         });
-        const maxMult = Math.max(5, ...computed.map((item) => item.mult));
+        const visibleMults = computed.filter((item) => item.visible).map((item) => item.mult);
+        const maxMult = Math.max(5, ...(visibleMults.length > 0 ? visibleMults : computed.map((i) => i.mult)));
         computed.forEach(({ row, mult }) => {
           const fill = row.querySelector('.sub-fill');
           const label = row.querySelector('.sub-mult');
@@ -798,23 +1231,69 @@
           }
         });
       };
-      subRows.forEach((row) => {
-        const provider = row.dataset.provider || '';
-        const input = row.querySelector('.plan-input');
-        if (!input) return;
-        if (savedPlans[provider] && Number(savedPlans[provider]) > 0) {
-          input.value = String(savedPlans[provider]);
-        }
-        input.addEventListener('input', () => {
-          const val = Number(input.value);
-          if (val > 0) {
-            savedPlans[provider] = val;
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(savedPlans)); } catch (_) {}
+
+      const estimators = Array.from(multPanel.querySelectorAll('[data-mult-estimator]'));
+      const recomputeAllEstimators = () => estimators.forEach(recomputeEstimator);
+
+      estimators.forEach((listEl) => {
+        listEl.querySelectorAll('.sub-row').forEach((row) => {
+          const key = row.dataset.provider || '';
+          const input = row.querySelector('.plan-input');
+          if (!input) return;
+          if (savedPlans[key] && Number(savedPlans[key]) > 0) {
+            input.value = String(savedPlans[key]);
           }
-          updateMultipliers();
+          input.addEventListener('input', () => {
+            const val = Number(input.value);
+            if (val > 0) {
+              savedPlans[key] = val;
+              writeJSON(PLANS_KEY, savedPlans);
+            }
+            recomputeEstimator(listEl);
+          });
         });
       });
-      updateMultipliers();
+
+      views.forEach((viewEl) => {
+        const viewName = viewEl.dataset.multView || '';
+        const chips = Array.from(viewEl.querySelectorAll('[data-mult-item-toggle]'));
+        const resetBtn = viewEl.querySelector('[data-mult-reset="' + viewName + '"]');
+        const syncViewFilters = () => {
+          let customized = false;
+          chips.forEach((chip) => {
+            const itemKey = chip.dataset.multItemToggle || '';
+            const defaultExcluded = chip.dataset.defaultExcluded === 'true';
+            const excluded = typeof savedHidden[itemKey] === 'boolean' ? savedHidden[itemKey] : defaultExcluded;
+            if (excluded !== defaultExcluded) customized = true;
+            chip.setAttribute('aria-pressed', excluded ? 'false' : 'true');
+            const row = viewEl.querySelector('.sub-row[data-mult-item-key="' + CSS.escape(itemKey) + '"]');
+            if (row) row.hidden = excluded;
+          });
+          if (resetBtn) resetBtn.hidden = !customized;
+          recomputeAllEstimators();
+        };
+        chips.forEach((chip) => {
+          chip.addEventListener('click', () => {
+            const itemKey = chip.dataset.multItemToggle || '';
+            const defaultExcluded = chip.dataset.defaultExcluded === 'true';
+            const wasExcluded = typeof savedHidden[itemKey] === 'boolean' ? savedHidden[itemKey] : defaultExcluded;
+            savedHidden[itemKey] = !wasExcluded;
+            writeJSON(HIDDEN_KEY, savedHidden);
+            syncViewFilters();
+          });
+        });
+        if (resetBtn) {
+          resetBtn.addEventListener('click', () => {
+            chips.forEach((chip) => {
+              delete savedHidden[chip.dataset.multItemToggle || ''];
+            });
+            writeJSON(HIDDEN_KEY, savedHidden);
+            syncViewFilters();
+          });
+        }
+        syncViewFilters();
+      });
+      recomputeAllEstimators();
     }
 
     const genForm = document.querySelector('[data-generate-report-form]');

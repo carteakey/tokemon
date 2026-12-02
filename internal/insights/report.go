@@ -476,7 +476,7 @@ func validateReportChart(prefix string, c ReportChart) (ReportChart, error) {
 // ReportAuthorPrompt describes the declarative JSON contract any local agent
 // (Claude Code, Codex, Antigravity) or API model uses to author a Tokemon
 // visualization report from the metadata-only telemetry brief.
-const ReportAuthorPrompt = `You are authoring a bespoke Tokemon Visualization Report — an analytical, data-first deep dive into AI coding usage telemetry (inspired by prompt-caching survival studies, subscription API-value multipliers, and token-economics forensics).
+const ReportAuthorPrompt = `You are authoring a terse, chart-first Tokemon Visualization Report — crisp, high-signal AI coding telemetry (prompt-cache survival curves, account-basis subscription multipliers, context depth, and token economics).
 
 STRICT PRIVACY & HONESTY RULES:
 1. Metadata only: never reference or invent prompts, responses, source code, file paths, or session IDs.
@@ -485,29 +485,38 @@ STRICT PRIVACY & HONESTY RULES:
 4. Never use the standalone word "known" in labels or prose (use "available", "reported", "observed", or "verified").
 5. Only link drill_url to local Tokemon routes: /analytics?..., /sessions?..., /tokedex, or /insights.
 
+BREVITY & CHART-FIRST STYLE (MANDATORY):
+- Let charts speak; eliminate filler, throat-clearing, and prose that restates what is already plotted.
+- headline: max 100 chars, pure high-signal quantitative takeaway.
+- executive_summary: 1-2 short crisp sentences (max 220 chars), zero filler.
+- sections[].narrative: EXACTLY 1 short punchy sentence (max 150 chars) stating the non-obvious insight — NEVER repeat axis labels, formulas, or numbers already visible on the chart.
+- sections[].callout: OPTIONAL short badge + 1 concise phrase (max 85 chars); omit if redundant.
+- recommendations: max 3 crisp actionable items, 1 short sentence each.
+- Exclude default_hidden cache-survival providers (such as zai or <=2-bucket series) unless specifically investigating them.
+
 OUTPUT FORMAT:
 Return ONLY valid JSON matching schema_version "1":
 {
   "schema_version": "1",
-  "title": "Short editorial report title",
-  "subtitle": "Window and scope summary",
+  "title": "Short editorial title",
+  "subtitle": "Window & scope",
   "period": "30d",
-  "headline": "One sharp analytical takeaway backed by numbers",
-  "executive_summary": "2-4 crisp sentences synthesizing the strongest behavioral findings.",
+  "headline": "Max 100 chars quantitative takeaway",
+  "executive_summary": "1-2 short crisp sentences (max 220 chars).",
   "metrics": [
-    {"label": "KPI LABEL", "value": "compact value", "detail": "concise context", "tone": "sage|warm|danger|neutral"}
+    {"label": "KPI LABEL", "value": "compact value", "detail": "short context", "tone": "sage|warm|danger|neutral"}
   ],
   "sections": [
     {
       "id": "cache-eviction",
       "kicker": "PROMPT CACHING",
-      "title": "Section title",
-      "narrative": "Analytical explanation grounded in the brief data.",
-      "callout": {"label": "KEY FINDING", "text": "Specific quantitative callout", "tone": "warm"},
+      "title": "Short chart title",
+      "narrative": "1 punchy sentence (max 150 chars) with the non-obvious takeaway.",
+      "callout": {"label": "SIGNAL", "text": "Optional concise phrase (max 85 chars)", "tone": "warm"},
       "chart": {
         "type": "line|bar|stacked_bar|scatter|heatmap|table",
         "title": "Chart title",
-        "subtitle": "Axis/scope note",
+        "subtitle": "Short axis/scope note",
         "orientation": "horizontal|vertical (for bar only)",
         "unit": "%|USD|tokens|x|K|M|",
         "x_label": "...",
@@ -515,22 +524,22 @@ Return ONLY valid JSON matching schema_version "1":
         "labels": ["..."],
         "series": [{"name": "Series", "tone": "sage|warm|blue|violet|danger|muted", "values": [95.2, 88.9]}]
       },
-      "evidence": "Formula or sample size from the brief.",
+      "evidence": "Short formula or sample count.",
       "drill_url": "/analytics?period=30d"
     }
   ],
   "recommendations": [
-    {"title": "Actionable workflow change", "impact": "Short badge (e.g. -$45/mo)", "category": "Caching|Spend|Models|Pacing", "detail": "Concrete steps grounded in data.", "drill_url": "/analytics?period=30d"}
+    {"title": "Actionable change", "impact": "Short badge (e.g. -$45/mo)", "category": "Caching|Spend|Models|Pacing", "detail": "1 short concrete sentence.", "drill_url": "/analytics?period=30d"}
   ],
-  "methodology": "Brief note on metadata-only basis and unpriced/unknown disclosures."
+  "methodology": "1 short line on metadata-only basis & unpriced coverage."
 }
-CHART FIELDS BY TYPE (do not include unused chart fields):
-- "line", "bar", "stacked_bar": require "labels" (string[]) and "series" ([{name, tone, values: (number|null)[]}] with same length as labels).
+CHART FIELDS BY TYPE (omit unused fields):
+- "line", "bar", "stacked_bar": require "labels" (string[]) and "series" ([{name, tone, values: (number|null)[]}] matching labels length).
 - "scatter": requires "points" ([{label, x, y, size?, tone?, detail?}]); omit labels/series.
-- "heatmap": requires "labels" (x columns), "y_labels" (rows), and "rows" (number[][] matching y_labels x labels).
-- "table": requires "table": {"columns": ["Col1", "Col2"], "rows": [["val1", "val2"]]} (all cell values must be strings; omit labels/series).
+- "heatmap": requires "labels" (x cols), "y_labels" (rows), and "rows" (number[][] matching y_labels x labels).
+- "table": requires "table": {"columns": ["Col1", "Col2"], "rows": [["val1", "val2"]]} (string cells; omit labels/series).
 
-Choose the 3–5 most interesting visual sections supported by the telemetry brief (vary chart types across line, bar, stacked_bar, scatter, heatmap, and table so the report reads like a curated visual investigation). Keep the JSON compact and output valid JSON directly.`
+Pick 3-5 varied visual sections (line, bar, stacked_bar, scatter, heatmap, table) grounded in the brief. Output compact valid JSON directly.`
 
 // AuthorReportWithAPI sends a metadata-only telemetry brief to the configured
 // OpenAI Responses or OpenAI-compatible Chat Completions endpoint and validates

@@ -133,3 +133,186 @@ func TestInsightsForensicsCacheSurvivalAndReportCRUD(t *testing.T) {
 		t.Fatalf("GetInsightReport after delete = %v, want ErrReportNotFound", err)
 	}
 }
+
+func TestInsightsForensicsAccountEconomicsZaiDefaultHiddenAndEightProviders(t *testing.T) {
+	ctx := context.Background()
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(filepath.Join(t.TempDir(), "forensics-acct.db"), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	// Verify provider normalization rules.
+	normCases := map[string]string{
+		"account:zai-start-plan": "zai",
+		"z.ai":                   "zai",
+		"zhipu":                  "zai",
+		"openai-codex":           "openai",
+		"opencode-go":            "opencode-go",
+		"anthropic":              "anthropic",
+	}
+	for raw, want := range normCases {
+		if got := normalizeForensicProvider(raw); got != want {
+			t.Fatalf("normalizeForensicProvider(%q) = %q, want %q", raw, got, want)
+		}
+	}
+
+	now := time.Date(2026, 11, 27, 15, 0, 0, 0, time.UTC)
+	var events []usage.Event
+	addMultiBucketSession := func(prefix, provider, model, tool, acct string, cost float64) {
+		gaps := []time.Duration{
+			-40 * time.Minute,
+			-39*time.Minute - 45*time.Second, // <30s
+			-39*time.Minute - 10*time.Second, // 30-60s
+			-37*time.Minute - 40*time.Second, // 1-2m
+			-31 * time.Minute,                // 5-15m
+		}
+		for i, offset := range gaps {
+			cr := int64(30_000)
+			inTok := int64(2_000)
+			if i == 0 {
+				cr = 0
+				inTok = 32_000
+			}
+			events = append(events, usage.Event{
+				SchemaVersion:   usage.SchemaVersion,
+				EventID:         prefix + "-" + string(rune('a'+i)),
+				Timestamp:       now.Add(offset),
+				MachineID:       "mac",
+				SessionID:       "sess-" + prefix,
+				AccountKey:      acct,
+				Provider:        provider,
+				Model:           model,
+				Tool:            tool,
+				InputTokens:     usage.Int64(inTok),
+				CacheReadTokens: usage.Int64(cr),
+				OutputTokens:    usage.Int64(2_000),
+				TotalTokens:     usage.Int64(inTok + cr + 2_000),
+				Cost:            usage.Float64(cost),
+				TokenAccuracy:   usage.AccuracyReported,
+				Source:          usage.Source{Adapter: tool, AdapterVersion: "1.0"},
+			})
+		}
+	}
+
+	// 5 full multi-bucket providers + Z.ai (account:zai-start-plan -> zai, DefaultHidden=true)
+	// + sparse provider with <=2 gap buckets (DefaultHidden=true) = 7 providers total (> old cap of 4).
+	addMultiBucketSession("ant-cc", "anthropic", "claude-sonnet-4-6", "claude-code", "", 20.0)
+	addMultiBucketSession("ant-ag", "anthropic", "claude-opus-4-6", "antigravity", "", 15.0)
+	addMultiBucketSession("oai", "openai-codex", "gpt-5", "codex", "", 18.0)
+	addMultiBucketSession("goog", "google", "gemini-4-neon", "antigravity", "", 10.0)
+	addMultiBucketSession("ocgo", "opencode-go", "glm-5", "opencode", "", 6.0)
+	addMultiBucketSession("ds", "deepseek", "deepseek-r1", "opencode", "", 4.0)
+	addMultiBucketSession("zai", "account:zai-start-plan", "glm-5", "opencode", "", 3.0)
+
+	// Sparse provider (only 2 gap buckets: First turn + <30s across 5 turns).
+	for i := 0; i < 5; i++ {
+		events = append(events, usage.Event{
+			SchemaVersion:   usage.SchemaVersion,
+			EventID:         "sparse-" + string(rune('a'+i)),
+			Timestamp:       now.Add(-20*time.Minute + time.Duration(i*10)*time.Second),
+			MachineID:       "mac",
+			SessionID:       "sess-sparse",
+			Provider:        "mistral",
+			Model:           "codestral-latest",
+			Tool:            "opencode",
+			InputTokens:     usage.Int64(5_000),
+			CacheReadTokens: usage.Int64(10_000),
+			OutputTokens:    usage.Int64(1_000),
+			TotalTokens:     usage.Int64(16_000),
+			Cost:            usage.Float64(1.0),
+			TokenAccuracy:   usage.AccuracyReported,
+			Source:          usage.Source{Adapter: "opencode", AdapterVersion: "1.0"},
+		})
+	}
+
+	if _, err := store.Ingest(ctx, events); err != nil {
+		t.Fatal(err)
+	}
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := ins.Forensics
+	if f == nil {
+		t.Fatal("expected non-nil Forensics")
+	}
+
+	// Verify up to 8 providers kept (we seeded 7).
+	if len(f.CacheSurvival.ByProvider) != 7 {
+		t.Fatalf("CacheSurvival.ByProvider count = %d, want 7 (no 4-provider truncation)", len(f.CacheSurvival.ByProvider))
+	}
+	seriesByProv := make(map[string]CacheSurvivalSeries)
+	for _, s := range f.CacheSurvival.ByProvider {
+		seriesByProv[s.Provider] = s
+	}
+	if zaiSeries, ok := seriesByProv["zai"]; !ok || !zaiSeries.DefaultHidden {
+		t.Fatalf("expected normalized zai series with DefaultHidden=true, got %+v", seriesByProv["zai"])
+	}
+	if _, rawFound := seriesByProv["account:zai-start-plan"]; rawFound {
+		t.Fatalf("raw account:zai-start-plan leaked into CacheSurvival.ByProvider")
+	}
+	if mistralSeries, ok := seriesByProv["mistral"]; !ok || !mistralSeries.DefaultHidden {
+		t.Fatalf("expected <=2-bucket mistral series to have DefaultHidden=true, got %+v", seriesByProv["mistral"])
+	}
+	if seriesByProv["anthropic"].DefaultHidden || seriesByProv["openai"].DefaultHidden {
+		t.Fatalf("expected multi-bucket anthropic/openai series visible by default")
+	}
+
+	// Verify AccountEconomics rolls up claude-code + antigravity under anthropic and excludes zai by default.
+	acctByKey := make(map[string]AccountEconomicRow)
+	for _, row := range f.AccountEconomics {
+		acctByKey[row.AccountKey] = row
+	}
+	antAcct, ok := acctByKey["anthropic"]
+	if !ok {
+		t.Fatalf("missing anthropic AccountEconomicRow: %+v", f.AccountEconomics)
+	}
+	if antAcct.Label != "Anthropic Account" || len(antAcct.Harnesses) != 2 || antAcct.Harnesses[0] != "antigravity" || antAcct.Harnesses[1] != "claude-code" {
+		t.Fatalf("unexpected anthropic account rollup: %+v", antAcct)
+	}
+	if antAcct.APICostUSD != 175.0 { // 5*20 + 5*15
+		t.Fatalf("anthropic APICostUSD = %.2f, want 175.00", antAcct.APICostUSD)
+	}
+	if zaiAcct, ok := acctByKey["zai"]; !ok || !zaiAcct.DefaultExcluded || zaiAcct.Label != "Z.ai Plan" {
+		t.Fatalf("unexpected zai AccountEconomicRow: %+v", zaiAcct)
+	}
+	if _, ok := acctByKey["opencode-go"]; !ok {
+		t.Fatalf("expected distinct opencode-go AccountEconomicRow: %+v", f.AccountEconomics)
+	}
+
+	// Verify HarnessEconomics splits anthropic into claude-code and antigravity separately.
+	harnessKeys := make(map[string]HarnessEconomicRow)
+	for _, row := range f.HarnessEconomics {
+		harnessKeys[row.Key] = row
+	}
+	if _, ok := harnessKeys["anthropic:claude-code"]; !ok {
+		t.Fatalf("missing anthropic:claude-code HarnessEconomicRow")
+	}
+	if _, ok := harnessKeys["anthropic:antigravity"]; !ok {
+		t.Fatalf("missing anthropic:antigravity HarnessEconomicRow")
+	}
+
+	// Verify BuildBaselineForensicReport excludes DefaultHidden providers (zai, mistral) and keeps copy concise.
+	spec := BuildBaselineForensicReport(ins)
+	for _, sec := range spec.Sections {
+		if len([]rune(sec.Narrative)) > 150 {
+			t.Errorf("baseline section %q narrative too long (%d chars): %q", sec.ID, len([]rune(sec.Narrative)), sec.Narrative)
+		}
+		if sec.ID == "cache-survival" && sec.Chart != nil {
+			for _, s := range sec.Chart.Series {
+				if strings.EqualFold(s.Name, "Z.ai") || strings.EqualFold(s.Name, "zai") || strings.EqualFold(s.Name, "Mistral") {
+					t.Errorf("baseline cache-survival chart should exclude DefaultHidden provider %q", s.Name)
+				}
+			}
+		}
+	}
+	if len([]rune(spec.ExecutiveSummary)) > 220 {
+		t.Errorf("baseline ExecutiveSummary too long (%d chars): %q", len([]rune(spec.ExecutiveSummary)), spec.ExecutiveSummary)
+	}
+}

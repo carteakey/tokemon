@@ -20,6 +20,8 @@ type InsightsForensics struct {
 	ContextGrowth          []ContextDepthBucket  `json:"context_growth,omitempty"`
 	Subscriptions          []SubscriptionROI     `json:"subscriptions,omitempty"`
 	UnattributedAPICostUSD float64               `json:"unattributed_api_cost_usd,omitempty"`
+	AccountEconomics       []AccountEconomicRow  `json:"account_economics,omitempty"`
+	HarnessEconomics       []HarnessEconomicRow  `json:"harness_economics,omitempty"`
 	ProviderEconomics      []ProviderEconomicRow `json:"provider_economics,omitempty"`
 	ModelEconomics         []ModelEconomicRow    `json:"model_economics,omitempty"`
 	SessionArchetypes      []SessionArchetypeRow `json:"session_archetypes,omitempty"`
@@ -45,6 +47,7 @@ type CacheSurvivalSeries struct {
 	OverallHitRate     float64         `json:"overall_hit_rate"`
 	ColdMisses         int64           `json:"cold_misses"`
 	ColdMissPenaltyUSD float64         `json:"cold_miss_penalty_usd"`
+	DefaultHidden      bool            `json:"default_hidden,omitempty"`
 	Points             []CacheGapPoint `json:"points"`
 }
 
@@ -69,6 +72,45 @@ type ContextDepthBucket struct {
 	HasReasoning       bool    `json:"has_reasoning"`
 	CacheHitRate       float64 `json:"cache_hit_rate"`
 	HasCacheRate       bool    `json:"has_cache_rate"`
+}
+
+type AccountEconomicRow struct {
+	AccountKey        string   `json:"account_key"`
+	Label             string   `json:"label"`
+	Provider          string   `json:"provider"`
+	Harnesses         []string `json:"harnesses,omitempty"`
+	Tokens            int64    `json:"tokens"`
+	Events            int64    `json:"events"`
+	Sessions          int64    `json:"sessions"`
+	PricedTokens      int64    `json:"priced_tokens"`
+	UnpricedTokens    int64    `json:"unpriced_tokens"`
+	APICostUSD        float64  `json:"api_cost_usd"`
+	HasCost           bool     `json:"has_cost"`
+	MonthlyRunRateUSD float64  `json:"monthly_run_rate_usd"`
+	HasMonthlyRunRate bool     `json:"has_monthly_run_rate"`
+	CacheSavingsUSD   float64  `json:"cache_savings_usd"`
+	HasCacheSavings   bool     `json:"has_cache_savings"`
+	SuggestedPlanUSD  float64  `json:"suggested_plan_usd"`
+	DefaultExcluded   bool     `json:"default_excluded,omitempty"`
+}
+
+type HarnessEconomicRow struct {
+	Key               string  `json:"key"`
+	Provider          string  `json:"provider"`
+	Tool              string  `json:"tool"`
+	Tokens            int64   `json:"tokens"`
+	Events            int64   `json:"events"`
+	Sessions          int64   `json:"sessions"`
+	PricedTokens      int64   `json:"priced_tokens"`
+	UnpricedTokens    int64   `json:"unpriced_tokens"`
+	APICostUSD        float64 `json:"api_cost_usd"`
+	HasCost           bool    `json:"has_cost"`
+	MonthlyRunRateUSD float64 `json:"monthly_run_rate_usd"`
+	HasMonthlyRunRate bool    `json:"has_monthly_run_rate"`
+	CacheSavingsUSD   float64 `json:"cache_savings_usd"`
+	HasCacheSavings   bool    `json:"has_cache_savings"`
+	SuggestedPlanUSD  float64 `json:"suggested_plan_usd"`
+	DefaultExcluded   bool    `json:"default_excluded,omitempty"`
 }
 
 type ProviderEconomicRow struct {
@@ -211,11 +253,98 @@ func sessionArchetypeIndex(turns int) int {
 	}
 }
 
+// normalizeForensicProvider maps raw provider strings (including account-prefixed
+// or harness-scoped aliases) into canonical account/provider keys while keeping
+// distinct subscription plans like opencode-go separate.
+func normalizeForensicProvider(provider string) string {
+	p := strings.ToLower(strings.TrimSpace(provider))
+	if p == "" {
+		return ""
+	}
+	if strings.HasPrefix(p, "account:") {
+		rest := strings.TrimPrefix(p, "account:")
+		switch {
+		case strings.Contains(rest, "zai") || strings.Contains(rest, "zhipu"):
+			return "zai"
+		case strings.Contains(rest, "anthropic") || strings.Contains(rest, "claude"):
+			return "anthropic"
+		case strings.Contains(rest, "openai") || strings.Contains(rest, "codex"):
+			return "openai"
+		case strings.Contains(rest, "google") || strings.Contains(rest, "gemini"):
+			return "google"
+		}
+	}
+	switch p {
+	case "z.ai", "zhipu", "zai":
+		return "zai"
+	case "openai-codex":
+		return "openai"
+	case "opencode-go":
+		return "opencode-go"
+	default:
+		return p
+	}
+}
+
+func accountDisplayLabel(normProvider, accountKey string) string {
+	if trimmed := strings.TrimSpace(accountKey); trimmed != "" {
+		return trimmed
+	}
+	switch normProvider {
+	case "anthropic":
+		return "Anthropic Account"
+	case "openai":
+		return "OpenAI Account"
+	case "google":
+		return "Google Account"
+	case "opencode-go":
+		return "OpenCode Go"
+	case "opencode":
+		return "OpenCode Account"
+	case "zai":
+		return "Z.ai Plan"
+	case "deepseek":
+		return "DeepSeek Account"
+	case "github":
+		return "GitHub Copilot"
+	case "xai", "spacexai":
+		return "xAI Account"
+	case "mistral":
+		return "Mistral Account"
+	case "alibaba", "qwen":
+		return "Alibaba Account"
+	case "moonshot":
+		return "Moonshot Account"
+	case "minimax":
+		return "MiniMax Account"
+	case "meta":
+		return "Meta Account"
+	case "nvidia":
+		return "NVIDIA Account"
+	case "", "unknown":
+		return "Unknown Account"
+	default:
+		return strings.ToUpper(normProvider[:1]) + normProvider[1:] + " Account"
+	}
+}
+
+func sortedStringSet(set map[string]struct{}) []string {
+	if len(set) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
 func suggestedMonthlyPlanUSD(provider string) float64 {
-	switch strings.ToLower(strings.TrimSpace(provider)) {
+	switch normalizeForensicProvider(provider) {
 	case "anthropic":
 		return 200
-	case "openai", "openai-codex":
+	case "openai":
 		return 200
 	case "google":
 		return 20
@@ -281,6 +410,7 @@ func (s *Store) insightsForensics(ctx context.Context, where string, args []any,
 		cycleCostUSD   float64
 		cycleTokens    int64
 		activeNow      bool
+		harnesses      map[string]struct{}
 	}
 	subAccums := make([]subAccum, len(subs))
 	for i, sub := range subs {
@@ -294,6 +424,7 @@ func (s *Store) insightsForensics(ctx context.Context, where string, args []any,
 			cycleStart: cs,
 			cycleEnd:   ce,
 			activeNow:  active,
+			harnesses:  make(map[string]struct{}),
 		}
 	}
 	var unattributedAPICost float64
@@ -340,6 +471,35 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		reasonEvents   int64
 		cachedSum      int64
 		cachePromptSum int64
+	}
+	type acctEconAccum struct {
+		accountKey     string
+		label          string
+		provider       string
+		harnesses      map[string]struct{}
+		tokens         int64
+		events         int64
+		sessions       int64
+		pricedTokens   int64
+		unpricedTokens int64
+		costUSD        float64
+		hasCost        bool
+		cacheSavings   float64
+		hasSavings     bool
+	}
+	type harnessEconAccum struct {
+		key            string
+		provider       string
+		tool           string
+		tokens         int64
+		events         int64
+		sessions       int64
+		pricedTokens   int64
+		unpricedTokens int64
+		costUSD        float64
+		hasCost        bool
+		cacheSavings   float64
+		hasSavings     bool
 	}
 	type provEconAccum struct {
 		provider       string
@@ -400,6 +560,8 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		hasLastTime    bool
 		lastModel      string
 		seenProviders  map[string]struct{}
+		seenAccounts   map[string]struct{}
+		seenHarnesses  map[string]struct{}
 		seenModels     map[string]struct{}
 	}
 
@@ -408,6 +570,8 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		providerGaps       = make(map[string]*providerGapAccum)
 		depthBuckets       [6]depthAccum
 		provEcons          = make(map[string]*provEconAccum)
+		acctEcons          = make(map[string]*acctEconAccum)
+		harnessEcons       = make(map[string]*harnessEconAccum)
 		modelEcons         = make(map[string]*modelEconAccum)
 		archetypes         [4]archetypeAccum
 		rateCache          = make(map[string]forensicCacheRates)
@@ -461,6 +625,16 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 				pe.sessions++
 			}
 		}
+		for ak := range curSession.seenAccounts {
+			if ae := acctEcons[ak]; ae != nil {
+				ae.sessions++
+			}
+		}
+		for hk := range curSession.seenHarnesses {
+			if he := harnessEcons[hk]; he != nil {
+				he.sessions++
+			}
+		}
 		for m := range curSession.seenModels {
 			if me := modelEcons[m]; me != nil {
 				me.sessions++
@@ -480,6 +654,11 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		if provider == "" {
 			provider = "unknown"
 		}
+		normProv := normalizeForensicProvider(provider)
+		if normProv == "" {
+			normProv = "unknown"
+		}
+		toolNorm := strings.ToLower(strings.TrimSpace(tool))
 		if model == "" {
 			model = "unknown"
 		}
@@ -504,6 +683,8 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 					active:        true,
 					key:           sessionKey,
 					seenProviders: make(map[string]struct{}, 2),
+					seenAccounts:  make(map[string]struct{}, 2),
+					seenHarnesses: make(map[string]struct{}, 2),
 					seenModels:    make(map[string]struct{}, 2),
 				}
 			}
@@ -545,11 +726,11 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			hasSavings = true
 		}
 
-		// Provider economics
-		pe := provEcons[provider]
+		// Provider economics (normalized provider key)
+		pe := provEcons[normProv]
 		if pe == nil {
-			pe = &provEconAccum{provider: provider}
-			provEcons[provider] = pe
+			pe = &provEconAccum{provider: normProv}
+			provEcons[normProv] = pe
 		}
 		pe.events++
 		if total.Valid {
@@ -573,12 +754,94 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			pe.hasSavings = true
 		}
 
+		// Account-basis economics (rolls up all harnesses under each provider/account)
+		trimmedAcct := strings.TrimSpace(accountKey)
+		acctKeyField := normProv
+		acctMapKey := normProv
+		acctLabel := accountDisplayLabel(normProv, "")
+		if trimmedAcct != "" {
+			acctLower := strings.ToLower(trimmedAcct)
+			if strings.HasPrefix(acctLower, "acct:") {
+				acctKeyField = acctLower
+			} else {
+				acctKeyField = "acct:" + acctLower
+			}
+			acctMapKey = normProv + "\x1f" + acctKeyField
+			acctLabel = trimmedAcct
+		}
+		ae := acctEcons[acctMapKey]
+		if ae == nil {
+			ae = &acctEconAccum{
+				accountKey: acctKeyField,
+				label:      acctLabel,
+				provider:   normProv,
+				harnesses:  make(map[string]struct{}, 2),
+			}
+			acctEcons[acctMapKey] = ae
+		}
+		ae.events++
+		if toolNorm != "" {
+			ae.harnesses[toolNorm] = struct{}{}
+		}
+		if total.Valid {
+			ae.tokens += evTokens
+			if cost.Valid {
+				ae.pricedTokens += evTokens
+			} else {
+				ae.unpricedTokens += evTokens
+			}
+		}
+		if cost.Valid {
+			ae.costUSD += cost.Float64
+			ae.hasCost = true
+		}
+		if hasSavings {
+			ae.cacheSavings += cacheSavings
+			ae.hasSavings = true
+		}
+
+		// Harness-basis economics (keyed by provider + tool)
+		harnessTool := toolNorm
+		if harnessTool == "" {
+			harnessTool = "unknown"
+		}
+		harnessKey := normProv + ":" + harnessTool
+		he := harnessEcons[harnessKey]
+		if he == nil {
+			he = &harnessEconAccum{
+				key:      harnessKey,
+				provider: normProv,
+				tool:     harnessTool,
+			}
+			harnessEcons[harnessKey] = he
+		}
+		he.events++
+		if total.Valid {
+			he.tokens += evTokens
+			if cost.Valid {
+				he.pricedTokens += evTokens
+			} else {
+				he.unpricedTokens += evTokens
+			}
+		}
+		if cost.Valid {
+			he.costUSD += cost.Float64
+			he.hasCost = true
+		}
+		if hasSavings {
+			he.cacheSavings += cacheSavings
+			he.hasSavings = true
+		}
+
 		// Date-bounded subscription attribution
 		if len(subs) > 0 && parseErr == nil {
 			localDate := parsedAt.In(loc).Format("2006-01-02")
 			if sIdx := matchSubscription(subs, localDate, provider, tool, machine, accountKey); sIdx >= 0 {
 				sa := &subAccums[sIdx]
 				sa.matchedEvents++
+				if toolNorm != "" {
+					sa.harnesses[toolNorm] = struct{}{}
+				}
 				if total.Valid {
 					sa.matchedTokens += evTokens
 					if cost.Valid {
@@ -614,10 +877,10 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		}
 
 		// Model economics
-		modelKey := provider + "\x1f" + model
+		modelKey := normProv + "\x1f" + model
 		me := modelEcons[modelKey]
 		if me == nil {
-			me = &modelEconAccum{model: model, provider: provider}
+			me = &modelEconAccum{model: model, provider: normProv}
 			modelEcons[modelKey] = me
 		}
 		me.events++
@@ -654,7 +917,9 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		if hasSession {
 			curSession.turns++
 			curSession.tokens += evTokens
-			curSession.seenProviders[provider] = struct{}{}
+			curSession.seenProviders[normProv] = struct{}{}
+			curSession.seenAccounts[acctMapKey] = struct{}{}
+			curSession.seenHarnesses[harnessKey] = struct{}{}
 			curSession.seenModels[modelKey] = struct{}{}
 			if cacheEligible {
 				curSession.cachedSum += crVal
@@ -732,10 +997,10 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 					}
 				}
 
-				pg := providerGaps[provider]
+				pg := providerGaps[normProv]
 				if pg == nil {
-					pg = &providerGapAccum{provider: provider}
-					providerGaps[provider] = pg
+					pg = &providerGapAccum{provider: normProv}
+					providerGaps[normProv] = pg
 				}
 				pg.turns++
 				pg.cached += crVal
@@ -829,22 +1094,40 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		survival.Overall = overallPts
 	}
 
-	provSeriesList := make([]*providerGapAccum, 0, len(providerGaps))
+	type provSeriesCandidate struct {
+		pg            *providerGapAccum
+		defaultHidden bool
+	}
+	provSeriesList := make([]provSeriesCandidate, 0, len(providerGaps))
 	for _, pg := range providerGaps {
 		if pg.turns >= 5 && pg.prompt > 0 {
-			provSeriesList = append(provSeriesList, pg)
+			bucketsWithData := 0
+			for i := range pg.buckets {
+				if pg.buckets[i].prompt > 0 {
+					bucketsWithData++
+				}
+			}
+			defaultHidden := pg.provider == "zai" || bucketsWithData <= 2
+			provSeriesList = append(provSeriesList, provSeriesCandidate{
+				pg:            pg,
+				defaultHidden: defaultHidden,
+			})
 		}
 	}
 	sort.Slice(provSeriesList, func(i, j int) bool {
-		if provSeriesList[i].turns != provSeriesList[j].turns {
-			return provSeriesList[i].turns > provSeriesList[j].turns
+		if provSeriesList[i].defaultHidden != provSeriesList[j].defaultHidden {
+			return !provSeriesList[i].defaultHidden
 		}
-		return provSeriesList[i].provider < provSeriesList[j].provider
+		if provSeriesList[i].pg.turns != provSeriesList[j].pg.turns {
+			return provSeriesList[i].pg.turns > provSeriesList[j].pg.turns
+		}
+		return provSeriesList[i].pg.provider < provSeriesList[j].pg.provider
 	})
-	if len(provSeriesList) > 4 {
-		provSeriesList = provSeriesList[:4]
+	if len(provSeriesList) > 8 {
+		provSeriesList = provSeriesList[:8]
 	}
-	for _, pg := range provSeriesList {
+	for _, cand := range provSeriesList {
+		pg := cand.pg
 		pts := make([]CacheGapPoint, len(cacheGapBucketLabels))
 		for i, label := range cacheGapBucketLabels {
 			b := pg.buckets[i]
@@ -871,6 +1154,7 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			OverallHitRate:     overallRate,
 			ColdMisses:         pg.coldMisses,
 			ColdMissPenaltyUSD: pg.penaltyUSD,
+			DefaultHidden:      cand.defaultHidden,
 			Points:             pts,
 		})
 	}
@@ -905,6 +1189,90 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			row.HasCacheRate = true
 		}
 		contextGrowth = append(contextGrowth, row)
+	}
+
+	// Build AccountEconomics
+	runRateScale := 0.0
+	if windowDays > 0 {
+		runRateScale = 30.0 / windowDays
+		if query.Period == "30d" && math.Abs(windowDays-30) < 1.5 {
+			runRateScale = 1.0
+		}
+	}
+	acctList := make([]AccountEconomicRow, 0, len(acctEcons))
+	for _, ae := range acctEcons {
+		row := AccountEconomicRow{
+			AccountKey:       ae.accountKey,
+			Label:            ae.label,
+			Provider:         ae.provider,
+			Harnesses:        sortedStringSet(ae.harnesses),
+			Tokens:           ae.tokens,
+			Events:           ae.events,
+			Sessions:         ae.sessions,
+			PricedTokens:     ae.pricedTokens,
+			UnpricedTokens:   ae.unpricedTokens,
+			APICostUSD:       ae.costUSD,
+			HasCost:          ae.hasCost,
+			CacheSavingsUSD:  ae.cacheSavings,
+			HasCacheSavings:  ae.hasSavings,
+			SuggestedPlanUSD: suggestedMonthlyPlanUSD(ae.provider),
+			DefaultExcluded:  ae.provider == "zai",
+		}
+		if ae.hasCost && runRateScale > 0 {
+			row.MonthlyRunRateUSD = ae.costUSD * runRateScale
+			row.HasMonthlyRunRate = true
+		}
+		acctList = append(acctList, row)
+	}
+	sort.Slice(acctList, func(i, j int) bool {
+		if acctList[i].APICostUSD != acctList[j].APICostUSD {
+			return acctList[i].APICostUSD > acctList[j].APICostUSD
+		}
+		if acctList[i].Tokens != acctList[j].Tokens {
+			return acctList[i].Tokens > acctList[j].Tokens
+		}
+		return acctList[i].AccountKey < acctList[j].AccountKey
+	})
+	if len(acctList) > 12 {
+		acctList = acctList[:12]
+	}
+
+	// Build HarnessEconomics
+	harnessList := make([]HarnessEconomicRow, 0, len(harnessEcons))
+	for _, he := range harnessEcons {
+		row := HarnessEconomicRow{
+			Key:              he.key,
+			Provider:         he.provider,
+			Tool:             he.tool,
+			Tokens:           he.tokens,
+			Events:           he.events,
+			Sessions:         he.sessions,
+			PricedTokens:     he.pricedTokens,
+			UnpricedTokens:   he.unpricedTokens,
+			APICostUSD:       he.costUSD,
+			HasCost:          he.hasCost,
+			CacheSavingsUSD:  he.cacheSavings,
+			HasCacheSavings:  he.hasSavings,
+			SuggestedPlanUSD: suggestedMonthlyPlanUSD(he.provider),
+			DefaultExcluded:  he.provider == "zai",
+		}
+		if he.hasCost && runRateScale > 0 {
+			row.MonthlyRunRateUSD = he.costUSD * runRateScale
+			row.HasMonthlyRunRate = true
+		}
+		harnessList = append(harnessList, row)
+	}
+	sort.Slice(harnessList, func(i, j int) bool {
+		if harnessList[i].APICostUSD != harnessList[j].APICostUSD {
+			return harnessList[i].APICostUSD > harnessList[j].APICostUSD
+		}
+		if harnessList[i].Tokens != harnessList[j].Tokens {
+			return harnessList[i].Tokens > harnessList[j].Tokens
+		}
+		return harnessList[i].Key < harnessList[j].Key
+	})
+	if len(harnessList) > 16 {
+		harnessList = harnessList[:16]
 	}
 
 	// Build ProviderEconomics
@@ -1069,13 +1437,22 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 					prorated = sa.sub.MonthlyUSD * (overlapDays / 30.0)
 				}
 			}
+			harnesses := sortedStringSet(sa.harnesses)
+			if len(harnesses) == 0 && sa.sub.Tool != "" {
+				harnesses = []string{sa.sub.Tool}
+			}
+			subProv := normalizeForensicProvider(sa.sub.Provider)
+			if subProv == "" {
+				subProv = sa.sub.Provider
+			}
 			row := SubscriptionROI{
 				SubscriptionID:  sa.sub.ID,
 				Label:           sa.sub.Label,
-				Provider:        sa.sub.Provider,
+				Provider:        subProv,
 				Tool:            sa.sub.Tool,
 				MachineID:       sa.sub.MachineID,
 				AccountLabel:    sa.sub.AccountLabel,
+				Harnesses:       harnesses,
 				BillingMode:     sa.sub.BillingMode,
 				MonthlyUSD:      sa.sub.MonthlyUSD,
 				BillingDay:      sa.sub.BillingDay,
@@ -1128,6 +1505,8 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		ContextGrowth:          contextGrowth,
 		Subscriptions:          subROIRows,
 		UnattributedAPICostUSD: unattributedAPICost,
+		AccountEconomics:       acctList,
+		HarnessEconomics:       harnessList,
 		ProviderEconomics:      provList,
 		ModelEconomics:         modelList,
 		SessionArchetypes:      archetypeRows,

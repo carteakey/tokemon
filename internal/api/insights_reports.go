@@ -10,7 +10,9 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/tokemon/tokemon/internal/database"
@@ -272,6 +274,23 @@ func insightsReportRedirectURL(filter database.AnalyticsQuery, reportID string) 
 
 // --- Native SVG/HTML Chart Renderers for Insights & Agent Reports ---
 
+var vizChartSeq atomic.Uint64
+
+type lineChartOptions struct {
+	storageKey    string
+	seriesKeys    []string
+	defaultHidden []bool
+}
+
+func shortSeriesLabel(name string, maxRunes int) string {
+	name = strings.TrimSpace(name)
+	runes := []rune(name)
+	if len(runes) <= maxRunes || maxRunes <= 1 {
+		return name
+	}
+	return strings.TrimSpace(string(runes[:maxRunes-1])) + "…"
+}
+
 func chartToneColor(tone string) string {
 	switch strings.ToLower(strings.TrimSpace(tone)) {
 	case "warm":
@@ -340,19 +359,25 @@ func renderReportChartHTML(chart *insightai.ReportChart) template.HTML {
 }
 
 func renderLineChartHTML(chart *insightai.ReportChart) template.HTML {
+	return renderLineChartWithOptions(chart, lineChartOptions{})
+}
+
+func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOptions) template.HTML {
 	if len(chart.Labels) == 0 || len(chart.Series) == 0 {
 		return ""
 	}
 	const (
-		width  = 660.0
-		height = 224.0
-		padL   = 48.0
-		padR   = 20.0
+		width  = 680.0
+		height = 232.0
+		padL   = 44.0
+		padR   = 96.0
 		padT   = 18.0
-		padB   = 34.0
+		padB   = 32.0
 	)
 	plotW := width - padL - padR
 	plotH := height - padT - padB
+	plotRight := width - padR
+	baselineY := padT + plotH
 
 	maxVal := 0.0
 	minVal := 0.0
@@ -392,13 +417,103 @@ func renderLineChartHTML(chart *insightai.ReportChart) template.HTML {
 		return padT + plotH*(1-ratio)
 	}
 
+	chartID := vizChartSeq.Add(1)
+	labelsJSON, _ := json.Marshal(chart.Labels)
+
+	// Precompute end-of-line label vertical placements with >= 13px collision avoidance.
+	type endLabelPos struct {
+		sIdx    int
+		lastIdx int
+		lastVal float64
+		rawY    float64
+		y       float64
+		valid   bool
+		hidden  bool
+	}
+	endLabels := make([]endLabelPos, len(chart.Series))
+	var activeLabels []*endLabelPos
+	for sIdx, s := range chart.Series {
+		hidden := sIdx < len(opts.defaultHidden) && opts.defaultHidden[sIdx]
+		lastIdx := -1
+		var lastVal float64
+		for i, v := range s.Values {
+			if v != nil && i < len(chart.Labels) {
+				lastIdx = i
+				lastVal = *v
+			}
+		}
+		if lastIdx >= 0 {
+			ry := yFor(lastVal)
+			endLabels[sIdx] = endLabelPos{
+				sIdx:    sIdx,
+				lastIdx: lastIdx,
+				lastVal: lastVal,
+				rawY:    ry,
+				y:       ry,
+				valid:   true,
+				hidden:  hidden,
+			}
+			if !hidden {
+				activeLabels = append(activeLabels, &endLabels[sIdx])
+			}
+		}
+	}
+	if len(activeLabels) > 0 {
+		sort.Slice(activeLabels, func(i, j int) bool {
+			if activeLabels[i].rawY != activeLabels[j].rawY {
+				return activeLabels[i].rawY < activeLabels[j].rawY
+			}
+			return activeLabels[i].sIdx < activeLabels[j].sIdx
+		})
+		const minGap = 13.0
+		topLimit := padT + 6.0
+		botLimit := baselineY - 2.0
+		if activeLabels[0].y < topLimit {
+			activeLabels[0].y = topLimit
+		}
+		for i := 1; i < len(activeLabels); i++ {
+			if activeLabels[i].y < activeLabels[i-1].y+minGap {
+				activeLabels[i].y = activeLabels[i-1].y + minGap
+			}
+		}
+		if last := activeLabels[len(activeLabels)-1]; last.y > botLimit {
+			last.y = botLimit
+			for i := len(activeLabels) - 2; i >= 0; i-- {
+				if activeLabels[i].y > activeLabels[i+1].y-minGap {
+					activeLabels[i].y = activeLabels[i+1].y - minGap
+				}
+			}
+			if activeLabels[0].y < topLimit {
+				activeLabels[0].y = topLimit
+			}
+		}
+	}
+
 	var b strings.Builder
-	b.WriteString(`<div class="viz-chart viz-line">`)
-	// Legend
-	b.WriteString(`<div class="viz-legend" aria-label="Chart legend">`)
-	for _, s := range chart.Series {
-		fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="viz-swatch" style="background:%s" aria-hidden="true"></i>%s</span>`,
-			chartToneColor(s.Tone), template.HTMLEscapeString(s.Name))
+	b.WriteString(`<div class="viz-chart viz-line" data-viz-line="1"`)
+	if opts.storageKey != "" {
+		fmt.Fprintf(&b, ` data-storage-key="%s"`, template.HTMLEscapeString(opts.storageKey))
+	}
+	fmt.Fprintf(&b, ` data-labels="%s">`, template.HTMLEscapeString(string(labelsJSON)))
+
+	// Interactive legend & filter toggle chips
+	b.WriteString(`<div class="viz-legend-bar"><div class="viz-legend" role="group" aria-label="Toggle chart series">`)
+	for sIdx, s := range chart.Series {
+		sKey := strings.ToLower(strings.TrimSpace(s.Name))
+		if sIdx < len(opts.seriesKeys) && opts.seriesKeys[sIdx] != "" {
+			sKey = opts.seriesKeys[sIdx]
+		}
+		hidden := sIdx < len(opts.defaultHidden) && opts.defaultHidden[sIdx]
+		pressed := "true"
+		if hidden {
+			pressed = "false"
+		}
+		fmt.Fprintf(&b, `<button type="button" class="viz-series-toggle" data-series-idx="%d" data-series-key="%s" data-default-hidden="%t" aria-pressed="%s"><i class="viz-swatch" style="background:%s" aria-hidden="true"></i><span>%s</span></button>`,
+			sIdx, template.HTMLEscapeString(sKey), hidden, pressed, chartToneColor(s.Tone), template.HTMLEscapeString(s.Name))
+	}
+	b.WriteString(`</div>`)
+	if opts.storageKey != "" {
+		b.WriteString(`<button type="button" class="viz-series-reset" data-viz-reset hidden>Reset</button>`)
 	}
 	b.WriteString(`</div>`)
 
@@ -406,15 +521,30 @@ func renderLineChartHTML(chart *insightai.ReportChart) template.HTML {
 	if ariaTitle == "" {
 		ariaTitle = "Line chart"
 	}
-	fmt.Fprintf(&b, `<svg class="viz-svg" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s">`, width, height, template.HTMLEscapeString(ariaTitle))
+	fmt.Fprintf(&b, `<svg class="viz-svg" viewBox="0 0 %.0f %.0f" role="group" aria-label="%s">`, width, height, template.HTMLEscapeString(ariaTitle))
+	// Subtle vertical area gradients per series
+	b.WriteString(`<defs>`)
+	for sIdx, s := range chart.Series {
+		color := chartToneColor(s.Tone)
+		fmt.Fprintf(&b, `<linearGradient id="viz-grad-%d-%d" x1="0" y1="0" x2="0" y2="1"><stop offset="0%%" stop-color="%s" stop-opacity="0.14"/><stop offset="100%%" stop-color="%s" stop-opacity="0"/></linearGradient>`,
+			chartID, sIdx, color, color)
+	}
+	b.WriteString(`</defs>`)
+
 	// Gridlines & Y labels
 	for step := 0; step <= 4; step++ {
 		frac := float64(step) / 4.0
 		val := minVal + frac*(maxVal-minVal)
 		y := padT + plotH*(1-frac)
-		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#30352d" stroke-width="1"%s/>`,
-			padL, y, width-padR, y, map[bool]string{true: ` stroke-dasharray="3 3"`, false: ""}[step > 0])
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#a5ad9c" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+		stroke := "#262b24"
+		dash := ` stroke-dasharray="3 3"`
+		if step == 0 {
+			stroke = "#30352d"
+			dash = ""
+		}
+		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"%s/>`,
+			padL, y, plotRight, y, stroke, dash)
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#858b80" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
 			padL-7, y+3, template.HTMLEscapeString(formatChartValue(val, chart.Unit)))
 	}
 	// X labels
@@ -433,39 +563,109 @@ func renderLineChartHTML(chart *insightai.ReportChart) template.HTML {
 		} else if i == len(chart.Labels)-1 {
 			anchor = "end"
 		}
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a5ad9c" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a2a69b" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
 			x, height-10, anchor, template.HTMLEscapeString(lbl))
 	}
-	// Polylines & dots
-	for _, s := range chart.Series {
+
+	// Interactive vertical hover crosshair
+	fmt.Fprintf(&b, `<line class="viz-crosshair" x1="0" y1="%.1f" x2="0" y2="%.1f" stroke="#485044" stroke-width="1" stroke-dasharray="3 2" visibility="hidden"/>`, padT, baselineY)
+
+	// Series groups: area wash, animated line path, dots, and direct end-of-line label
+	for sIdx, s := range chart.Series {
 		color := chartToneColor(s.Tone)
-		var seg []string
+		sKey := strings.ToLower(strings.TrimSpace(s.Name))
+		if sIdx < len(opts.seriesKeys) && opts.seriesKeys[sIdx] != "" {
+			sKey = opts.seriesKeys[sIdx]
+		}
+		hidden := sIdx < len(opts.defaultHidden) && opts.defaultHidden[sIdx]
+		hiddenClass := ""
+		if hidden {
+			hiddenClass = " is-hidden"
+		}
+		formattedVals := make([]string, len(chart.Labels))
+		for i := range chart.Labels {
+			if i < len(s.Values) && s.Values[i] != nil {
+				formattedVals[i] = formatChartValue(*s.Values[i], chart.Unit)
+			}
+		}
+		valsJSON, _ := json.Marshal(formattedVals)
+		fmt.Fprintf(&b, `<g class="viz-series%s" data-series-idx="%d" data-series-key="%s" data-series-name="%s" data-series-color="%s" data-values="%s" style="--s:%d">`,
+			hiddenClass, sIdx, template.HTMLEscapeString(sKey), template.HTMLEscapeString(s.Name), color, template.HTMLEscapeString(string(valsJSON)), sIdx)
+
+		type ptXY struct{ x, y float64 }
+		var seg []ptXY
 		flushSeg := func() {
 			if len(seg) >= 2 {
-				fmt.Fprintf(&b, `<polyline fill="none" stroke="%s" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="%s"/>`, color, strings.Join(seg, " "))
+				pts := make([]string, len(seg))
+				for k, p := range seg {
+					pts[k] = fmt.Sprintf("%.1f,%.1f", p.x, p.y)
+				}
+				areaPts := fmt.Sprintf("%s %.1f,%.1f %.1f,%.1f",
+					strings.Join(pts, " "),
+					seg[len(seg)-1].x, baselineY,
+					seg[0].x, baselineY,
+				)
+				fmt.Fprintf(&b, `<polygon class="viz-area" fill="url(#viz-grad-%d-%d)" points="%s"/>`, chartID, sIdx, areaPts)
+				fmt.Fprintf(&b, `<polyline class="viz-line-path" pathLength="100" fill="none" stroke="%s" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="%s"/>`,
+					color, strings.Join(pts, " "))
 			}
 			seg = seg[:0]
 		}
 		for i, v := range s.Values {
+			if i >= len(chart.Labels) {
+				break
+			}
 			if v == nil {
 				flushSeg()
 				continue
 			}
-			x, y := xFor(i), yFor(*v)
-			seg = append(seg, fmt.Sprintf("%.1f,%.1f", x, y))
+			seg = append(seg, ptXY{x: xFor(i), y: yFor(*v)})
 		}
 		flushSeg()
+
+		dotOrder := 0
 		for i, v := range s.Values {
-			if v == nil {
+			if i >= len(chart.Labels) || v == nil {
 				continue
 			}
 			x, y := xFor(i), yFor(*v)
 			tip := fmt.Sprintf("%s · %s: %s", s.Name, chart.Labels[i], formatChartValue(*v, chart.Unit))
-			fmt.Fprintf(&b, `<circle cx="%.1f" cy="%.1f" r="3.6" fill="%s" stroke="#171916" stroke-width="1.4"><title>%s</title></circle>`,
-				x, y, color, template.HTMLEscapeString(tip))
+			fmt.Fprintf(&b, `<circle class="viz-dot" style="--i:%d" cx="%.1f" cy="%.1f" r="3.4" fill="%s" stroke="#11130f" stroke-width="1.4"><title>%s</title></circle>`,
+				dotOrder, x, y, color, template.HTMLEscapeString(tip))
+			dotOrder++
 		}
+
+		if el := endLabels[sIdx]; el.valid {
+			if el.lastIdx < len(chart.Labels)-1 {
+				fmt.Fprintf(&b, `<line class="viz-end-guide" x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-opacity="0.32" stroke-width="1" stroke-dasharray="2 2"/>`,
+					xFor(el.lastIdx)+4, el.rawY, plotRight+3, el.y, color)
+			}
+			endText := fmt.Sprintf("%s %s", shortSeriesLabel(s.Name, 10), formatChartValue(el.lastVal, chart.Unit))
+			fmt.Fprintf(&b, `<text class="viz-end-label" data-raw-y="%.1f" x="%.1f" y="%.1f" fill="%s" font-size="9" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+				el.rawY, plotRight+6, el.y+3, color, template.HTMLEscapeString(endText))
+		}
+		b.WriteString(`</g>`)
+	}
+
+	// Invisible vertical hover/focus columns for interactive crosshair & live readout
+	for i, lbl := range chart.Labels {
+		cx := xFor(i)
+		left := padL
+		if i > 0 {
+			left = (xFor(i-1) + cx) / 2
+		}
+		right := plotRight
+		if i < len(chart.Labels)-1 {
+			right = (cx + xFor(i+1)) / 2
+		}
+		colW := math.Max(8, right-left)
+		fmt.Fprintf(&b, `<rect class="viz-hover-col" data-bucket-idx="%d" data-x="%.1f" x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="transparent" role="button" tabindex="0" aria-label="Inspect %s"/>`,
+			i, cx, left, padT, colW, plotH, template.HTMLEscapeString(lbl))
 	}
 	b.WriteString(`</svg>`)
+
+	// Compact 1-line live hover/focus readout strip
+	b.WriteString(`<div class="viz-readout" data-viz-readout aria-live="polite"><span class="viz-readout-hint">Hover or focus plot columns to inspect bucket values</span></div>`)
 
 	// Accessible sr-only data table
 	b.WriteString(`<div class="sr-only"><table><caption>` + template.HTMLEscapeString(ariaTitle) + `</caption><thead><tr><th scope="col">Bucket</th>`)
@@ -517,6 +717,7 @@ func renderBarChartHTML(chart *insightai.ReportChart) template.HTML {
 
 	if chart.Orientation == "horizontal" {
 		b.WriteString(`<div class="viz-hbars">`)
+		barIdx := 0
 		for i, lbl := range chart.Labels {
 			b.WriteString(`<div class="viz-hbar-group"><div class="viz-hbar-label">` + template.HTMLEscapeString(lbl) + `</div><div class="viz-hbar-tracks">`)
 			for _, s := range chart.Series {
@@ -526,9 +727,10 @@ func renderBarChartHTML(chart *insightai.ReportChart) template.HTML {
 				val := *s.Values[i]
 				pct := math.Max(1.5, math.Min(100, val*100/maxVal))
 				color := chartToneColor(s.Tone)
-				fmt.Fprintf(&b, `<div class="viz-hbar-row" title="%s · %s: %s"><span class="viz-hbar-track"><span class="viz-hbar-fill" style="width:%.1f%%;background:%s"></span></span><span class="viz-hbar-val">%s</span></div>`,
+				fmt.Fprintf(&b, `<div class="viz-hbar-row" title="%s · %s: %s"><span class="viz-hbar-track"><span class="viz-hbar-fill" style="--i:%d;width:%.1f%%;background:%s"></span></span><span class="viz-hbar-val">%s</span></div>`,
 					template.HTMLEscapeString(lbl), template.HTMLEscapeString(s.Name), template.HTMLEscapeString(formatChartValue(val, chart.Unit)),
-					pct, color, template.HTMLEscapeString(formatChartValue(val, chart.Unit)))
+					barIdx, pct, color, template.HTMLEscapeString(formatChartValue(val, chart.Unit)))
+				barIdx++
 			}
 			b.WriteString(`</div></div>`)
 		}
@@ -552,9 +754,9 @@ func renderBarChartHTML(chart *insightai.ReportChart) template.HTML {
 				if has {
 					valLabel = formatChartValue(val, chart.Unit)
 				}
-				fmt.Fprintf(&b, `<div class="viz-vbar-slot" title="%s · %s: %s"><span class="viz-vbar-top">%s</span><span class="viz-vbar-bar" style="height:%.1f%%;background:%s"></span></div>`,
+				fmt.Fprintf(&b, `<div class="viz-vbar-slot" title="%s · %s: %s"><span class="viz-vbar-top">%s</span><span class="viz-vbar-bar" style="--i:%d;height:%.1f%%;background:%s"></span></div>`,
 					template.HTMLEscapeString(lbl), template.HTMLEscapeString(s.Name), template.HTMLEscapeString(valLabel),
-					template.HTMLEscapeString(valLabel), pct, color)
+					template.HTMLEscapeString(valLabel), i, pct, color)
 			}
 			b.WriteString(`</div><span class="viz-vbar-lbl">` + template.HTMLEscapeString(lbl) + `</span></div>`)
 		}
@@ -599,8 +801,8 @@ func renderStackedBarChartHTML(chart *insightai.ReportChart) template.HTML {
 				continue
 			}
 			pct := (*s.Values[i] / maxTotal) * 100
-			fmt.Fprintf(&b, `<span class="viz-stacked-seg" style="width:%.2f%%;background:%s" title="%s · %s: %s"></span>`,
-				pct, chartToneColor(s.Tone), template.HTMLEscapeString(lbl), template.HTMLEscapeString(s.Name),
+			fmt.Fprintf(&b, `<span class="viz-stacked-seg" style="--i:%d;width:%.2f%%;background:%s" title="%s · %s: %s"></span>`,
+				i, pct, chartToneColor(s.Tone), template.HTMLEscapeString(lbl), template.HTMLEscapeString(s.Name),
 				template.HTMLEscapeString(formatChartValue(*s.Values[i], chart.Unit)))
 		}
 		fmt.Fprintf(&b, `</span><span class="viz-hbar-val">%s</span></div></div>`, template.HTMLEscapeString(formatChartValue(totals[i], chart.Unit)))
@@ -614,10 +816,10 @@ func renderScatterChartHTML(chart *insightai.ReportChart) template.HTML {
 		return ""
 	}
 	const (
-		width  = 660.0
-		height = 230.0
+		width  = 680.0
+		height = 232.0
 		padL   = 52.0
-		padR   = 24.0
+		padR   = 54.0
 		padT   = 18.0
 		padB   = 38.0
 	)
@@ -659,26 +861,47 @@ func renderScatterChartHTML(chart *insightai.ReportChart) template.HTML {
 		frac := float64(step) / 4.0
 		y := padT + plotH*(1-frac)
 		valY := minY + frac*(maxY-minY)
-		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#30352d" stroke-width="1" stroke-dasharray="3 3"/>`, padL, y, width-padR, y)
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#a5ad9c" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.1f</text>`, padL-7, y+3, valY)
+		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#262b24" stroke-width="1" stroke-dasharray="3 3"/>`, padL, y, width-padR, y)
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#858b80" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.1f</text>`, padL-7, y+3, valY)
+	}
+	for step := 0; step <= 2; step++ {
+		frac := float64(step) / 2.0
+		x := padL + frac*plotW
+		valX := minX + frac*(maxX-minX)
+		anchor := "middle"
+		if step == 0 {
+			anchor = "start"
+		} else if step == 2 {
+			anchor = "end"
+		}
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#858b80" font-size="8.5" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.1f</text>`, x, padT+plotH+13, anchor, valX)
 	}
 	if chart.XLabel != "" {
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" fill="#a5ad9c" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
-			padL+plotW/2, height-8, template.HTMLEscapeString(chart.XLabel))
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" fill="#a2a69b" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			padL+plotW/2, height-6, template.HTMLEscapeString(chart.XLabel))
 	}
-	for _, p := range chart.Points {
+	for i, p := range chart.Points {
 		cx := padL + ((p.X-minX)/(maxX-minX))*plotW
 		cy := padT + plotH*(1-((p.Y-minY)/(maxY-minY)))
 		r := 5.0
 		if p.Size > 0 {
 			r = 4.5 + 8.5*math.Sqrt(p.Size/maxSize)
 		}
+		color := chartToneColor(p.Tone)
 		tip := fmt.Sprintf("%s (%.1f, %.1f)", p.Label, p.X, p.Y)
 		if p.Detail != "" {
 			tip += " · " + p.Detail
 		}
-		fmt.Fprintf(&b, `<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" fill-opacity="0.72" stroke="%s" stroke-width="1.5"><title>%s</title></circle>`,
-			cx, cy, r, chartToneColor(p.Tone), chartToneColor(p.Tone), template.HTMLEscapeString(tip))
+		fmt.Fprintf(&b, `<circle class="viz-scatter-dot" style="--i:%d" cx="%.1f" cy="%.1f" r="%.1f" fill="%s" fill-opacity="0.72" stroke="%s" stroke-width="1.5"><title>%s</title></circle>`,
+			i, cx, cy, r, color, color, template.HTMLEscapeString(tip))
+		lblX := cx + r + 5
+		anchor := "start"
+		if cx > width-padR-72 {
+			lblX = cx - r - 5
+			anchor = "end"
+		}
+		fmt.Fprintf(&b, `<text class="viz-scatter-label" style="--i:%d" x="%.1f" y="%.1f" text-anchor="%s" fill="#d8dcd2" font-size="8.5" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			i, lblX, cy+3, anchor, template.HTMLEscapeString(shortSeriesLabel(p.Label, 14)))
 	}
 	b.WriteString(`</svg></div>`)
 	return template.HTML(b.String())
@@ -752,9 +975,14 @@ func renderForensicCacheSurvivalHTML(report database.CacheSurvivalReport) templa
 	if len(report.ByProvider) == 0 && len(report.Overall) == 0 {
 		return ""
 	}
-	tones := []string{"sage", "warm", "blue", "violet"}
+	tones := []string{"sage", "warm", "blue", "violet", "danger", "muted"}
 	series := make([]insightai.ReportSeries, 0, len(report.ByProvider)+1)
+	opts := lineChartOptions{
+		storageKey: "tokemon-cache-series-v1",
+	}
 	if len(report.ByProvider) > 0 {
+		opts.seriesKeys = make([]string, 0, len(report.ByProvider))
+		opts.defaultHidden = make([]bool, 0, len(report.ByProvider))
 		for i, ps := range report.ByProvider {
 			vals := make([]*float64, len(report.Buckets))
 			for j, pt := range ps.Points {
@@ -764,10 +992,12 @@ func renderForensicCacheSurvivalHTML(report database.CacheSurvivalReport) templa
 				}
 			}
 			series = append(series, insightai.ReportSeries{
-				Name:   ps.Provider,
+				Name:   providerDisplayLabel(ps.Provider),
 				Tone:   tones[i%len(tones)],
 				Values: vals,
 			})
+			opts.seriesKeys = append(opts.seriesKeys, strings.ToLower(strings.TrimSpace(ps.Provider)))
+			opts.defaultHidden = append(opts.defaultHidden, ps.DefaultHidden)
 		}
 	} else {
 		vals := make([]*float64, len(report.Buckets))
@@ -782,14 +1012,16 @@ func renderForensicCacheSurvivalHTML(report database.CacheSurvivalReport) templa
 			Tone:   "sage",
 			Values: vals,
 		})
+		opts.seriesKeys = []string{"all"}
+		opts.defaultHidden = []bool{false}
 	}
-	return renderLineChartHTML(&insightai.ReportChart{
+	return renderLineChartWithOptions(&insightai.ReportChart{
 		Type:   "line",
 		Title:  "Prompt cache hit rate by inter-turn idle gap",
 		Unit:   "%",
 		Labels: report.Buckets,
 		Series: series,
-	})
+	}, opts)
 }
 
 func renderForensicContextGrowthHTML(buckets []database.ContextDepthBucket) template.HTML {

@@ -271,3 +271,19 @@ func TestAuthorReportFallsBackFromResponses404ToChatCompletions(t *testing.T) {
 		t.Fatalf("unexpected path sequence: %v", paths)
 	}
 }
+
+func TestReportAuthorPromptEnforcesConciseChartFirstRules(t *testing.T) {
+	for _, want := range []string{
+		"max 100 chars",
+		"max 220 chars",
+		"max 150 chars",
+		"max 85 chars",
+		"max 3 crisp actionable items",
+		"default_hidden",
+		"Metadata only",
+	} {
+		if !strings.Contains(ReportAuthorPrompt, want) {
+			t.Errorf("ReportAuthorPrompt missing %q", want)
+		}
+	}
+}

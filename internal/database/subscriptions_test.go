@@ -248,3 +248,147 @@ func TestPinnedReportsSavedViewsAndAISettingsPersistence(t *testing.T) {
 		t.Fatalf("expected reset unconfigured: %+v, %v", afterReset, err)
 	}
 }
+
+func TestMatchSubscriptionAccountFallbackProviderNormalizationAndHarnessRollup(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	now := time.Date(2026, 11, 27, 15, 0, 0, 0, time.UTC)
+
+	// 1. Named Anthropic subscription with AccountLabel="Personal" and empty Tool:
+	// real adapters emit account_key="" across multiple harnesses.
+	_, err = store.UpsertSubscription(ctx, Subscription{
+		Label:        "Claude Max Personal",
+		Provider:     "anthropic",
+		AccountLabel: "Personal",
+		BillingMode:  BillingModeSubscription,
+		MonthlyUSD:   200,
+		BillingDay:   1,
+		StartDate:    "2026-11-01",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2. OpenAI subscription should match openai-codex events.
+	_, err = store.UpsertSubscription(ctx, Subscription{
+		Label:       "ChatGPT Pro",
+		Provider:    "openai",
+		BillingMode: BillingModeSubscription,
+		MonthlyUSD:  200,
+		BillingDay:  1,
+		StartDate:   "2026-11-01",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 3. Z.ai subscription should match account:zai-start-plan, zhipu, and z.ai events.
+	_, err = store.UpsertSubscription(ctx, Subscription{
+		Label:       "Z.ai Starter",
+		Provider:    "zai",
+		BillingMode: BillingModeSubscription,
+		MonthlyUSD:  10,
+		BillingDay:  1,
+		StartDate:   "2026-11-01",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 4. Unit-level check on matchSubscription strict isolation & unlabeled precedence.
+	subs := []Subscription{
+		{ID: "s-labeled", Provider: "google", AccountLabel: "Personal", StartDate: "2026-11-01"},
+		{ID: "s-unlabeled", Provider: "google", AccountLabel: "", StartDate: "2026-11-01"},
+	}
+	if idx := matchSubscription(subs, "2026-11-20", "google", "antigravity", "mac", ""); idx != 1 {
+		t.Fatalf("empty account_key should prefer unlabeled sub when one exists, got idx=%d", idx)
+	}
+	if idx := matchSubscription(subs, "2026-11-20", "google", "antigravity", "mac", "Personal"); idx != 0 {
+		t.Fatalf("explicit matching account_key should pick labeled sub, got idx=%d", idx)
+	}
+	onlyLabeled := subs[:1]
+	if idx := matchSubscription(onlyLabeled, "2026-11-20", "google", "antigravity", "mac", ""); idx != 0 {
+		t.Fatalf("empty account_key should fall back to labeled sub when no unlabeled sub exists, got idx=%d", idx)
+	}
+	if idx := matchSubscription(onlyLabeled, "2026-11-20", "google", "antigravity", "mac", "Work"); idx != -1 {
+		t.Fatalf("mismatched explicit account_key must remain strictly isolated, got idx=%d", idx)
+	}
+
+	events := []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "m-ant-1",
+			Timestamp: time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC),
+			MachineID: "mac", SessionID: "s1", Provider: "anthropic", Model: "claude-opus-4-6", Tool: "claude-code",
+			InputTokens: usage.Int64(50_000), OutputTokens: usage.Int64(10_000), TotalTokens: usage.Int64(60_000),
+			Cost: usage.Float64(100.0), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "claude-code", AdapterVersion: "1.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "m-ant-2",
+			Timestamp: time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC),
+			MachineID: "mac", SessionID: "s2", Provider: "anthropic", Model: "claude-sonnet-4-6", Tool: "antigravity",
+			InputTokens: usage.Int64(50_000), OutputTokens: usage.Int64(10_000), TotalTokens: usage.Int64(60_000),
+			Cost: usage.Float64(60.0), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "antigravity", AdapterVersion: "1.0"},
+		},
+		{
+			// Explicit mismatched account_key must NOT fall back into "Personal".
+			SchemaVersion: usage.SchemaVersion, EventID: "m-ant-other",
+			Timestamp: time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC),
+			MachineID: "mac", SessionID: "s3", AccountKey: "Work", Provider: "anthropic", Model: "claude-sonnet-4-6", Tool: "claude-code",
+			InputTokens: usage.Int64(20_000), OutputTokens: usage.Int64(5_000), TotalTokens: usage.Int64(25_000),
+			Cost: usage.Float64(25.0), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "claude-code", AdapterVersion: "1.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "m-oai-1",
+			Timestamp: time.Date(2026, 11, 22, 14, 0, 0, 0, time.UTC),
+			MachineID: "mac", SessionID: "s4", Provider: "openai-codex", Model: "gpt-5", Tool: "codex",
+			InputTokens: usage.Int64(80_000), OutputTokens: usage.Int64(20_000), TotalTokens: usage.Int64(100_000),
+			Cost: usage.Float64(85.0), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "1.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "m-zai-1",
+			Timestamp: time.Date(2026, 11, 23, 14, 0, 0, 0, time.UTC),
+			MachineID: "mac", SessionID: "s5", Provider: "account:zai-start-plan", Model: "glm-5", Tool: "opencode",
+			InputTokens: usage.Int64(40_000), OutputTokens: usage.Int64(10_000), TotalTokens: usage.Int64(50_000),
+			Cost: usage.Float64(12.0), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "opencode", AdapterVersion: "1.0"},
+		},
+	}
+	if _, err := store.Ingest(ctx, events); err != nil {
+		t.Fatal(err)
+	}
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byLabel := make(map[string]SubscriptionROI)
+	for _, row := range ins.Forensics.Subscriptions {
+		byLabel[row.Label] = row
+	}
+	claudeSub := byLabel["Claude Max Personal"]
+	if claudeSub.APICostUSD != 160.0 {
+		t.Fatalf("Claude Max Personal APICostUSD = %.2f, want 160.00 (untagged events attributed, Work isolated)", claudeSub.APICostUSD)
+	}
+	if len(claudeSub.Harnesses) != 2 || claudeSub.Harnesses[0] != "antigravity" || claudeSub.Harnesses[1] != "claude-code" {
+		t.Fatalf("Claude Max Personal Harnesses = %v, want [antigravity claude-code]", claudeSub.Harnesses)
+	}
+	if ins.Forensics.UnattributedAPICostUSD != 25.0 {
+		t.Fatalf("UnattributedAPICostUSD = %.2f, want 25.00 from isolated Work event", ins.Forensics.UnattributedAPICostUSD)
+	}
+	if byLabel["ChatGPT Pro"].APICostUSD != 85.0 {
+		t.Fatalf("ChatGPT Pro APICostUSD = %.2f, want 85.00 (openai-codex normalized)", byLabel["ChatGPT Pro"].APICostUSD)
+	}
+	if byLabel["Z.ai Starter"].APICostUSD != 12.0 {
+		t.Fatalf("Z.ai Starter APICostUSD = %.2f, want 12.00 (account:zai-start-plan normalized)", byLabel["Z.ai Starter"].APICostUSD)
+	}
+}
