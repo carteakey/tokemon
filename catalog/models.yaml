@@ -1,11 +1,436 @@
 schema_version: 2
 
 models:
+  # ============================================================================
+  # Active Generation Roster — Tier S+
+  # ============================================================================
+
+  claude-opus-5-5:
+    provider: anthropic
+    display_name: Claude Opus 5.5
+    aliases: [claude-opus-5-5, anthropic/claude-opus-5-5, claude-opus-5-5-medium]
+    tier: S+
+    rank: 1
+    context_window: 1000000
+    verdict: Anthropic flagship coding model that fixes chronic verbosity while delivering peak long-horizon reasoning.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-11-12
+      source: https://platform.claude.com/docs/en/about-claude/pricing
+      input_per_million: 4
+      cached_input_per_million: 0.2
+      cache_write_per_million: 5
+      output_per_million: 20
+
+  gemini-4-carbon:
+    provider: google
+    display_name: Gemini 4 Carbon
+    aliases: [gemini-4-carbon, gemini-4-carbon-medium, gemini-4-carbon-high, gemini-4-carbon-xhigh, google/gemini-4-carbon]
+    tier: S+
+    rank: 2
+    context_window: 1048576
+    verdict: Google flagship frontier coding model with 1M context for complex multi-file repository work.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://ai.google.dev/gemini-api/docs/pricing
+      input_per_million: 4
+      cached_input_per_million: 0.2
+      output_per_million: 20
+
+  claude-fable-5-2:
+    provider: anthropic
+    display_name: Claude Fable 5.2
+    aliases: [claude-fable-5-2, claude-fable-5.2, anthropic/claude-fable-5-2]
+    tier: S+
+    rank: 3
+    context_window: 1000000
+    verdict: Deepest Anthropic reasoning model for the hardest long-horizon architecture and repository investigations.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://platform.claude.com/docs/en/about-claude/pricing
+      input_per_million: 8
+      cached_input_per_million: 0.2
+      cache_write_per_million: 10
+      output_per_million: 40
+
+  gemini-4-neon:
+    provider: google
+    display_name: Gemini 4 Neon
+    aliases: [gemini-4-neon, gemini-4-neon-medium, gemini-4-neon-high, gemini-4-neon-xhigh, gemini-4-neon-tiered-high, google/gemini-4-neon]
+    tier: S+
+    rank: 4
+    context_window: 1048576
+    verdict: High-capability Gemini 4 frontier coding model balancing deep reasoning, speed, and 1M context.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-11-27
+      source: https://ai.google.dev/gemini-api/docs/pricing
+      input_per_million: 3
+      cached_input_per_million: 0.15
+      output_per_million: 15
+
+  gpt-6-astra:
+    provider: openai
+    display_name: GPT-6 Astra
+    aliases: [gpt-6-astra, openai/gpt-6-astra]
+    tier: S+
+    rank: 5
+    context_window: 1050000
+    verdict: OpenAI flagship frontier reasoning model with unmatched autonomous capability on complex, long-horizon repository architectures.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-11-12
+      source: https://developers.openai.com/api/docs/pricing
+      input_per_million: 10
+      cached_input_per_million: 1
+      cache_write_per_million: 12.5
+      output_per_million: 50
+
+  # ============================================================================
+  # Active Generation Roster — Tier S
+  # ============================================================================
+
+  claude-sonnet-5-5:
+    provider: anthropic
+    display_name: Claude Sonnet 5.5
+    aliases: [claude-sonnet-5-5, anthropic/claude-sonnet-5-5]
+    tier: S
+    rank: 1
+    context_window: 1000000
+    verdict: The benchmark daily driver for serious software development, combining frontier coding speed with reliable tool execution.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-11-12
+      source: https://platform.claude.com/docs/en/about-claude/pricing
+      input_per_million: 2
+      cached_input_per_million: 0.1
+      cache_write_per_million: 2.5
+      output_per_million: 10
+
+  gemini-3.8-flash:
+    provider: google
+    display_name: Gemini 3.8 Flash
+    aliases: [gemini-3.8-flash, gemini-3.8-flash-low, gemini-3.8-flash-medium, gemini-3.8-flash-high, gemini-3.8-flash-tiered, gemini-3.8-flash-tiered-high, google/gemini-3.8-flash]
+    tier: S
+    rank: 2
+    context_window: 1048576
+    verdict: A beloved high-TPS daily driver with one-million-token context, unmatched speed for repeated skills, refactoring, and agent loops.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://ai.google.dev/gemini-api/docs/pricing
+      input_per_million: 0.75
+      cached_input_per_million: 0.075
+      output_per_million: 3.75
+
+  gpt-6.1-sol:
+    provider: openai
+    display_name: GPT-6.1 Sol
+    aliases: [gpt-6.1, openai/gpt-6.1, gpt-6.1-sol, openai/gpt-6.1-sol]
+    tier: S
+    rank: 3
+    context_window: 1050000
+    verdict: OpenAI high-velocity workhorse setting dependable completion rates across standard and large repository tasks.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-11-12
+      source: https://developers.openai.com/api/docs/pricing
+      input_per_million: 2
+      cached_input_per_million: 0.1
+      cache_write_per_million: 2.5
+      output_per_million: 10
+
+  kimi-k3:
+    provider: moonshot
+    display_name: Kimi K3
+    aliases: [kimi-k3, moonshot/kimi-k3]
+    tier: S
+    rank: 4
+    context_window: 1048576
+    open_weights: true
+    verdict: The leading open-weight frontier coding model with unusually broad long-horizon strength.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://www.kimi.com/resources/kimi-k3-pricing
+      input_per_million: 3
+      cached_input_per_million: 0.3
+      output_per_million: 15
+
+  gemini-4-argon:
+    provider: google
+    display_name: Gemini 4 Argon
+    aliases: [gemini-4-argon, gemini-4-argon-medium, gemini-4-argon-high, google/gemini-4-argon]
+    tier: S
+    rank: 5
+    context_window: 1048576
+    verdict: Google flagship model for complex coding and long-running agent tasks with unified 1M-token context.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://ai.google.dev/gemini-api/docs/pricing
+      input_per_million: 4
+      cached_input_per_million: 0.2
+      output_per_million: 20
+
+  grok-4.5:
+    provider: xai
+    display_name: Grok 4.5
+    aliases: [grok-4.5, grok-4-5, xai/grok-4.5]
+    tier: S
+    rank: 6
+    context_window: 500000
+    verdict: A fast and cost-efficient frontier coding model with strong terminal and repository performance.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://docs.x.ai/developers/models/grok-4.5
+      input_per_million: 2
+      cached_input_per_million: 0.3
+      output_per_million: 6
+
+  # ============================================================================
+  # Active Generation Roster — Tier A
+  # ============================================================================
+
+  glm-5.3-flash:
+    provider: zai
+    display_name: GLM-5.3 Flash
+    aliases: [glm-5.3-flash, GLM-5.3-Flash, GLM-5.3, glm-5.3]
+    tier: A
+    rank: 1
+    context_window: 1000000
+    open_weights: true
+    verdict: A delightfully responsive open-weight agent model with high token generation speed and dependable practical tool execution.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-11-12
+      source: https://docs.z.ai/guides/overview/pricing
+      input_per_million: 0.15
+      cached_input_per_million: 0.03
+      output_per_million: 0.5
+
+  gemini-4-hydrogen:
+    provider: google
+    display_name: Gemini 4 Hydrogen
+    aliases: [gemini-4-hydrogen, gemini-4-hydrogen-medium, gemini-4-hydrogen-high, gemini-4-hydrogen-tiered-high, google/gemini-4-hydrogen]
+    tier: A
+    rank: 2
+    context_window: 1048576
+    verdict: Fast, cost-efficient Gemini 4 workhorse for everyday coding loops and large-context repository analysis.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-11-27
+      source: https://ai.google.dev/gemini-api/docs/pricing
+      input_per_million: 1.5
+      cached_input_per_million: 0.075
+      output_per_million: 7.5
+
+  gpt-6.1-terra:
+    provider: openai
+    display_name: GPT-6.1 Terra
+    aliases: [gpt-6.1-terra, openai/gpt-6.1-terra]
+    tier: A
+    rank: 3
+    context_window: 1050000
+    verdict: A fast model for scoped code fixes and visual or computer-use tasks.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-11-12
+      source: https://developers.openai.com/api/docs/pricing
+      input_per_million: 1
+      cached_input_per_million: 0.05
+      cache_write_per_million: 1.25
+      output_per_million: 5
+
+  deepseek-v4-pro:
+    provider: deepseek
+    display_name: DeepSeek V4 Pro
+    aliases: [deepseek-v4-pro, deepseek-ai/deepseek-v4-pro]
+    tier: A
+    rank: 4
+    context_window: 1000000
+    open_weights: true
+    verdict: An exceptionally cheap open-weight agent model for large-context workloads that do not require frontier reliability.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://api-docs.deepseek.com/quick_start/pricing
+      input_per_million: 0.435
+      cached_input_per_million: 0.003625
+      output_per_million: 0.87
+
+  qwen3.8-flash-next:
+    provider: alibaba
+    display_name: Qwen 3.8 Flash Next
+    aliases: [qwen3.8-flash-next, qwen38-flash-next-plat, qwen3.8-flash-next-iq3_xxs-ple_q8]
+    tier: A
+    rank: 5
+    context_window: 131072
+    open_weights: true
+    verdict: An agile 125B MoE that excels in sparse agent loops, systems programming, and local execution.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://www.alibabacloud.com/help/en/model-studio/model-pricing
+      input_per_million: 0.35
+      cached_input_per_million: 0.05
+      output_per_million: 1.4
+
+  minimax-m2.7:
+    provider: minimax
+    display_name: MiniMax M2.7
+    aliases: [minimax-m2.7, minimax-m2-7, minimax/minimax-m2.7]
+    tier: A
+    rank: 6
+    context_window: 204800
+    open_weights: true
+    verdict: A fast low-cost open-weight model for coding agents, especially debugging and end-to-end project work.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://platform.minimax.io/docs/guides/pricing-paygo
+      input_per_million: 0.3
+      cached_input_per_million: 0.06
+      output_per_million: 1.2
+
+  # ============================================================================
+  # Active Generation Roster — Tier B
+  # ============================================================================
+
+  gpt-6-luna:
+    provider: openai
+    display_name: GPT-6 Luna
+    aliases: [gpt-6, openai/gpt-6, gpt-6-luna, openai/gpt-6-luna]
+    tier: B
+    rank: 1
+    context_window: 1050000
+    verdict: The premier ultra-low-cost workhorse for parallel subagents, tests, linting, and high-volume background tasks.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-11-12
+      source: https://developers.openai.com/api/docs/pricing
+      input_per_million: 0.1
+      cached_input_per_million: 0.01
+      cache_write_per_million: 0.125
+      output_per_million: 0.5
+
+  deepseek-v4-1-flash:
+    provider: deepseek
+    display_name: DeepSeek V4.1 Flash
+    aliases: [deepseek-v4-1-flash, deepseek-v4-1-flash-1017, deepseek-v4-flash]
+    tier: B
+    rank: 2
+    context_window: 1000000
+    open_weights: true
+    verdict: An excellent ultra-cheap workhorse for repetitive fixes, parallel agents, and high-throughput coding.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://api-docs.deepseek.com/quick_start/pricing
+      input_per_million: 0.15
+      cached_input_per_million: 0.003
+      output_per_million: 0.6
+
+  claude-haiku-5-5:
+    provider: anthropic
+    display_name: Claude Haiku 5.5
+    aliases: [claude-haiku-5-5, anthropic/claude-haiku-5-5]
+    tier: B
+    rank: 3
+    context_window: 500000
+    verdict: An ultra-fast, capable lightweight agent for routing, tests, linting, and rapid subagent iteration.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://platform.claude.com/docs/en/about-claude/pricing
+      input_per_million: 0.1
+      cached_input_per_million: 0.01
+      cache_write_per_million: 0.125
+      output_per_million: 0.5
+
+  muse-spark-1.2:
+    provider: meta
+    display_name: Muse Spark 1.2
+    aliases: [muse-spark-1.2, muse-spark-1-2, meta/muse-spark-1.2]
+    tier: B
+    rank: 4
+    verdict: A promising low-cost coding workhorse, though its new release needs broader independent long-horizon validation.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://ai.meta.com/llama
+      input_per_million: 1.25
+      cached_input_per_million: 0.15
+      output_per_million: 4.25
+
+  qwen3.8-27b:
+    provider: alibaba
+    display_name: Qwen3.8-27B
+    aliases: [qwen3.8-27b, qwen3-8-27b, qwen/qwen3.8-27b]
+    tier: B
+    rank: 5
+    context_window: 262144
+    open_weights: true
+    verdict: A practical 27B dense open-weight model for local coding assistants and private repository work.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://www.alibabacloud.com/help/en/model-studio/model-pricing
+      input_per_million: 0.6
+      output_per_million: 3.6
+
+  nemotron-3.5-super-vl-120b-a12b:
+    provider: nvidia
+    display_name: Nemotron 3.5 Super VL 120B-A12B
+    aliases: [nemotron-3.5-super-vl-120b-a12b, nvidia/nemotron-3.5-super-vl-120b-a12b, private/nvidia/nemotron-3.5-super-120b-a12b]
+    tier: B
+    rank: 6
+    open_weights: true
+    verdict: Open-weight 120B active-12B MoE multimodal model for budget coding and self-hosted workflows.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-02
+      source: https://openrouter.ai/models
+      input_per_million: 0.15
+      cached_input_per_million: 0.02
+      output_per_million: 0.5
+
+  # ============================================================================
+  # Archived & Superseded Models — Retained for Historical Pricing & Deep Links
+  # ============================================================================
+
   gpt-5-codex:
     provider: openai
     display_name: GPT-5 Codex
     aliases: [gpt-5, openai/gpt-5, gpt-5-codex, openai/gpt-5-codex]
     tier: S
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -21,6 +446,7 @@ models:
     display_name: GPT-5.2 / 5.3 Codex
     aliases: [gpt-5.2, openai/gpt-5.2, gpt-5.2-codex, openai/gpt-5.2-codex, gpt-5.3-codex, openai/gpt-5.3-codex]
     tier: S
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -36,6 +462,7 @@ models:
     display_name: GPT-5.4
     aliases: [gpt-5.4, openai/gpt-5.4]
     tier: S
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -51,6 +478,7 @@ models:
     display_name: GPT-5.4 Mini
     aliases: [gpt-5.4-mini, openai/gpt-5.4-mini]
     tier: A
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -66,6 +494,7 @@ models:
     display_name: GPT-5.5
     aliases: [gpt-5.5, openai/gpt-5.5]
     tier: S
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -81,6 +510,7 @@ models:
     display_name: GPT-5.6 Sol
     aliases: [gpt-5.6, openai/gpt-5.6, gpt-5.6-sol, openai/gpt-5.6-sol]
     tier: S
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -96,6 +526,7 @@ models:
     display_name: GPT-5.6 Terra
     aliases: [gpt-5.6-terra, openai/gpt-5.6-terra]
     tier: S
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -111,6 +542,7 @@ models:
     display_name: GPT-5.6 Luna
     aliases: [gpt-5.6-luna, openai/gpt-5.6-luna]
     tier: A
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -121,11 +553,38 @@ models:
       cache_write_per_million: 1.25
       output_per_million: 6
 
+  gpt-6-sol:
+    provider: openai
+    display_name: GPT-6 Sol
+    aliases: [gpt-6-sol, openai/gpt-6-sol]
+    tier: S
+    archived: true
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-11-12
+      source: https://developers.openai.com/api/docs/pricing
+      input_per_million: 2
+      cached_input_per_million: 0.2
+      cache_write_per_million: 2.5
+      output_per_million: 10
+
+  codex-auto-review:
+    provider: openai
+    display_name: Codex Auto Review
+    aliases: [codex-auto-review]
+    archived: true
+    pricing:
+      currency: USD
+      mode: unknown
+      verified_at: 2026-11-07
+
   claude-opus-4:
     provider: anthropic
     display_name: Claude Opus 4 / 4.1
     aliases: [claude-opus-4, anthropic/claude-opus-4, claude-opus-4-20250514, claude-opus-4-1, anthropic/claude-opus-4-1]
     tier: S
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -141,6 +600,7 @@ models:
     display_name: Claude Opus 4.5–4.8
     aliases: [claude-opus-4-5, claude-opus-4-5-20251101, claude-opus-4-6, claude-opus-4-6-20260205, claude-opus-4-6-thinking, claude-opus-4-7, claude-opus-4-8]
     tier: S
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -156,6 +616,7 @@ models:
     display_name: Claude Sonnet 4–4.6
     aliases: [claude-sonnet-4, claude-sonnet-4-20250514, claude-sonnet-4-5, claude-sonnet-4-5-20250929, claude-sonnet-4-6]
     tier: A
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -166,11 +627,28 @@ models:
       cache_write_per_million: 3.75
       output_per_million: 15
 
+  claude-sonnet-5:
+    provider: anthropic
+    display_name: Claude Sonnet 5
+    aliases: [claude-sonnet-5, anthropic/claude-sonnet-5]
+    tier: A
+    archived: true
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-11-12
+      source: https://platform.claude.com/docs/en/about-claude/pricing
+      input_per_million: 2
+      cached_input_per_million: 0.2
+      cache_write_per_million: 2.5
+      output_per_million: 10
+
   claude-haiku-4.5:
     provider: anthropic
     display_name: Claude Haiku 4.5
     aliases: [claude-haiku-4-5, claude-haiku-4-5-20251001]
     tier: B
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -181,216 +659,45 @@ models:
       cache_write_per_million: 1.25
       output_per_million: 5
 
-  # ——— Observed-in-usage additions (2026-11-07 audit of the live deployment).
-  # Prices are filled in only where public per-token pricing is verified;
-  # everything else carries mode: unknown and stays unpriced rather than
-  # inventing numbers. Tiers follow the model family where that is known and
-  # stay Unranked otherwise.
-  #
-  # 2026-11-12 pricing verification pass: entries below cite the provider page
-  # fetched that day. OpenAI rates are the published short-context (≤272K)
-  # standard tier; long-context (>272K) rates are higher and are not encoded.
-  # Anthropic cache_write_per_million is the 5-minute cache-write rate. Models
-  # whose public page only states tiered or time-of-day rates stay unknown.
-
-  claude-opus-5-5:
+  claude-fable-5-1:
     provider: anthropic
-    display_name: Claude Opus 5.5
-    aliases: [claude-opus-5-5, anthropic/claude-opus-5-5, claude-opus-5-5-medium]
-    tier: S
+    display_name: Claude Fable 5.1
+    aliases: [claude-fable-5-1, anthropic/claude-fable-5-1]
+    tier: S+
+    archived: true
+    context_window: 1000000
+    verdict: Choose it for the hardest long-horizon tasks where raw reasoning and repository comprehension justify the cost.
     pricing:
       currency: USD
       mode: standard
-      verified_at: 2026-11-12
+      verified_at: 2026-12-02
       source: https://platform.claude.com/docs/en/about-claude/pricing
-      input_per_million: 4
-      cached_input_per_million: 0.2
-      cache_write_per_million: 5
-      output_per_million: 20
-
-  claude-fable-5-2:
-    provider: anthropic
-    display_name: Claude Fable 5.2
-    aliases: [claude-fable-5-2, claude-fable-5.2, anthropic/claude-fable-5-2]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
-
-  claude-sonnet-5-5:
-    provider: anthropic
-    display_name: Claude Sonnet 5.5
-    aliases: [claude-sonnet-5-5, anthropic/claude-sonnet-5-5]
-    tier: A
-    pricing:
-      currency: USD
-      mode: standard
-      verified_at: 2026-11-12
-      source: https://platform.claude.com/docs/en/about-claude/pricing
-      input_per_million: 2
-      cached_input_per_million: 0.1
-      cache_write_per_million: 2.5
-      output_per_million: 10
-
-  claude-sonnet-5:
-    provider: anthropic
-    display_name: Claude Sonnet 5
-    aliases: [claude-sonnet-5, anthropic/claude-sonnet-5]
-    tier: A
-    pricing:
-      currency: USD
-      mode: standard
-      verified_at: 2026-11-12
-      source: https://platform.claude.com/docs/en/about-claude/pricing
-      input_per_million: 2
-      cached_input_per_million: 0.2
-      cache_write_per_million: 2.5
-      output_per_million: 10
-
-  claude-haiku-5-5:
-    provider: anthropic
-    display_name: Claude Haiku 5.5
-    aliases: [claude-haiku-5-5, anthropic/claude-haiku-5-5]
-    tier: B
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-12
-      source: https://platform.claude.com/docs/en/about-claude/pricing
-
-  gpt-6.1-sol:
-    provider: openai
-    display_name: GPT-6.1 Sol
-    aliases: [gpt-6.1, openai/gpt-6.1, gpt-6.1-sol, openai/gpt-6.1-sol]
-    pricing:
-      currency: USD
-      mode: standard
-      verified_at: 2026-11-12
-      source: https://developers.openai.com/api/docs/pricing
-      input_per_million: 2
-      cached_input_per_million: 0.1
-      cache_write_per_million: 2.5
-      output_per_million: 10
-
-  gpt-6.1-terra:
-    provider: openai
-    display_name: GPT-6.1 Terra
-    aliases: [gpt-6.1-terra, openai/gpt-6.1-terra]
-    pricing:
-      currency: USD
-      mode: standard
-      verified_at: 2026-11-12
-      source: https://developers.openai.com/api/docs/pricing
-      input_per_million: 1
-      cached_input_per_million: 0.05
-      cache_write_per_million: 1.25
-      output_per_million: 5
-
-  gpt-6-luna:
-    provider: openai
-    display_name: GPT-6 Luna
-    aliases: [gpt-6, openai/gpt-6, gpt-6-luna, openai/gpt-6-luna]
-    pricing:
-      currency: USD
-      mode: standard
-      verified_at: 2026-11-12
-      source: https://developers.openai.com/api/docs/pricing
-      input_per_million: 0.1
-      cached_input_per_million: 0.01
-      cache_write_per_million: 0.125
-      output_per_million: 0.5
-
-  gpt-6-sol:
-    provider: openai
-    display_name: GPT-6 Sol
-    aliases: [gpt-6-sol, openai/gpt-6-sol]
-    pricing:
-      currency: USD
-      mode: standard
-      verified_at: 2026-11-12
-      source: https://developers.openai.com/api/docs/pricing
-      input_per_million: 2
-      cached_input_per_million: 0.2
-      cache_write_per_million: 2.5
-      output_per_million: 10
-
-  gpt-6-astra:
-    provider: openai
-    display_name: GPT-6 Astra
-    aliases: [gpt-6-astra, openai/gpt-6-astra]
-    pricing:
-      currency: USD
-      mode: standard
-      verified_at: 2026-11-12
-      source: https://developers.openai.com/api/docs/pricing
       input_per_million: 10
-      cached_input_per_million: 1
+      cached_input_per_million: 0.25
       cache_write_per_million: 12.5
       output_per_million: 50
-
-  codex-auto-review:
-    provider: openai
-    display_name: Codex Auto Review
-    aliases: [codex-auto-review]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-07
-
-  glm-5.3-flash:
-    provider: zai
-    display_name: GLM-5.3 Flash
-    aliases: [glm-5.3-flash, GLM-5.3-Flash, GLM-5.3, glm-5.3]
-    pricing:
-      currency: USD
-      mode: standard
-      verified_at: 2026-11-12
-      source: https://docs.z.ai/guides/overview/pricing
-      input_per_million: 0.15
-      cached_input_per_million: 0.03
-      output_per_million: 0.5
-
-  glm-5.3-flash-free:
-    provider: zai
-    display_name: GLM-5.3 Flash (free tier)
-    aliases: [glm-5.3-flash-free, GLM-5.3-Flash-Free, zai/glm-5.3-flash-free]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
-
-  pulse-alpha-free:
-    provider: opencode
-    display_name: Pulse Alpha (free tier)
-    aliases: [pulse-alpha-free, opencode/pulse-alpha-free]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
-
-  crouton-alpha-free:
-    provider: opencode
-    display_name: Crouton Alpha (free tier)
-    aliases: [crouton-alpha-free, opencode/crouton-alpha-free]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
 
   gemini-3-flash:
     provider: google
     display_name: Gemini 3 Flash
     aliases: [gemini-3-flash, gemini-3-flash-a, gemini-3-flash-b, gemini-3-flash-medium-a]
+    tier: B
+    archived: true
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-11-12
+      mode: standard
+      verified_at: 2026-12-02
       source: https://ai.google.dev/gemini-api/docs/pricing
+      input_per_million: 0.5
+      cached_input_per_million: 0.05
+      output_per_million: 3
 
   gemini-3.6-flash:
     provider: google
     display_name: Gemini 3.6 Flash
     aliases: [gemini-3.6-flash]
+    tier: B
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -404,158 +711,37 @@ models:
     provider: google
     display_name: Gemini 3.7 Flash
     aliases: [gemini-3.7-flash, gemini-3.7-flash-low, gemini-3.7-flash-medium, gemini-3.7-flash-high, google/gemini-3.7-flash]
+    tier: B
+    archived: true
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-11-12
+      mode: standard
+      verified_at: 2026-12-02
       source: https://ai.google.dev/gemini-api/docs/pricing
-
-  gemini-3.8-flash:
-    provider: google
-    display_name: Gemini 3.8 Flash
-    aliases: [gemini-3.8-flash, gemini-3.8-flash-low, gemini-3.8-flash-medium, gemini-3.8-flash-high, gemini-3.8-flash-tiered, gemini-3.8-flash-tiered-high, google/gemini-3.8-flash]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
-      source: https://ai.google.dev/gemini-api/docs/pricing
+      input_per_million: 0.75
+      cached_input_per_million: 0.075
+      output_per_million: 3.75
 
   gemini-3.1-pro:
     provider: google
     display_name: Gemini 3.1 Pro
     aliases: [gemini-3.1-pro, gemini-3.1-pro-low, gemini-3.1-pro-high, google/gemini-3.1-pro]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
-      source: https://ai.google.dev/gemini-api/docs/pricing
-
-  gemini-4-neon:
-    provider: google
-    display_name: Gemini 4 Neon
-    aliases: [gemini-4-neon, gemini-4-neon-medium, gemini-4-neon-high, gemini-4-neon-xhigh, gemini-4-neon-tiered-high, google/gemini-4-neon]
-    tier: S
-    pricing:
-      currency: USD
-      mode: standard
-      verified_at: 2026-11-27
-      source: https://ai.google.dev/gemini-api/docs/pricing
-      input_per_million: 3
-      cached_input_per_million: 0.15
-      output_per_million: 15
-
-  gemini-4-carbon:
-    provider: google
-    display_name: Gemini 4 Carbon
-    aliases: [gemini-4-carbon, gemini-4-carbon-medium, gemini-4-carbon-high, gemini-4-carbon-xhigh, google/gemini-4-carbon]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-27
-      source: https://ai.google.dev/gemini-api/docs/pricing
-
-  gemini-4-hydrogen:
-    provider: google
-    display_name: Gemini 4 Hydrogen
-    aliases: [gemini-4-hydrogen, gemini-4-hydrogen-medium, gemini-4-hydrogen-high, gemini-4-hydrogen-tiered-high, google/gemini-4-hydrogen]
     tier: A
+    archived: true
     pricing:
       currency: USD
       mode: standard
-      verified_at: 2026-11-27
+      verified_at: 2026-12-02
       source: https://ai.google.dev/gemini-api/docs/pricing
-      input_per_million: 1.5
-      cached_input_per_million: 0.075
-      output_per_million: 7.5
-
-  gemini-4-argon:
-    provider: google
-    display_name: Gemini 4 Argon
-    aliases: [gemini-4-argon, gemini-4-argon-medium, gemini-4-argon-high, google/gemini-4-argon]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
-      source: https://ai.google.dev/gemini-api/docs/pricing
-
-  nemotron-3.5-super-vl-120b-a12b:
-    provider: nvidia
-    display_name: Nemotron 3.5 Super VL 120B-A12B
-    aliases: [nvidia/nemotron-3.5-super-vl-120b-a12b, private/nvidia/nemotron-3.5-super-120b-a12b]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-07
-
-  deepseek-v4-1-flash:
-    provider: deepseek
-    display_name: DeepSeek V4.1 Flash
-    aliases: [deepseek-v4-1-flash-1017]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-12
-      source: https://api-docs.deepseek.com/quick_start/pricing
-
-  deepseek-v4-1-flash-free:
-    provider: deepseek
-    display_name: DeepSeek V4.1 Flash (free tier)
-    aliases: [deepseek-v4.1-flash-free, deepseek-v4-1-flash-free, deepseek/deepseek-v4.1-flash-free]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
-
-  deepseek-v4-flash-free:
-    provider: deepseek
-    display_name: DeepSeek V4 Flash (free tier)
-    aliases: [deepseek-v4-flash-free]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-07
-
-  deepseek-v4-pro:
-    provider: deepseek
-    display_name: DeepSeek V4 Pro
-    aliases: [deepseek-ai/deepseek-v4-pro]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-12
-      source: https://api-docs.deepseek.com/quick_start/pricing
-
-  qwen3.8-flash-next:
-    provider: alibaba
-    display_name: Qwen 3.8 Flash Next
-    aliases: [qwen38-flash-next-plat, qwen3.8-flash-next-iq3_xxs-ple_q8]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-07
-
-  space-bunny-free:
-    provider: opencode
-    display_name: Space Bunny (free tier)
-    aliases: [space-bunny-free]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-07
-
-  muse-spark-1.2-contributor-free:
-    provider: opencode
-    display_name: Muse Spark 1.2 (contributor free tier)
-    aliases: [muse-spark-1.2-contributor-free]
-    pricing:
-      currency: USD
-      mode: unknown
-      verified_at: 2026-11-07
+      input_per_million: 2
+      cached_input_per_million: 0.2
+      output_per_million: 12
 
   mistral-large-latest:
     provider: mistral
     display_name: Mistral Large
     aliases: [mistral-large-latest]
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -568,6 +754,7 @@ models:
     provider: mistral
     display_name: Codestral
     aliases: [codestral-latest]
+    archived: true
     pricing:
       currency: USD
       mode: standard
@@ -575,3 +762,84 @@ models:
       source: https://mistral.ai/pricing/
       input_per_million: 0.3
       output_per_million: 0.9
+
+  # Ephemeral free-tier alpha entries — archived, pricing mode unknown
+  glm-5.3-flash-free:
+    provider: zai
+    display_name: GLM-5.3 Flash (free tier)
+    aliases: [glm-5.3-flash-free, GLM-5.3-Flash-Free, zai/glm-5.3-flash-free]
+    archived: true
+    pricing:
+      currency: USD
+      mode: unknown
+      verified_at: 2026-11-23
+
+  pulse-alpha-free:
+    provider: opencode
+    display_name: Pulse Alpha (free tier)
+    aliases: [pulse-alpha-free, opencode/pulse-alpha-free]
+    archived: true
+    pricing:
+      currency: USD
+      mode: unknown
+      verified_at: 2026-11-23
+
+  crouton-alpha-free:
+    provider: opencode
+    display_name: Crouton Alpha (free tier)
+    aliases: [crouton-alpha-free, opencode/crouton-alpha-free]
+    archived: true
+    pricing:
+      currency: USD
+      mode: unknown
+      verified_at: 2026-11-23
+
+  deepseek-v4-1-flash-free:
+    provider: deepseek
+    display_name: DeepSeek V4.1 Flash (free tier)
+    aliases: [deepseek-v4.1-flash-free, deepseek-v4-1-flash-free, deepseek/deepseek-v4.1-flash-free]
+    archived: true
+    pricing:
+      currency: USD
+      mode: unknown
+      verified_at: 2026-11-23
+
+  deepseek-v4-flash-free:
+    provider: deepseek
+    display_name: DeepSeek V4 Flash (free tier)
+    aliases: [deepseek-v4-flash-free]
+    archived: true
+    pricing:
+      currency: USD
+      mode: unknown
+      verified_at: 2026-11-07
+
+  space-bunny-free:
+    provider: opencode
+    display_name: Space Bunny (free tier)
+    aliases: [space-bunny-free]
+    archived: true
+    pricing:
+      currency: USD
+      mode: unknown
+      verified_at: 2026-11-07
+
+  muse-spark-1.2-contributor-free:
+    provider: opencode
+    display_name: Muse Spark 1.2 (contributor free tier)
+    aliases: [muse-spark-1.2-contributor-free]
+    archived: true
+    pricing:
+      currency: USD
+      mode: unknown
+      verified_at: 2026-11-07
+
+  seaglass-alpha-free:
+    provider: opencode
+    display_name: Seaglass Alpha (free tier)
+    aliases: [seaglass-alpha-free, opencode/seaglass-alpha-free]
+    archived: true
+    pricing:
+      currency: USD
+      mode: unknown
+      verified_at: 2026-12-02

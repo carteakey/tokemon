@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
@@ -20,6 +21,7 @@ type tokedexWhatIfRow struct {
 	DisplayName        string
 	Provider           string
 	Tier               string
+	Archived           bool
 	Priced             bool
 	InputRate          *float64
 	CacheReadRate      *float64
@@ -53,6 +55,7 @@ type catalogTierInfo struct {
 // editorial grouping in catalog/models.yaml, not a measurement of quality,
 // and the legend copy says so explicitly so the page cannot imply otherwise.
 var catalogTierDescriptions = map[string]string{
+	"S+":       "Frontier flagship models with peak long-horizon coding reliability.",
 	"S":        "Frontier capability — the strongest fit for hard, long-running work.",
 	"A":        "Strong general-purpose models for most coding and analysis work.",
 	"B":        "Balanced everyday models; cheaper defaults for routine tasks.",
@@ -78,6 +81,10 @@ func catalogTierLegend(tiers []catalogTier) []catalogTierInfo {
 // catalogProviders lists the distinct providers present in the rendered
 // tiers, sorted so the client-side provider filter keeps a stable order.
 func catalogProviders(tiers []catalogTier) []string {
+	return catalogAllProviders(tiers, nil)
+}
+
+func catalogAllProviders(tiers []catalogTier, archived []database.CatalogEntry) []string {
 	seen := make(map[string]bool)
 	providers := make([]string, 0, len(tiers))
 	for _, tier := range tiers {
@@ -89,6 +96,13 @@ func catalogProviders(tiers []catalogTier) []string {
 			providers = append(providers, model.Provider)
 		}
 	}
+	for _, model := range archived {
+		if model.Provider == "" || seen[model.Provider] {
+			continue
+		}
+		seen[model.Provider] = true
+		providers = append(providers, model.Provider)
+	}
 	sort.Strings(providers)
 	return providers
 }
@@ -96,6 +110,9 @@ func catalogProviders(tiers []catalogTier) []string {
 type catalogPageData struct {
 	PageChrome
 	Tiers                  []catalogTier
+	ArchivedModels         []database.CatalogEntry
+	ActiveCount            int
+	ArchivedCount          int
 	TierLegend             []catalogTierInfo
 	Providers              []string
 	ModelCount             int
@@ -110,6 +127,83 @@ type catalogPageData struct {
 	WhatIfHasUsage         bool
 }
 
+func formatCompactPriceNumber(v float64) string {
+	return "$" + strconv.FormatFloat(v, 'f', -1, 64)
+}
+
+func (catalogPageData) CompactRate(p catalog.Pricing) string {
+	if !pricingHasKnownRates(p) {
+		return "Unknown"
+	}
+	return formatCompactPriceNumber(*p.InputPricePerMillion) + "/" + formatCompactPriceNumber(*p.OutputPricePerMillion)
+}
+
+func (catalogPageData) RateShort(v *float64) string {
+	if v == nil {
+		return "Unknown"
+	}
+	return formatCompactPriceNumber(*v) + "/M"
+}
+
+func formatContextWindowLabel(tokens int) string {
+	if tokens <= 0 {
+		return ""
+	}
+	if tokens >= 1_000_000 {
+		if tokens <= 1_048_576 {
+			return "1M"
+		}
+		millions := float64(tokens) / 1_000_000.0
+		return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", millions), "0"), ".") + "M"
+	}
+	if tokens >= 1_000 {
+		return fmt.Sprintf("%dK", (tokens+500)/1000)
+	}
+	return strconv.Itoa(tokens)
+}
+
+func (catalogPageData) ContextLabel(tokens int) string {
+	return formatContextWindowLabel(tokens)
+}
+
+func (catalogPageData) TierSlug(name string) string {
+	switch name {
+	case "S+":
+		return "s-plus"
+	case "S":
+		return "s"
+	case "A":
+		return "a"
+	case "B":
+		return "b"
+	case "C":
+		return "c"
+	case "D":
+		return "d"
+	default:
+		return "unranked"
+	}
+}
+
+func (catalogPageData) AnalyticsModelURL(id string) string {
+	if !isDrillableBucket(id) {
+		return ""
+	}
+	return "/analytics?period=all&dimension=projects&model=" + url.QueryEscape(id)
+}
+
+func (catalogPageData) ProviderMonogram(provider string) string {
+	p := strings.TrimSpace(provider)
+	if p == "" {
+		return "??"
+	}
+	runes := []rune(p)
+	if len(runes) > 2 {
+		runes = runes[:2]
+	}
+	return strings.ToUpper(string(runes))
+}
+
 type tokedexDetailPageData struct {
 	PageChrome
 	Detail          database.TokedexModelDetail
@@ -118,6 +212,10 @@ type tokedexDetailPageData struct {
 	AnalyticsURL    string
 	SessionsURL     string
 	WeeklyMaxTokens int64
+}
+
+func (tokedexDetailPageData) ContextLabel(tokens int) string {
+	return formatContextWindowLabel(tokens)
 }
 
 func pricingHasKnownRates(pricing catalog.Pricing) bool {
@@ -174,9 +272,11 @@ func (s *Server) catalogPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	byTier := make(map[string][]database.CatalogEntry)
+	archivedModels := make([]database.CatalogEntry, 0)
 	whatIfRows := make([]tokedexWhatIfRow, 0, len(snapshot.Models))
 	whatIfByID := make(map[string]tokedexWhatIfRow, len(snapshot.Models))
 	hasUsage := snapshot.Recent30d.ComponentEvents > 0
+	activeCount := 0
 	for _, model := range snapshot.Models {
 		priced, inEff, crEff, cwEff, outEff, cost, note := catalogWhatIfEstimate(model.Pricing, snapshot.Recent30d)
 		row := tokedexWhatIfRow{
@@ -184,6 +284,7 @@ func (s *Server) catalogPage(w http.ResponseWriter, r *http.Request) {
 			DisplayName:   model.DisplayName,
 			Provider:      model.Provider,
 			Tier:          model.Tier,
+			Archived:      model.Archived,
 			Priced:        priced,
 			InputRate:     model.Pricing.InputPricePerMillion,
 			CacheReadRate: model.Pricing.CacheReadPricePerMillion,
@@ -209,10 +310,24 @@ func (s *Server) catalogPage(w http.ResponseWriter, r *http.Request) {
 		} else {
 			row.CostLabel = "Unknown"
 		}
-		byTier[model.Tier] = append(byTier[model.Tier], model)
-		whatIfRows = append(whatIfRows, row)
 		whatIfByID[model.ID] = row
+		if model.Archived {
+			archivedModels = append(archivedModels, model)
+		} else {
+			activeCount++
+			byTier[model.Tier] = append(byTier[model.Tier], model)
+			whatIfRows = append(whatIfRows, row)
+		}
 	}
+	sort.SliceStable(archivedModels, func(i, j int) bool {
+		if archivedModels[i].UsageTokens != archivedModels[j].UsageTokens {
+			return archivedModels[i].UsageTokens > archivedModels[j].UsageTokens
+		}
+		if archivedModels[i].DisplayName != archivedModels[j].DisplayName {
+			return archivedModels[i].DisplayName < archivedModels[j].DisplayName
+		}
+		return archivedModels[i].ID < archivedModels[j].ID
+	})
 	sort.SliceStable(whatIfRows, func(i, j int) bool {
 		if whatIfRows[i].Priced != whatIfRows[j].Priced {
 			return whatIfRows[i].Priced
@@ -225,6 +340,9 @@ func (s *Server) catalogPage(w http.ResponseWriter, r *http.Request) {
 	page := catalogPageData{
 		PageChrome:             s.pageChrome("Tokemon · Tokedex", "tokedex", false),
 		Tiers:                  make([]catalogTier, 0, len(snapshot.Tiers)),
+		ArchivedModels:         archivedModels,
+		ActiveCount:            activeCount,
+		ArchivedCount:          len(archivedModels),
 		Uncataloged:            snapshot.Uncataloged,
 		ObservedTokens:         snapshot.ObservedTokens,
 		PricedTokens:           snapshot.PricedTokens,
@@ -240,10 +358,26 @@ func (s *Server) catalogPage(w http.ResponseWriter, r *http.Request) {
 		if len(models) == 0 {
 			continue
 		}
+		sort.SliceStable(models, func(i, j int) bool {
+			a, b := models[i], models[j]
+			if (a.Rank > 0) != (b.Rank > 0) {
+				return a.Rank > 0
+			}
+			if a.Rank > 0 && a.Rank != b.Rank {
+				return a.Rank < b.Rank
+			}
+			if a.UsageTokens != b.UsageTokens {
+				return a.UsageTokens > b.UsageTokens
+			}
+			if a.DisplayName != b.DisplayName {
+				return a.DisplayName < b.DisplayName
+			}
+			return a.ID < b.ID
+		})
 		page.Tiers = append(page.Tiers, catalogTier{Name: tier, Models: models})
 	}
 	page.TierLegend = catalogTierLegend(page.Tiers)
-	page.Providers = catalogProviders(page.Tiers)
+	page.Providers = catalogAllProviders(page.Tiers, page.ArchivedModels)
 	page.ModelCount = len(snapshot.Models) + len(snapshot.Uncataloged)
 	if err := s.template.ExecuteTemplate(w, "catalog", page); err != nil {
 		return

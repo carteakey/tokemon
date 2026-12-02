@@ -72,6 +72,11 @@ type TokedexModelDetail struct {
 	Provider                string                `json:"provider"`
 	Providers               []string              `json:"providers,omitempty"`
 	Tier                    string                `json:"tier"`
+	Archived                bool                  `json:"archived,omitempty"`
+	Rank                    int                   `json:"rank,omitempty"`
+	Verdict                 string                `json:"verdict,omitempty"`
+	ContextWindow           int                   `json:"context_window,omitempty"`
+	OpenWeights             bool                  `json:"open_weights,omitempty"`
 	Aliases                 []string              `json:"aliases"`
 	Cataloged               bool                  `json:"cataloged"`
 	Priced                  bool                  `json:"priced"`
@@ -169,14 +174,19 @@ func (s *Store) TokedexModelDetailAt(ctx context.Context, modelID string, now ti
 		if canonicalID, model, ok := s.catalog.Resolve(rawID); ok {
 			catModel = model
 			detail = TokedexModelDetail{
-				ID:          canonicalID,
-				DisplayName: model.DisplayName,
-				Provider:    model.Provider,
-				Tier:        normalizeTier(model.Tier),
-				Aliases:     append([]string(nil), model.Aliases...),
-				Cataloged:   true,
-				Priced:      model.Pricing.Mode == "standard" && model.Pricing.InputPricePerMillion != nil && model.Pricing.OutputPricePerMillion != nil,
-				Pricing:     model.Pricing,
+				ID:            canonicalID,
+				DisplayName:   model.DisplayName,
+				Provider:      model.Provider,
+				Tier:          normalizeTier(model.Tier),
+				Archived:      model.Archived,
+				Rank:          model.Rank,
+				Verdict:       model.Verdict,
+				ContextWindow: model.ContextWindow,
+				OpenWeights:   model.OpenWeights,
+				Aliases:       append([]string(nil), model.Aliases...),
+				Cataloged:     true,
+				Priced:        model.Pricing.Mode == "standard" && model.Pricing.InputPricePerMillion != nil && model.Pricing.OutputPricePerMillion != nil,
+				Pricing:       model.Pricing,
 			}
 			if rawID != canonicalID {
 				detail.RequestedID = rawID

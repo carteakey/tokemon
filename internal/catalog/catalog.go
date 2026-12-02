@@ -30,11 +30,16 @@ type Pricing struct {
 }
 
 type Model struct {
-	Provider    string   `yaml:"provider" json:"provider"`
-	DisplayName string   `yaml:"display_name" json:"display_name"`
-	Aliases     []string `yaml:"aliases" json:"aliases"`
-	Tier        string   `yaml:"tier" json:"tier"`
-	Pricing     Pricing  `yaml:"pricing" json:"pricing"`
+	Provider      string   `yaml:"provider" json:"provider"`
+	DisplayName   string   `yaml:"display_name" json:"display_name"`
+	Aliases       []string `yaml:"aliases" json:"aliases"`
+	Tier          string   `yaml:"tier" json:"tier"`
+	Archived      bool     `yaml:"archived,omitempty" json:"archived,omitempty"`
+	Rank          int      `yaml:"rank,omitempty" json:"rank,omitempty"`
+	Verdict       string   `yaml:"verdict,omitempty" json:"verdict,omitempty"`
+	ContextWindow int      `yaml:"context_window,omitempty" json:"context_window,omitempty"`
+	OpenWeights   bool     `yaml:"open_weights,omitempty" json:"open_weights,omitempty"`
+	Pricing       Pricing  `yaml:"pricing" json:"pricing"`
 }
 
 type file struct {
@@ -128,6 +133,12 @@ func validateModel(id string, model Model) error {
 		if strings.TrimSpace(alias) == "" || alias != strings.TrimSpace(alias) {
 			return fmt.Errorf("model %q has an empty alias or one with surrounding whitespace", id)
 		}
+	}
+	if model.Rank < 0 {
+		return fmt.Errorf("model %q rank cannot be negative", id)
+	}
+	if model.ContextWindow < 0 {
+		return fmt.Errorf("model %q context_window cannot be negative", id)
 	}
 	pricing := model.Pricing
 	if pricing.Currency != "USD" {

@@ -489,3 +489,96 @@ func TestTokedexConcurrentReadsWithIngestRace(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestCatalogSnapshotSPlusTierRankSortingAndMetadata(t *testing.T) {
+	cat := catalog.MustNew(map[string]catalog.Model{
+		"splus-rank2": {
+			Provider: "google", DisplayName: "Carbon", Aliases: []string{"splus-rank2"},
+			Tier: "S+", Rank: 2, Verdict: "Second flagship", ContextWindow: 1048576,
+			Pricing: catalog.Pricing{Currency: "USD", Mode: "standard", VerifiedAt: "2026-12-02", Source: "https://example.com", InputPricePerMillion: usage.Float64(4), OutputPricePerMillion: usage.Float64(20)},
+		},
+		"splus-rank1": {
+			Provider: "anthropic", DisplayName: "Opus", Aliases: []string{"splus-rank1"},
+			Tier: "S+", Rank: 1, Verdict: "Top flagship", ContextWindow: 1000000, OpenWeights: false,
+			Pricing: catalog.Pricing{Currency: "USD", Mode: "standard", VerifiedAt: "2026-12-02", Source: "https://example.com", InputPricePerMillion: usage.Float64(4), OutputPricePerMillion: usage.Float64(20)},
+		},
+		"splus-unranked-heavy": {
+			Provider: "openai", DisplayName: "Heavy Unranked", Aliases: []string{"splus-unranked-heavy"},
+			Tier: "S+", Verdict: "High usage unranked",
+			Pricing: catalog.Pricing{Currency: "USD", Mode: "standard", VerifiedAt: "2026-12-02", Source: "https://example.com", InputPricePerMillion: usage.Float64(2), OutputPricePerMillion: usage.Float64(10)},
+		},
+		"splus-unranked-light": {
+			Provider: "openai", DisplayName: "Alpha Unranked", Aliases: []string{"splus-unranked-light"},
+			Tier:    "S+",
+			Pricing: catalog.Pricing{Currency: "USD", Mode: "standard", VerifiedAt: "2026-12-02", Source: "https://example.com", InputPricePerMillion: usage.Float64(2), OutputPricePerMillion: usage.Float64(10)},
+		},
+		"archived-legacy": {
+			Provider: "moonshot", DisplayName: "Legacy K", Aliases: []string{"archived-legacy"},
+			Tier: "S", Archived: true, OpenWeights: true, ContextWindow: 262144, Verdict: "Archived open weights",
+			Pricing: catalog.Pricing{Currency: "USD", Mode: "standard", VerifiedAt: "2026-12-02", Source: "https://example.com", InputPricePerMillion: usage.Float64(1), OutputPricePerMillion: usage.Float64(5)},
+		},
+	})
+
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "splus.db"), cat, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	if _, err := store.Ingest(ctx, []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "sp-heavy", Timestamp: now,
+			MachineID: "m1", Provider: "openai", Model: "splus-unranked-heavy", Tool: "codex",
+			InputTokens: usage.Int64(9_000_000), OutputTokens: usage.Int64(1_000_000), TotalTokens: usage.Int64(10_000_000),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "codex", AdapterVersion: "1"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "sp-rank2", Timestamp: now,
+			MachineID: "m1", Provider: "google", Model: "splus-rank2", Tool: "gemini",
+			InputTokens: usage.Int64(500), OutputTokens: usage.Int64(500), TotalTokens: usage.Int64(1000),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "gemini", AdapterVersion: "1"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	snap, err := store.catalogSnapshotAt(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTiers := []string{"S+", "S", "A", "B", "C", "D", "Unranked"}
+	if len(snap.Tiers) != len(wantTiers) {
+		t.Fatalf("snap.Tiers = %v, want %v", snap.Tiers, wantTiers)
+	}
+	for i := range wantTiers {
+		if snap.Tiers[i] != wantTiers[i] {
+			t.Fatalf("snap.Tiers[%d] = %q, want %q", i, snap.Tiers[i], wantTiers[i])
+		}
+	}
+
+	wantOrder := []string{"splus-rank1", "splus-rank2", "splus-unranked-heavy", "splus-unranked-light", "archived-legacy"}
+	if len(snap.Models) != len(wantOrder) {
+		t.Fatalf("len(snap.Models) = %d, want %d", len(snap.Models), len(wantOrder))
+	}
+	for i, wantID := range wantOrder {
+		if snap.Models[i].ID != wantID {
+			t.Errorf("snap.Models[%d].ID = %q, want %q (all=%+v)", i, snap.Models[i].ID, wantID, snap.Models)
+		}
+	}
+	if snap.Models[0].Verdict != "Top flagship" || snap.Models[0].ContextWindow != 1000000 || snap.Models[0].Rank != 1 {
+		t.Errorf("rank1 metadata = %+v", snap.Models[0])
+	}
+	if !snap.Models[4].Archived || !snap.Models[4].OpenWeights || snap.Models[4].ContextWindow != 262144 {
+		t.Errorf("archived-legacy metadata = %+v", snap.Models[4])
+	}
+
+	detail, err := store.TokedexModelDetailAt(ctx, "archived-legacy", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !detail.Archived || !detail.OpenWeights || detail.ContextWindow != 262144 || detail.Verdict != "Archived open weights" {
+		t.Fatalf("TokedexModelDetail archived metadata = %+v", detail)
+	}
+}

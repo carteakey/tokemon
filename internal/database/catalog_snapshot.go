@@ -12,15 +12,20 @@ import (
 // CatalogEntry joins the bundled YAML model metadata with observed usage
 // context. The aliases and pricing provenance are safe, non-secret metadata.
 type CatalogEntry struct {
-	ID          string          `json:"id"`
-	Provider    string          `json:"provider"`
-	DisplayName string          `json:"display_name"`
-	Aliases     []string        `json:"aliases"`
-	Tier        string          `json:"tier"`
-	Pricing     catalog.Pricing `json:"pricing"`
-	UsageTokens int64           `json:"usage_tokens"`
-	UsageEvents int64           `json:"usage_events"`
-	Context     string          `json:"context"`
+	ID            string          `json:"id"`
+	Provider      string          `json:"provider"`
+	DisplayName   string          `json:"display_name"`
+	Aliases       []string        `json:"aliases"`
+	Tier          string          `json:"tier"`
+	Archived      bool            `json:"archived,omitempty"`
+	Rank          int             `json:"rank,omitempty"`
+	Verdict       string          `json:"verdict,omitempty"`
+	ContextWindow int             `json:"context_window,omitempty"`
+	OpenWeights   bool            `json:"open_weights,omitempty"`
+	Pricing       catalog.Pricing `json:"pricing"`
+	UsageTokens   int64           `json:"usage_tokens"`
+	UsageEvents   int64           `json:"usage_events"`
+	Context       string          `json:"context"`
 }
 
 type CatalogSnapshot struct {
@@ -69,7 +74,7 @@ func (s *Store) CatalogSnapshot(ctx context.Context) (CatalogSnapshot, error) {
 }
 
 func (s *Store) catalogSnapshotAt(ctx context.Context, now time.Time) (CatalogSnapshot, error) {
-	result := CatalogSnapshot{SchemaVersion: catalog.SchemaVersion, Tiers: []string{"S", "A", "B", "C", "D", "Unranked"}}
+	result := CatalogSnapshot{SchemaVersion: catalog.SchemaVersion, Tiers: []string{"S+", "S", "A", "B", "C", "D", "Unranked"}}
 	if s.catalog == nil {
 		return result, nil
 	}
@@ -150,17 +155,57 @@ FROM usage_events GROUP BY 1`)
 		}
 		result.Models = append(result.Models, CatalogEntry{
 			ID: id, Provider: model.Provider, DisplayName: model.DisplayName,
-			Aliases: append([]string(nil), model.Aliases...), Tier: normalizeTier(model.Tier), Pricing: model.Pricing,
-			UsageTokens: usage.tokens, UsageEvents: usage.events, Context: contextLabel,
+			Aliases: append([]string(nil), model.Aliases...), Tier: normalizeTier(model.Tier),
+			Archived: model.Archived, Rank: model.Rank, Verdict: model.Verdict,
+			ContextWindow: model.ContextWindow, OpenWeights: model.OpenWeights,
+			Pricing: model.Pricing, UsageTokens: usage.tokens, UsageEvents: usage.events, Context: contextLabel,
 		})
 	}
+	sort.Slice(result.Models, func(left, right int) bool {
+		a, b := result.Models[left], result.Models[right]
+		if ta, tb := tierSortOrder(a.Tier), tierSortOrder(b.Tier); ta != tb {
+			return ta < tb
+		}
+		if (a.Rank > 0) != (b.Rank > 0) {
+			return a.Rank > 0
+		}
+		if a.Rank > 0 && a.Rank != b.Rank {
+			return a.Rank < b.Rank
+		}
+		if a.UsageTokens != b.UsageTokens {
+			return a.UsageTokens > b.UsageTokens
+		}
+		if a.DisplayName != b.DisplayName {
+			return a.DisplayName < b.DisplayName
+		}
+		return a.ID < b.ID
+	})
 	return result, nil
+}
+
+func tierSortOrder(tier string) int {
+	switch tier {
+	case "S+":
+		return 0
+	case "S":
+		return 1
+	case "A":
+		return 2
+	case "B":
+		return 3
+	case "C":
+		return 4
+	case "D":
+		return 5
+	default:
+		return 6
+	}
 }
 
 func normalizeTier(value string) string {
 	value = strings.TrimSpace(value)
 	switch value {
-	case "S", "A", "B", "C", "D":
+	case "S+", "S", "A", "B", "C", "D":
 		return value
 	default:
 		return "Unranked"
