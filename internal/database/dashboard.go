@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -11,6 +12,9 @@ import (
 
 	"github.com/tokemon/tokemon/internal/usage"
 )
+
+// ErrMachineHasUsage indicates a machine cannot be removed because usage events reference it.
+var ErrMachineHasUsage = errors.New("cannot delete machine with recorded usage events")
 
 // Machine connection windows are deliberately short so a missed heartbeat is
 // visible without treating a temporarily sleeping laptop as permanently gone.
@@ -504,4 +508,49 @@ func pluralSuffix(value int) string {
 		return ""
 	}
 	return "s"
+}
+
+// DeleteMachine removes an offline/stale machine that has zero recorded usage events.
+// It returns ErrMachineHasUsage when usage_events exist for machineID, or sql.ErrNoRows
+// if no row exists in machines for machineID.
+func (s *Store) DeleteMachine(ctx context.Context, machineID string) error {
+	machineID = strings.TrimSpace(machineID)
+	if machineID == "" {
+		return sql.ErrNoRows
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var eventCount int64
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM usage_events WHERE machine_id = ?`, machineID).Scan(&eventCount); err != nil {
+		return err
+	}
+	if eventCount > 0 {
+		return ErrMachineHasUsage
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM machine_source_health WHERE machine_id = ?`, machineID); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM machines WHERE id = ?`, machineID)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM display_aliases WHERE kind = ? AND identity = ?`, AliasKindMachine, machineID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.invalidateAliasesCache()
+	return nil
 }

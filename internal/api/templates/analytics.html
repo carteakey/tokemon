@@ -3,74 +3,73 @@
 <head>
   {{template "head" .}}
   <style>
-    .analytics-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding: 24px 10px 16px; }
+    .analytics-heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; padding: 14px 8px 10px; }
     .eyebrow, .section-title, .stat-label, label, th { color: var(--accent); font: 700 10px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
     h2.section-title { margin: 0; }
-    h1 { margin: 7px 0 0; color: var(--text); font-family: var(--font-display); font-size: clamp(28px, 4vw, 42px); line-height: 1; }
-    .heading-copy { max-width: 700px; margin: 9px 0 0; color: var(--muted); }
-    .heading-actions { display: flex; align-items: center; gap: 10px; }
+    h1 { margin: 5px 0 0; color: var(--text); font-family: var(--font-display); font-size: clamp(26px, 3.6vw, 38px); line-height: 1; }
+    .heading-actions { display: flex; align-items: center; gap: 8px; }
     .export-menu { position: relative; }
     .export-summary { list-style: none; gap: 6px; }
     .export-summary::-webkit-details-marker { display: none; }
     .export-menu-list { display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; gap: 6px; min-width: 220px; padding: 6px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
     .export-menu[open] .export-menu-list { display: grid; }
     .export-item { width: 100%; justify-content: flex-start; }
-    .filter-panel { padding: 14px 16px; }
-    .filter-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .filter-panel { padding: 10px 12px; }
+    .filter-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
     .filter-details { width: 100%; }
-    .filter-summary { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 8px 11px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; list-style: none; }
+    .filter-summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 10px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; list-style: none; }
     .filter-summary::-webkit-details-marker { display: none; }
     .filter-summary:hover, .filter-summary:focus-visible { border-color: var(--accent); color: var(--accent); }
     .filter-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .filter-count { color: var(--warm); }
-    .filter-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 10px; }
-    .filter-details[open] .filter-form { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-    label { display: grid; gap: 7px; color: var(--faint); }
-    select, input[type="date"] { width: 100%; min-width: 0; min-height: 36px; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: 4px; background: #11130f; color: var(--text); font: 12px var(--font-data); }
+    .filter-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 8px; }
+    .filter-details[open] .filter-form { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+    label { display: grid; gap: 5px; color: var(--faint); }
+    select, input[type="date"] { width: 100%; min-width: 0; min-height: 32px; padding: 6px 9px; border: 1px solid var(--control-border); border-radius: 4px; background: #11130f; color: var(--text); font: 12px var(--font-data); }
     select:focus-visible, input[type="date"]:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
     .filter-actions { display: flex; align-items: end; gap: 8px; }
-    .filter-actions .action { min-height: 36px; padding: 9px 11px; border-color: var(--control-border); color: var(--muted); }
+    .filter-actions .action { min-height: 32px; padding: 7px 10px; border-color: var(--control-border); color: var(--muted); }
     .filter-actions .apply { border-color: var(--accent); color: var(--accent); }
-    .stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
-    .insights-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-top: 10px; }
-    .insight { min-width: 0; padding: 11px 14px; border: 1px dashed var(--line-bright); border-radius: 7px; background: transparent; }
-    .insight-value { margin-top: 8px; display: flex; align-items: center; gap: 8px; overflow: hidden; color: var(--text); font: 700 17px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
-    .insight-detail { margin-top: 6px; color: var(--muted); font: 11px/1.4 var(--font-data); }
-    .insight-action { margin-top: 7px; font: 700 10px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
+    .stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    .insights-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; margin-top: 8px; }
+    .insight { min-width: 0; padding: 9px 12px; border: 1px dashed var(--line-bright); border-radius: 7px; background: transparent; }
+    .insight-value { margin-top: 6px; display: flex; align-items: center; gap: 8px; overflow: hidden; color: var(--text); font: 700 17px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .insight-detail { margin-top: 4px; color: var(--muted); font: 11px/1.35 var(--font-data); }
+    .insight-action { margin-top: 5px; font: 700 10px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
     .insight-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
     .insight-link:hover, .insight-link:focus-visible { color: var(--text); }
-    .quota-panel { margin-top: 10px; padding: 12px 16px; }
-    .quota-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
-    .quota { min-width: 0; padding: 11px 13px; border: 1px dashed var(--line-bright); border-radius: 7px; }
+    .quota-panel { margin-top: 8px; padding: 10px 12px; }
+    .quota-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+    .quota { min-width: 0; padding: 9px 11px; border: 1px dashed var(--line-bright); border-radius: 7px; }
     .quota-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
     .quota-head strong { color: var(--text); font: 700 12px/1.2 var(--font-data); }
     .quota-figures { overflow: hidden; color: var(--muted); font: 11px/1.2 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
-    .quota-track { margin-top: 8px; height: 10px; overflow: hidden; background: var(--line); border-radius: 999px; }
+    .quota-track { margin-top: 7px; height: 8px; overflow: hidden; background: var(--line); border-radius: 999px; }
     .quota-fill { height: 100%; background: var(--accent-dim); transition: width 300ms cubic-bezier(.2, .75, .25, 1); }
     .quota-fill.over { background: #d88b7e; }
-    .stat { min-width: 0; min-height: 94px; padding: 13px 14px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); animation: stat-in 300ms both; }
+    .stat { min-width: 0; min-height: 68px; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); animation: stat-in 300ms both; }
     .stat:nth-child(2) { animation-delay: 25ms; }
     .stat:nth-child(3) { animation-delay: 50ms; }
     .stat:nth-child(4) { animation-delay: 75ms; }
     .stat:nth-child(5) { animation-delay: 100ms; }
-    .stat-value { margin-top: 9px; overflow: hidden; color: var(--text); font: 700 clamp(18px, 2.3vw, 26px)/1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .stat-value { margin-top: 6px; overflow: hidden; color: var(--text); font: 700 clamp(18px, 2.2vw, 24px)/1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
     .stat-value.muted { color: var(--muted); font-size: 16px; }
-    .stat-meta { margin-top: 7px; overflow: hidden; color: var(--faint); font: 10px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .stat-meta { margin-top: 4px; overflow: hidden; color: var(--faint); font: 10px/1.15 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
     .comparison { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
     .comparison strong { color: var(--text); font-weight: 700; }
     .comparison.up strong { color: var(--accent); }
     .comparison.down strong { color: var(--warm); }
-    .note { margin-top: 10px; padding: 9px 12px; border: 1px solid rgba(210, 164, 119, .45); color: var(--warm); font: 11px/1.3 var(--font-data); }
-    .analytics-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(360px, .8fr); align-items: start; gap: 10px; margin-top: 10px; }
-    .section-head { padding: 13px 16px 10px; }
+    .note { margin-top: 8px; padding: 8px 11px; border: 1px solid rgba(210, 164, 119, .45); color: var(--warm); font: 11px/1.3 var(--font-data); }
+    .analytics-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(360px, .8fr); align-items: start; gap: 8px; margin-top: 8px; }
+    .section-head { padding: 9px 12px 7px; }
     .section-meta { color: var(--faint); font: 10px/1.2 var(--font-data); text-align: right; }
-    .trend-legend { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 16px 0; color: var(--muted); font: 10px/1 var(--font-data); }
+    .trend-legend { display: flex; flex-wrap: wrap; gap: 10px; margin: 9px 12px 0; color: var(--muted); font: 10px/1 var(--font-data); }
     .legend-item { display: inline-flex; align-items: center; gap: 5px; }
     .legend-swatch { width: 9px; height: 9px; border-radius: 2px; background: var(--accent-dim); }
     .legend-swatch.cached { background: var(--accent); }
     .legend-swatch.output { background: var(--warm); }
     .legend-swatch.unknown { border: 1px solid var(--warm); background: transparent; }
-    .trend-readout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 50px; margin: 12px 16px 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); }
+    .trend-readout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; margin: 9px 12px 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); }
     .readout-kicker { color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .09em; text-transform: uppercase; }
     .readout-value { overflow: hidden; color: var(--text); font: 700 15px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
     .readout-mix { overflow: hidden; color: var(--muted); font: 10px/1.2 var(--font-data); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
@@ -101,7 +100,7 @@
     .trend-annotation { position: absolute; z-index: 3; top: 0; left: 50%; display: grid; min-width: 58px; gap: 2px; padding: 3px 5px; border: 1px solid var(--warm); border-radius: 3px; background: var(--surface); color: var(--warm); font: 700 8px/1 var(--font-data); letter-spacing: .06em; text-align: center; transform: translateX(-50%); white-space: nowrap; }
     .trend-annotation strong { color: var(--text); font-size: 9px; letter-spacing: 0; }
     .share-panel { position: relative; min-width: 0; margin-top: 10px; overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }
-    .share-legend { display: flex; flex-wrap: wrap; gap: 7px 14px; margin: 10px 16px 0; color: var(--muted); font: 10px/1 var(--font-data); }
+    .share-legend { display: flex; flex-wrap: wrap; gap: 7px 14px; margin: 8px 12px 0; color: var(--muted); font: 10px/1 var(--font-data); }
     .share-legend .legend-item strong { color: var(--text); font-weight: 600; }
     .share-swatch { width: 9px; height: 9px; border: 1px solid rgba(240, 237, 229, .2); border-radius: 2px; background: var(--series-color); }
     .series-0 { --series-color: #77a57e; }
@@ -152,13 +151,13 @@
     .empty-chart { display: grid; min-height: 220px; place-items: center; color: var(--faint); font: 12px var(--font-data); }
     .trend-panel, .breakdown-panel, .sessions-panel { min-width: 0; overflow: hidden; }
     .sessions-panel { margin-top: 10px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }
-    .dimension-nav { display: flex; gap: 6px; padding: 12px 16px 0; overflow-x: auto; }
-    .dimension-link { padding: 7px 9px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font: 10px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
+    .dimension-nav { display: flex; gap: 6px; padding: 9px 12px 0; overflow-x: auto; }
+    .dimension-link { padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font: 10px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
     .dimension-link.active { border-color: var(--accent); color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-    .table-scroll { padding: 0 16px 12px; }
+    .table-scroll { padding: 0 12px 10px; }
     .breakdown-scroll { max-height: 350px; overflow-y: auto; scrollbar-color: var(--line-bright) transparent; }
     table { min-width: 430px; table-layout: fixed; }
-    th, td { padding: 8px 0; }
+    th, td { padding: 6px 0; }
     th { color: var(--faint); font-size: 9px; }
     .breakdown-scroll th { position: sticky; z-index: 2; top: 0; background: var(--surface); }
     td { color: var(--muted); font: 12px/1.25 var(--font-data); }
@@ -198,7 +197,7 @@
       .export-menu-list { max-width: calc(100vw - 40px); }
     }
     @media (max-width: 700px) {
-      .analytics-heading { align-items: start; flex-direction: column; padding: 18px 8px 14px; }
+      .analytics-heading { align-items: start; flex-direction: column; padding: 12px 6px 8px; }
       .heading-actions { width: 100%; align-items: stretch; flex-direction: column; }
       .window-nav { display: grid; grid-template-columns: repeat(5, 1fr); }
       .action { width: 100%; }
@@ -231,7 +230,6 @@
     <div>
       <div class="eyebrow">Detailed usage</div>
       <h1>Analytics</h1>
-      <p class="heading-copy">Explore token volume over time and see which projects, harnesses, models, and machines are carrying the load.</p>
     </div>
     <div class="heading-actions">
       <nav class="window-nav" aria-label="Time window">
@@ -381,7 +379,7 @@
         <table aria-label="Analytics breakdown"><caption class="sr-only">Analytics breakdown</caption><thead><tr><th scope="col">Name</th><th scope="col">Tokens</th><th scope="col">Share</th><th scope="col">Threads</th><th scope="col">Cache hit</th><th scope="col">Cost</th><th scope="col">$/1M</th><th scope="col">Saved</th></tr></thead><tbody>
           {{range .Breakdown}}
           {{$href := breakdownDrillURL $.Filter .Name}}
-          <tr><td title="{{.Name}}">{{if $href}}<a class="breakdown-link" href="{{$href}}"><span class="breakdown-name">{{breakdownName $.Filter.Dimension $.ModelAliases $.MachineAliases .Name}}</span></a>{{else}}<span class="breakdown-name">{{if isUnknownName .Name}}<span class="unknown-value">{{unknownLabel $.Filter.Dimension}}</span>{{else}}{{breakdownName $.Filter.Dimension $.ModelAliases $.MachineAliases .Name}}{{end}}</span>{{end}}<span class="breakdown-meter" aria-hidden="true"><span style="--share: {{mul .Share 100}}%"></span></span></td><td>{{commas .Tokens}}</td><td>{{printf "%.1f%%" (mul .Share 100)}}</td><td>{{commas .Sessions}}</td><td>{{if .HasCacheRate}}{{printf "%.1f%%" (mul .CacheHitRate 100)}}{{else}}<span class="unknown-value">—</span>{{end}}</td><td>{{if .HasCost}}{{money .Cost}}{{else}}<span class="unknown-value">—</span>{{end}}</td><td>{{if .HasEffectiveCost}}{{money .EffectiveCostPerMillion}}/1M{{else}}<span class="unknown-value">—</span>{{end}}</td><td>{{if .HasCacheSavings}}{{money .CacheSavings}} saved{{else}}<span class="unknown-value">—</span>{{end}}</td></tr>
+          <tr><td title="{{.Name}}">{{if $href}}<a class="breakdown-link" href="{{$href}}"><span class="model-with-icon">{{if eq $.Filter.Dimension "models"}}{{providerIcon "" .Name 16}}{{else if eq $.Filter.Dimension "providers"}}{{providerIcon .Name "" 16}}{{end}}<span class="breakdown-name">{{breakdownName $.Filter.Dimension $.ModelAliases $.MachineAliases .Name}}</span></span></a>{{else}}<span class="model-with-icon">{{if not (isUnknownName .Name)}}{{if eq $.Filter.Dimension "models"}}{{providerIcon "" .Name 16}}{{else if eq $.Filter.Dimension "providers"}}{{providerIcon .Name "" 16}}{{end}}{{end}}<span class="breakdown-name">{{if isUnknownName .Name}}<span class="unknown-value">{{unknownLabel $.Filter.Dimension}}</span>{{else}}{{breakdownName $.Filter.Dimension $.ModelAliases $.MachineAliases .Name}}{{end}}</span></span>{{end}}<span class="breakdown-meter" aria-hidden="true"><span style="--share: {{mul .Share 100}}%"></span></span></td><td>{{commas .Tokens}}</td><td>{{printf "%.1f%%" (mul .Share 100)}}</td><td>{{commas .Sessions}}</td><td>{{if .HasCacheRate}}{{printf "%.1f%%" (mul .CacheHitRate 100)}}{{else}}<span class="unknown-value">—</span>{{end}}</td><td>{{if .HasCost}}{{money .Cost}}{{else}}<span class="unknown-value">—</span>{{end}}</td><td>{{if .HasEffectiveCost}}{{money .EffectiveCostPerMillion}}/1M{{else}}<span class="unknown-value">—</span>{{end}}</td><td>{{if .HasCacheSavings}}{{money .CacheSavings}} saved{{else}}<span class="unknown-value">—</span>{{end}}</td></tr>
           {{else}}<tr class="empty-row"><td colspan="8">No usage matches these filters.</td></tr>{{end}}
         </tbody></table>
       </div>
@@ -438,7 +436,7 @@
     <div class="table-scroll" tabindex="0" role="region" aria-label="Recent sessions table, scrollable">
       <table aria-label="Recent sessions"><caption class="sr-only">Recent sessions</caption><thead><tr><th scope="col">When</th><th scope="col">Project / machine</th><th scope="col">Model</th><th scope="col">Harness</th><th scope="col">Tokens</th></tr></thead><tbody>
         {{range .Sessions}}
-        <tr><td>{{analyticsTime .Timestamp}}</td><td><span class="session-project">{{if .Project}}{{.Project}}{{else}}Unknown project{{end}}</span><span class="session-machine">{{machineDisplayName $.MachineAliases .Machine}}</span></td><td title="{{.Model}}"><span class="session-project">{{modelDisplayName $.ModelAliases .Model}}</span><span class="session-machine">{{.Provider}}</span></td><td>{{harnessName .Tool}}</td><td>{{commas .Tokens}}{{if .UnknownEvents}}<span class="unknown-flag" title="Some token totals unavailable">?</span>{{end}}</td></tr>
+        <tr><td>{{analyticsTime .Timestamp}}</td><td><span class="session-project">{{if .Project}}{{.Project}}{{else}}Unknown project{{end}}</span><span class="session-machine">{{machineDisplayName $.MachineAliases .Machine}}</span></td><td title="{{.Model}}"><span class="model-with-icon">{{providerIcon .Provider .Model 16}}<span class="session-project">{{modelDisplayName $.ModelAliases .Model}}</span></span><span class="session-machine">{{providerLabel .Provider}}</span></td><td>{{harnessName .Tool}}</td><td>{{commas .Tokens}}{{if .UnknownEvents}}<span class="unknown-flag" title="Some token totals unavailable">?</span>{{end}}</td></tr>
         {{else}}<tr class="empty-row"><td colspan="5">No sessions match these filters.</td></tr>{{end}}
       </tbody></table>
     </div>

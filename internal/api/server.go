@@ -350,6 +350,7 @@ type aliasRow struct {
 	Events        int64
 	UnknownEvents int64
 	HasUsage      bool
+	CanDelete     bool
 	AnalyticsURL  string
 	TokedexURL    string
 }
@@ -398,6 +399,7 @@ type settingsPage struct {
 	AI            settingsAIView
 	Backup        settingsBackupInfo
 	Saved         bool
+	MachineNotice string
 	QuotaNotice   string
 	SubNotice     string
 	Error         string
@@ -656,6 +658,13 @@ func harnessName(tool string) string {
 	}
 }
 
+var sessionSortColumns = map[string]string{
+	"when":     "When",
+	"tokens":   "Total",
+	"cost":     "Cost (Est.)",
+	"duration": "Duration",
+}
+
 // sortableHeader renders one sortable session-table header cell. The cell
 // links to the toggled sort, exposes aria-sort when active, and marks the
 // direction with a text arrow hidden from assistive tech.
@@ -664,7 +673,6 @@ func sortableHeader(states map[string]sessionSortState, key string) template.HTM
 	if !ok {
 		return ""
 	}
-	labels := map[string]string{"when": "When", "tokens": "Total", "cost": "Cost", "duration": "Duration"}
 	attr := ""
 	if state.Active {
 		attr = ` aria-sort="` + state.AriaSort + `"`
@@ -673,7 +681,95 @@ func sortableHeader(states map[string]sessionSortState, key string) template.HTM
 	if state.Indicator != "" {
 		arrow = ` <span aria-hidden="true">` + state.Indicator + `</span>`
 	}
-	return template.HTML(`<th scope="col"` + attr + `><a class="session-sort" href="` + template.HTMLEscapeString(state.URL) + `">` + labels[key] + arrow + `</a></th>`)
+	return template.HTML(`<th scope="col"` + attr + `><a class="session-sort" href="` + template.HTMLEscapeString(state.URL) + `">` + sessionSortColumns[key] + arrow + `</a></th>`)
+}
+
+func costValue(value *float64, _ bool) string {
+	if value == nil {
+		return "Unknown"
+	}
+	// Sub-dollar session costs keep enough precision to stay nonzero.
+	if *value >= 1 {
+		return money(*value)
+	}
+	return fmt.Sprintf("$%.4f", *value)
+}
+
+func costTitle(value *float64, estimated bool) string {
+	if value == nil {
+		return "No verified API pricing or token breakdown"
+	}
+	if estimated {
+		return "Estimated from catalog pricing"
+	}
+	return "Reported by provider"
+}
+
+func turnWord(count int64) string {
+	if count == 1 {
+		return "turn"
+	}
+	return "turns"
+}
+
+func sessionHasDuration(record database.SessionRecord) bool {
+	return record.DurationMS != nil || record.ActiveDurationMS != nil || (record.WallDurationMS != nil && *record.WallDurationMS > 0)
+}
+
+func sessionDurationDisplay(record database.SessionRecord) template.HTML {
+	switch {
+	case record.DurationMS != nil:
+		return template.HTML(template.HTMLEscapeString(durationLabel(*record.DurationMS)))
+	case record.ActiveDurationMS != nil:
+		return template.HTML(template.HTMLEscapeString(durationLabel(*record.ActiveDurationMS)))
+	case record.WallDurationMS != nil && *record.WallDurationMS > 0:
+		return template.HTML(template.HTMLEscapeString(durationLabel(*record.WallDurationMS)))
+	default:
+		return template.HTML(`<span class="muted-dash">—</span>`)
+	}
+}
+
+func sessionDurationTitle(record database.SessionRecord) string {
+	switch {
+	case record.DurationMS != nil:
+		return fmt.Sprintf("Reported duration across %s %s", commas(record.Events), turnWord(record.Events))
+	case record.ActiveDurationMS != nil:
+		base := fmt.Sprintf("Active turn time across %s of %s %s", commas(record.DurationEvents), commas(record.Events), turnWord(record.Events))
+		if record.WallDurationMS != nil && *record.WallDurationMS > 0 {
+			return base + " · total session elapsed " + durationLabel(*record.WallDurationMS)
+		}
+		return base
+	case record.WallDurationMS != nil && *record.WallDurationMS > 0:
+		return "Total session elapsed time from first to last turn"
+	default:
+		if record.Events <= 1 {
+			return "Single-event session; turn duration not reported by harness"
+		}
+		return "Turn duration not reported by harness"
+	}
+}
+
+func sessionDetailDuration(detail database.SessionDetail) string {
+	turns := fmt.Sprintf("%s %s", commas(detail.Events), turnWord(detail.Events))
+	if detail.WallDurationMS > 0 {
+		var activeMS *int64
+		if detail.DurationMS != nil {
+			activeMS = detail.DurationMS
+		} else if detail.ActiveDurationMS != nil {
+			activeMS = detail.ActiveDurationMS
+		}
+		if activeMS != nil && *activeMS > 0 && durationLabel(detail.WallDurationMS) != durationLabel(*activeMS) {
+			return fmt.Sprintf("%s total · %s active", durationLabel(detail.WallDurationMS), durationLabel(*activeMS))
+		}
+		return fmt.Sprintf("%s · %s", durationLabel(detail.WallDurationMS), turns)
+	}
+	if detail.DurationMS != nil {
+		return fmt.Sprintf("%s · %s", durationLabel(*detail.DurationMS), turns)
+	}
+	if detail.ActiveDurationMS != nil {
+		return fmt.Sprintf("%s · %s", durationLabel(*detail.ActiveDurationMS), turns)
+	}
+	return turns
 }
 
 // sessionDisplayName renders a raw session ID for the dashboard tables.
@@ -2137,9 +2233,9 @@ func modelAliasRows(values []database.ModelTotal, aliases map[string]string, tok
 	return rows
 }
 
-func machineAliasRows(values []database.MachineTotal, aliases map[string]string) []aliasRow {
-	rows := make([]aliasRow, 0, len(values))
-	seen := make(map[string]struct{}, len(values))
+func machineAliasRows(values []database.MachineTotal, machines []database.MachineInfo, aliases map[string]string) []aliasRow {
+	rows := make([]aliasRow, 0, len(values)+len(machines))
+	seen := make(map[string]struct{}, len(values)+len(machines))
 	for _, value := range values {
 		seen[value.Machine] = struct{}{}
 		var analyticsURL string
@@ -2155,6 +2251,24 @@ func machineAliasRows(values []database.MachineTotal, aliases map[string]string)
 			UnknownEvents: value.UnknownEvents,
 			HasUsage:      value.Events > 0,
 			AnalyticsURL:  analyticsURL,
+		})
+	}
+	for _, machine := range machines {
+		if _, ok := seen[machine.ID]; ok || strings.TrimSpace(machine.ID) == "" {
+			continue
+		}
+		seen[machine.ID] = struct{}{}
+		var analyticsURL string
+		if isDrillableBucket(machine.ID) {
+			analyticsURL = "/analytics?dimension=machines&machine=" + url.QueryEscape(machine.ID)
+		}
+		rows = append(rows, aliasRow{
+			Identity:     machine.ID,
+			Alias:        aliases[machine.ID],
+			Default:      compactMachineName(machine.ID),
+			HasUsage:     false,
+			CanDelete:    true,
+			AnalyticsURL: analyticsURL,
 		})
 	}
 	for identity, alias := range aliases {
@@ -2395,60 +2509,18 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			}
 			return commas(*value)
 		},
-		"costValue": func(value *float64, estimated bool) string {
-			if value == nil {
-				return "Unknown"
-			}
-			// Sub-dollar session costs keep enough precision to stay nonzero.
-			label := fmt.Sprintf("$%.4f", *value)
-			if *value >= 1 {
-				label = money(*value)
-			}
-			if estimated {
-				return label + " estimated"
-			}
-			return label
-		},
+		"costValue": costValue,
+		"costTitle": costTitle,
 		"durationValue": func(value *int64) string {
 			if value == nil {
 				return "Unknown"
 			}
 			return durationLabel(*value)
 		},
-		"sessionHasDuration": func(record database.SessionRecord) bool {
-			return record.DurationMS != nil || record.ActiveDurationMS != nil || (record.WallDurationMS != nil && *record.WallDurationMS > 0)
-		},
-		"sessionDurationDisplay": func(record database.SessionRecord) template.HTML {
-			switch {
-			case record.DurationMS != nil:
-				return template.HTML(template.HTMLEscapeString(durationLabel(*record.DurationMS)))
-			case record.ActiveDurationMS != nil:
-				return template.HTML(template.HTMLEscapeString(durationLabel(*record.ActiveDurationMS)) + `<span class="duration-kind"> active</span>`)
-			case record.WallDurationMS != nil && *record.WallDurationMS > 0:
-				return template.HTML(template.HTMLEscapeString(durationLabel(*record.WallDurationMS)) + `<span class="duration-kind"> span</span>`)
-			default:
-				return "Unknown"
-			}
-		},
-		"sessionDurationTitle": func(record database.SessionRecord) string {
-			switch {
-			case record.DurationMS != nil:
-				if record.Events == 1 {
-					return "Reported duration (1 event)"
-				}
-				return fmt.Sprintf("Reported duration across %s events", commas(record.Events))
-			case record.ActiveDurationMS != nil:
-				base := fmt.Sprintf("Reported active turn duration across %s of %s events", commas(record.DurationEvents), commas(record.Events))
-				if record.WallDurationMS != nil && *record.WallDurationMS > 0 {
-					return base + " · wall span " + durationLabel(*record.WallDurationMS)
-				}
-				return base
-			case record.WallDurationMS != nil && *record.WallDurationMS > 0:
-				return "Wall-clock span from first to last event (per-turn duration not reported)"
-			default:
-				return "Duration unavailable"
-			}
-		},
+		"sessionHasDuration":     sessionHasDuration,
+		"sessionDurationDisplay": sessionDurationDisplay,
+		"sessionDurationTitle":   sessionDurationTitle,
+		"sessionDetailDuration":  sessionDetailDuration,
 		"priceValue": func(value *float64) string {
 			if value == nil {
 				// Unknown is a value, not zero: a missing rate must never
@@ -2637,6 +2709,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /settings", dashboard(http.HandlerFunc(s.settings)))
 	mux.Handle("GET /settings/aliases", dashboard(http.HandlerFunc(s.settings)))
 	mux.Handle("POST /settings/aliases", dashboard(http.HandlerFunc(s.saveSettings)))
+	mux.Handle("POST /settings/machines/delete", dashboard(http.HandlerFunc(s.deleteMachine)))
 	mux.Handle("POST /settings/quotas", dashboard(http.HandlerFunc(s.saveQuota)))
 	mux.Handle("POST /settings/subscriptions", dashboard(http.HandlerFunc(s.saveSubscription)))
 	mux.Handle("POST /settings/ai", dashboard(http.HandlerFunc(s.saveInsightsAI)))
@@ -4835,7 +4908,7 @@ func (s *Server) settingsBackupStatus() settingsBackupInfo {
 	}
 }
 
-func (s *Server) buildSettingsPage(ctx context.Context, saved bool, quotaNotice, subNotice, aiNotice, errMsg string) (settingsPage, error) {
+func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotice, quotaNotice, subNotice, aiNotice, errMsg string) (settingsPage, error) {
 	started := time.Now()
 	result, err := s.overviewForSettings(ctx)
 	s.metrics.observeDB(started)
@@ -4863,7 +4936,7 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, quotaNotice,
 	return settingsPage{
 		PageChrome:    s.pageChrome("Tokemon · Settings", "settings", false),
 		Models:        modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex),
-		Machines:      machineAliasRows(result.ByMachine, machineAliases),
+		Machines:      machineAliasRows(result.ByMachine, result.Machines, machineAliases),
 		Quotas:        settingsQuotaRows(configuredQuotas, statuses),
 		Subscriptions: settingsSubscriptionRows(subs, todayDate),
 		Facets:        facets,
@@ -4871,6 +4944,7 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, quotaNotice,
 		AI:            s.settingsAIStatus(ctx, aiNotice, ""),
 		Backup:        s.settingsBackupStatus(),
 		Saved:         saved,
+		MachineNotice: machineNotice,
 		QuotaNotice:   quotaNotice,
 		SubNotice:     subNotice,
 		Error:         errMsg,
@@ -4887,6 +4961,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 	page, err := s.buildSettingsPage(
 		r.Context(),
 		r.URL.Query().Get("saved") == "1",
+		machineNoticeMessage(r.URL.Query().Get("machine_saved")),
 		quotaNoticeMessage(r.URL.Query().Get("quota_saved")),
 		subscriptionNoticeMessage(r.URL.Query().Get("sub_saved")),
 		aiNotice,
@@ -4905,7 +4980,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderSettingsError(w http.ResponseWriter, r *http.Request, status int, errMsg string) {
-	page, err := s.buildSettingsPage(r.Context(), false, "", "", "", errMsg)
+	page, err := s.buildSettingsPage(r.Context(), false, "", "", "", "", errMsg)
 	if err != nil {
 		writeAccessibleError(w, status, errMsg)
 		return

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -197,6 +198,49 @@ func aiNoticeMessage(code string) string {
 	default:
 		return ""
 	}
+}
+
+func machineNoticeMessage(code string) string {
+	switch code {
+	case "deleted":
+		return "Machine removed."
+	default:
+		return ""
+	}
+}
+
+func (s *Server) deleteMachine(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if err := r.ParseForm(); err != nil {
+		writeAccessibleError(w, http.StatusBadRequest, "Invalid machine form.")
+		return
+	}
+	if !s.validSettingsOrigin(r) || !s.validCSRFToken(r.Form.Get("csrf_token")) {
+		writeAccessibleError(w, http.StatusForbidden, "The settings form could not be verified. Reload the page and try again.")
+		return
+	}
+	machineID := strings.TrimSpace(r.Form.Get("machine_id"))
+	if machineID == "" {
+		s.renderSettingsError(w, r, http.StatusBadRequest, "Machine ID is required.")
+		return
+	}
+	started := time.Now()
+	err := s.store.DeleteMachine(r.Context(), machineID)
+	s.metrics.observeDB(started)
+	if errors.Is(err, database.ErrMachineHasUsage) {
+		s.renderSettingsError(w, r, http.StatusConflict, "Could not remove machine: "+err.Error())
+		return
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		s.renderSettingsError(w, r, http.StatusNotFound, "Machine not found.")
+		return
+	}
+	if err != nil {
+		s.renderSettingsError(w, r, http.StatusInternalServerError, "Could not remove machine.")
+		return
+	}
+	s.dropOverviewHTMLCache()
+	http.Redirect(w, r, "/settings?machine_saved=deleted#machines-title", http.StatusSeeOther)
 }
 
 func (s *Server) saveSubscription(w http.ResponseWriter, r *http.Request) {

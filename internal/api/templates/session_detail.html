@@ -3,44 +3,44 @@
 <head>
   {{template "head" .}}
   <style>
-    .detail-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding: 20px 10px 15px; }
+    .detail-heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; padding: 14px 8px 10px; }
     .back-link { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border: 1px solid var(--control-border); border-radius: 4px; color: var(--muted); font: 700 10px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; }
     .back-link:hover, .back-link:focus-visible { border-color: var(--accent); color: var(--accent); }
     .eyebrow, .section-title, .stat-label, .meta-label, th { color: var(--accent); font: 700 10px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    .detail-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
-    h1 { margin: 0; font: 700 clamp(26px, 3.8vw, 40px)/1 var(--font-display); overflow-wrap: anywhere; }
-    .detail-id { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; color: var(--faint); font: 11px/1.3 var(--font-data); overflow-wrap: anywhere; }
+    .detail-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 5px; }
+    h1 { margin: 0; font: 700 clamp(24px, 3.5vw, 36px)/1 var(--font-display); overflow-wrap: anywhere; }
+    .detail-id { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; color: var(--faint); font: 11px/1.3 var(--font-data); overflow-wrap: anywhere; }
     .detail-id code { color: var(--muted); }
-    .summary-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-    .stat { min-width: 0; min-height: 82px; padding: 12px 14px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
-    .stat-value { margin-top: 8px; overflow: hidden; color: var(--text); font: 700 clamp(17px, 2vw, 23px)/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .summary-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .stat { min-width: 0; min-height: 68px; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
+    .stat-value { margin-top: 6px; overflow: hidden; color: var(--text); font: 700 clamp(17px, 2vw, 22px)/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
     .stat-value.unknown-value { color: var(--warm); font-size: 16px; }
-    .stat-meta { margin-top: 6px; color: var(--faint); font: 10px/1.25 var(--font-data); overflow-wrap: anywhere; }
-    .meta-panel, .detail-panel { margin-top: 10px; overflow: hidden; }
-    .section-head { padding: 13px 16px 10px; }
+    .stat-meta { margin-top: 4px; color: var(--faint); font: 10px/1.25 var(--font-data); overflow-wrap: anywhere; }
+    .meta-panel, .detail-panel { margin-top: 8px; overflow: hidden; }
+    .section-head { padding: 9px 12px 7px; }
     .section-meta { color: var(--faint); font: 10px var(--font-data); }
-    .meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 14px 16px 16px; }
-    .meta-item { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-raised); }
-    .meta-value { margin-top: 6px; color: var(--text); font: 600 13px/1.3 var(--font-data); overflow-wrap: anywhere; }
-    .meta-sub { margin-top: 4px; color: var(--faint); font: 10px/1.3 var(--font-data); overflow-wrap: anywhere; }
+    .meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 12px 12px; }
+    .meta-item { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-raised); }
+    .meta-value { margin-top: 4px; color: var(--text); font: 600 13px/1.3 var(--font-data); overflow-wrap: anywhere; }
+    .meta-sub { margin-top: 2px; color: var(--faint); font: 10px/1.3 var(--font-data); overflow-wrap: anywhere; }
     .meta-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
     .meta-link:hover, .meta-link:focus-visible { color: var(--text); }
-    .table-scroll { padding: 0 16px 14px; }
+    .table-scroll { padding: 0 12px 10px; }
     table { min-width: 820px; table-layout: auto; }
-    th, td { padding: 9px 0; vertical-align: top; }
+    th, td { padding: 6px 0; vertical-align: top; }
     th { color: var(--faint); }
     td { color: var(--muted); font: 12px/1.25 var(--font-data); }
     th:first-child, td:first-child { width: auto; }
-    th:not(:first-child), td:not(:first-child) { padding-left: 16px; text-align: right; white-space: nowrap; }
+    th:not(:first-child), td:not(:first-child) { padding-left: 14px; text-align: right; white-space: nowrap; }
     td:first-child { color: var(--text); font-weight: 600; }
-    .subline { display: block; margin-top: 3px; color: var(--faint); font-size: 10px; font-weight: 400; }
+    .subline { display: block; margin-top: 2px; color: var(--faint); font-size: 10px; font-weight: 400; }
     .unknown { color: var(--warm); }
     @media (max-width: 900px) {
       .summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 640px) {
-      .detail-heading { align-items: start; flex-direction: column; padding: 16px 8px 12px; }
+      .detail-heading { align-items: start; flex-direction: column; padding: 12px 6px 8px; }
       .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .meta-grid { grid-template-columns: 1fr; }
       table { min-width: 0; }
@@ -72,7 +72,7 @@
     <article class="stat"><div class="stat-label">Input / Output</div><div class="stat-value{{if and (not .Detail.InputTokens) (not .Detail.OutputTokens)}} unknown-value{{end}}">{{compactTokenValue .Detail.InputTokens}} / {{compactTokenValue .Detail.OutputTokens}}</div><div class="stat-meta">Exact: {{tokenValue .Detail.InputTokens}} in · {{tokenValue .Detail.OutputTokens}} out</div></article>
     <article class="stat"><div class="stat-label">Cache</div><div class="stat-value{{if eq .Detail.Cache.EligibleTokens 0}} unknown-value{{end}}">{{if .Detail.Cache.EligibleTokens}}{{printf "%.1f%%" (percent .Detail.Cache.HitRate)}}{{else}}—{{end}}</div><div class="stat-meta">Read: {{tokenValue .Detail.CacheReadTokens}} · Write: {{tokenValue .Detail.CacheWriteTokens}}</div></article>
     <article class="stat"><div class="stat-label">Reasoning</div><div class="stat-value{{if not .Detail.ReasoningTokens}} unknown-value{{end}}">{{tokenValue .Detail.ReasoningTokens}}</div><div class="stat-meta">Reported reasoning tokens</div></article>
-    <article class="stat"><div class="stat-label">Est. Cost / Span</div><div class="stat-value{{if not .Detail.Cost}} unknown-value{{end}}">{{costValue .Detail.Cost .Detail.CostEstimated}}</div><div class="stat-meta">Wall: {{durationValue (ptrInt64 .Detail.WallDurationMS)}}{{if .Detail.DurationMS}} · Reported: {{durationValue .Detail.DurationMS}}{{else if .Detail.ActiveDurationMS}} · Active: {{durationValue .Detail.ActiveDurationMS}} ({{commas .Detail.DurationEvents}} turn{{if ne .Detail.DurationEvents 1}}s{{end}}){{else}} · Events: {{durationValue .Detail.DurationMS}}{{end}}</div></article>
+    <article class="stat"><div class="stat-label">Cost (Est.) / Duration</div><div class="stat-value{{if not .Detail.Cost}} unknown-value{{end}}" title="{{costTitle .Detail.Cost .Detail.CostEstimated}}">{{costValue .Detail.Cost .Detail.CostEstimated}}</div><div class="stat-meta">{{sessionDetailDuration .Detail}}</div></article>
   </section>
 
   <section class="panel meta-panel" aria-labelledby="session-context-title">
@@ -82,7 +82,7 @@
       <div class="meta-item"><div class="meta-label">Machine</div><div class="meta-value">{{if .Detail.Machines}}{{range $i, $m := .Detail.Machines}}{{if $i}}, {{end}}{{machineDisplayName $.MachineAliases $m}}{{end}}{{else}}<span class="unknown-value">Unknown</span>{{end}}</div><div class="meta-sub">{{if .Detail.Machine}}{{.Detail.Machine}}{{end}}</div></div>
       <div class="meta-item"><div class="meta-label">Provider / Harness</div><div class="meta-value">{{if .Detail.Providers}}{{range $i, $p := .Detail.Providers}}{{if $i}}, {{end}}{{$p}}{{end}}{{else}}Unknown{{end}} / {{if .Detail.Tools}}{{range $i, $t := .Detail.Tools}}{{if $i}}, {{end}}{{harnessName $t}}{{end}}{{else}}Unknown{{end}}</div><div class="meta-sub">{{len .Detail.Models}} model{{if ne (len .Detail.Models) 1}}s{{end}} observed</div></div>
       <div class="meta-item"><div class="meta-label">First seen</div><div class="meta-value">{{analyticsTime .Detail.FirstSeen}}</div><div class="meta-sub">Localized to reporting timezone</div></div>
-      <div class="meta-item"><div class="meta-label">Last seen</div><div class="meta-value">{{analyticsTime .Detail.LastSeen}}</div><div class="meta-sub">Wall span: {{durationValue (ptrInt64 .Detail.WallDurationMS)}}</div></div>
+      <div class="meta-item"><div class="meta-label">Last seen</div><div class="meta-value">{{analyticsTime .Detail.LastSeen}}</div><div class="meta-sub">{{if gt .Detail.WallDurationMS 0}}Elapsed: {{durationValue (ptrInt64 .Detail.WallDurationMS)}}{{else}}Single turn{{end}}</div></div>
       <div class="meta-item"><div class="meta-label">Accuracy / Currency</div><div class="meta-value">{{.Detail.Accuracy}}</div><div class="meta-sub">{{if .Detail.Currency}}{{.Detail.Currency}}{{else}}USD{{end}}</div></div>
     </div>
   </section>
@@ -90,14 +90,14 @@
   <section class="panel detail-panel" aria-labelledby="model-breakdown-title">
     <div class="section-head"><h2 class="section-title" id="model-breakdown-title">Model breakdown</h2><div class="section-meta">{{len .Detail.ModelBreakdown}} model{{if ne (len .Detail.ModelBreakdown) 1}}s{{end}}</div></div>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Session model breakdown table, scrollable">
-      <table aria-label="Session model breakdown"><caption class="sr-only">Session model breakdown</caption><thead><tr><th scope="col">Model / provider</th><th scope="col">Events</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Cache read</th><th scope="col">Total</th><th scope="col">Cache hit</th><th scope="col">Cost</th><th scope="col">Accuracy</th></tr></thead><tbody>{{range .Detail.ModelBreakdown}}<tr><td>{{modelDisplayName $.ModelAliases .Model}}<span class="subline">{{.Provider}}</span></td><td data-label="Events">{{commas .Events}}</td><td data-label="Input"{{if not .InputTokens}} class="unknown"{{end}}>{{tokenValue .InputTokens}}</td><td data-label="Output"{{if not .OutputTokens}} class="unknown"{{end}}>{{tokenValue .OutputTokens}}</td><td data-label="Cache read"{{if not .CacheReadTokens}} class="unknown"{{end}}>{{tokenValue .CacheReadTokens}}</td><td data-label="Total"{{if not .TotalTokens}} class="unknown"{{end}}>{{tokenValue .TotalTokens}}</td><td data-label="Cache hit">{{if .Cache.EligibleTokens}}{{printf "%.1f%%" (percent .Cache.HitRate)}}{{else}}—{{end}}</td><td data-label="Cost"{{if not .Cost}} class="unknown"{{end}}>{{costValue .Cost .CostEstimated}}</td><td data-label="Accuracy">{{.Accuracy}}</td></tr>{{end}}</tbody></table>
+      <table aria-label="Session model breakdown"><caption class="sr-only">Session model breakdown</caption><thead><tr><th scope="col">Model / provider</th><th scope="col">Events</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Cache read</th><th scope="col">Total</th><th scope="col">Cache hit</th><th scope="col">Cost (Est.)</th><th scope="col">Accuracy</th></tr></thead><tbody>{{range .Detail.ModelBreakdown}}<tr><td><span class="model-with-icon">{{providerIcon .Provider .Model 16}}<span>{{modelDisplayName $.ModelAliases .Model}}</span></span><span class="subline">{{providerLabel .Provider}}</span></td><td data-label="Events">{{commas .Events}}</td><td data-label="Input"{{if not .InputTokens}} class="unknown"{{end}}>{{tokenValue .InputTokens}}</td><td data-label="Output"{{if not .OutputTokens}} class="unknown"{{end}}>{{tokenValue .OutputTokens}}</td><td data-label="Cache read"{{if not .CacheReadTokens}} class="unknown"{{end}}>{{tokenValue .CacheReadTokens}}</td><td data-label="Total"{{if not .TotalTokens}} class="unknown"{{end}}>{{tokenValue .TotalTokens}}</td><td data-label="Cache hit">{{if .Cache.EligibleTokens}}{{printf "%.1f%%" (percent .Cache.HitRate)}}{{else}}—{{end}}</td><td data-label="Cost (Est.)"{{if not .Cost}} class="unknown"{{end}} title="{{costTitle .Cost .CostEstimated}}">{{costValue .Cost .CostEstimated}}</td><td data-label="Accuracy">{{.Accuracy}}</td></tr>{{end}}</tbody></table>
     </div>
   </section>
 
   <section class="panel detail-panel" aria-labelledby="timeline-title">
     <div class="section-head"><h2 class="section-title" id="timeline-title">Event timeline</h2><div class="section-meta">{{len .Detail.Timeline}} of {{commas .Detail.Events}} events{{if .Detail.TimelineTruncated}} (latest {{len .Detail.Timeline}} shown){{end}}</div></div>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Session event timeline table, scrollable">
-      <table aria-label="Session event timeline"><caption class="sr-only">Session event timeline</caption><thead><tr><th scope="col">When</th><th scope="col">Model / provider</th><th scope="col">Machine / harness</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Total</th><th scope="col">Cost</th><th scope="col">Duration</th><th scope="col">Accuracy</th></tr></thead><tbody>{{range .Detail.Timeline}}<tr><td data-label="When">{{analyticsTime .Timestamp}}</td><td data-label="Model / provider">{{modelDisplayName $.ModelAliases .Model}}<span class="subline">{{.Provider}}</span></td><td data-label="Machine / harness">{{machineDisplayName $.MachineAliases .Machine}}<span class="subline">{{harnessName .Tool}}{{if .Project}} · {{.Project}}{{end}}</span></td><td data-label="Input"{{if not .InputTokens}} class="unknown"{{end}}>{{tokenValue .InputTokens}}</td><td data-label="Output"{{if not .OutputTokens}} class="unknown"{{end}}>{{tokenValue .OutputTokens}}</td><td data-label="Total"{{if not .TotalTokens}} class="unknown"{{end}}>{{tokenValue .TotalTokens}}</td><td data-label="Cost"{{if not .Cost}} class="unknown"{{end}}>{{costValue .Cost .CostEstimated}}</td><td data-label="Duration"{{if not .DurationMS}} class="unknown"{{end}}>{{durationValue .DurationMS}}</td><td data-label="Accuracy">{{.Accuracy}}</td></tr>{{end}}</tbody></table>
+      <table aria-label="Session event timeline"><caption class="sr-only">Session event timeline</caption><thead><tr><th scope="col">When</th><th scope="col">Model / provider</th><th scope="col">Machine / harness</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Total</th><th scope="col">Cost (Est.)</th><th scope="col">Duration / Step</th><th scope="col">Accuracy</th></tr></thead><tbody>{{range .Detail.Timeline}}<tr><td data-label="When">{{analyticsTime .Timestamp}}</td><td data-label="Model / provider"><span class="model-with-icon">{{providerIcon .Provider .Model 16}}<span>{{modelDisplayName $.ModelAliases .Model}}</span></span><span class="subline">{{providerLabel .Provider}}</span></td><td data-label="Machine / harness">{{machineDisplayName $.MachineAliases .Machine}}<span class="subline">{{harnessName .Tool}}{{if .Project}} · {{.Project}}{{end}}</span></td><td data-label="Input"{{if not .InputTokens}} class="unknown"{{end}}>{{tokenValue .InputTokens}}</td><td data-label="Output"{{if not .OutputTokens}} class="unknown"{{end}}>{{tokenValue .OutputTokens}}</td><td data-label="Total"{{if not .TotalTokens}} class="unknown"{{end}}>{{tokenValue .TotalTokens}}</td><td data-label="Cost (Est.)"{{if not .Cost}} class="unknown"{{end}} title="{{costTitle .Cost .CostEstimated}}">{{costValue .Cost .CostEstimated}}</td><td data-label="Duration / Step">{{if .DurationMS}}<span title="Reported turn duration">{{durationValue .DurationMS}}</span>{{else if .StepDeltaMS}}<span class="step-delta" title="Time elapsed since previous turn">+{{durationValue .StepDeltaMS}}</span>{{else}}<span class="step-start" title="First turn in session">start</span>{{end}}</td><td data-label="Accuracy">{{.Accuracy}}</td></tr>{{end}}</tbody></table>
     </div>
   </section>
 

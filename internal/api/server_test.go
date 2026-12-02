@@ -4143,16 +4143,280 @@ func TestOverviewAllFreshMachineCollapsesAdaptersAndShowsSessionDurations(t *tes
 	for _, want := range []string{
 		`darwin · arm64 · 3 adapters`,
 		`4 sources across 3 adapters · all fresh`,
-		`10m 00s<span class="duration-kind"> span</span>`,
-		`1m 30s<span class="duration-kind"> active</span>`,
-		`$3.00 estimated`,
+		`<th scope="col">Cost (Est.)</th>`,
+		`title="Estimated from catalog pricing">$3.00</td>`,
+		`title="Total session elapsed time from first to last turn">10m 00s</td>`,
+		`title="Active turn time across 1 of 2 turns · total session elapsed 7m 00s">1m 30s</td>`,
+		`provider-icon provider-google`,
+		`provider-icon provider-anthropic`,
+		`Google /`,
+		`Anthropic /`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("overview missing %q", want)
 		}
 	}
+	for _, unwanted := range []string{
+		` estimated`,
+		`<span class="duration-kind"> span</span>`,
+		`<span class="duration-kind"> active</span>`,
+	} {
+		if strings.Contains(body, unwanted) {
+			t.Errorf("overview should not contain %q", unwanted)
+		}
+	}
 	// All-fresh healthy machine collapses adapter lines inside <details>, never duplicating them outside.
 	if strings.Contains(body, `<span class="source-health-list">`) {
 		t.Errorf("all-fresh machine should not render uncollapsed .source-health-list outside <details>")
+	}
+}
+
+func TestCostValueCostTitleAndSessionDurationFormatting(t *testing.T) {
+	subDollar := 0.0124
+	overDollar := 60.51
+	if got := costValue(nil, false); got != "Unknown" {
+		t.Errorf("costValue(nil) = %q, want Unknown", got)
+	}
+	if got := costValue(&subDollar, true); got != "$0.0124" {
+		t.Errorf("costValue(0.0124, true) = %q, want $0.0124", got)
+	}
+	if got := costValue(&overDollar, true); got != "$60.51" {
+		t.Errorf("costValue(60.51, true) = %q, want $60.51", got)
+	}
+	if got := costValue(&overDollar, false); got != "$60.51" {
+		t.Errorf("costValue(60.51, false) = %q, want $60.51", got)
+	}
+	if got := costTitle(&overDollar, true); got != "Estimated from catalog pricing" {
+		t.Errorf("costTitle(est) = %q", got)
+	}
+	if got := costTitle(&overDollar, false); got != "Reported by provider" {
+		t.Errorf("costTitle(reported) = %q", got)
+	}
+	if got := costTitle(nil, false); got != "No verified API pricing or token breakdown" {
+		t.Errorf("costTitle(nil) = %q", got)
+	}
+
+	fullDur := int64(125_000)
+	activeDur := int64(45_000)
+	wallDur := int64(600_000)
+
+	fullRec := database.SessionRecord{DurationMS: &fullDur, Events: 3}
+	if !sessionHasDuration(fullRec) || sessionDurationDisplay(fullRec) != "2m 05s" || sessionDurationTitle(fullRec) != "Reported duration across 3 turns" {
+		t.Errorf("full duration = has=%v display=%q title=%q", sessionHasDuration(fullRec), sessionDurationDisplay(fullRec), sessionDurationTitle(fullRec))
+	}
+
+	activeRec := database.SessionRecord{ActiveDurationMS: &activeDur, WallDurationMS: &wallDur, DurationEvents: 2, Events: 5}
+	if !sessionHasDuration(activeRec) || sessionDurationDisplay(activeRec) != "45.0s" || sessionDurationTitle(activeRec) != "Active turn time across 2 of 5 turns · total session elapsed 10m 00s" {
+		t.Errorf("active duration = has=%v display=%q title=%q", sessionHasDuration(activeRec), sessionDurationDisplay(activeRec), sessionDurationTitle(activeRec))
+	}
+
+	wallRec := database.SessionRecord{WallDurationMS: &wallDur, Events: 4}
+	if !sessionHasDuration(wallRec) || sessionDurationDisplay(wallRec) != "10m 00s" || sessionDurationTitle(wallRec) != "Total session elapsed time from first to last turn" {
+		t.Errorf("wall duration = has=%v display=%q title=%q", sessionHasDuration(wallRec), sessionDurationDisplay(wallRec), sessionDurationTitle(wallRec))
+	}
+
+	noneRec := database.SessionRecord{Events: 1}
+	if sessionHasDuration(noneRec) || sessionDurationDisplay(noneRec) != `<span class="muted-dash">—</span>` || sessionDurationTitle(noneRec) != "Single-event session; turn duration not reported by harness" {
+		t.Errorf("unavailable duration = has=%v display=%q title=%q", sessionHasDuration(noneRec), sessionDurationDisplay(noneRec), sessionDurationTitle(noneRec))
+	}
+
+	if got := sessionDetailDuration(database.SessionDetail{WallDurationMS: 862_000, ActiveDurationMS: usage.Int64(190_000), Events: 42}); got != "14m 22s total · 3m 10s active" {
+		t.Errorf("sessionDetailDuration(wall+active) = %q", got)
+	}
+	if got := sessionDetailDuration(database.SessionDetail{WallDurationMS: 862_000, Events: 42}); got != "14m 22s · 42 turns" {
+		t.Errorf("sessionDetailDuration(wall) = %q", got)
+	}
+	if got := sessionDetailDuration(database.SessionDetail{Events: 1}); got != "1 turn" {
+		t.Errorf("sessionDetailDuration(single nil) = %q, want 1 turn", got)
+	}
+}
+
+func TestSessionDetailCleanTimelineAndProviderIcons(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(filepath.Join(t.TempDir(), "detail-timeline.db"), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	server, err := newTestServer(store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	base := time.Now().UTC().Truncate(time.Second).Add(-5 * time.Minute)
+	if _, err := store.Ingest(context.Background(), []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "dt-1", Timestamp: base,
+			MachineID: "m1", SessionID: "sess-clean-tl", Project: "tokemon", Provider: "google", Model: "gemini-4-neon-high", Tool: "antigravity",
+			InputTokens: usage.Int64(100_000), OutputTokens: usage.Int64(10_000), TotalTokens: usage.Int64(110_000),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "dt-2", Timestamp: base.Add(35 * time.Second),
+			MachineID: "m1", SessionID: "sess-clean-tl", Project: "tokemon", Provider: "google", Model: "gemini-4-neon-high", Tool: "antigravity",
+			InputTokens: usage.Int64(100_000), OutputTokens: usage.Int64(10_000), TotalTokens: usage.Int64(110_000),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "dt-3", Timestamp: base.Add(95 * time.Second),
+			MachineID: "m1", SessionID: "sess-clean-tl", Project: "tokemon", Provider: "anthropic", Model: "claude-sonnet-4", Tool: "claude-code",
+			InputTokens: usage.Int64(50_000), OutputTokens: usage.Int64(5_000), TotalTokens: usage.Int64(55_000),
+			DurationMS: usage.Int64(4200), TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "claude-code", AdapterVersion: "0.2.0"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sessions/sess-clean-tl", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /sessions/sess-clean-tl status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`Cost (Est.) / Duration`,
+		`<th scope="col">Cost (Est.)</th>`,
+		`<th scope="col">Duration / Step</th>`,
+		`<span class="step-start" title="First turn in session">start</span>`,
+		`<span class="step-delta" title="Time elapsed since previous turn">+35.0s</span>`,
+		`<span title="Reported turn duration">4.2s</span>`,
+		`1m 35s total · 4.2s active`,
+		`provider-icon provider-google`,
+		`provider-icon provider-anthropic`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/sessions/sess-clean-tl missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{`Events: Unknown`, ` estimated`, `data-label="Duration" class="unknown"`} {
+		if strings.Contains(body, unwanted) {
+			t.Errorf("/sessions/sess-clean-tl should not contain %q", unwanted)
+		}
+	}
+
+	// Verify /sessions and /analytics provider icons and Cost (Est.) headers.
+	sessRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(sessRec, httptest.NewRequest(http.MethodGet, "/sessions", nil))
+	if sessRec.Code != http.StatusOK {
+		t.Fatalf("GET /sessions status = %d", sessRec.Code)
+	}
+	sessBody := sessRec.Body.String()
+	for _, want := range []string{`Cost (Est.)`, `data-label="Cost (Est.)"`, `provider-icon provider-google`, `Google /`} {
+		if !strings.Contains(sessBody, want) {
+			t.Errorf("/sessions missing %q", want)
+		}
+	}
+
+	for _, path := range []string{"/analytics?dimension=models", "/analytics?dimension=providers"} {
+		anRec := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(anRec, httptest.NewRequest(http.MethodGet, path, nil))
+		if anRec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d", path, anRec.Code)
+		}
+		anBody := anRec.Body.String()
+		for _, want := range []string{`provider-icon provider-google`, `provider-icon provider-anthropic`} {
+			if !strings.Contains(anBody, want) {
+				t.Errorf("%s missing %q", path, want)
+			}
+		}
+	}
+}
+
+func TestSettingsDeleteMachineEndpoint(t *testing.T) {
+	store, err := database.Open(filepath.Join(t.TempDir(), "settings-delete-machine.db"), catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	server, err := newTestServer(store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	ctx := context.Background()
+	if err := store.RecordHeartbeat(ctx, database.AgentHeartbeat{
+		MachineID: "car131-verify", OperatingSystem: "darwin", Architecture: "arm64",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordHeartbeat(ctx, database.AgentHeartbeat{
+		MachineID: "prod-box", OperatingSystem: "darwin", Architecture: "arm64",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Ingest(ctx, []usage.Event{{
+		SchemaVersion: usage.SchemaVersion, EventID: "sm-ev-1", Timestamp: time.Now().UTC(),
+		MachineID: "prod-box", SessionID: "s-prod", Provider: "openai", Model: "gpt-5", Tool: "codex",
+		TotalTokens: usage.Int64(100), TokenAccuracy: usage.AccuracyReported,
+		Source: usage.Source{Adapter: "codex", AdapterVersion: "1"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// GET /settings should show Remove button for zero-event car131-verify only.
+	getRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/settings", nil))
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET /settings status = %d", getRec.Code)
+	}
+	settingsBody := getRec.Body.String()
+	if !strings.Contains(settingsBody, `form="delete-machine-form" name="machine_id" value="car131-verify"`) {
+		t.Fatalf("GET /settings missing Remove button for zero-event machine car131-verify")
+	}
+	if strings.Contains(settingsBody, `form="delete-machine-form" name="machine_id" value="prod-box"`) {
+		t.Fatalf("GET /settings must not render Remove button for machine with recorded usage")
+	}
+
+	// Missing CSRF token is rejected with 403.
+	noCSRF := httptest.NewRequest(http.MethodPost, "/settings/machines/delete", strings.NewReader(url.Values{"machine_id": {"car131-verify"}}.Encode()))
+	noCSRF.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	noCSRFRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(noCSRFRec, noCSRF)
+	if noCSRFRec.Code != http.StatusForbidden {
+		t.Fatalf("POST /settings/machines/delete without CSRF = %d, want 403", noCSRFRec.Code)
+	}
+
+	// Deleting a machine with recorded usage returns 409 Conflict.
+	usedReq := httptest.NewRequest(http.MethodPost, "/settings/machines/delete", strings.NewReader(url.Values{
+		"csrf_token": {server.csrfToken()},
+		"machine_id": {"prod-box"},
+	}.Encode()))
+	usedReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	usedRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(usedRec, usedReq)
+	if usedRec.Code != http.StatusConflict {
+		t.Fatalf("POST /settings/machines/delete(prod-box) = %d, want 409", usedRec.Code)
+	}
+
+	// Deleting zero-event machine succeeds with 303 redirect and clears overview cache.
+	delReq := httptest.NewRequest(http.MethodPost, "/settings/machines/delete", strings.NewReader(url.Values{
+		"csrf_token": {server.csrfToken()},
+		"machine_id": {"car131-verify"},
+	}.Encode()))
+	delReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	delRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(delRec, delReq)
+	if delRec.Code != http.StatusSeeOther || delRec.Header().Get("Location") != "/settings?machine_saved=deleted#machines-title" {
+		t.Fatalf("POST /settings/machines/delete(car131-verify) = %d loc=%q", delRec.Code, delRec.Header().Get("Location"))
+	}
+
+	afterRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(afterRec, httptest.NewRequest(http.MethodGet, "/settings?machine_saved=deleted", nil))
+	if afterRec.Code != http.StatusOK {
+		t.Fatalf("GET /settings after delete = %d", afterRec.Code)
+	}
+	afterBody := afterRec.Body.String()
+	if !strings.Contains(afterBody, "Machine removed.") {
+		t.Errorf("GET /settings?machine_saved=deleted missing notice")
+	}
+	if strings.Contains(afterBody, "car131-verify") {
+		t.Errorf("deleted machine car131-verify still present on /settings")
 	}
 }

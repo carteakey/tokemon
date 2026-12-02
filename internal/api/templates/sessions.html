@@ -3,51 +3,50 @@
 <head>
   {{template "head" .}}
   <style>
-    .heading { display:flex; align-items:end; justify-content:space-between; gap:20px; padding:25px 10px 15px; }
-    .heading-actions { display:flex; align-items:center; gap:10px; }
+    .heading { display:flex; align-items:end; justify-content:space-between; gap:14px; padding:14px 8px 10px; }
+    .heading-actions { display:flex; align-items:center; gap:8px; }
     .eyebrow,.section-title,label,th { color:var(--accent); font:700 10px/1 var(--font-data); letter-spacing:.1em; text-transform:uppercase; }
-    h1 { margin:8px 0 0; font:700 clamp(28px,4vw,42px)/1 var(--font-display); }
-    .heading-copy { margin:9px 0 0; color:var(--muted); }
-    .filter-panel { padding:14px 16px; }
-    .filter-form { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:end; gap:10px; }
+    h1 { margin:5px 0 0; font:700 clamp(26px,3.6vw,38px)/1 var(--font-display); }
+    .filter-panel { padding:10px 12px; }
+    .filter-form { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:end; gap:8px; }
     .search-field { grid-column:span 2; }
-    label { display:grid; gap:7px; color:var(--faint); }
-    input[type="search"],input[type="date"],select { width:100%; min-width:0; min-height:36px; padding:8px 10px; border:1px solid var(--control-border); border-radius:4px; background:#11130f; color:var(--text); font:12px var(--font-data); }
+    label { display:grid; gap:5px; color:var(--faint); }
+    input[type="search"],input[type="date"],select { width:100%; min-width:0; min-height:32px; padding:6px 9px; border:1px solid var(--control-border); border-radius:4px; background:#11130f; color:var(--text); font:12px var(--font-data); }
     input[type="search"]::placeholder { color:var(--faint); }
     input[type="search"]:focus-visible,input[type="date"]:focus-visible,select:focus-visible { border-color:var(--accent); outline:2px solid var(--accent); outline-offset:2px; }
     .filter-actions { display:flex; align-items:end; gap:8px; }
-    .filter-actions button,.filter-actions a { display:inline-flex; align-items:center; justify-content:center; min-height:36px; padding:9px 11px; border:1px solid var(--control-border); border-radius:4px; background:transparent; color:var(--muted); font:700 10px/1 var(--font-data); letter-spacing:.06em; text-transform:uppercase; cursor:pointer; }
+    .filter-actions button,.filter-actions a { display:inline-flex; align-items:center; justify-content:center; min-height:32px; padding:7px 10px; border:1px solid var(--control-border); border-radius:4px; background:transparent; color:var(--muted); font:700 10px/1 var(--font-data); letter-spacing:.06em; text-transform:uppercase; cursor:pointer; }
     .filter-actions button:hover,.filter-actions a:hover,.filter-actions button:focus-visible,.filter-actions a:focus-visible { border-color:var(--accent); color:var(--accent); }
     .filter-actions .apply { border-color:var(--accent); color:var(--accent); }
-    .active-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
+    .active-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px; padding-top:8px; border-top:1px solid var(--line); }
     .filter-pill { display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:4px 9px; border:1px solid var(--line-bright); border-radius:999px; background:var(--surface-raised); color:var(--text); font:11px/1.2 var(--font-data); }
     .filter-pill:hover,.filter-pill:focus-visible { border-color:var(--accent); color:var(--accent); }
     .filter-pill-x { color:var(--warm); font-weight:700; }
     .clear-filters { color:var(--faint); font:700 10px/1 var(--font-data); letter-spacing:.06em; text-transform:uppercase; text-decoration:underline; text-underline-offset:2px; }
     .clear-filters:hover,.clear-filters:focus-visible { color:var(--accent); }
-    .session-panel { margin-top:10px; overflow:hidden; }
-    .section-head { padding:13px 16px 10px; }
+    .session-panel { margin-top:8px; overflow:hidden; }
+    .section-head { padding:9px 12px 7px; }
     .section-meta { color:var(--faint); font:10px var(--font-data); }
-    .table-scroll { padding:0 16px 12px; }
+    .table-scroll { padding:0 12px 10px; }
     .session-sort { color:var(--muted); }
     .session-sort:hover,.session-sort:focus-visible { color:var(--accent); text-decoration:underline; text-underline-offset:2px; }
     th[aria-sort] .session-sort { color:var(--accent); }
     table { min-width:1060px; table-layout:auto; }
-    th,td { padding:10px 0; vertical-align:top; }
+    th,td { padding:6px 0; vertical-align:top; }
     th:first-child,td:first-child { width:100%; overflow-wrap:anywhere; }
     th { color:var(--faint); }
     td { color:var(--muted); font:12px/1.25 var(--font-data); }
-    th:not(:first-child),td:not(:first-child) { padding-left:18px; text-align:right; white-space:nowrap; }
+    th:not(:first-child),td:not(:first-child) { padding-left:14px; text-align:right; white-space:nowrap; }
     td:nth-child(3) { color:var(--text); }
     td:first-child { color:var(--text); font-weight:600; }
     td:nth-child(2),td:nth-child(3) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .session-link { border-radius:3px; color:var(--text); }
     .session-link:hover,.session-link:focus-visible { color:var(--accent); text-decoration:underline; text-underline-offset:2px; }
-    .subline { display:block; margin-top:4px; overflow:hidden; color:var(--faint); font-size:10px; font-weight:400; text-overflow:ellipsis; white-space:nowrap; }
+    .subline { display:block; margin-top:2px; overflow:hidden; color:var(--faint); font-size:10px; font-weight:400; text-overflow:ellipsis; white-space:nowrap; }
     .duration-kind { color:var(--faint); font-size:10px; font-weight:400; }
     .unknown { color:var(--warm); }
-    .empty-row td { padding:32px 0; color:var(--faint); text-align:left; }
-    .pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px 14px; border-top:1px solid var(--line); font:11px/1 var(--font-data); }
+    .empty-row td { padding:24px 0; color:var(--faint); text-align:left; }
+    .pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 12px 10px; border-top:1px solid var(--line); font:11px/1 var(--font-data); }
     .pagination-info { color:var(--faint); }
     .pagination-links { display:flex; align-items:center; gap:8px; }
     .page-link { display:inline-flex; align-items:center; justify-content:center; min-height:32px; padding:6px 11px; border:1px solid var(--control-border); border-radius:4px; color:var(--text); font:700 10px/1 var(--font-data); letter-spacing:.06em; text-transform:uppercase; }
@@ -60,7 +59,7 @@
     }
     @media (max-width:700px) { .heading, .heading-actions { flex-wrap:wrap; } }
     @media (max-width:640px) {
-      .heading { align-items:start; flex-direction:column; padding:20px 8px 14px; }
+      .heading { align-items:start; flex-direction:column; padding:12px 6px 8px; }
       .action { width:100%; justify-content:center; }
       .filter-form { grid-template-columns:repeat(2,minmax(0,1fr)); }
       .search-field,.filter-actions { grid-column:span 2; }
@@ -80,7 +79,7 @@
   </style>
 </head>
 <body>{{template "topbar" .}}
-  <section class="heading"><div><div class="eyebrow">Metadata-only timeline</div><h1>Sessions</h1><p class="heading-copy">Inspect normalized usage metadata without prompts, responses, titles, source code, or repository paths.</p></div><div class="heading-actions"><a class="action" download href="{{sessionsExportURL .Filter "json"}}">Export sessions JSON</a><a class="action" download href="{{sessionsExportURL .Filter "csv"}}">Export sessions CSV</a></div></section>
+  <section class="heading"><div><div class="eyebrow">Metadata-only timeline</div><h1>Sessions</h1></div><div class="heading-actions"><a class="action" download href="{{sessionsExportURL .Filter "json"}}">Export sessions JSON</a><a class="action" download href="{{sessionsExportURL .Filter "csv"}}">Export sessions CSV</a></div></section>
   <section class="panel filter-panel" aria-label="Session filters">
     <form class="filter-form" method="get" action="/sessions">
       {{if and .Sort (or (ne .Sort "when") (ne .Dir "desc"))}}<input type="hidden" name="sort" value="{{.Sort}}"><input type="hidden" name="dir" value="{{.Dir}}">{{end}}
@@ -100,7 +99,7 @@
   </section>
   <section class="panel session-panel" aria-labelledby="sessions-table-title">
     <div class="section-head"><h2 class="section-title" id="sessions-table-title">Session timeline</h2><div class="section-meta">{{if .TotalCount}}Showing {{.RangeStart}}–{{.RangeEnd}} of {{commas .TotalCount}}{{else}}0 sessions{{end}} · {{if or .Filter.From .Filter.To}}{{if validDateRange .Filter}}{{if .Filter.From}}{{.Filter.From}}{{else}}start{{end}} &rarr; {{if .Filter.To}}{{.Filter.To}}{{else}}today{{end}}{{else}}Invalid date range{{end}}{{else}}{{.Filter.Period}}{{end}}</div></div>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Session timeline table, scrollable"><table aria-label="Session timeline"><caption class="sr-only">Session timeline</caption><thead><tr><th scope="col">Session / project</th>{{sortableHeader .Sorts "when"}}<th scope="col">Provider / model</th><th scope="col">Input</th><th scope="col">Output</th>{{sortableHeader .Sorts "tokens"}}{{sortableHeader .Sorts "cost"}}{{sortableHeader .Sorts "duration"}}<th scope="col">Accuracy</th></tr></thead><tbody>{{range .Sessions}}<tr><td title="{{.SessionID}}"><a class="session-link" href="{{sessionDetailURL .SessionID}}" title="Inspect session {{.SessionID}}"><span class="session-name">{{sessionDisplayName .SessionID}}</span></a>{{copyID .SessionID "session"}}<span class="subline">{{if .Project}}{{.Project}}{{else}}Unknown project{{end}} · {{machineDisplayName $.MachineAliases .Machine}}</span></td><td data-label="When">{{analyticsTime .Timestamp}}</td><td data-label="Provider / model">{{.Provider}} / {{modelDisplayName $.ModelAliases .Model}}<span class="subline">{{harnessName .Tool}}</span></td><td data-label="Input"{{if .InputTokens}} title="{{commasPtr .InputTokens}} tokens" aria-label="{{commasPtr .InputTokens}} tokens"{{else}} class="unknown" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .InputTokens}}</td><td data-label="Output"{{if .OutputTokens}} title="{{commasPtr .OutputTokens}} tokens" aria-label="{{commasPtr .OutputTokens}} tokens"{{else}} class="unknown" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .OutputTokens}}</td><td data-label="Total"{{if .TotalTokens}} title="{{commasPtr .TotalTokens}} tokens" aria-label="{{commasPtr .TotalTokens}} tokens"{{else}} class="unknown" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .TotalTokens}}</td><td data-label="Cost" class="{{if not .Cost}}unknown{{end}}">{{costValue .Cost .CostEstimated}}</td><td data-label="Duration" class="{{if not (sessionHasDuration .)}}unknown{{end}}" title="{{sessionDurationTitle .}}">{{sessionDurationDisplay .}}</td><td data-label="Accuracy">{{.Accuracy}}</td></tr>{{else}}<tr class="empty-row"><td colspan="9">No sessions match these filters.</td></tr>{{end}}</tbody></table></div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Session timeline table, scrollable"><table aria-label="Session timeline"><caption class="sr-only">Session timeline</caption><thead><tr><th scope="col">Session / project</th>{{sortableHeader .Sorts "when"}}<th scope="col">Provider / model</th><th scope="col">Input</th><th scope="col">Output</th>{{sortableHeader .Sorts "tokens"}}{{sortableHeader .Sorts "cost"}}{{sortableHeader .Sorts "duration"}}<th scope="col">Accuracy</th></tr></thead><tbody>{{range .Sessions}}<tr><td title="{{.SessionID}}"><a class="session-link" href="{{sessionDetailURL .SessionID}}" title="Inspect session {{.SessionID}}"><span class="session-name">{{sessionDisplayName .SessionID}}</span></a>{{copyID .SessionID "session"}}<span class="subline">{{if .Project}}{{.Project}}{{else}}Unknown project{{end}} · {{machineDisplayName $.MachineAliases .Machine}}</span></td><td data-label="When">{{analyticsTime .Timestamp}}</td><td data-label="Provider / model"><span class="model-with-icon">{{providerIcon .Provider .Model 16}}<span>{{providerLabel .Provider}} / {{modelDisplayName $.ModelAliases .Model}}</span></span><span class="subline">{{harnessName .Tool}}</span></td><td data-label="Input"{{if .InputTokens}} title="{{commasPtr .InputTokens}} tokens" aria-label="{{commasPtr .InputTokens}} tokens"{{else}} class="unknown" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .InputTokens}}</td><td data-label="Output"{{if .OutputTokens}} title="{{commasPtr .OutputTokens}} tokens" aria-label="{{commasPtr .OutputTokens}} tokens"{{else}} class="unknown" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .OutputTokens}}</td><td data-label="Total"{{if .TotalTokens}} title="{{commasPtr .TotalTokens}} tokens" aria-label="{{commasPtr .TotalTokens}} tokens"{{else}} class="unknown" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .TotalTokens}}</td><td data-label="Cost (Est.)"{{if not .Cost}} class="unknown"{{end}} title="{{costTitle .Cost .CostEstimated}}">{{costValue .Cost .CostEstimated}}</td><td data-label="Duration" title="{{sessionDurationTitle .}}">{{sessionDurationDisplay .}}</td><td data-label="Accuracy">{{.Accuracy}}</td></tr>{{else}}<tr class="empty-row"><td colspan="9">No sessions match these filters.</td></tr>{{end}}</tbody></table></div>
     {{if gt .TotalPages 1}}<nav class="pagination" aria-label="Session pages"><span class="pagination-info">Page {{.Page}} of {{.TotalPages}}</span><div class="pagination-links">{{if .HasPrev}}<a class="page-link" href="{{.PrevURL}}">&larr; Previous</a>{{else}}<span class="page-link disabled" aria-disabled="true">&larr; Previous</span>{{end}}{{if .HasNext}}<a class="page-link" href="{{.NextURL}}">Next &rarr;</a>{{else}}<span class="page-link disabled" aria-disabled="true">Next &rarr;</span>{{end}}</div></nav>{{end}}
   </section>
   {{template "footer" .}}

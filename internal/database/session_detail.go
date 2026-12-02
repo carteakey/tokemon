@@ -89,6 +89,7 @@ type SessionDetailEvent struct {
 	Cost             *float64       `json:"cost,omitempty"`
 	CostEstimated    bool           `json:"cost_estimated,omitempty"`
 	DurationMS       *int64         `json:"duration_ms,omitempty"`
+	StepDeltaMS      *int64         `json:"step_delta_ms,omitempty"`
 	Accuracy         usage.Accuracy `json:"accuracy"`
 }
 
@@ -205,6 +206,16 @@ ORDER BY timestamp ASC, event_id ASC`, sessionID)
 		}
 		return rawEvents[left].event.EventID < rawEvents[right].event.EventID
 	})
+
+	for i := 1; i < len(rawEvents); i++ {
+		if rawEvents[i].hasTime && rawEvents[i-1].hasTime {
+			delta := rawEvents[i].parsedAt.Sub(rawEvents[i-1].parsedAt).Milliseconds()
+			if delta >= 0 {
+				d := delta
+				rawEvents[i].event.StepDeltaMS = &d
+			}
+		}
+	}
 
 	detail := SessionDetail{
 		SessionID: sessionID,

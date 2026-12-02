@@ -355,6 +355,21 @@ func TestSessionDetailMetadataSwitchesUnknownsAndTimelineBound(t *testing.T) {
 	if len(det.ModelBreakdown) != 2 || det.ModelBreakdown[0].Model != "gpt-5" || *det.ModelBreakdown[0].TotalTokens != 370 {
 		t.Fatalf("det model breakdown = %+v", det.ModelBreakdown)
 	}
+	if len(det.Timeline) != 3 {
+		t.Fatalf("det timeline len = %d, want 3", len(det.Timeline))
+	}
+	if det.Timeline[0].StepDeltaMS != nil {
+		t.Fatalf("first timeline event StepDeltaMS = %v, want nil", det.Timeline[0].StepDeltaMS)
+	}
+	if det.Timeline[1].StepDeltaMS == nil || *det.Timeline[1].StepDeltaMS != 45_000 {
+		t.Fatalf("second timeline event StepDeltaMS = %v, want 45000", det.Timeline[1].StepDeltaMS)
+	}
+	if det.Timeline[1].DurationMS != nil {
+		t.Fatalf("second timeline event DurationMS must remain nil, got %v", *det.Timeline[1].DurationMS)
+	}
+	if det.Timeline[2].StepDeltaMS == nil || *det.Timeline[2].StepDeltaMS != 45_000 || det.Timeline[2].DurationMS == nil || *det.Timeline[2].DurationMS != 800 {
+		t.Fatalf("third timeline event step=%v dur=%v, want step=45000 dur=800", det.Timeline[2].StepDeltaMS, det.Timeline[2].DurationMS)
+	}
 
 	// Timeline truncates at 500 events while preserving full totals.
 	many := make([]usage.Event, 0, 510)
@@ -383,6 +398,94 @@ func TestSessionDetailMetadataSwitchesUnknownsAndTimelineBound(t *testing.T) {
 	if longDet.Events != 510 || *longDet.TotalTokens != 510 || !longDet.TimelineTruncated || len(longDet.Timeline) != maxSessionDetailTimelineEvents || longDet.Timeline[0].EventID != "tl-010" {
 		t.Fatalf("longDet = events=%d total=%v trunc=%v timelineLen=%d first=%v",
 			longDet.Events, longDet.TotalTokens, longDet.TimelineTruncated, len(longDet.Timeline), longDet.Timeline[0].EventID)
+	}
+	if longDet.Timeline[0].StepDeltaMS == nil || *longDet.Timeline[0].StepDeltaMS != 1000 {
+		t.Fatalf("truncated timeline first event StepDeltaMS = %v, want 1000", longDet.Timeline[0].StepDeltaMS)
+	}
+}
+
+func TestDeleteMachine(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(filepath.Join(t.TempDir(), "delete-machine.db"), catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC()
+	if err := store.RecordHeartbeat(ctx, AgentHeartbeat{
+		MachineID:       "car131-verify",
+		AgentVersion:    "0.5.0",
+		OperatingSystem: "darwin",
+		Architecture:    "arm64",
+		Adapters:        []string{"codex"},
+		SourceCount:     1,
+		Sources: []AgentSourceHealth{
+			{Adapter: "codex", SourceHash: "sha256:verify-1", LastSuccessfulSync: &now},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetDisplayAlias(ctx, AliasKindMachine, "car131-verify", "Verify Box"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordHeartbeat(ctx, AgentHeartbeat{
+		MachineID:       "prod-mac",
+		AgentVersion:    "0.5.0",
+		OperatingSystem: "darwin",
+		Architecture:    "arm64",
+		Adapters:        []string{"codex"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Ingest(ctx, []usage.Event{{
+		SchemaVersion: usage.SchemaVersion,
+		EventID:       "del-m-ev-1",
+		Timestamp:     time.Now().UTC(),
+		MachineID:     "prod-mac",
+		SessionID:     "sess-prod-1",
+		Provider:      "openai",
+		Model:         "gpt-5",
+		Tool:          "codex",
+		TotalTokens:   usage.Int64(100),
+		TokenAccuracy: usage.AccuracyReported,
+		Source:        usage.Source{Adapter: "codex", AdapterVersion: "1"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reject deleting machine with recorded usage events.
+	if err := store.DeleteMachine(ctx, "prod-mac"); !errors.Is(err, ErrMachineHasUsage) {
+		t.Fatalf("DeleteMachine(prod-mac) = %v, want ErrMachineHasUsage", err)
+	}
+	// Missing machine returns sql.ErrNoRows.
+	if err := store.DeleteMachine(ctx, "does-not-exist"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("DeleteMachine(does-not-exist) = %v, want sql.ErrNoRows", err)
+	}
+	// Zero-event machine succeeds and cleans up source health + alias.
+	if err := store.DeleteMachine(ctx, "car131-verify"); err != nil {
+		t.Fatalf("DeleteMachine(car131-verify) = %v, want nil", err)
+	}
+	// Deleting again returns sql.ErrNoRows.
+	if err := store.DeleteMachine(ctx, "car131-verify"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("second DeleteMachine(car131-verify) = %v, want sql.ErrNoRows", err)
+	}
+
+	machines, err := store.MachinesAt(ctx, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(machines) != 1 || machines[0].ID != "prod-mac" {
+		t.Fatalf("remaining machines = %+v, want only prod-mac", machines)
+	}
+	aliases, err := store.DisplayAliases(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range aliases {
+		if a.Kind == AliasKindMachine && a.Identity == "car131-verify" {
+			t.Fatalf("deleted machine alias lingered: %+v", a)
+		}
 	}
 }
 
