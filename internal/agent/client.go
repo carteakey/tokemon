@@ -44,6 +44,10 @@ type batchRequest struct {
 	Events []usage.Event `json:"events"`
 }
 
+type rateLimitBatchRequest struct {
+	Samples []usage.RateLimitSample `json:"samples"`
+}
+
 type AdapterHeartbeat struct {
 	ID           string                `json:"id"`
 	Version      string                `json:"version"`
@@ -207,6 +211,34 @@ func (c Client) ingestBatch(ctx context.Context, events []usage.Event) (database
 
 func (c Client) Heartbeat(ctx context.Context, heartbeat HeartbeatRequest) error {
 	return c.postJSON(ctx, "/api/v1/agents/heartbeat", heartbeat, nil)
+}
+
+// IngestRateLimits validates and uploads metadata-only rate-limit observations
+// in bounded chunks to /api/v1/ratelimits/batch.
+func (c Client) IngestRateLimits(ctx context.Context, samples []usage.RateLimitSample) (database.RateLimitIngestResult, error) {
+	if strings.TrimSpace(c.ServerURL) == "" {
+		return database.RateLimitIngestResult{}, fmt.Errorf("server URL is required")
+	}
+	if len(samples) == 0 {
+		return database.RateLimitIngestResult{}, nil
+	}
+	for i, sample := range samples {
+		if err := sample.Validate(); err != nil {
+			return database.RateLimitIngestResult{}, fmt.Errorf("sample %d: %w", i, err)
+		}
+	}
+	const chunkSize = 250
+	var combined database.RateLimitIngestResult
+	for start := 0; start < len(samples); start += chunkSize {
+		end := min(start+chunkSize, len(samples))
+		var res database.RateLimitIngestResult
+		if err := c.postJSON(ctx, "/api/v1/ratelimits/batch", rateLimitBatchRequest{Samples: samples[start:end]}, &res); err != nil {
+			return database.RateLimitIngestResult{}, err
+		}
+		combined.Accepted += res.Accepted
+		combined.Duplicates += res.Duplicates
+	}
+	return combined, nil
 }
 
 func (c Client) Overview(ctx context.Context) (database.Overview, error) {

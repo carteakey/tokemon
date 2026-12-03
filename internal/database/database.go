@@ -168,7 +168,7 @@ type TokenComposition struct {
 const activityWeeks = 53
 
 const (
-	databaseSchemaVersion = 9
+	databaseSchemaVersion = 10
 	backupRetention       = 10
 )
 
@@ -851,6 +851,28 @@ CREATE TABLE IF NOT EXISTS detected_accounts (
   PRIMARY KEY (machine_id, provider, account_key)
 );
 CREATE INDEX IF NOT EXISTS idx_detected_accounts_key ON detected_accounts (provider, account_key);
+CREATE TABLE IF NOT EXISTS rate_limit_samples (
+  sample_id                TEXT PRIMARY KEY,
+  observed_at              TEXT NOT NULL,
+  machine_id               TEXT NOT NULL,
+  provider                 TEXT NOT NULL,
+  account_key              TEXT NOT NULL DEFAULT '',
+  tool                     TEXT NOT NULL,
+  model                    TEXT NOT NULL DEFAULT '',
+  limit_id                 TEXT NOT NULL DEFAULT '',
+  plan_type                TEXT NOT NULL DEFAULT '',
+  primary_window_minutes   INTEGER NOT NULL DEFAULT 0,
+  primary_used_percent     REAL,
+  primary_resets_at        INTEGER,
+  secondary_window_minutes INTEGER NOT NULL DEFAULT 0,
+  secondary_used_percent   REAL,
+  secondary_resets_at      INTEGER,
+  is_hit                   INTEGER NOT NULL DEFAULT 0,
+  hit_window               TEXT NOT NULL DEFAULT '',
+  source                   TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_rate_limit_samples_time ON rate_limit_samples (provider, observed_at);
+CREATE INDEX IF NOT EXISTS idx_rate_limit_samples_resets ON rate_limit_samples (provider, limit_id, primary_resets_at);
 CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,

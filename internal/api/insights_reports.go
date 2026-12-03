@@ -1066,3 +1066,344 @@ func renderForensicContextGrowthHTML(buckets []database.ContextDepthBucket) temp
 		},
 	})
 }
+
+func rateLimitProviderColor(provider string) string {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "openai", "openai-codex":
+		return "#9bbba0" // sage
+	case "anthropic":
+		return "#d2a477" // warm amber
+	case "google", "google-antigravity":
+		return "#7fa7c5" // blue
+	default:
+		return "#a995d3" // violet
+	}
+}
+
+// renderRateLimitTimelineHTML plots observed 5-hour quota windows chronologically,
+// showing API-equivalent USD per full 5h limit over time (falling back to implied
+// full-5h tokens when no observed windows carry pricing), with per-provider median
+// reference lines and interactive hover/focus readouts.
+func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML {
+	if rl == nil || len(rl.Windows) == 0 {
+		return ""
+	}
+	useUSD := false
+	for _, w := range rl.Windows {
+		if w.HasAPIUSD && w.ImpliedFull5hUSD > 0 {
+			useUSD = true
+			break
+		}
+	}
+	type plotPoint struct {
+		win database.LimitWindowPoint
+		val float64
+	}
+	var pts []plotPoint
+	unpricedOmitted := 0
+	for _, w := range rl.Windows {
+		if useUSD {
+			if w.HasAPIUSD && w.ImpliedFull5hUSD > 0 {
+				pts = append(pts, plotPoint{win: w, val: w.ImpliedFull5hUSD})
+			} else {
+				unpricedOmitted++
+			}
+		} else if w.ImpliedFull5hTokens > 0 {
+			pts = append(pts, plotPoint{win: w, val: float64(w.ImpliedFull5hTokens)})
+		}
+	}
+	if len(pts) == 0 {
+		return ""
+	}
+
+	const (
+		width    = 960.0
+		height   = 232.0
+		padL     = 52.0
+		padR     = 118.0
+		padT     = 18.0
+		padB     = 30.0
+		axisFont = 9.0
+		endFont  = 8.5
+		minGap   = 13.0
+	)
+	plotW := width - padL - padR
+	plotH := height - padT - padB
+	plotRight := width - padR
+	baselineY := padT + plotH
+
+	unit := "$"
+	chartTitle := "Implied 5-hour API-equivalent allowance over time"
+	if !useUSD {
+		unit = "tokens"
+		chartTitle = "Implied 5-hour token allowance over time"
+	}
+
+	minT := pts[0].win.Timestamp.Unix()
+	maxT := minT
+	maxVal := 0.0
+	seenProvOrder := make([]string, 0, len(rl.Providers))
+	seenProv := make(map[string]bool)
+	for _, p := range pts {
+		ts := p.win.Timestamp.Unix()
+		if ts < minT {
+			minT = ts
+		}
+		if ts > maxT {
+			maxT = ts
+		}
+		if p.val > maxVal {
+			maxVal = p.val
+		}
+		if !seenProv[p.win.Provider] {
+			seenProv[p.win.Provider] = true
+			seenProvOrder = append(seenProvOrder, p.win.Provider)
+		}
+	}
+	provMedians := make(map[string]float64)
+	for _, ps := range rl.Providers {
+		if !seenProv[ps.Provider] {
+			continue
+		}
+		if useUSD && ps.Has5hAPIUSD && ps.Median5hAPIUSD > 0 {
+			provMedians[ps.Provider] = ps.Median5hAPIUSD
+			if ps.Median5hAPIUSD > maxVal {
+				maxVal = ps.Median5hAPIUSD
+			}
+		} else if !useUSD && ps.Median5hTokens > 0 {
+			v := float64(ps.Median5hTokens)
+			provMedians[ps.Provider] = v
+			if v > maxVal {
+				maxVal = v
+			}
+		}
+	}
+	if maxVal <= 0 {
+		maxVal = 10
+	}
+	maxVal *= 1.16
+
+	xFor := func(ts int64) float64 {
+		if maxT <= minT {
+			return padL + plotW/2
+		}
+		inset := 12.0
+		usable := plotW - 2*inset
+		if usable <= 0 {
+			usable = plotW
+			inset = 0
+		}
+		frac := float64(ts-minT) / float64(maxT-minT)
+		return padL + inset + frac*usable
+	}
+	yFor := func(v float64) float64 {
+		ratio := v / maxVal
+		if ratio < 0 {
+			ratio = 0
+		}
+		if ratio > 1 {
+			ratio = 1
+		}
+		return padT + plotH*(1-ratio)
+	}
+
+	var b strings.Builder
+	b.WriteString(`<div class="viz-chart viz-rl-timeline" data-rl-timeline="1">`)
+
+	// Legend bar: providers + full hit vs scaled partial + median marker
+	b.WriteString(`<div class="viz-legend-bar"><div class="viz-legend" aria-label="Allowance timeline legend">`)
+	for _, prov := range seenProvOrder {
+		fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="viz-swatch" style="background:%s" aria-hidden="true"></i>%s</span>`,
+			rateLimitProviderColor(prov), template.HTMLEscapeString(providerDisplayLabel(prov)))
+	}
+	b.WriteString(`<span class="viz-legend-sep" aria-hidden="true">·</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-dot solid" aria-hidden="true"></i>Full 5h hit</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-dot hollow" aria-hidden="true"></i>Scaled window</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-dash" aria-hidden="true"></i>Median</span>`)
+	if unpricedOmitted > 0 {
+		fmt.Fprintf(&b, `<span class="viz-legend-note">%d unpriced omitted</span>`, unpricedOmitted)
+	}
+	b.WriteString(`</div></div>`)
+
+	fmt.Fprintf(&b, `<svg class="viz-svg" viewBox="0 0 %.0f %.0f" role="group" aria-label="%s">`, width, height, template.HTMLEscapeString(chartTitle))
+
+	// Horizontal gridlines & Y labels
+	for step := 0; step <= 4; step++ {
+		frac := float64(step) / 4.0
+		val := frac * maxVal
+		y := padT + plotH*(1-frac)
+		stroke := "#262b24"
+		dash := ` stroke-dasharray="3 3"`
+		if step == 0 {
+			stroke = "#30352d"
+			dash = ""
+		}
+		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"%s/>`,
+			padL, y, plotRight, y, stroke, dash)
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#858b80" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			padL-8, y+3, axisFont, template.HTMLEscapeString(formatChartValue(val, unit)))
+	}
+
+	// Chronological X-axis ticks
+	if maxT <= minT {
+		lbl := pts[0].win.Date
+		if len(pts[0].win.Label) > 0 {
+			lbl = pts[0].win.Label
+		}
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" fill="#a2a69b" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			padL+plotW/2, height-9, axisFont, template.HTMLEscapeString(lbl))
+	} else {
+		const tickCount = 5
+		for i := 0; i < tickCount; i++ {
+			frac := float64(i) / float64(tickCount-1)
+			tSec := minT + int64(math.Round(frac*float64(maxT-minT)))
+			x := xFor(tSec)
+			anchor := "middle"
+			if i == 0 {
+				anchor = "start"
+			} else if i == tickCount-1 {
+				anchor = "end"
+			}
+			tickLbl := time.Unix(tSec, 0).In(pts[0].win.Timestamp.Location()).Format("Jan 2")
+			if maxT-minT < 48*3600 {
+				tickLbl = time.Unix(tSec, 0).In(pts[0].win.Timestamp.Location()).Format("Jan 2 15:04")
+			}
+			fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a2a69b" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+				x, height-9, anchor, axisFont, template.HTMLEscapeString(tickLbl))
+		}
+	}
+
+	// Hover crosshair
+	fmt.Fprintf(&b, `<line class="viz-crosshair" x1="0" y1="%.1f" x2="0" y2="%.1f" stroke="#485044" stroke-width="1" stroke-dasharray="3 2" visibility="hidden"/>`, padT, baselineY)
+
+	// Per-provider median reference lines with right-margin label collision avoidance
+	type medLabel struct {
+		prov  string
+		val   float64
+		rawY  float64
+		y     float64
+		color string
+	}
+	var medLabels []medLabel
+	for _, prov := range seenProvOrder {
+		if med, ok := provMedians[prov]; ok && med > 0 {
+			ry := yFor(med)
+			medLabels = append(medLabels, medLabel{
+				prov:  prov,
+				val:   med,
+				rawY:  ry,
+				y:     ry,
+				color: rateLimitProviderColor(prov),
+			})
+		}
+	}
+	sort.Slice(medLabels, func(i, j int) bool { return medLabels[i].rawY < medLabels[j].rawY })
+	topLimit := padT + 7.0
+	botLimit := baselineY - 3.0
+	if len(medLabels) > 0 {
+		if medLabels[0].y < topLimit {
+			medLabels[0].y = topLimit
+		}
+		for i := 1; i < len(medLabels); i++ {
+			if medLabels[i].y < medLabels[i-1].y+minGap {
+				medLabels[i].y = medLabels[i-1].y + minGap
+			}
+		}
+		if last := &medLabels[len(medLabels)-1]; last.y > botLimit {
+			last.y = botLimit
+			for i := len(medLabels) - 2; i >= 0; i-- {
+				if medLabels[i].y > medLabels[i+1].y-minGap {
+					medLabels[i].y = medLabels[i+1].y - minGap
+				}
+			}
+		}
+		for _, ml := range medLabels {
+			fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="5 4"/>`,
+				padL, ml.rawY, plotRight, ml.rawY, ml.color)
+			txt := fmt.Sprintf("%s med %s", shortSeriesLabel(providerDisplayLabel(ml.prov), 9), formatChartValue(ml.val, unit))
+			fmt.Fprintf(&b, `<text class="viz-end-label" x="%.1f" y="%.1f" fill="%s" font-size="%.1f" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+				plotRight+7, ml.y+3, ml.color, endFont, template.HTMLEscapeString(txt))
+		}
+	}
+
+	// Connecting trajectory polylines per provider
+	for _, prov := range seenProvOrder {
+		var coords []string
+		for _, p := range pts {
+			if p.win.Provider != prov {
+				continue
+			}
+			coords = append(coords, fmt.Sprintf("%.1f,%.1f", xFor(p.win.Timestamp.Unix()), yFor(p.val)))
+		}
+		if len(coords) >= 2 {
+			fmt.Fprintf(&b, `<polyline class="viz-line-path" pathLength="100" fill="none" stroke="%s" stroke-opacity="0.45" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" points="%s"/>`,
+				rateLimitProviderColor(prov), strings.Join(coords, " "))
+		}
+	}
+
+	// Plotted window dots + focusable hit targets
+	for i, p := range pts {
+		w := p.win
+		cx := xFor(w.Timestamp.Unix())
+		cy := yFor(p.val)
+		color := rateLimitProviderColor(w.Provider)
+
+		var parts []string
+		parts = append(parts, w.Label)
+		parts = append(parts, providerDisplayLabel(w.Provider))
+		if useUSD {
+			parts = append(parts, fmt.Sprintf("%s / 5h", formatChartValue(w.ImpliedFull5hUSD, "$")))
+		}
+		if w.ImpliedFull5hTokens > 0 {
+			parts = append(parts, fmt.Sprintf("%s tok/5h", compact(w.ImpliedFull5hTokens)))
+		}
+		if w.IsFullHit {
+			parts = append(parts, fmt.Sprintf("%.0f%% observed (full hit)", w.DeltaPrimaryPct))
+		} else {
+			parts = append(parts, fmt.Sprintf("%.0f%% observed (scaled)", w.DeltaPrimaryPct))
+		}
+		if w.HasWeeklyShare && w.WeeklySharePct > 0 {
+			parts = append(parts, fmt.Sprintf("%.1f%% of weekly", w.WeeklySharePct))
+		}
+		if w.PrimaryModel != "" {
+			parts = append(parts, w.PrimaryModel)
+		}
+		detail := strings.Join(parts, " · ")
+
+		if w.IsFullHit {
+			fmt.Fprintf(&b, `<circle class="viz-dot rl-dot-solid" style="--i:%d" cx="%.1f" cy="%.1f" r="4.5" fill="%s" stroke="#11130f" stroke-width="1.4"/>`,
+				i, cx, cy, color)
+		} else {
+			fmt.Fprintf(&b, `<circle class="viz-dot rl-dot-hollow" style="--i:%d" cx="%.1f" cy="%.1f" r="4.0" fill="#11130f" stroke="%s" stroke-width="1.9"/>`,
+				i, cx, cy, color)
+		}
+		fmt.Fprintf(&b, `<circle class="rl-hit-dot" cx="%.1f" cy="%.1f" r="10" fill="transparent" role="button" tabindex="0" data-x="%.1f" data-detail="%s" aria-label="%s"><title>%s</title></circle>`,
+			cx, cy, cx, template.HTMLEscapeString(detail), template.HTMLEscapeString(detail), template.HTMLEscapeString(detail))
+	}
+
+	b.WriteString(`</svg>`)
+	b.WriteString(`<div class="viz-readout" data-rl-readout aria-live="polite"><span class="viz-readout-hint">Hover or focus any 5h window dot to inspect API equivalent, tokens, and weekly share</span></div>`)
+
+	// Accessible screen-reader data table
+	b.WriteString(`<div class="sr-only"><table><caption>` + template.HTMLEscapeString(chartTitle) + `</caption><thead><tr><th scope="col">Window</th><th scope="col">Provider</th><th scope="col">Implied 5h</th><th scope="col">Observed %</th><th scope="col">Weekly share</th><th scope="col">Primary model</th></tr></thead><tbody>`)
+	for _, p := range pts {
+		w := p.win
+		wk := "—"
+		if w.HasWeeklyShare && w.WeeklySharePct > 0 {
+			wk = fmt.Sprintf("%.1f%%", w.WeeklySharePct)
+		}
+		mdl := w.PrimaryModel
+		if mdl == "" {
+			mdl = "—"
+		}
+		fmt.Fprintf(&b, `<tr><th scope="row">%s</th><td>%s</td><td>%s</td><td>%.0f%%</td><td>%s</td><td>%s</td></tr>`,
+			template.HTMLEscapeString(w.Label),
+			template.HTMLEscapeString(providerDisplayLabel(w.Provider)),
+			template.HTMLEscapeString(formatChartValue(p.val, unit)),
+			w.DeltaPrimaryPct,
+			template.HTMLEscapeString(wk),
+			template.HTMLEscapeString(mdl))
+	}
+	b.WriteString(`</tbody></table></div></div>`)
+	return template.HTML(b.String())
+}

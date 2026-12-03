@@ -244,6 +244,39 @@
     .arch-fill-sess { display: block; height: 100%; background: var(--accent-dim); }
     .arch-fill-tok { display: block; height: 100%; background: var(--warm); }
 
+    /* Rate-Limit Allowance & Model Quota Burn Forensics */
+    .rl-provider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .rl-provider-card { display: grid; gap: 8px; padding: 9px 11px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
+    .rl-provider-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+    .rl-provider-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .rl-provider-name { color: var(--text); font: 700 12px/1.1 var(--font-data); }
+    .rl-hit-meta { color: var(--muted); font: 10px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+    .rl-hit-meta strong { color: var(--warm); }
+    .rl-metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .rl-metric { min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: #11130f; }
+    .rl-metric-label { color: var(--faint); font: 700 8px/1.1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .rl-metric-val { margin-top: 4px; color: var(--text); font: 700 14px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+    .rl-metric-val.accent { color: var(--accent); }
+    .rl-metric-val.warm { color: var(--warm); }
+    .rl-metric-sub { margin-top: 2px; color: var(--muted); font: 9px/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
+    .rl-basis { color: var(--faint); font: 10px/1.25 var(--font-data); }
+    .viz-legend-sep { color: var(--line-bright); }
+    .viz-legend-note { color: var(--faint); font-style: italic; }
+    .rl-swatch-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; flex: none; }
+    .rl-swatch-dot.solid { background: var(--text); }
+    .rl-swatch-dot.hollow { background: #11130f; border: 1.8px solid var(--text); }
+    .rl-swatch-dash { display: inline-block; width: 12px; height: 0; border-top: 1.5px dashed var(--muted); flex: none; }
+    .rl-hit-dot { cursor: pointer; }
+    .rl-hit-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .rl-burn-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 132px; }
+    .rl-burn-track { display: inline-block; width: 64px; height: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: #11130f; flex: none; }
+    .rl-burn-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); }
+    .rl-burn-fill.high { background: linear-gradient(90deg, #9a7449, var(--warm)); }
+    .rl-burn-fill.extreme { background: linear-gradient(90deg, #a66257, #d88b7e); }
+    .rl-mult-pill { display: inline-block; padding: 2px 6px; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; color: var(--accent); font: 700 10px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+    .rl-mult-pill.high { border-color: rgba(210, 164, 119, .55); color: var(--warm); }
+    .rl-mult-pill.extreme { border-color: rgba(216, 139, 126, .6); color: #d88b7e; }
+
     /* Existing Evidence Cards, 24h Rhythm, Weekday & AI Recap */
     .insight-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
     .insight-card { min-width: 0; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
@@ -345,7 +378,7 @@
         animation: viz-rise-y 520ms cubic-bezier(.22, 1, .36, 1) both;
         animation-delay: calc(var(--i, 0) * 32ms);
       }
-      .viz-hbar-fill, .viz-stacked-seg, .sub-fill, .arch-fill-sess, .arch-fill-tok, .weekday-bar {
+      .viz-hbar-fill, .viz-stacked-seg, .sub-fill, .arch-fill-sess, .arch-fill-tok, .weekday-bar, .rl-burn-fill {
         transform-origin: left;
         animation: viz-grow-x 540ms cubic-bezier(.22, 1, .36, 1) both;
         animation-delay: calc(var(--i, 0) * 40ms);
@@ -371,7 +404,7 @@
     }
 
     @media (max-width: 960px) { .forensics-grid, .report-sections, .saved-grid { grid-template-columns: 1fr; } .forensic-panel.wide, .report-sec.wide { grid-column: auto; } .filter-form { grid-template-columns: repeat(3, minmax(0, 1fr)); } .filter-actions { grid-column: span 3; } .distribution-grid { grid-template-columns: 1fr; } }
-    @media (max-width: 700px) { .heading { align-items: start; flex-direction: column; padding: 10px 6px 8px; } .heading-actions { width: 100%; justify-content: start; } .window-nav { display: grid; width: 100%; grid-template-columns: repeat(5, 1fr); } .window-link { text-align: center; } .filter-panel { padding: 10px; } .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-actions { grid-column: span 2; } .filter-actions .action { flex: 1; } .insight-cards { grid-template-columns: 1fr; } .insight-card:last-child:nth-child(odd) { grid-column: auto; } .rhythm-readout { grid-template-columns: 1fr; gap: 4px; } .readout-mix { text-align: left; white-space: normal; } }
+    @media (max-width: 700px) { .heading { align-items: start; flex-direction: column; padding: 10px 6px 8px; } .heading-actions { width: 100%; justify-content: start; } .window-nav { display: grid; width: 100%; grid-template-columns: repeat(5, 1fr); } .window-link { text-align: center; } .filter-panel { padding: 10px; } .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-actions { grid-column: span 2; } .filter-actions .action { flex: 1; } .insight-cards { grid-template-columns: 1fr; } .insight-card:last-child:nth-child(odd) { grid-column: auto; } .rhythm-readout { grid-template-columns: 1fr; gap: 4px; } .readout-mix { text-align: left; white-space: normal; } .rl-metric-grid { grid-template-columns: 1fr; } }
     @media (max-width: 430px) { .filter-form { grid-template-columns: 1fr; } .filter-actions { grid-column: auto; } .histogram { padding-inline: 6px; gap: 2px; } .hour-label { font-size: 7px; } }
   </style>
 </head>
@@ -506,6 +539,98 @@
         {{renderCacheSurvival $f.CacheSurvival}}
       </div>
     </article>
+    {{end}}
+
+    {{if hasRateLimits $f}}
+    {{$rl := $f.RateLimits}}
+    {{if $rl.Providers}}
+    <article class="panel forensic-panel wide" aria-labelledby="rate-limit-allowance-title">
+      <div class="section-head">
+        <h2 class="section-title" id="rate-limit-allowance-title">5-hour &amp; weekly limit allowance</h2>
+        <span class="section-meta">API-equiv per full 5h limit &amp; weekly share</span>
+      </div>
+      <div class="forensic-body">
+        <div class="rl-provider-grid">
+          {{range $rl.Providers}}
+          <div class="rl-provider-card">
+            <div class="rl-provider-head">
+              <div class="rl-provider-id">
+                {{providerIcon .Provider "" 16}}
+                <span class="rl-provider-name">{{providerLabel .Provider}}</span>
+                {{if .PlanType}}<span class="harness-chip tier-chip">{{.PlanType}}</span>{{end}}
+              </div>
+              <span class="rl-hit-meta"><strong>{{.Hits5h}}</strong> 5h hit{{if ne .Hits5h 1}}s{{end}}{{if .HitsWeekly}} · <strong>{{.HitsWeekly}}</strong> weekly{{end}} · {{.ObservedWindows}} win</span>
+            </div>
+            <div class="rl-metric-grid">
+              <div class="rl-metric">
+                <div class="rl-metric-label">Median 5h API equiv</div>
+                <div class="rl-metric-val accent">{{if .Has5hAPIUSD}}{{money .Median5hAPIUSD}}{{else if gt .Median5hTokens 0}}{{compact .Median5hTokens}}{{else}}—{{end}}</div>
+                <div class="rl-metric-sub">{{if and .Has5hAPIUSD (gt .Median5hTokens 0)}}{{compact .Median5hTokens}} tok / 5h{{else}}per 100% 5h limit{{end}}</div>
+              </div>
+              <div class="rl-metric">
+                <div class="rl-metric-label">1 full 5h &rarr; weekly</div>
+                <div class="rl-metric-val warm">{{if .HasWeeklyShare}}{{printf "%.1f%%" .WeeklySharePer5hPct}}{{else}}—{{end}}</div>
+                <div class="rl-metric-sub">{{if and .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}~{{printf "%.1f" .BurstsPerWeek}} bursts / wk{{else}}Needs 5h + weekly signal{{end}}</div>
+              </div>
+              <div class="rl-metric">
+                <div class="rl-metric-label">{{if .HasWeeklyAPIUSD}}Weekly API equiv{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}Implied 7d ceiling{{else}}Observed 5h windows{{end}}</div>
+                <div class="rl-metric-val">{{if .HasWeeklyAPIUSD}}{{money .MedianWeeklyAPIUSD}}{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}~{{money (mul .Median5hAPIUSD .BurstsPerWeek)}}{{else}}{{.ObservedWindows}}{{end}}</div>
+                <div class="rl-metric-sub">{{if .HasWeeklyAPIUSD}}median 7d hit{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}at median 5h rate{{else}}quota windows{{end}}</div>
+              </div>
+            </div>
+            <div class="rl-basis">{{.Basis}}</div>
+          </div>
+          {{end}}
+        </div>
+        {{renderRateLimitTimeline $rl}}
+      </div>
+    </article>
+    {{end}}
+
+    {{if $rl.ModelBurn}}
+    {{$maxBurn := maxModelBurnPct $rl.ModelBurn}}
+    <article class="panel forensic-panel wide" aria-labelledby="model-quota-burn-title">
+      <div class="section-head">
+        <h2 class="section-title" id="model-quota-burn-title">Model quota burn efficiency</h2>
+        <span class="section-meta">% of 5h limit consumed per 1M tokens &amp; per $1 API</span>
+      </div>
+      <div class="forensic-body">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Model quota burn efficiency table, scrollable">
+          <table class="forensic-table" aria-label="Model quota burn efficiency">
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">% of 5h / 1M tok</th>
+                <th scope="col">Burn &times;</th>
+                <th scope="col">Tokens / full 5h</th>
+                <th scope="col">% / $1 API</th>
+                <th scope="col">API-$ / full 5h</th>
+                <th scope="col">Sample</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range $idx, $m := $rl.ModelBurn}}
+              <tr>
+                <td><span class="model-cell">{{providerIcon $m.Provider $m.Model 16}}<a class="analytics-deep-link" style="margin-top:0;text-transform:none;font-size:11px" href="/analytics?period={{$.Filter.Period}}&amp;model={{urlquery $m.Model}}">{{modelDisplayName $.ModelAliases $m.Model}}</a></span></td>
+                <td>
+                  <span class="rl-burn-cell">
+                    <span>{{printf "%.2f%%" $m.PctPerMillionTokens}}</span>
+                    <span class="rl-burn-track" aria-hidden="true"><span class="rl-burn-fill{{if ge $m.RelativeBurn 5.0}} extreme{{else if ge $m.RelativeBurn 2.5}} high{{end}}" style="--i:{{$idx}}; width: {{printf "%.1f" (rateLimitBurnBarWidth $m.PctPerMillionTokens $maxBurn)}}%"></span></span>
+                  </span>
+                </td>
+                <td><span class="rl-mult-pill{{if ge $m.RelativeBurn 5.0}} extreme{{else if ge $m.RelativeBurn 2.5}} high{{end}}">{{printf "%.1f×" $m.RelativeBurn}}</span></td>
+                <td>{{compact $m.TokensPerFull5h}}</td>
+                <td>{{if $m.HasAPIUSD}}{{printf "%.2f%%" $m.PctPerAPIUSD}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                <td>{{if $m.HasAPIUSD}}{{money $m.APIUSDPerFull5h}}{{else}}<span class="unknown-value">Unknown</span>{{end}}</td>
+                <td title="{{$m.Basis}}">{{$m.WindowCount}} win · {{printf "%.0f%%" $m.ObservedDeltaPct}}&Delta;</td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </article>
+    {{end}}
     {{end}}
 
     {{if or (hasSubscriptions $f) (hasPricedProviders $f)}}
@@ -1155,6 +1280,51 @@
         });
       }
       syncChart();
+    });
+
+    // 1b. Rate-limit allowance timeline hover/focus readout
+    document.querySelectorAll('[data-rl-timeline]').forEach((wrap) => {
+      const svg = wrap.querySelector('.viz-svg');
+      const crosshair = wrap.querySelector('.viz-crosshair');
+      const readout = wrap.querySelector('[data-rl-readout]');
+      const dots = Array.from(wrap.querySelectorAll('.rl-hit-dot'));
+      const defaultHint = 'Hover or focus any 5h window dot to inspect API equivalent, tokens, and weekly share';
+      const showDetail = (dot) => {
+        if (crosshair) {
+          const x = dot.dataset.x || '0';
+          crosshair.setAttribute('x1', x);
+          crosshair.setAttribute('x2', x);
+          crosshair.setAttribute('visibility', 'visible');
+        }
+        if (readout) {
+          readout.textContent = '';
+          const span = document.createElement('span');
+          span.className = 'viz-readout-bucket';
+          span.textContent = dot.dataset.detail || '';
+          readout.appendChild(span);
+        }
+      };
+      const clearDetail = () => {
+        if (crosshair) crosshair.setAttribute('visibility', 'hidden');
+        if (readout) {
+          readout.textContent = '';
+          const hint = document.createElement('span');
+          hint.className = 'viz-readout-hint';
+          hint.textContent = defaultHint;
+          readout.appendChild(hint);
+        }
+      };
+      dots.forEach((dot) => {
+        dot.addEventListener('mouseenter', () => showDetail(dot));
+        dot.addEventListener('focus', () => showDetail(dot));
+        dot.addEventListener('click', () => showDetail(dot));
+      });
+      if (svg) {
+        svg.addEventListener('mouseleave', clearDetail);
+        svg.addEventListener('focusout', (ev) => {
+          if (!svg.contains(ev.relatedTarget)) clearDetail();
+        });
+      }
     });
 
     // 2. 24-hour rhythm interactive histogram

@@ -2531,11 +2531,37 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"insightBar":            insightBarPercent,
 		"insightCoverage":       insightCoverage,
 		"insightRecapLabel":     insightRecapLabel,
-		"renderReportChart":     renderReportChartHTML,
-		"renderCacheSurvival":   renderForensicCacheSurvivalHTML,
-		"renderContextGrowth":   renderForensicContextGrowthHTML,
+		"renderReportChart":       renderReportChartHTML,
+		"renderCacheSurvival":     renderForensicCacheSurvivalHTML,
+		"renderContextGrowth":     renderForensicContextGrowthHTML,
+		"renderRateLimitTimeline": renderRateLimitTimelineHTML,
 		"hasCacheSurvival": func(f *database.InsightsForensics) bool {
 			return f != nil && (len(f.CacheSurvival.ByProvider) > 0 || len(f.CacheSurvival.Overall) > 0)
+		},
+		"hasRateLimits": func(f *database.InsightsForensics) bool {
+			return f != nil && f.RateLimits != nil && (len(f.RateLimits.Providers) > 0 || len(f.RateLimits.ModelBurn) > 0)
+		},
+		"maxModelBurnPct": func(rows []database.ModelQuotaBurnRow) float64 {
+			maxVal := 0.0
+			for _, row := range rows {
+				if row.PctPerMillionTokens > maxVal {
+					maxVal = row.PctPerMillionTokens
+				}
+			}
+			return maxVal
+		},
+		"rateLimitBurnBarWidth": func(val, maxVal float64) float64 {
+			if val <= 0 || maxVal <= 0 {
+				return 3
+			}
+			pct := (val / maxVal) * 100.0
+			if pct < 4 {
+				pct = 4
+			}
+			if pct > 100 {
+				pct = 100
+			}
+			return pct
 		},
 		"hasSubscriptions": func(f *database.InsightsForensics) bool {
 			return f != nil && len(f.Subscriptions) > 0
@@ -2831,6 +2857,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /settings/subscriptions", dashboard(http.HandlerFunc(s.saveSubscription)))
 	mux.Handle("POST /settings/ai", dashboard(http.HandlerFunc(s.saveInsightsAI)))
 	mux.Handle("POST /api/v1/events/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingest)))
+	mux.Handle("POST /api/v1/ratelimits/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingestRateLimits)))
 	mux.Handle("POST /api/v1/agents/heartbeat", s.withDeadline(s.config.HeartbeatTimeout, http.HandlerFunc(s.heartbeat)))
 	mux.Handle("GET /api/v1/machines", dashboard(http.HandlerFunc(s.machines)))
 	mux.Handle("GET /api/v1/quotas", dashboard(http.HandlerFunc(s.quotasAPI)))
@@ -2948,6 +2975,10 @@ type batchRequest struct {
 	Events []usage.Event `json:"events"`
 }
 
+type rateLimitBatchRequest struct {
+	Samples []usage.RateLimitSample `json:"samples"`
+}
+
 type heartbeatAdapter struct {
 	ID      string `json:"id"`
 	Version string `json:"version"`
@@ -3048,6 +3079,45 @@ func (s *Server) rejectIngest(w http.ResponseWriter, status int, message string,
 	s.metrics.ingestRejected.Add(uint64(count))
 	s.logger.Warn("ingest_rejected", "rejected", count)
 	writeJSON(w, status, map[string]string{"error": message})
+}
+
+func (s *Server) ingestRateLimits(w http.ResponseWriter, r *http.Request) {
+	if !s.ingestAuthorized(r) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid ingest token"})
+		return
+	}
+	var request rateLimitBatchRequest
+	if err := decodeJSONBody(w, r, maxDecompressedBodyBytes, &request); err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, errBodyTooLarge) || errors.Is(err, errBodyRead) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		writeJSON(w, status, map[string]string{"error": "invalid or oversized rate limit batch"})
+		return
+	}
+	if len(request.Samples) == 0 || len(request.Samples) > usage.MaxRateLimitBatch {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "rate limit batch count is outside the permitted range"})
+		return
+	}
+	for index, sample := range request.Samples {
+		if err := sample.Validate(); err != nil {
+			// Never echo offending payload fields back to remote callers.
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("sample %d is invalid", index+1)})
+			return
+		}
+	}
+	started := time.Now()
+	result, err := s.store.IngestRateLimits(r.Context(), request.Samples)
+	s.metrics.observeDB(started)
+	if err != nil {
+		s.logger.Error("ratelimit_ingest_failed")
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not persist rate limit batch"})
+		return
+	}
+	if result.Accepted > 0 {
+		s.dropInsightsCache()
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {

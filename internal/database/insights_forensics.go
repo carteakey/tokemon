@@ -26,6 +26,7 @@ type InsightsForensics struct {
 	ModelEconomics         []ModelEconomicRow    `json:"model_economics,omitempty"`
 	SessionArchetypes      []SessionArchetypeRow `json:"session_archetypes,omitempty"`
 	ModelSwitches          ModelSwitchSummary    `json:"model_switches"`
+	RateLimits             *RateLimitForensics   `json:"rate_limits,omitempty"`
 }
 
 // CacheSurvivalReport tracks prompt cache hit rate across inter-turn idle gaps
@@ -651,6 +652,7 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		modelEcons         = make(map[string]*modelEconAccum)
 		archetypes         [4]archetypeAccum
 		rateCache          = make(map[string]forensicCacheRates)
+		usageByProv        = make(map[string][]forensicUsageSlice)
 		totalWindowTokens  int64
 		totalColdMisses    int64
 		shortGapColdMisses int64
@@ -745,6 +747,17 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			}
 			if maxObserved.IsZero() || parsedAt.After(maxObserved) {
 				maxObserved = parsedAt
+			}
+			if normProv == "openai" || normProv == "anthropic" {
+				usageByProv[normProv] = append(usageByProv[normProv], forensicUsageSlice{
+					ts:         parsedAt.UTC(),
+					provider:   normProv,
+					accountKey: strings.TrimSpace(accountKey),
+					model:      model,
+					tokens:     total.Int64,
+					cost:       cost.Float64,
+					hasCost:    cost.Valid,
+				})
 			}
 		}
 
@@ -1615,6 +1628,8 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		})
 	}
 
+	rateLimits := s.computeRateLimitForensics(ctx, query, start, end, loc, usageByProv)
+
 	// Ensure unused import guard stays clean if catalog evolves.
 	var _ = catalog.SchemaVersion
 
@@ -1630,5 +1645,6 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		ModelEconomics:         modelList,
 		SessionArchetypes:      archetypeRows,
 		ModelSwitches:          switches,
+		RateLimits:             rateLimits,
 	}, nil
 }

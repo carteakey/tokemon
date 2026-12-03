@@ -27,6 +27,7 @@ import (
 	"github.com/tokemon/tokemon/internal/adapters"
 	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/adapters/builtin"
+	"github.com/tokemon/tokemon/internal/adapters/ratelimits"
 	localagent "github.com/tokemon/tokemon/internal/agent"
 	"github.com/tokemon/tokemon/internal/api"
 	"github.com/tokemon/tokemon/internal/art"
@@ -700,6 +701,7 @@ func runAgent(args []string) error {
 		cachedDetectedAt = time.Now()
 		return cachedDetected
 	}
+	rlCollector := ratelimits.NewCollector(*home)
 	pass := func(ctx context.Context) error {
 		if err := client.Health(ctx); err != nil {
 			return fmt.Errorf("hub health check: %w", err)
@@ -784,6 +786,17 @@ func runAgent(args []string) error {
 			// Heartbeats are diagnostic and must never prevent a successful data
 			// upload or advance/rollback local cursor state.
 			slog.Default().Warn("heartbeat_error")
+		}
+		if rlSamples, rlSigs, rlErr := rlCollector.Collect(ctx, *machineID); rlErr != nil {
+			slog.Default().Warn("ratelimit_collect_error")
+		} else if len(rlSamples) > 0 {
+			if _, upErr := client.IngestRateLimits(ctx, rlSamples); upErr != nil {
+				slog.Default().Warn("ratelimit_upload_error")
+			} else {
+				rlCollector.Commit(rlSigs)
+			}
+		} else if len(rlSigs) > 0 {
+			rlCollector.Commit(rlSigs)
 		}
 		pending, err := stateStore.Pending(ctx, *machineID, events)
 		if err != nil {

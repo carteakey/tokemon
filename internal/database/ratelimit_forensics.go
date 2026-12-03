@@ -1,0 +1,845 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"math"
+	"sort"
+	"strings"
+	"time"
+)
+
+// RateLimitForensics summarizes provider-reported rolling quota telemetry
+// (Codex continuous 5h/7d percentages and Claude Code 5h/weekly hit boundaries)
+// paired with Tokemon's API-equivalent cost and token logs.
+type RateLimitForensics struct {
+	Providers   []ProviderLimitSummary `json:"providers,omitempty"`
+	Windows     []LimitWindowPoint     `json:"windows,omitempty"`
+	ModelBurn   []ModelQuotaBurnRow    `json:"model_burn,omitempty"`
+	TotalHits5h int                    `json:"total_hits_5h"`
+	TotalHits7d int                    `json:"total_hits_7d"`
+	WindowCount int                    `json:"window_count"`
+}
+
+// ProviderLimitSummary aggregates rolling 5-hour allowance, 5h-to-weekly burn
+// share, and hit counts for one provider.
+type ProviderLimitSummary struct {
+	Provider            string  `json:"provider"`
+	PlanType            string  `json:"plan_type,omitempty"`
+	ObservedWindows     int     `json:"observed_windows"`
+	Hits5h              int     `json:"hits_5h"`
+	HitsWeekly          int     `json:"hits_weekly"`
+	Median5hAPIUSD      float64 `json:"median_5h_api_usd,omitempty"`
+	Has5hAPIUSD         bool    `json:"has_5h_api_usd,omitempty"`
+	Median5hTokens      int64   `json:"median_5h_tokens,omitempty"`
+	WeeklySharePer5hPct float64 `json:"weekly_share_per_5h_pct,omitempty"`
+	HasWeeklyShare      bool    `json:"has_weekly_share,omitempty"`
+	BurstsPerWeek       float64 `json:"bursts_per_week,omitempty"`
+	MedianWeeklyAPIUSD  float64 `json:"median_weekly_api_usd,omitempty"`
+	HasWeeklyAPIUSD     bool    `json:"has_weekly_api_usd,omitempty"`
+	Basis               string  `json:"basis"`
+}
+
+// LimitWindowPoint represents one observed 5-hour quota window plotted
+// chronologically on the 5-hour API-equivalent allowance timeline.
+type LimitWindowPoint struct {
+	Timestamp        time.Time `json:"-"`
+	Date             string    `json:"date"`
+	Label            string    `json:"label"`
+	Provider         string    `json:"provider"`
+	PlanType         string    `json:"plan_type,omitempty"`
+	PrimaryModel     string    `json:"primary_model,omitempty"`
+	DeltaPrimaryPct  float64   `json:"delta_primary_pct"`
+	EndPrimaryPct    float64   `json:"end_primary_pct"`
+	DeltaWeeklyPct   float64   `json:"delta_weekly_pct,omitempty"`
+	WeeklySharePct   float64   `json:"weekly_share_pct,omitempty"`
+	HasWeeklyShare   bool      `json:"has_weekly_share,omitempty"`
+	ObservedTokens      int64     `json:"observed_tokens"`
+	ImpliedFull5hTokens int64     `json:"implied_full_5h_tokens"`
+	ObservedAPIUSD      float64   `json:"observed_api_usd"`
+	ImpliedFull5hUSD    float64   `json:"implied_full_5h_usd"`
+	HasAPIUSD        bool      `json:"has_api_usd"`
+	IsFullHit        bool      `json:"is_full_hit"`
+}
+
+// ModelQuotaBurnRow quantifies how much of a 5-hour quota window one model
+// consumes per 1M tokens and per $1 of API-equivalent spend.
+type ModelQuotaBurnRow struct {
+	Provider            string  `json:"provider"`
+	Model               string  `json:"model"`
+	PctPerMillionTokens float64 `json:"pct_per_million_tokens"`
+	TokensPerFull5h     int64   `json:"tokens_per_full_5h"`
+	PctPerAPIUSD        float64 `json:"pct_per_api_usd,omitempty"`
+	APIUSDPerFull5h     float64 `json:"api_usd_per_full_5h,omitempty"`
+	HasAPIUSD           bool    `json:"has_api_usd,omitempty"`
+	RelativeBurn        float64 `json:"relative_burn"`
+	ObservedDeltaPct    float64 `json:"observed_delta_pct"`
+	ObservedTokens      int64   `json:"observed_tokens"`
+	WindowCount         int     `json:"window_count"`
+	Basis               string  `json:"basis"`
+}
+
+type forensicUsageSlice struct {
+	ts         time.Time
+	provider   string
+	accountKey string
+	model      string
+	tokens     int64
+	cost       float64
+	hasCost    bool
+}
+
+type rateLimitRow struct {
+	observedAt     time.Time
+	machineID      string
+	provider       string
+	accountKey     string
+	tool           string
+	model          string
+	limitID        string
+	planType       string
+	pWin           int
+	pPct           sql.NullFloat64
+	pResets        sql.NullInt64
+	sWin           int
+	sPct           sql.NullFloat64
+	sResets        sql.NullInt64
+	isHit          bool
+	hitWindow      string
+	source         string
+}
+
+func (s *Store) computeRateLimitForensics(
+	ctx context.Context,
+	query AnalyticsQuery,
+	start, end time.Time,
+	loc *time.Location,
+	usageByProvider map[string][]forensicUsageSlice,
+) *RateLimitForensics {
+	where := []string{"1=1"}
+	var args []any
+	if !start.IsZero() {
+		where = append(where, "observed_at >= ?")
+		args = append(args, start.UTC().Format(time.RFC3339Nano))
+	}
+	if !end.IsZero() {
+		where = append(where, "observed_at < ?")
+		args = append(args, end.UTC().Format(time.RFC3339Nano))
+	}
+	if m := strings.TrimSpace(query.Machine); m != "" {
+		where = append(where, "machine_id = ?")
+		args = append(args, m)
+	}
+	if p := normalizeForensicProvider(query.Provider); p != "" {
+		where = append(where, "provider = ?")
+		args = append(args, p)
+	}
+	if tl := strings.ToLower(strings.TrimSpace(query.Tool)); tl != "" {
+		where = append(where, "tool = ?")
+		args = append(args, tl)
+	}
+
+	rows, err := s.readHandle().QueryContext(ctx, `SELECT
+observed_at, machine_id, provider, account_key, tool, model, limit_id, plan_type,
+primary_window_minutes, primary_used_percent, primary_resets_at,
+secondary_window_minutes, secondary_used_percent, secondary_resets_at,
+is_hit, hit_window, source
+FROM rate_limit_samples
+WHERE `+strings.Join(where, " AND ")+`
+ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var samples []rateLimitRow
+	for rows.Next() {
+		var r rateLimitRow
+		var obsRaw string
+		var hitInt int
+		if err := rows.Scan(
+			&obsRaw, &r.machineID, &r.provider, &r.accountKey, &r.tool, &r.model, &r.limitID, &r.planType,
+			&r.pWin, &r.pPct, &r.pResets,
+			&r.sWin, &r.sPct, &r.sResets,
+			&hitInt, &r.hitWindow, &r.source,
+		); err != nil {
+			return nil
+		}
+		ts, err := timeParse(obsRaw)
+		if err != nil {
+			continue
+		}
+		r.observedAt = ts.UTC()
+		r.provider = normalizeForensicProvider(r.provider)
+		r.isHit = hitInt != 0
+		samples = append(samples, r)
+	}
+	if len(samples) == 0 || rows.Err() != nil {
+		return nil
+	}
+
+	// Ensure per-provider usage slices are sorted chronologically for O(log N) range queries.
+	for _, list := range usageByProvider {
+		sort.Slice(list, func(i, j int) bool { return list[i].ts.Before(list[j].ts) })
+	}
+
+	querySpanUsage := func(provider, accountKey string, from, to time.Time) (int64, float64, bool, map[string]int64, map[string]float64) {
+		if (!start.IsZero() && from.Before(start)) || strings.TrimSpace(query.Model) != "" {
+			return s.queryUsageSpanSQL(ctx, provider, accountKey, from, to)
+		}
+		list := usageByProvider[provider]
+		if len(list) == 0 {
+			return 0, 0, false, nil, nil
+		}
+		idx := sort.Search(len(list), func(i int) bool { return !list[i].ts.Before(from) })
+		var tokens int64
+		var cost float64
+		hasCost := false
+		modelTok := make(map[string]int64)
+		modelCost := make(map[string]float64)
+		for i := idx; i < len(list); i++ {
+			ev := list[i]
+			if ev.ts.After(to) {
+				break
+			}
+			if accountKey != "" && ev.accountKey != "" && !strings.EqualFold(ev.accountKey, accountKey) {
+				continue
+			}
+			tokens += ev.tokens
+			if ev.model != "" {
+				modelTok[ev.model] += ev.tokens
+			}
+			if ev.hasCost {
+				cost += ev.cost
+				hasCost = true
+				if ev.model != "" {
+					modelCost[ev.model] += ev.cost
+				}
+			}
+		}
+		return tokens, cost, hasCost, modelTok, modelCost
+	}
+
+	type modelBurnAccum struct {
+		provider string
+		model    string
+		deltaPct float64
+		tokens   int64
+		costUSD  float64
+		hasCost  bool
+		windows  int
+		basis    string
+	}
+	modelBurns := make(map[string]*modelBurnAccum)
+	addModelBurn := func(provider, model string, deltaPct float64, tokens int64, cost float64, hasCost bool, basis string) {
+		if model == "" || model == "unknown" || strings.HasPrefix(model, "<") || deltaPct <= 0 || tokens <= 0 {
+			return
+		}
+		key := provider + "\x1f" + model
+		mb := modelBurns[key]
+		if mb == nil {
+			mb = &modelBurnAccum{provider: provider, model: model, basis: basis}
+			modelBurns[key] = mb
+		}
+		mb.deltaPct += deltaPct
+		mb.tokens += tokens
+		if hasCost && cost > 0 {
+			mb.costUSD += cost
+			mb.hasCost = true
+		}
+		mb.windows++
+	}
+
+	type provSummaryAccum struct {
+		provider        string
+		planType        string
+		observedWindows int
+		hits5h          int
+		hitsWeekly      int
+		api5hVals       []float64
+		tok5hVals       []int64
+		weeklyShares    []float64
+		weeklyAPIVals   []float64
+		basis           string
+	}
+	provSummaries := make(map[string]*provSummaryAccum)
+	ensureProv := func(prov, basis string) *provSummaryAccum {
+		ps := provSummaries[prov]
+		if ps == nil {
+			ps = &provSummaryAccum{provider: prov, basis: basis}
+			provSummaries[prov] = ps
+		}
+		return ps
+	}
+
+	var windows []LimitWindowPoint
+
+	// --- A. Continuous rolling telemetry (Codex / OpenAI) ---
+	type codexCluster struct {
+		provider   string
+		accountKey string
+		limitID    string
+		planType   string
+		anchor     int64
+		samples    []rateLimitRow
+	}
+	var codexSamples []rateLimitRow
+	var claudeSamples []rateLimitRow
+	for _, r := range samples {
+		if r.source == "claude-transcript" || (r.provider == "anthropic" && r.isHit) {
+			claudeSamples = append(claudeSamples, r)
+		} else if r.pWin >= 60 && r.pWin < 7*1440 && r.pPct.Valid && r.pResets.Valid && r.pResets.Int64 > 0 {
+			codexSamples = append(codexSamples, r)
+		}
+	}
+
+	if len(codexSamples) > 0 {
+		// Group by (provider, accountKey, limitID) and cluster primary_resets_at within 120s.
+		sort.Slice(codexSamples, func(i, j int) bool {
+			if codexSamples[i].provider != codexSamples[j].provider {
+				return codexSamples[i].provider < codexSamples[j].provider
+			}
+			if codexSamples[i].accountKey != codexSamples[j].accountKey {
+				return codexSamples[i].accountKey < codexSamples[j].accountKey
+			}
+			if codexSamples[i].limitID != codexSamples[j].limitID {
+				return codexSamples[i].limitID < codexSamples[j].limitID
+			}
+			if codexSamples[i].pResets.Int64 != codexSamples[j].pResets.Int64 {
+				return codexSamples[i].pResets.Int64 < codexSamples[j].pResets.Int64
+			}
+			return codexSamples[i].observedAt.Before(codexSamples[j].observedAt)
+		})
+
+		var clusters []*codexCluster
+		for _, r := range codexSamples {
+			if len(clusters) > 0 {
+				last := clusters[len(clusters)-1]
+				if last.provider == r.provider && last.accountKey == r.accountKey && last.limitID == r.limitID && absInt64(r.pResets.Int64-last.anchor) <= 120 {
+					last.samples = append(last.samples, r)
+					if last.planType == "" && r.planType != "" {
+						last.planType = r.planType
+					}
+					continue
+				}
+			}
+			clusters = append(clusters, &codexCluster{
+				provider:   r.provider,
+				accountKey: r.accountKey,
+				limitID:    r.limitID,
+				planType:   r.planType,
+				anchor:     r.pResets.Int64,
+				samples:    []rateLimitRow{r},
+			})
+		}
+
+		// Track distinct weekly hits by clustered secondary_resets_at.
+		weeklyHitClusters := make(map[string][]int64)
+		for _, cl := range clusters {
+			sort.Slice(cl.samples, func(i, j int) bool { return cl.samples[i].observedAt.Before(cl.samples[j].observedAt) })
+			ps := ensureProv(cl.provider, "Continuous 5h & weekly % telemetry")
+			if cl.planType != "" {
+				ps.planType = cl.planType
+			}
+
+			firstObs := cl.samples[0].observedAt
+			lastObs := cl.samples[len(cl.samples)-1].observedAt
+			pMin, pMax := 999.0, -1.0
+			sMin, sMax := 999.0, -1.0
+			var sAnchor int64
+			sameWeekly := true
+			hasHit5h := false
+			for _, smp := range cl.samples {
+				if smp.pPct.Valid {
+					if smp.pPct.Float64 < pMin {
+						pMin = smp.pPct.Float64
+					}
+					if smp.pPct.Float64 > pMax {
+						pMax = smp.pPct.Float64
+					}
+					if smp.pPct.Float64 >= 99.0 || (smp.isHit && smp.hitWindow == "5h") {
+						hasHit5h = true
+					}
+				}
+				if smp.sPct.Valid && smp.sWin >= 7*1440 && smp.sResets.Valid && smp.sResets.Int64 > 0 {
+					if sAnchor == 0 {
+						sAnchor = smp.sResets.Int64
+					} else if absInt64(smp.sResets.Int64-sAnchor) > 180 {
+						sameWeekly = false
+					}
+					if smp.sPct.Float64 < sMin {
+						sMin = smp.sPct.Float64
+					}
+					if smp.sPct.Float64 > sMax {
+						sMax = smp.sPct.Float64
+					}
+					if smp.sPct.Float64 >= 99.0 || (smp.isHit && smp.hitWindow == "weekly") {
+						addUniqueResetCluster(weeklyHitClusters, cl.provider, smp.sResets.Int64, 180)
+					}
+				}
+			}
+
+			if hasHit5h {
+				ps.hits5h++
+			}
+			deltaP := pMax - pMin
+			deltaS := 0.0
+			if sameWeekly && sAnchor > 0 && sMax >= sMin {
+				deltaS = sMax - sMin
+			}
+
+			// Determine the matching usage span and effective % consumed in that span.
+			winStart := time.Unix(cl.anchor, 0).UTC().Add(-time.Duration(cl.samples[0].pWin) * time.Minute)
+			var spanFrom time.Time
+			var effectivePct float64
+			if pMin <= 10.0 && pMax >= 10.0 {
+				// Window started cleanly near 0%: all events from window start through lastObs explain pMax%.
+				spanFrom = winStart.Add(-5 * time.Second)
+				effectivePct = pMax
+			} else if deltaP >= 10.0 {
+				// Partial mid-window observation: events after firstObs explain deltaP%.
+				spanFrom = firstObs.Add(time.Second)
+				effectivePct = deltaP
+			} else if hasHit5h && pMax >= 99.0 {
+				// Single-point or tail-only 5h hit boundary: reconstruct full 5h window.
+				spanFrom = winStart.Add(-5 * time.Second)
+				effectivePct = pMax
+			}
+			spanTo := lastObs.Add(90 * time.Second)
+
+			if effectivePct >= 10.0 {
+				winTok, winCost, hasCost, modelTok, modelCost := querySpanUsage(cl.provider, cl.accountKey, spanFrom, spanTo)
+				primaryModel, topTokShare := dominantModel(modelTok, winTok)
+
+				var weeklyShare float64
+				hasWeeklyShare := false
+				if deltaP >= 15.0 && sameWeekly && deltaS > 0 {
+					weeklyShare = (deltaS / deltaP) * 100.0
+					if weeklyShare > 0 && weeklyShare <= 100.0 {
+						hasWeeklyShare = true
+						ps.weeklyShares = append(ps.weeklyShares, weeklyShare)
+					}
+				}
+
+				if winTok > 0 {
+					ps.observedWindows++
+					impliedTok := int64(math.Round(float64(winTok) / (effectivePct / 100.0)))
+					ps.tok5hVals = append(ps.tok5hVals, impliedTok)
+
+					impliedUSD := 0.0
+					if hasCost && winCost > 0 {
+						impliedUSD = winCost / (effectivePct / 100.0)
+						ps.api5hVals = append(ps.api5hVals, impliedUSD)
+					}
+					// Only add to the timeline when we have >=15% signal (or a full hit) so 1% rounding jitter stays small.
+					if effectivePct >= 15.0 || hasHit5h {
+						obsLocal := lastObs.In(loc)
+						windows = append(windows, LimitWindowPoint{
+							Timestamp:        lastObs,
+							Date:             obsLocal.Format("2006-01-02"),
+							Label:            obsLocal.Format("Jan 2 · 15:04"),
+							Provider:         cl.provider,
+							PlanType:         cl.planType,
+							PrimaryModel:     primaryModel,
+							DeltaPrimaryPct:  effectivePct,
+							EndPrimaryPct:    pMax,
+							DeltaWeeklyPct:   deltaS,
+							WeeklySharePct:   weeklyShare,
+							HasWeeklyShare:   hasWeeklyShare,
+							ObservedTokens:      winTok,
+							ImpliedFull5hTokens: impliedTok,
+							ObservedAPIUSD:      winCost,
+							ImpliedFull5hUSD:    impliedUSD,
+							HasAPIUSD:        hasCost && winCost > 0,
+							IsFullHit:        hasHit5h,
+						})
+					}
+
+					// Pure single-model 5h window attribution (>=85% of tokens from one model).
+					if primaryModel != "" && topTokShare >= 0.85 {
+						mCost := modelCost[primaryModel]
+						addModelBurn(cl.provider, primaryModel, effectivePct*topTokShare, modelTok[primaryModel], mCost, mCost > 0, "Single-model 5h windows")
+					} else {
+						// For mixed-model windows, look at contiguous single-model sample segments.
+						segStart := 0
+						for i := 1; i < len(cl.samples); i++ {
+							sameModel := cl.samples[i].model != "" && cl.samples[i].model == cl.samples[segStart].model
+							isLast := i == len(cl.samples)-1
+							if !sameModel || isLast {
+								endIdx := i - 1
+								if sameModel && isLast {
+									endIdx = i
+								}
+								if endIdx > segStart && cl.samples[segStart].model != "" && cl.samples[segStart].pPct.Valid && cl.samples[endIdx].pPct.Valid {
+									segDP := cl.samples[endIdx].pPct.Float64 - cl.samples[segStart].pPct.Float64
+									if segDP >= 3.0 {
+										sTok, _, sHasCost, sModTok, sModCost := querySpanUsage(cl.provider, cl.accountKey, cl.samples[segStart].observedAt.Add(time.Second), cl.samples[endIdx].observedAt.Add(30*time.Second))
+										dom, share := dominantModel(sModTok, sTok)
+										if dom != "" && share >= 0.85 {
+											mc := sModCost[dom]
+											addModelBurn(cl.provider, dom, segDP*share, sModTok[dom], mc, sHasCost && mc > 0, "Single-model segments")
+										}
+									}
+								}
+								segStart = i
+							}
+						}
+					}
+				}
+			}
+		}
+		for prov, resets := range weeklyHitClusters {
+			if ps := provSummaries[prov]; ps != nil {
+				ps.hitsWeekly += len(resets)
+			}
+		}
+	}
+
+	// --- B. Hit-boundary reconstruction (Claude Code / Anthropic) ---
+	if len(claudeSamples) > 0 {
+		// Deduplicate clustered 5h and weekly hits across machines for the same account+reset.
+		type claudeHit struct {
+			sample rateLimitRow
+			reset  int64
+		}
+		var hits5h []claudeHit
+		var hits7d []claudeHit
+		for _, r := range claudeSamples {
+			if r.hitWindow == "5h" && r.pResets.Valid && r.pResets.Int64 > 0 {
+				merged := false
+				for i := range hits5h {
+					if hits5h[i].sample.accountKey == r.accountKey && absInt64(hits5h[i].reset-r.pResets.Int64) <= 180 {
+						if r.observedAt.Before(hits5h[i].sample.observedAt) {
+							hits5h[i].sample = r
+						}
+						merged = true
+						break
+					}
+				}
+				if !merged {
+					hits5h = append(hits5h, claudeHit{sample: r, reset: r.pResets.Int64})
+				}
+			} else if r.hitWindow == "weekly" && r.sResets.Valid && r.sResets.Int64 > 0 {
+				merged := false
+				for i := range hits7d {
+					if hits7d[i].sample.accountKey == r.accountKey && absInt64(hits7d[i].reset-r.sResets.Int64) <= 600 {
+						if r.observedAt.Before(hits7d[i].sample.observedAt) {
+							hits7d[i].sample = r
+						}
+						merged = true
+						break
+					}
+				}
+				if !merged {
+					hits7d = append(hits7d, claudeHit{sample: r, reset: r.sResets.Int64})
+				}
+			}
+		}
+
+		if len(hits5h) > 0 || len(hits7d) > 0 {
+			ps := ensureProv("anthropic", "Reconstructed from limit-hit boundaries")
+			for _, h := range hits5h {
+				ps.hits5h++
+				winStart := time.Unix(h.reset, 0).UTC().Add(-5 * time.Hour)
+				winEnd := h.sample.observedAt.Add(30 * time.Second)
+				if winEnd.Before(winStart) {
+					continue
+				}
+				winTok, winCost, hasCost, modelTok, modelCost := querySpanUsage("anthropic", h.sample.accountKey, winStart, winEnd)
+				if winTok <= 0 {
+					continue
+				}
+				ps.observedWindows++
+				ps.tok5hVals = append(ps.tok5hVals, winTok)
+				if hasCost && winCost > 0 {
+					ps.api5hVals = append(ps.api5hVals, winCost)
+				}
+				domModel, domTokShare := dominantModel(modelTok, winTok)
+				if hasCost && winCost > 0 {
+					if cm, cs := dominantModelFloat(modelCost, winCost); cm != "" && cs >= 0.80 {
+						domModel = cm
+						domTokShare = cs
+					}
+				}
+				obsLocal := h.sample.observedAt.In(loc)
+				windows = append(windows, LimitWindowPoint{
+					Timestamp:        h.sample.observedAt,
+					Date:             obsLocal.Format("2006-01-02"),
+					Label:            obsLocal.Format("Jan 2 · 15:04"),
+					Provider:         "anthropic",
+					PrimaryModel:     domModel,
+					DeltaPrimaryPct:  100.0,
+					EndPrimaryPct:    100.0,
+					ObservedTokens:      winTok,
+					ImpliedFull5hTokens: winTok,
+					ObservedAPIUSD:      winCost,
+					ImpliedFull5hUSD:    winCost,
+					HasAPIUSD:        hasCost && winCost > 0,
+					IsFullHit:        true,
+				})
+				if domModel != "" && domTokShare >= 0.80 && modelTok[domModel] > 0 {
+					mc := modelCost[domModel]
+					addModelBurn("anthropic", domModel, 100.0*domTokShare, modelTok[domModel], mc, hasCost && mc > 0, "Dominant-model 5h hits")
+				}
+			}
+			for _, h := range hits7d {
+				ps.hitsWeekly++
+				winStart := time.Unix(h.reset, 0).UTC().Add(-7 * 24 * time.Hour)
+				winEnd := h.sample.observedAt.Add(30 * time.Second)
+				if winEnd.Before(winStart) {
+					continue
+				}
+				_, winCost, hasCost, _, _ := querySpanUsage("anthropic", h.sample.accountKey, winStart, winEnd)
+				if hasCost && winCost > 0 {
+					ps.weeklyAPIVals = append(ps.weeklyAPIVals, winCost)
+				}
+			}
+		}
+	}
+
+	if len(provSummaries) == 0 {
+		return nil
+	}
+
+	// Finalize ProviderLimitSummary list.
+	providers := make([]ProviderLimitSummary, 0, len(provSummaries))
+	totalHits5h := 0
+	totalHits7d := 0
+	for _, ps := range provSummaries {
+		totalHits5h += ps.hits5h
+		totalHits7d += ps.hitsWeekly
+		summary := ProviderLimitSummary{
+			Provider:        ps.provider,
+			PlanType:        ps.planType,
+			ObservedWindows: ps.observedWindows,
+			Hits5h:          ps.hits5h,
+			HitsWeekly:      ps.hitsWeekly,
+			Basis:           ps.basis,
+		}
+		if len(ps.api5hVals) > 0 {
+			summary.Median5hAPIUSD = medianFloat64(ps.api5hVals)
+			summary.Has5hAPIUSD = true
+		}
+		if len(ps.tok5hVals) > 0 {
+			summary.Median5hTokens = medianInt64(ps.tok5hVals)
+		}
+		if len(ps.weeklyAPIVals) > 0 {
+			summary.MedianWeeklyAPIUSD = medianFloat64(ps.weeklyAPIVals)
+			summary.HasWeeklyAPIUSD = true
+		}
+		if len(ps.weeklyShares) > 0 {
+			summary.WeeklySharePer5hPct = medianFloat64(ps.weeklyShares)
+			summary.HasWeeklyShare = true
+			if summary.WeeklySharePer5hPct > 0 {
+				summary.BurstsPerWeek = 100.0 / summary.WeeklySharePer5hPct
+			}
+		} else if summary.Has5hAPIUSD && summary.HasWeeklyAPIUSD && summary.MedianWeeklyAPIUSD > 0 {
+			ratio := (summary.Median5hAPIUSD / summary.MedianWeeklyAPIUSD) * 100.0
+			if ratio > 0 && ratio <= 100.0 {
+				summary.WeeklySharePer5hPct = ratio
+				summary.HasWeeklyShare = true
+				summary.BurstsPerWeek = 100.0 / ratio
+			}
+		}
+		providers = append(providers, summary)
+	}
+	sort.Slice(providers, func(i, j int) bool {
+		if providers[i].ObservedWindows != providers[j].ObservedWindows {
+			return providers[i].ObservedWindows > providers[j].ObservedWindows
+		}
+		return providers[i].Provider < providers[j].Provider
+	})
+
+	sort.Slice(windows, func(i, j int) bool {
+		if !windows[i].Timestamp.Equal(windows[j].Timestamp) {
+			return windows[i].Timestamp.Before(windows[j].Timestamp)
+		}
+		return windows[i].Provider < windows[j].Provider
+	})
+
+	// Finalize ModelQuotaBurnRow list and compute relative burn per provider.
+	modelFilter := strings.ToLower(strings.TrimSpace(query.Model))
+	minPctPerMByProv := make(map[string]float64)
+	rawModels := make([]ModelQuotaBurnRow, 0, len(modelBurns))
+	for _, mb := range modelBurns {
+		if mb.deltaPct < 3.0 || mb.tokens <= 0 {
+			continue
+		}
+		if modelFilter != "" && !strings.EqualFold(mb.model, modelFilter) {
+			continue
+		}
+		pctPerM := mb.deltaPct / (float64(mb.tokens) / 1_000_000.0)
+		tokFull := int64(math.Round(float64(mb.tokens) / (mb.deltaPct / 100.0)))
+		row := ModelQuotaBurnRow{
+			Provider:            mb.provider,
+			Model:               mb.model,
+			PctPerMillionTokens: pctPerM,
+			TokensPerFull5h:     tokFull,
+			ObservedDeltaPct:    mb.deltaPct,
+			ObservedTokens:      mb.tokens,
+			WindowCount:         mb.windows,
+			Basis:               mb.basis,
+		}
+		if mb.hasCost && mb.costUSD > 0 {
+			row.PctPerAPIUSD = mb.deltaPct / mb.costUSD
+			row.APIUSDPerFull5h = mb.costUSD / (mb.deltaPct / 100.0)
+			row.HasAPIUSD = true
+		}
+		if curMin, ok := minPctPerMByProv[mb.provider]; !ok || pctPerM < curMin {
+			minPctPerMByProv[mb.provider] = pctPerM
+		}
+		rawModels = append(rawModels, row)
+	}
+	for i := range rawModels {
+		base := minPctPerMByProv[rawModels[i].Provider]
+		if base > 0 {
+			rawModels[i].RelativeBurn = rawModels[i].PctPerMillionTokens / base
+		} else {
+			rawModels[i].RelativeBurn = 1.0
+		}
+	}
+	sort.Slice(rawModels, func(i, j int) bool {
+		if rawModels[i].Provider != rawModels[j].Provider {
+			return rawModels[i].Provider < rawModels[j].Provider
+		}
+		if rawModels[i].PctPerMillionTokens != rawModels[j].PctPerMillionTokens {
+			return rawModels[i].PctPerMillionTokens > rawModels[j].PctPerMillionTokens
+		}
+		return rawModels[i].Model < rawModels[j].Model
+	})
+	if len(rawModels) > 12 {
+		rawModels = rawModels[:12]
+	}
+
+	if len(windows) == 0 && len(rawModels) == 0 && totalHits5h == 0 && totalHits7d == 0 {
+		return nil
+	}
+	return &RateLimitForensics{
+		Providers:   providers,
+		Windows:     windows,
+		ModelBurn:   rawModels,
+		TotalHits5h: totalHits5h,
+		TotalHits7d: totalHits7d,
+		WindowCount: len(windows),
+	}
+}
+
+func (s *Store) queryUsageSpanSQL(ctx context.Context, provider, accountKey string, from, to time.Time) (int64, float64, bool, map[string]int64, map[string]float64) {
+	var provClause string
+	var args []any
+	if provider == "openai" {
+		provClause = "provider IN ('openai', 'openai-codex')"
+	} else {
+		provClause = "provider = ?"
+		args = append(args, provider)
+	}
+	args = append(args, from.UTC().Format("2006-01-02T15:04:05"), to.UTC().Format("2006-01-02T15:04:05.999999999Z"))
+	query := `SELECT COALESCE(NULLIF(canonical_model, ''), raw_model), COALESCE(account_key, ''), COALESCE(total_tokens, 0), cost
+FROM usage_events
+WHERE ` + provClause + ` AND timestamp >= ? AND timestamp <= ?`
+	rows, err := s.readHandle().QueryContext(ctx, query, args...)
+	if err != nil {
+		return 0, 0, false, nil, nil
+	}
+	defer rows.Close()
+	var tokens int64
+	var cost float64
+	hasCost := false
+	modelTok := make(map[string]int64)
+	modelCost := make(map[string]float64)
+	for rows.Next() {
+		var model, acct string
+		var tok int64
+		var c sql.NullFloat64
+		if err := rows.Scan(&model, &acct, &tok, &c); err != nil {
+			continue
+		}
+		if accountKey != "" && acct != "" && !strings.EqualFold(acct, accountKey) {
+			continue
+		}
+		tokens += tok
+		if model != "" {
+			modelTok[model] += tok
+		}
+		if c.Valid {
+			cost += c.Float64
+			hasCost = true
+			if model != "" {
+				modelCost[model] += c.Float64
+			}
+		}
+	}
+	return tokens, cost, hasCost, modelTok, modelCost
+}
+
+func dominantModel(modelTok map[string]int64, total int64) (string, float64) {
+	if total <= 0 || len(modelTok) == 0 {
+		return "", 0
+	}
+	bestModel := ""
+	var bestTok int64
+	for m, tok := range modelTok {
+		if tok > bestTok || (tok == bestTok && m < bestModel) {
+			bestModel = m
+			bestTok = tok
+		}
+	}
+	return bestModel, float64(bestTok) / float64(total)
+}
+
+func dominantModelFloat(modelCost map[string]float64, total float64) (string, float64) {
+	if total <= 0 || len(modelCost) == 0 {
+		return "", 0
+	}
+	bestModel := ""
+	bestVal := 0.0
+	for m, v := range modelCost {
+		if v > bestVal || (v == bestVal && m < bestModel) {
+			bestModel = m
+			bestVal = v
+		}
+	}
+	return bestModel, bestVal / total
+}
+
+func addUniqueResetCluster(m map[string][]int64, provider string, resetSec, tol int64) {
+	for _, existing := range m[provider] {
+		if absInt64(existing-resetSec) <= tol {
+			return
+		}
+	}
+	m[provider] = append(m[provider], resetSec)
+}
+
+func medianFloat64(vals []float64) float64 {
+	if len(vals) == 0 {
+		return 0
+	}
+	cp := append([]float64(nil), vals...)
+	sort.Float64s(cp)
+	mid := len(cp) / 2
+	if len(cp)%2 == 1 {
+		return cp[mid]
+	}
+	return (cp[mid-1] + cp[mid]) / 2.0
+}
+
+func medianInt64(vals []int64) int64 {
+	if len(vals) == 0 {
+		return 0
+	}
+	cp := append([]int64(nil), vals...)
+	sort.Slice(cp, func(i, j int) bool { return cp[i] < cp[j] })
+	mid := len(cp) / 2
+	if len(cp)%2 == 1 {
+		return cp[mid]
+	}
+	return (cp[mid-1] + cp[mid]) / 2
+}
+
+func absInt64(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
