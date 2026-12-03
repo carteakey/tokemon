@@ -204,9 +204,10 @@ type codexRateLimits struct {
 }
 
 type codexWindowMeta struct {
-	UsedPercent   *float64 `json:"used_percent"`
-	WindowMinutes int      `json:"window_minutes"`
-	ResetsAt      *int64   `json:"resets_at"`
+	UsedPercent     *float64 `json:"used_percent"`
+	WindowMinutes   int      `json:"window_minutes"`
+	ResetsAt        *int64   `json:"resets_at"`
+	ResetsInSeconds *int64   `json:"resets_in_seconds"`
 }
 
 type codexStateKey struct {
@@ -377,6 +378,9 @@ func (c *Collector) buildCodexSample(machineID, provider, model string, obsAt ti
 		if rl.Primary.ResetsAt != nil && *rl.Primary.ResetsAt > 0 {
 			r := normalizeEpochSec(*rl.Primary.ResetsAt)
 			pRes = &r
+		} else if rl.Primary.ResetsInSeconds != nil && *rl.Primary.ResetsInSeconds > 0 {
+			r := obsAt.Unix() + *rl.Primary.ResetsInSeconds
+			pRes = &r
 		}
 	}
 	if rl.Secondary != nil && rl.Secondary.UsedPercent != nil {
@@ -385,6 +389,9 @@ func (c *Collector) buildCodexSample(machineID, provider, model string, obsAt ti
 		sWin = max(0, rl.Secondary.WindowMinutes)
 		if rl.Secondary.ResetsAt != nil && *rl.Secondary.ResetsAt > 0 {
 			r := normalizeEpochSec(*rl.Secondary.ResetsAt)
+			sRes = &r
+		} else if rl.Secondary.ResetsInSeconds != nil && *rl.Secondary.ResetsInSeconds > 0 {
+			r := obsAt.Unix() + *rl.Secondary.ResetsInSeconds
 			sRes = &r
 		}
 	}
@@ -441,7 +448,7 @@ func (c *Collector) buildCodexSample(machineID, provider, model string, obsAt ti
 
 func classifyCodexHitWindow(pWin int, pPct *float64, sWin int, sPct *float64) string {
 	windowLabel := func(mins int) string {
-		if mins >= 7*1440 {
+		if mins >= 10000 {
 			return "weekly"
 		}
 		if mins > 0 {

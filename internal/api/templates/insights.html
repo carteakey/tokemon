@@ -266,6 +266,11 @@
     .rl-swatch-dot.solid { background: var(--text); }
     .rl-swatch-dot.hollow { background: #11130f; border: 1.8px solid var(--text); }
     .rl-swatch-dash { display: inline-block; width: 12px; height: 0; border-top: 1.5px dashed var(--muted); flex: none; }
+    .rl-swatch-band { display: inline-block; width: 12px; height: 8px; border: 1px dashed rgba(155, 187, 160, .45); background: rgba(155, 187, 160, .12); border-radius: 2px; flex: none; }
+    .rl-subchart-block { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+    .rl-subchart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 4px; }
+    .rl-subchart-title { color: var(--text); font: 700 11px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
+    .rl-subchart-meta { color: var(--faint); font: 10px/1.2 var(--font-data); }
     .rl-hit-dot { cursor: pointer; }
     .rl-hit-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .rl-burn-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 132px; }
@@ -544,10 +549,18 @@
     {{if hasRateLimits $f}}
     {{$rl := $f.RateLimits}}
     {{if $rl.Providers}}
-    <article class="panel forensic-panel wide" aria-labelledby="rate-limit-allowance-title">
+    <article class="panel forensic-panel wide" aria-labelledby="rate-limit-allowance-title" data-rl-panel>
       <div class="section-head">
         <h2 class="section-title" id="rate-limit-allowance-title">5-hour &amp; weekly limit allowance</h2>
-        <span class="section-meta">API-equiv per full 5h limit &amp; weekly share</span>
+        <div class="section-head-controls">
+          {{if and $rl.Windows $rl.WeeklyWindows}}
+          <div class="mult-mode-toggle" role="group" aria-label="Allowance timeline window">
+            <button type="button" class="mult-mode-btn active" data-rl-mode="5h" aria-pressed="true">5-Hour (5h)</button>
+            <button type="button" class="mult-mode-btn" data-rl-mode="weekly" aria-pressed="false">Weekly (7d)</button>
+          </div>
+          {{end}}
+          <span class="section-meta">API-equiv allowance &amp; weekly share per 5h exhaustion</span>
+        </div>
       </div>
       <div class="forensic-body">
         <div class="rl-provider-grid">
@@ -559,7 +572,7 @@
                 <span class="rl-provider-name">{{providerLabel .Provider}}</span>
                 {{if .PlanType}}<span class="harness-chip tier-chip">{{.PlanType}}</span>{{end}}
               </div>
-              <span class="rl-hit-meta"><strong>{{.Hits5h}}</strong> 5h hit{{if ne .Hits5h 1}}s{{end}}{{if .HitsWeekly}} · <strong>{{.HitsWeekly}}</strong> weekly{{end}} · {{.ObservedWindows}} win</span>
+              <span class="rl-hit-meta"><strong>{{.Hits5h}}</strong> 5h hit{{if ne .Hits5h 1}}s{{end}}{{if .HitsWeekly}} · <strong>{{.HitsWeekly}}</strong> weekly{{end}} · {{.ObservedWindows}} 5h{{if .ObservedWeeklyWindows}} / {{.ObservedWeeklyWindows}} 7d{{end}}</span>
             </div>
             <div class="rl-metric-grid">
               <div class="rl-metric">
@@ -573,16 +586,45 @@
                 <div class="rl-metric-sub">{{if and .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}~{{printf "%.1f" .BurstsPerWeek}} bursts / wk{{else}}Needs 5h + weekly signal{{end}}</div>
               </div>
               <div class="rl-metric">
-                <div class="rl-metric-label">{{if .HasWeeklyAPIUSD}}Weekly API equiv{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}Implied 7d ceiling{{else}}Observed 5h windows{{end}}</div>
+                <div class="rl-metric-label">{{if .HasWeeklyAPIUSD}}Median 7d API equiv{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}Implied 7d ceiling{{else}}Observed 5h windows{{end}}</div>
                 <div class="rl-metric-val">{{if .HasWeeklyAPIUSD}}{{money .MedianWeeklyAPIUSD}}{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}~{{money (mul .Median5hAPIUSD .BurstsPerWeek)}}{{else}}{{.ObservedWindows}}{{end}}</div>
-                <div class="rl-metric-sub">{{if .HasWeeklyAPIUSD}}median 7d hit{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}at median 5h rate{{else}}quota windows{{end}}</div>
+                <div class="rl-metric-sub">{{if .HasWeeklyAPIUSD}}measured 7d window{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}at median 5h rate{{else}}quota windows{{end}}</div>
               </div>
             </div>
             <div class="rl-basis">{{.Basis}}</div>
           </div>
           {{end}}
         </div>
-        {{renderRateLimitTimeline $rl}}
+
+        {{if $rl.Windows}}
+        <div class="rl-timeline-view" data-rl-view="5h">
+          <div class="rl-subchart-head">
+            <span class="rl-subchart-title">5-hour API-equivalent allowance over time</span>
+            <span class="rl-subchart-meta">{{if $rl.WeeklyOnlySpans}}Shaded band = weekly-only quota (switch to Weekly 7d above to view){{else}}Implied full 5h API-$ per observed window{{end}}</span>
+          </div>
+          {{renderRateLimitTimeline $rl}}
+        </div>
+        {{end}}
+
+        {{if $rl.WeeklyWindows}}
+        <div class="rl-timeline-view" data-rl-view="weekly"{{if $rl.Windows}} hidden{{end}}>
+          <div class="rl-subchart-head">
+            <span class="rl-subchart-title">Weekly (7-day) API-equivalent allowance over time</span>
+            <span class="rl-subchart-meta">Includes both 5h+7d secondary windows and weekly-only quota periods</span>
+          </div>
+          {{renderRateLimitWeeklyTimeline $rl}}
+        </div>
+        {{end}}
+
+        {{if hasRateLimitWeeklyShare $rl}}
+        <div class="rl-subchart-block">
+          <div class="rl-subchart-head">
+            <span class="rl-subchart-title">Weekly quota consumed per full 5-hour exhaustion</span>
+            <span class="rl-subchart-meta">% of 7-day limit burned by 1 full 5h window (&Delta;7d / &Delta;5h) · lower = more bursts/wk</span>
+          </div>
+          {{renderRateLimitWeeklyShare $rl}}
+        </div>
+        {{end}}
       </div>
     </article>
     {{end}}
@@ -1282,13 +1324,34 @@
       syncChart();
     });
 
-    // 1b. Rate-limit allowance timeline hover/focus readout
+    // 1b. Rate-limit allowance 5h / 7d view toggle & interactive timeline readouts
+    const rlPanel = document.querySelector('[data-rl-panel]');
+    if (rlPanel) {
+      const rlBtns = Array.from(rlPanel.querySelectorAll('[data-rl-mode]'));
+      const rlViews = Array.from(rlPanel.querySelectorAll('[data-rl-view]'));
+      if (rlBtns.length > 0 && rlViews.length > 0) {
+        const setRlMode = (mode) => {
+          const target = mode === 'weekly' ? 'weekly' : '5h';
+          rlBtns.forEach((btn) => {
+            const on = btn.dataset.rlMode === target;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+          });
+          rlViews.forEach((v) => {
+            v.hidden = v.dataset.rlView !== target;
+          });
+        };
+        rlBtns.forEach((btn) => {
+          btn.addEventListener('click', () => setRlMode(btn.dataset.rlMode || '5h'));
+        });
+      }
+    }
     document.querySelectorAll('[data-rl-timeline]').forEach((wrap) => {
       const svg = wrap.querySelector('.viz-svg');
       const crosshair = wrap.querySelector('.viz-crosshair');
       const readout = wrap.querySelector('[data-rl-readout]');
       const dots = Array.from(wrap.querySelectorAll('.rl-hit-dot'));
-      const defaultHint = 'Hover or focus any 5h window dot to inspect API equivalent, tokens, and weekly share';
+      const defaultHint = wrap.dataset.rlHint || 'Hover or focus any window dot to inspect details';
       const showDetail = (dot) => {
         if (crosshair) {
           const x = dot.dataset.x || '0';

@@ -160,6 +160,9 @@ func TestRateLimitForensics5hWeeklyAndModelBurn(t *testing.T) {
 	if len(rl.Windows) != 3 {
 		t.Fatalf("expected 3 5h timeline windows (2 Codex + 1 Claude), got %d: %+v", len(rl.Windows), rl.Windows)
 	}
+	if len(rl.WeeklyWindows) < 2 {
+		t.Fatalf("expected >=2 weekly timeline windows (Codex secondary + Claude weekly), got %d: %+v", len(rl.WeeklyWindows), rl.WeeklyWindows)
+	}
 
 	provMap := map[string]ProviderLimitSummary{}
 	for _, p := range rl.Providers {

@@ -2531,10 +2531,28 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"insightBar":            insightBarPercent,
 		"insightCoverage":       insightCoverage,
 		"insightRecapLabel":     insightRecapLabel,
-		"renderReportChart":       renderReportChartHTML,
-		"renderCacheSurvival":     renderForensicCacheSurvivalHTML,
-		"renderContextGrowth":     renderForensicContextGrowthHTML,
-		"renderRateLimitTimeline": renderRateLimitTimelineHTML,
+		"renderReportChart":             renderReportChartHTML,
+		"renderCacheSurvival":           renderForensicCacheSurvivalHTML,
+		"renderContextGrowth":           renderForensicContextGrowthHTML,
+		"renderRateLimitTimeline":       renderRateLimitTimelineHTML,
+		"renderRateLimitWeeklyTimeline": renderRateLimitWeeklyTimelineHTML,
+		"renderRateLimitWeeklyShare":    renderRateLimitWeeklyShareHTML,
+		"hasRateLimitWeeklyShare": func(rl *database.RateLimitForensics) bool {
+			if rl == nil {
+				return false
+			}
+			for _, w := range rl.Windows {
+				if w.HasWeeklyShare && w.WeeklySharePct > 0 {
+					return true
+				}
+			}
+			for _, ps := range rl.Providers {
+				if ps.HasWeeklyShare && ps.WeeklySharePer5hPct > 0 {
+					return true
+				}
+			}
+			return false
+		},
 		"hasCacheSurvival": func(f *database.InsightsForensics) bool {
 			return f != nil && (len(f.CacheSurvival.ByProvider) > 0 || len(f.CacheSurvival.Overall) > 0)
 		},

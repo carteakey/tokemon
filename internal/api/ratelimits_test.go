@@ -219,6 +219,9 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 	for _, want := range []string{
 		"5-hour &amp; weekly limit allowance",
 		"Model quota burn efficiency",
+		"Weekly quota consumed per full 5-hour exhaustion",
+		"5-Hour (5h)",
+		"Weekly (7d)",
 		`data-rl-timeline="1"`,
 		"Median 5h API equiv",
 		"1 full 5h",

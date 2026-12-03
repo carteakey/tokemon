@@ -110,3 +110,30 @@ func TestCollectCodexAndClaudeRateLimitsPrivacyAndIncrementalSkip(t *testing.T) 
 		t.Fatalf("expected 0 samples after Commit, got %d, err=%v", len(again), err)
 	}
 }
+
+func TestCollectCodexLegacyResetsInSeconds(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".codex", "sessions", "2025", "10", "13")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := `{"timestamp":"2025-10-13T23:31:15Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":6.0,"window_minutes":299,"resets_in_seconds":15000},"secondary":{"used_percent":56.0,"window_minutes":10079,"resets_in_seconds":365400}}}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "rollout-2025-10-13.jsonl"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := NewCollector(home)
+	samples, _, err := c.Collect(context.Background(), "fx505")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) != 1 {
+		t.Fatalf("got %d samples, want 1", len(samples))
+	}
+	obs := time.Date(2025, 10, 13, 23, 31, 15, 0, time.UTC).Unix()
+	if samples[0].PrimaryResetsAt == nil || *samples[0].PrimaryResetsAt != obs+15000 {
+		t.Fatalf("PrimaryResetsAt = %v, want %d", samples[0].PrimaryResetsAt, obs+15000)
+	}
+	if samples[0].SecondaryResetsAt == nil || *samples[0].SecondaryResetsAt != obs+365400 {
+		t.Fatalf("SecondaryResetsAt = %v, want %d", samples[0].SecondaryResetsAt, obs+365400)
+	}
+}

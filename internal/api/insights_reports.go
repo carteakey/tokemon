@@ -1083,13 +1083,36 @@ func rateLimitProviderColor(provider string) string {
 // renderRateLimitTimelineHTML plots observed 5-hour quota windows chronologically,
 // showing API-equivalent USD per full 5h limit over time (falling back to implied
 // full-5h tokens when no observed windows carry pricing), with per-provider median
-// reference lines and interactive hover/focus readouts.
+// reference lines, weekly-only regime bands, and interactive hover/focus readouts.
 func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML {
 	if rl == nil || len(rl.Windows) == 0 {
 		return ""
 	}
+	return renderAllowanceTimelineSVG(rl.Windows, rl.Providers, rl.WeeklyOnlySpans, "5h")
+}
+
+// renderRateLimitWeeklyTimelineHTML plots observed 7-day weekly quota windows
+// chronologically (including weekly-only regimes such as OpenAI's Jul–Aug 7d-only
+// period and Claude Code weekly hits).
+func renderRateLimitWeeklyTimelineHTML(rl *database.RateLimitForensics) template.HTML {
+	if rl == nil || len(rl.WeeklyWindows) == 0 {
+		return ""
+	}
+	return renderAllowanceTimelineSVG(rl.WeeklyWindows, rl.Providers, nil, "weekly")
+}
+
+func renderAllowanceTimelineSVG(
+	rawWindows []database.LimitWindowPoint,
+	providers []database.ProviderLimitSummary,
+	regimeBands []database.RegimeBand,
+	windowKind string,
+) template.HTML {
+	if len(rawWindows) == 0 {
+		return ""
+	}
+	isWeekly := windowKind == "weekly"
 	useUSD := false
-	for _, w := range rl.Windows {
+	for _, w := range rawWindows {
 		if w.HasAPIUSD && w.ImpliedFull5hUSD > 0 {
 			useUSD = true
 			break
@@ -1101,7 +1124,7 @@ func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML 
 	}
 	var pts []plotPoint
 	unpricedOmitted := 0
-	for _, w := range rl.Windows {
+	for _, w := range rawWindows {
 		if useUSD {
 			if w.HasAPIUSD && w.ImpliedFull5hUSD > 0 {
 				pts = append(pts, plotPoint{win: w, val: w.ImpliedFull5hUSD})
@@ -1118,9 +1141,9 @@ func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML 
 
 	const (
 		width    = 960.0
-		height   = 232.0
-		padL     = 52.0
-		padR     = 118.0
+		height   = 236.0
+		padL     = 54.0
+		padR     = 162.0
 		padT     = 18.0
 		padB     = 30.0
 		axisFont = 9.0
@@ -1133,16 +1156,25 @@ func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML 
 	baselineY := padT + plotH
 
 	unit := "$"
+	winSuffix := "5h"
 	chartTitle := "Implied 5-hour API-equivalent allowance over time"
+	if isWeekly {
+		winSuffix = "7d"
+		chartTitle = "Implied 7-day weekly API-equivalent allowance over time"
+	}
 	if !useUSD {
 		unit = "tokens"
-		chartTitle = "Implied 5-hour token allowance over time"
+		if isWeekly {
+			chartTitle = "Implied 7-day weekly token allowance over time"
+		} else {
+			chartTitle = "Implied 5-hour token allowance over time"
+		}
 	}
 
 	minT := pts[0].win.Timestamp.Unix()
 	maxT := minT
 	maxVal := 0.0
-	seenProvOrder := make([]string, 0, len(rl.Providers))
+	seenProvOrder := make([]string, 0, len(providers))
 	seenProv := make(map[string]bool)
 	for _, p := range pts {
 		ts := p.win.Timestamp.Unix()
@@ -1161,20 +1193,29 @@ func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML 
 		}
 	}
 	provMedians := make(map[string]float64)
-	for _, ps := range rl.Providers {
+	for _, ps := range providers {
 		if !seenProv[ps.Provider] {
 			continue
 		}
-		if useUSD && ps.Has5hAPIUSD && ps.Median5hAPIUSD > 0 {
-			provMedians[ps.Provider] = ps.Median5hAPIUSD
-			if ps.Median5hAPIUSD > maxVal {
-				maxVal = ps.Median5hAPIUSD
+		if isWeekly {
+			if useUSD && ps.HasWeeklyAPIUSD && ps.MedianWeeklyAPIUSD > 0 {
+				provMedians[ps.Provider] = ps.MedianWeeklyAPIUSD
+				if ps.MedianWeeklyAPIUSD > maxVal {
+					maxVal = ps.MedianWeeklyAPIUSD
+				}
 			}
-		} else if !useUSD && ps.Median5hTokens > 0 {
-			v := float64(ps.Median5hTokens)
-			provMedians[ps.Provider] = v
-			if v > maxVal {
-				maxVal = v
+		} else {
+			if useUSD && ps.Has5hAPIUSD && ps.Median5hAPIUSD > 0 {
+				provMedians[ps.Provider] = ps.Median5hAPIUSD
+				if ps.Median5hAPIUSD > maxVal {
+					maxVal = ps.Median5hAPIUSD
+				}
+			} else if !useUSD && ps.Median5hTokens > 0 {
+				v := float64(ps.Median5hTokens)
+				provMedians[ps.Provider] = v
+				if v > maxVal {
+					maxVal = v
+				}
 			}
 		}
 	}
@@ -1194,6 +1235,12 @@ func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML 
 			inset = 0
 		}
 		frac := float64(ts-minT) / float64(maxT-minT)
+		if frac < 0 {
+			frac = 0
+		}
+		if frac > 1 {
+			frac = 1
+		}
 		return padL + inset + frac*usable
 	}
 	yFor := func(v float64) float64 {
@@ -1208,24 +1255,67 @@ func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML 
 	}
 
 	var b strings.Builder
-	b.WriteString(`<div class="viz-chart viz-rl-timeline" data-rl-timeline="1">`)
+	defaultHint := "Hover or focus any " + winSuffix + " window dot to inspect API equivalent, tokens, and quota details"
+	fmt.Fprintf(&b, `<div class="viz-chart viz-rl-timeline" data-rl-timeline="1" data-rl-hint="%s">`, template.HTMLEscapeString(defaultHint))
 
-	// Legend bar: providers + full hit vs scaled partial + median marker
+	// Legend bar: providers + full hit vs scaled partial + median + regime band note
 	b.WriteString(`<div class="viz-legend-bar"><div class="viz-legend" aria-label="Allowance timeline legend">`)
 	for _, prov := range seenProvOrder {
 		fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="viz-swatch" style="background:%s" aria-hidden="true"></i>%s</span>`,
 			rateLimitProviderColor(prov), template.HTMLEscapeString(providerDisplayLabel(prov)))
 	}
 	b.WriteString(`<span class="viz-legend-sep" aria-hidden="true">·</span>`)
-	b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-dot solid" aria-hidden="true"></i>Full 5h hit</span>`)
+	fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="rl-swatch-dot solid" aria-hidden="true"></i>Full %s hit</span>`, winSuffix)
 	b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-dot hollow" aria-hidden="true"></i>Scaled window</span>`)
 	b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-dash" aria-hidden="true"></i>Median</span>`)
+	hasVisibleBand := false
+	for _, band := range regimeBands {
+		if band.EndUnix >= minT && band.StartUnix <= maxT {
+			hasVisibleBand = true
+			break
+		}
+	}
+	if hasVisibleBand {
+		b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-band" aria-hidden="true"></i>Weekly-only quota (no 5h limit)</span>`)
+	}
 	if unpricedOmitted > 0 {
 		fmt.Fprintf(&b, `<span class="viz-legend-note">%d unpriced omitted</span>`, unpricedOmitted)
 	}
 	b.WriteString(`</div></div>`)
 
 	fmt.Fprintf(&b, `<svg class="viz-svg" viewBox="0 0 %.0f %.0f" role="group" aria-label="%s">`, width, height, template.HTMLEscapeString(chartTitle))
+
+	// Shaded vertical bands for weekly-only quota regimes (e.g. Jul 12 – Aug 17)
+	if maxT > minT {
+		for _, band := range regimeBands {
+			if band.EndUnix < minT || band.StartUnix > maxT {
+				continue
+			}
+			sT := band.StartUnix
+			if sT < minT {
+				sT = minT
+			}
+			eT := band.EndUnix
+			if eT > maxT {
+				eT = maxT
+			}
+			x1 := xFor(sT)
+			x2 := xFor(eT)
+			bw := x2 - x1
+			if bw < 6 {
+				continue
+			}
+			tip := fmt.Sprintf("%s: %s – %s · %s (switch to Weekly 7d view)",
+				providerDisplayLabel(band.Provider), band.StartLabel, band.EndLabel, band.Label)
+			fmt.Fprintf(&b, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="rgba(155,187,160,0.06)" stroke="rgba(155,187,160,0.22)" stroke-width="1" stroke-dasharray="3 3"><title>%s</title></rect>`,
+				x1, padT, bw, plotH, template.HTMLEscapeString(tip))
+			if bw >= 110 {
+				lbl := fmt.Sprintf("Weekly-only · %s–%s", band.StartLabel, band.EndLabel)
+				fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" fill="#858b80" font-size="8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+					(x1+x2)/2, padT+12, template.HTMLEscapeString(lbl))
+			}
+		}
+	}
 
 	// Horizontal gridlines & Y labels
 	for step := 0; step <= 4; step++ {
@@ -1320,25 +1410,38 @@ func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML 
 		for _, ml := range medLabels {
 			fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="5 4"/>`,
 				padL, ml.rawY, plotRight, ml.rawY, ml.color)
-			txt := fmt.Sprintf("%s med %s", shortSeriesLabel(providerDisplayLabel(ml.prov), 9), formatChartValue(ml.val, unit))
+			txt := fmt.Sprintf("%s med %s", shortSeriesLabel(providerDisplayLabel(ml.prov), 10), formatChartValue(ml.val, unit))
 			fmt.Fprintf(&b, `<text class="viz-end-label" x="%.1f" y="%.1f" fill="%s" font-size="%.1f" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
-				plotRight+7, ml.y+3, ml.color, endFont, template.HTMLEscapeString(txt))
+				plotRight+8, ml.y+3, ml.color, endFont, template.HTMLEscapeString(txt))
 		}
 	}
 
-	// Connecting trajectory polylines per provider
+	// Connecting trajectory polylines per provider, breaking cleanly across long inactivity/regime gaps
+	maxBridgeGap := 10 * 24 * time.Hour
+	if isWeekly {
+		maxBridgeGap = 21 * 24 * time.Hour
+	}
 	for _, prov := range seenProvOrder {
-		var coords []string
+		var segCoords []string
+		var prevTS time.Time
+		flushSeg := func() {
+			if len(segCoords) >= 2 {
+				fmt.Fprintf(&b, `<polyline class="viz-line-path" pathLength="100" fill="none" stroke="%s" stroke-opacity="0.45" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" points="%s"/>`,
+					rateLimitProviderColor(prov), strings.Join(segCoords, " "))
+			}
+			segCoords = segCoords[:0]
+		}
 		for _, p := range pts {
 			if p.win.Provider != prov {
 				continue
 			}
-			coords = append(coords, fmt.Sprintf("%.1f,%.1f", xFor(p.win.Timestamp.Unix()), yFor(p.val)))
+			if !prevTS.IsZero() && p.win.Timestamp.Sub(prevTS) > maxBridgeGap {
+				flushSeg()
+			}
+			segCoords = append(segCoords, fmt.Sprintf("%.1f,%.1f", xFor(p.win.Timestamp.Unix()), yFor(p.val)))
+			prevTS = p.win.Timestamp
 		}
-		if len(coords) >= 2 {
-			fmt.Fprintf(&b, `<polyline class="viz-line-path" pathLength="100" fill="none" stroke="%s" stroke-opacity="0.45" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" points="%s"/>`,
-				rateLimitProviderColor(prov), strings.Join(coords, " "))
-		}
+		flushSeg()
 	}
 
 	// Plotted window dots + focusable hit targets
@@ -1352,17 +1455,17 @@ func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML 
 		parts = append(parts, w.Label)
 		parts = append(parts, providerDisplayLabel(w.Provider))
 		if useUSD {
-			parts = append(parts, fmt.Sprintf("%s / 5h", formatChartValue(w.ImpliedFull5hUSD, "$")))
+			parts = append(parts, fmt.Sprintf("%s / %s", formatChartValue(w.ImpliedFull5hUSD, "$"), winSuffix))
 		}
 		if w.ImpliedFull5hTokens > 0 {
-			parts = append(parts, fmt.Sprintf("%s tok/5h", compact(w.ImpliedFull5hTokens)))
+			parts = append(parts, fmt.Sprintf("%s tok/%s", compact(w.ImpliedFull5hTokens), winSuffix))
 		}
 		if w.IsFullHit {
 			parts = append(parts, fmt.Sprintf("%.0f%% observed (full hit)", w.DeltaPrimaryPct))
 		} else {
 			parts = append(parts, fmt.Sprintf("%.0f%% observed (scaled)", w.DeltaPrimaryPct))
 		}
-		if w.HasWeeklyShare && w.WeeklySharePct > 0 {
+		if !isWeekly && w.HasWeeklyShare && w.WeeklySharePct > 0 {
 			parts = append(parts, fmt.Sprintf("%.1f%% of weekly", w.WeeklySharePct))
 		}
 		if w.PrimaryModel != "" {
@@ -1382,14 +1485,14 @@ func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML 
 	}
 
 	b.WriteString(`</svg>`)
-	b.WriteString(`<div class="viz-readout" data-rl-readout aria-live="polite"><span class="viz-readout-hint">Hover or focus any 5h window dot to inspect API equivalent, tokens, and weekly share</span></div>`)
+	fmt.Fprintf(&b, `<div class="viz-readout" data-rl-readout aria-live="polite"><span class="viz-readout-hint">%s</span></div>`, template.HTMLEscapeString(defaultHint))
 
 	// Accessible screen-reader data table
-	b.WriteString(`<div class="sr-only"><table><caption>` + template.HTMLEscapeString(chartTitle) + `</caption><thead><tr><th scope="col">Window</th><th scope="col">Provider</th><th scope="col">Implied 5h</th><th scope="col">Observed %</th><th scope="col">Weekly share</th><th scope="col">Primary model</th></tr></thead><tbody>`)
+	b.WriteString(`<div class="sr-only"><table><caption>` + template.HTMLEscapeString(chartTitle) + `</caption><thead><tr><th scope="col">Window</th><th scope="col">Provider</th><th scope="col">Implied ` + winSuffix + `</th><th scope="col">Observed %</th><th scope="col">Weekly share</th><th scope="col">Primary model</th></tr></thead><tbody>`)
 	for _, p := range pts {
 		w := p.win
 		wk := "—"
-		if w.HasWeeklyShare && w.WeeklySharePct > 0 {
+		if !isWeekly && w.HasWeeklyShare && w.WeeklySharePct > 0 {
 			wk = fmt.Sprintf("%.1f%%", w.WeeklySharePct)
 		}
 		mdl := w.PrimaryModel
@@ -1402,6 +1505,360 @@ func renderRateLimitTimelineHTML(rl *database.RateLimitForensics) template.HTML 
 			template.HTMLEscapeString(formatChartValue(p.val, unit)),
 			w.DeltaPrimaryPct,
 			template.HTMLEscapeString(wk),
+			template.HTMLEscapeString(mdl))
+	}
+	b.WriteString(`</tbody></table></div></div>`)
+	return template.HTML(b.String())
+}
+
+// renderRateLimitWeeklyShareHTML plots how much of the 7-day weekly quota each
+// full 5-hour exhaustion consumes over time (% of weekly per 100% 5h burst),
+// with per-provider median reference lines (including Anthropic's reconstructed
+// 5h/weekly ratio) and weekly-only regime shading.
+func renderRateLimitWeeklyShareHTML(rl *database.RateLimitForensics) template.HTML {
+	if rl == nil {
+		return ""
+	}
+	var pts []database.LimitWindowPoint
+	for _, w := range rl.Windows {
+		if w.HasWeeklyShare && w.WeeklySharePct > 0 {
+			pts = append(pts, w)
+		}
+	}
+	var refProvs []database.ProviderLimitSummary
+	for _, ps := range rl.Providers {
+		if ps.HasWeeklyShare && ps.WeeklySharePer5hPct > 0 {
+			refProvs = append(refProvs, ps)
+		}
+	}
+	if len(pts) == 0 && len(refProvs) == 0 {
+		return ""
+	}
+
+	const (
+		width    = 960.0
+		height   = 212.0
+		padL     = 48.0
+		padR     = 176.0
+		padT     = 18.0
+		padB     = 30.0
+		axisFont = 9.0
+		endFont  = 8.5
+		minGap   = 13.0
+	)
+	plotW := width - padL - padR
+	plotH := height - padT - padB
+	plotRight := width - padR
+	baselineY := padT + plotH
+
+	// Determine chronological span from plotted points (or fallback to all 5h windows).
+	var minT, maxT int64
+	if len(pts) > 0 {
+		minT = pts[0].Timestamp.Unix()
+		maxT = minT
+		for _, w := range pts {
+			ts := w.Timestamp.Unix()
+			if ts < minT {
+				minT = ts
+			}
+			if ts > maxT {
+				maxT = ts
+			}
+		}
+	} else if len(rl.Windows) > 0 {
+		minT = rl.Windows[0].Timestamp.Unix()
+		maxT = rl.Windows[len(rl.Windows)-1].Timestamp.Unix()
+	}
+
+	maxVal := 25.0
+	for _, w := range pts {
+		if w.WeeklySharePct > maxVal {
+			maxVal = w.WeeklySharePct
+		}
+	}
+	for _, ps := range refProvs {
+		if ps.WeeklySharePer5hPct > maxVal {
+			maxVal = ps.WeeklySharePer5hPct
+		}
+	}
+	maxVal = math.Min(100.0, math.Ceil((maxVal*1.18)/5.0)*5.0)
+	if maxVal < 20.0 {
+		maxVal = 20.0
+	}
+
+	xFor := func(ts int64) float64 {
+		if maxT <= minT {
+			return padL + plotW/2
+		}
+		inset := 12.0
+		usable := plotW - 2*inset
+		if usable <= 0 {
+			usable = plotW
+			inset = 0
+		}
+		frac := float64(ts-minT) / float64(maxT-minT)
+		if frac < 0 {
+			frac = 0
+		}
+		if frac > 1 {
+			frac = 1
+		}
+		return padL + inset + frac*usable
+	}
+	yFor := func(v float64) float64 {
+		ratio := v / maxVal
+		if ratio < 0 {
+			ratio = 0
+		}
+		if ratio > 1 {
+			ratio = 1
+		}
+		return padT + plotH*(1-ratio)
+	}
+
+	var b strings.Builder
+	defaultHint := "Hover or focus any 5h dot to inspect weekly quota share, Δ5h → Δ7d, and implied bursts/wk"
+	fmt.Fprintf(&b, `<div class="viz-chart viz-rl-timeline" data-rl-timeline="1" data-rl-hint="%s">`, template.HTMLEscapeString(defaultHint))
+
+	// Legend bar
+	b.WriteString(`<div class="viz-legend-bar"><div class="viz-legend" aria-label="Weekly share per 5h exhaustion legend">`)
+	seenLegend := make(map[string]bool)
+	for _, w := range pts {
+		if !seenLegend[w.Provider] {
+			seenLegend[w.Provider] = true
+			fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="viz-swatch" style="background:%s" aria-hidden="true"></i>%s</span>`,
+				rateLimitProviderColor(w.Provider), template.HTMLEscapeString(providerDisplayLabel(w.Provider)))
+		}
+	}
+	for _, ps := range refProvs {
+		if !seenLegend[ps.Provider] {
+			seenLegend[ps.Provider] = true
+			fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="viz-swatch" style="background:%s" aria-hidden="true"></i>%s (5h/7d ratio)</span>`,
+				rateLimitProviderColor(ps.Provider), template.HTMLEscapeString(providerDisplayLabel(ps.Provider)))
+		}
+	}
+	b.WriteString(`<span class="viz-legend-sep" aria-hidden="true">·</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-dot solid" aria-hidden="true"></i>Full 5h hit</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-dot hollow" aria-hidden="true"></i>Scaled 5h window</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-dash" aria-hidden="true"></i>Median / ratio</span>`)
+	b.WriteString(`</div></div>`)
+
+	chartTitle := "Weekly quota share consumed per full 5-hour exhaustion"
+	fmt.Fprintf(&b, `<svg class="viz-svg" viewBox="0 0 %.0f %.0f" role="group" aria-label="%s">`, width, height, template.HTMLEscapeString(chartTitle))
+
+	// Weekly-only regime bands
+	if maxT > minT {
+		for _, band := range rl.WeeklyOnlySpans {
+			if band.EndUnix < minT || band.StartUnix > maxT {
+				continue
+			}
+			sT := band.StartUnix
+			if sT < minT {
+				sT = minT
+			}
+			eT := band.EndUnix
+			if eT > maxT {
+				eT = maxT
+			}
+			x1 := xFor(sT)
+			x2 := xFor(eT)
+			bw := x2 - x1
+			if bw < 6 {
+				continue
+			}
+			fmt.Fprintf(&b, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="rgba(155,187,160,0.06)" stroke="rgba(155,187,160,0.22)" stroke-width="1" stroke-dasharray="3 3"><title>%s: %s – %s · %s</title></rect>`,
+				x1, padT, bw, plotH, template.HTMLEscapeString(providerDisplayLabel(band.Provider)),
+				template.HTMLEscapeString(band.StartLabel), template.HTMLEscapeString(band.EndLabel), template.HTMLEscapeString(band.Label))
+			if bw >= 110 {
+				lbl := fmt.Sprintf("Weekly-only · %s–%s", band.StartLabel, band.EndLabel)
+				fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" fill="#858b80" font-size="8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+					(x1+x2)/2, padT+12, template.HTMLEscapeString(lbl))
+			}
+		}
+	}
+
+	// Horizontal gridlines & Y ticks
+	for step := 0; step <= 4; step++ {
+		frac := float64(step) / 4.0
+		val := frac * maxVal
+		y := padT + plotH*(1-frac)
+		stroke := "#262b24"
+		dash := ` stroke-dasharray="3 3"`
+		if step == 0 {
+			stroke = "#30352d"
+			dash = ""
+		}
+		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"%s/>`,
+			padL, y, plotRight, y, stroke, dash)
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#858b80" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.0f%%</text>`,
+			padL-8, y+3, axisFont, val)
+	}
+
+	// Chronological X ticks
+	if maxT > minT {
+		const tickCount = 5
+		loc := time.UTC
+		if len(pts) > 0 {
+			loc = pts[0].Timestamp.Location()
+		} else if len(rl.Windows) > 0 {
+			loc = rl.Windows[0].Timestamp.Location()
+		}
+		for i := 0; i < tickCount; i++ {
+			frac := float64(i) / float64(tickCount-1)
+			tSec := minT + int64(math.Round(frac*float64(maxT-minT)))
+			x := xFor(tSec)
+			anchor := "middle"
+			if i == 0 {
+				anchor = "start"
+			} else if i == tickCount-1 {
+				anchor = "end"
+			}
+			tickLbl := time.Unix(tSec, 0).In(loc).Format("Jan 2")
+			if maxT-minT < 48*3600 {
+				tickLbl = time.Unix(tSec, 0).In(loc).Format("Jan 2 15:04")
+			}
+			fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a2a69b" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+				x, height-9, anchor, axisFont, template.HTMLEscapeString(tickLbl))
+		}
+	} else if len(pts) == 1 {
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" fill="#a2a69b" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			padL+plotW/2, height-9, axisFont, template.HTMLEscapeString(pts[0].Label))
+	}
+
+	// Hover crosshair
+	fmt.Fprintf(&b, `<line class="viz-crosshair" x1="0" y1="%.1f" x2="0" y2="%.1f" stroke="#485044" stroke-width="1" stroke-dasharray="3 2" visibility="hidden"/>`, padT, baselineY)
+
+	// Per-provider horizontal median / ratio reference lines with right-margin collision avoidance
+	type refLabel struct {
+		prov   string
+		val    float64
+		bursts float64
+		rawY   float64
+		y      float64
+		color  string
+	}
+	var refs []refLabel
+	for _, ps := range refProvs {
+		ry := yFor(ps.WeeklySharePer5hPct)
+		refs = append(refs, refLabel{
+			prov:   ps.Provider,
+			val:    ps.WeeklySharePer5hPct,
+			bursts: ps.BurstsPerWeek,
+			rawY:   ry,
+			y:      ry,
+			color:  rateLimitProviderColor(ps.Provider),
+		})
+	}
+	sort.Slice(refs, func(i, j int) bool { return refs[i].rawY < refs[j].rawY })
+	topLimit := padT + 7.0
+	botLimit := baselineY - 3.0
+	if len(refs) > 0 {
+		if refs[0].y < topLimit {
+			refs[0].y = topLimit
+		}
+		for i := 1; i < len(refs); i++ {
+			if refs[i].y < refs[i-1].y+minGap {
+				refs[i].y = refs[i-1].y + minGap
+			}
+		}
+		if last := &refs[len(refs)-1]; last.y > botLimit {
+			last.y = botLimit
+			for i := len(refs) - 2; i >= 0; i-- {
+				if refs[i].y > refs[i+1].y-minGap {
+					refs[i].y = refs[i+1].y - minGap
+				}
+			}
+		}
+		for _, rf := range refs {
+			fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-opacity="0.5" stroke-width="1.3" stroke-dasharray="5 4"/>`,
+				padL, rf.rawY, plotRight, rf.rawY, rf.color)
+			txt := fmt.Sprintf("%s %.1f%% (~%.1f/wk)", shortSeriesLabel(providerDisplayLabel(rf.prov), 9), rf.val, rf.bursts)
+			fmt.Fprintf(&b, `<text class="viz-end-label" x="%.1f" y="%.1f" fill="%s" font-size="%.1f" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+				plotRight+8, rf.y+3, rf.color, endFont, template.HTMLEscapeString(txt))
+		}
+	}
+
+	// Connecting polylines per provider, broken across >10-day gaps
+	seenProvs := make([]string, 0, 2)
+	provSeen := make(map[string]bool)
+	for _, w := range pts {
+		if !provSeen[w.Provider] {
+			provSeen[w.Provider] = true
+			seenProvs = append(seenProvs, w.Provider)
+		}
+	}
+	for _, prov := range seenProvs {
+		var segCoords []string
+		var prevTS time.Time
+		flushSeg := func() {
+			if len(segCoords) >= 2 {
+				fmt.Fprintf(&b, `<polyline class="viz-line-path" pathLength="100" fill="none" stroke="%s" stroke-opacity="0.45" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" points="%s"/>`,
+					rateLimitProviderColor(prov), strings.Join(segCoords, " "))
+			}
+			segCoords = segCoords[:0]
+		}
+		for _, w := range pts {
+			if w.Provider != prov {
+				continue
+			}
+			if !prevTS.IsZero() && w.Timestamp.Sub(prevTS) > 10*24*time.Hour {
+				flushSeg()
+			}
+			segCoords = append(segCoords, fmt.Sprintf("%.1f,%.1f", xFor(w.Timestamp.Unix()), yFor(w.WeeklySharePct)))
+			prevTS = w.Timestamp
+		}
+		flushSeg()
+	}
+
+	// Plotted dots + accessible hit targets
+	for i, w := range pts {
+		cx := xFor(w.Timestamp.Unix())
+		cy := yFor(w.WeeklySharePct)
+		color := rateLimitProviderColor(w.Provider)
+		bursts := 0.0
+		if w.WeeklySharePct > 0 {
+			bursts = 100.0 / w.WeeklySharePct
+		}
+		parts := []string{
+			w.Label,
+			providerDisplayLabel(w.Provider),
+			fmt.Sprintf("%.1f%% of weekly (~%.1f bursts/wk)", w.WeeklySharePct, bursts),
+			fmt.Sprintf("+%.0f%% 5h → +%.0f%% weekly", w.DeltaPrimaryPct, w.DeltaWeeklyPct),
+		}
+		if w.PrimaryModel != "" {
+			parts = append(parts, w.PrimaryModel)
+		}
+		detail := strings.Join(parts, " · ")
+
+		if w.IsFullHit {
+			fmt.Fprintf(&b, `<circle class="viz-dot rl-dot-solid" style="--i:%d" cx="%.1f" cy="%.1f" r="4.5" fill="%s" stroke="#11130f" stroke-width="1.4"/>`,
+				i, cx, cy, color)
+		} else {
+			fmt.Fprintf(&b, `<circle class="viz-dot rl-dot-hollow" style="--i:%d" cx="%.1f" cy="%.1f" r="4.0" fill="#11130f" stroke="%s" stroke-width="1.9"/>`,
+				i, cx, cy, color)
+		}
+		fmt.Fprintf(&b, `<circle class="rl-hit-dot" cx="%.1f" cy="%.1f" r="10" fill="transparent" role="button" tabindex="0" data-x="%.1f" data-detail="%s" aria-label="%s"><title>%s</title></circle>`,
+			cx, cy, cx, template.HTMLEscapeString(detail), template.HTMLEscapeString(detail), template.HTMLEscapeString(detail))
+	}
+
+	b.WriteString(`</svg>`)
+	fmt.Fprintf(&b, `<div class="viz-readout" data-rl-readout aria-live="polite"><span class="viz-readout-hint">%s</span></div>`, template.HTMLEscapeString(defaultHint))
+
+	// Accessible sr-only data table
+	b.WriteString(`<div class="sr-only"><table><caption>` + template.HTMLEscapeString(chartTitle) + `</caption><thead><tr><th scope="col">Window</th><th scope="col">Provider</th><th scope="col">Weekly share per 5h</th><th scope="col">Bursts per week</th><th scope="col">Primary model</th></tr></thead><tbody>`)
+	for _, w := range pts {
+		bursts := 0.0
+		if w.WeeklySharePct > 0 {
+			bursts = 100.0 / w.WeeklySharePct
+		}
+		mdl := w.PrimaryModel
+		if mdl == "" {
+			mdl = "—"
+		}
+		fmt.Fprintf(&b, `<tr><th scope="row">%s</th><td>%s</td><td>%.1f%%</td><td>%.1f</td><td>%s</td></tr>`,
+			template.HTMLEscapeString(w.Label),
+			template.HTMLEscapeString(providerDisplayLabel(w.Provider)),
+			w.WeeklySharePct, bursts,
 			template.HTMLEscapeString(mdl))
 	}
 	b.WriteString(`</tbody></table></div></div>`)
