@@ -141,6 +141,16 @@ func TestHeartbeatDetectedAccountsSettingsWorkflowAndInsightsHybridView(t *testi
 		}
 	}
 
+	// 3b. Warm /insights cache BEFORE saving aliases or subscriptions so we
+	// verify immediate read-your-own-writes (no stale SWR render after POST).
+	warmReq := httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil)
+	warmReq.SetBasicAuth("tokemon", testDashboardToken)
+	warmRec := httptest.NewRecorder()
+	handler.ServeHTTP(warmRec, warmReq)
+	if warmRec.Code != http.StatusOK {
+		t.Fatalf("warm GET /insights = %d", warmRec.Code)
+	}
+
 	// 4. Save an Account alias via POST /settings/aliases.
 	csrf := srv.csrfToken()
 	aliasForm := url.Values{

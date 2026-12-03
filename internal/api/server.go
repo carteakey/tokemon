@@ -4842,6 +4842,16 @@ func (s *Server) invalidateInsightsCache() {
 	s.insightsMu.Unlock()
 }
 
+// dropInsightsCache evicts cached Insights snapshots immediately so user-driven
+// mutations (saving/changing subscriptions or aliases) observe read-your-own-writes
+// on the very next page load instead of serving a stale SWR entry.
+func (s *Server) dropInsightsCache() {
+	s.insightsMu.Lock()
+	s.insightsGeneration++
+	clear(s.insightsCache)
+	s.insightsMu.Unlock()
+}
+
 func (s *Server) timelineAPI(w http.ResponseWriter, r *http.Request) {
 	result, err := s.cachedAnalytics(r.Context(), analyticsQueryFromRequest(r))
 	if err != nil {
@@ -5306,7 +5316,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	// Alias edits change the rendered dashboard and Insights pages; drop
 	// caches so the next view renders with the new names immediately.
 	s.dropOverviewHTMLCache()
-	s.invalidateInsightsCache()
+	s.dropInsightsCache()
 	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
 }
 

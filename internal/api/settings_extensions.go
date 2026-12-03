@@ -425,7 +425,7 @@ func (s *Server) saveSubscription(w http.ResponseWriter, r *http.Request) {
 			s.renderSettingsError(w, r, http.StatusBadRequest, "Could not delete subscription: "+err.Error())
 			return
 		}
-		s.invalidateInsightsCache()
+		s.dropInsightsCache()
 		http.Redirect(w, r, safeSubscriptionRedirect(redirectOverride, "/settings?sub_saved=deleted#subscriptions"), http.StatusSeeOther)
 		return
 	}
@@ -469,7 +469,7 @@ func (s *Server) saveSubscription(w http.ResponseWriter, r *http.Request) {
 			s.renderSettingsError(w, r, http.StatusBadRequest, "Could not change plan: "+err.Error())
 			return
 		}
-		s.invalidateInsightsCache()
+		s.dropInsightsCache()
 		http.Redirect(w, r, safeSubscriptionRedirect(redirectOverride, "/settings?sub_saved=changed#subscriptions"), http.StatusSeeOther)
 		return
 	}
@@ -501,7 +501,7 @@ func (s *Server) saveSubscription(w http.ResponseWriter, r *http.Request) {
 		s.renderSettingsError(w, r, http.StatusBadRequest, "Could not save subscription: "+err.Error())
 		return
 	}
-	s.invalidateInsightsCache()
+	s.dropInsightsCache()
 	http.Redirect(w, r, safeSubscriptionRedirect(redirectOverride, "/settings?sub_saved="+redirectCode+"#subscriptions"), http.StatusSeeOther)
 }
 
@@ -632,7 +632,7 @@ func (s *Server) subscriptionUpsertAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	s.invalidateInsightsCache()
+	s.dropInsightsCache()
 	writeJSON(w, http.StatusOK, saved)
 }
 
@@ -651,7 +651,7 @@ func (s *Server) subscriptionDeleteAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not delete subscription"})
 		return
 	}
-	s.invalidateInsightsCache()
+	s.dropInsightsCache()
 	w.WriteHeader(http.StatusNoContent)
 }
 
