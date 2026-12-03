@@ -748,7 +748,7 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			if maxObserved.IsZero() || parsedAt.After(maxObserved) {
 				maxObserved = parsedAt
 			}
-			if normProv == "openai" || normProv == "anthropic" {
+			if normProv == "openai" || normProv == "anthropic" || normProv == "google" {
 				usageByProv[normProv] = append(usageByProv[normProv], forensicUsageSlice{
 					ts:         parsedAt.UTC(),
 					provider:   normProv,

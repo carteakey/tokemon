@@ -131,6 +131,11 @@ func (c *KeyCache) ResolveGitHubKey(home string) string {
 	})
 }
 
+// ResolveGoogleKey resolves the opaque Google/Antigravity account key.
+func (c *KeyCache) ResolveGoogleKey(home string) string {
+	return ResolveGoogleAccountKey(home)
+}
+
 // ResolveProviderKey maps a multi-provider harness event's provider string to
 // an opaque local account key when a matching local harness account exists, or
 // to a normalized provider key for keyless/provider-scoped plans (zai,
@@ -142,6 +147,8 @@ func (c *KeyCache) ResolveProviderKey(home, provider string) string {
 		return c.ResolveClaudeKey(home)
 	case "openai":
 		return c.ResolveCodexKey(home)
+	case "google":
+		return c.ResolveGoogleKey(home)
 	case "mistral":
 		return c.ResolveMistralKey(home)
 	case "github":
@@ -679,6 +686,46 @@ func DetectAntigravityAccounts(home string) []usage.DetectedAccount {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].AccountKey < out[j].AccountKey })
 	return out
+}
+
+// ResolveGoogleAccountKey resolves the currently active Google/Antigravity
+// opaque account key ("google-<8hex>") from local CLI logs (newest auth event)
+// or OAuth token metadata. Raw email addresses never leave this function.
+func ResolveGoogleAccountKey(home string) string {
+	dirs := []string{
+		filepath.Join(home, ".gemini", "antigravity-cli"),
+		filepath.Join(home, ".gemini", "antigravity"),
+		filepath.Join(home, ".gemini", "antigravity-ide"),
+	}
+	for _, dir := range dirs {
+		logDir := filepath.Join(dir, "log")
+		if entries, err := os.ReadDir(logDir); err == nil {
+			var names []string
+			for _, entry := range entries {
+				if !entry.IsDir() && strings.HasPrefix(entry.Name(), "cli-") && strings.HasSuffix(entry.Name(), ".log") {
+					names = append(names, entry.Name())
+				}
+			}
+			sort.Sort(sort.Reverse(sort.StringSlice(names)))
+			if len(names) > maxAntigravityLogFiles {
+				names = names[:maxAntigravityLogFiles]
+			}
+			for _, name := range names {
+				if key, _, ok := parseAntigravityLogAuth(filepath.Join(logDir, name)); ok && key != "" {
+					return key
+				}
+			}
+		}
+		if data, err := readBounded(filepath.Join(dir, "antigravity-oauth-token"), maxAntigravityTokenBytes); err == nil {
+			var tok antigravityOAuthTokenMeta
+			if json.Unmarshal(data, &tok) == nil {
+				if key := usage.HashAccountEmail("google", tok.IDTokenEmail); key != "" {
+					return key
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func normalizeAntigravityAuthMethod(raw string) string {

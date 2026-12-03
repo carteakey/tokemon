@@ -200,3 +200,111 @@ func TestRateLimitForensics5hWeeklyAndModelBurn(t *testing.T) {
 		t.Fatalf("claude-sonnet-4 burn = %+v (all=%+v), want ~10.0%%/1M", burnByModel["claude-sonnet-4"], rl.ModelBurn)
 	}
 }
+
+func TestRateLimitForensicsGoogleAntigravityLogAndLiveCLI(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	now := time.Date(2026, 12, 3, 8, 0, 0, 0, time.UTC)
+	acct := "google-a5e9dbc3"
+
+	// 1) Historical 5h log hit on Dec 2: 20M tokens, $40 API cost of gemini-4-neon.
+	hit5hAt := time.Date(2026, 12, 2, 17, 30, 0, 0, time.UTC)
+	hit5hReset := time.Date(2026, 12, 2, 19, 30, 0, 0, time.UTC).Unix()
+
+	// 2) Live continuous `agy usage --json` pair on Dec 3:
+	//    t1: 5h 20% -> 70% (+50%), weekly 40% -> 53% (+13%) => 26% of weekly per full 5h (~3.85 bursts/wk).
+	liveStart := time.Date(2026, 12, 3, 4, 0, 0, 0, time.UTC)
+	liveReset5h := liveStart.Add(5 * time.Hour).Unix()
+	liveReset7d := time.Date(2026, 12, 8, 6, 0, 0, 0, time.UTC).Unix()
+
+	events := []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "agy-ev-1",
+			Timestamp: hit5hAt.Add(-1 * time.Hour), MachineID: "kpc", SessionID: "agy-s1",
+			AccountKey: acct, Provider: "google", Model: "gemini-4-neon", Tool: "antigravity",
+			InputTokens: usage.Int64(18_000_000), OutputTokens: usage.Int64(2_000_000), TotalTokens: usage.Int64(20_000_000),
+			Cost: usage.Float64(40.0), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "agy-ev-2",
+			Timestamp: liveStart.Add(30 * time.Minute), MachineID: "m1", SessionID: "agy-s2",
+			AccountKey: acct, Provider: "google", Model: "gemini-4-hydrogen", Tool: "antigravity",
+			InputTokens: usage.Int64(45_000_000), OutputTokens: usage.Int64(5_000_000), TotalTokens: usage.Int64(50_000_000),
+			Cost: usage.Float64(25.0), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+	}
+	if _, err := store.Ingest(ctx, events); err != nil {
+		t.Fatal(err)
+	}
+
+	p100 := 100.0
+	p20, p70, s40, s53 := 20.0, 70.0, 40.0, 53.0
+	samples := []usage.RateLimitSample{
+		{
+			SampleID:             usage.DeterministicRateLimitID("kpc", "antigravity-log", "google", acct, "gemini", hit5hAt.Format(time.RFC3339Nano), "5h"),
+			ObservedAt:           hit5hAt,
+			MachineID:            "kpc", Provider: "google", AccountKey: acct, Tool: "antigravity", LimitID: "gemini",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p100, PrimaryResetsAt: &hit5hReset,
+			IsHit:                true, HitWindow: "5h", Source: "antigravity-log",
+		},
+		{
+			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", acct, "gemini", liveStart.Add(10*time.Minute).Format(time.RFC3339Nano), "1"),
+			ObservedAt:             liveStart.Add(10 * time.Minute),
+			MachineID:              "m1", Provider: "google", AccountKey: acct, Tool: "antigravity", LimitID: "gemini",
+			PrimaryWindowMinutes:   300, PrimaryUsedPercent: &p20, PrimaryResetsAt: &liveReset5h,
+			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &s40, SecondaryResetsAt: &liveReset7d,
+			Source:                 "antigravity-cli",
+		},
+		{
+			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", acct, "gemini", liveStart.Add(50*time.Minute).Format(time.RFC3339Nano), "2"),
+			ObservedAt:             liveStart.Add(50 * time.Minute),
+			MachineID:              "m1", Provider: "google", AccountKey: acct, Tool: "antigravity", LimitID: "gemini",
+			PrimaryWindowMinutes:   300, PrimaryUsedPercent: &p70, PrimaryResetsAt: &liveReset5h,
+			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &s53, SecondaryResetsAt: &liveReset7d,
+			Source:                 "antigravity-cli",
+		},
+	}
+	if _, err := store.IngestRateLimits(ctx, samples); err != nil {
+		t.Fatal(err)
+	}
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := ins.Forensics.RateLimits
+	if rl == nil || len(rl.Providers) != 1 || rl.Providers[0].Provider != "google" {
+		t.Fatalf("expected google provider summary, got %+v", rl)
+	}
+	g := rl.Providers[0]
+	if g.ObservedWindows != 2 || g.Hits5h != 1 || !g.Has5hAPIUSD || math.Abs(g.Median5hAPIUSD-45.0) > 0.5 {
+		t.Fatalf("unexpected google summary: %+v", g)
+	}
+	if !g.HasWeeklyShare || math.Abs(g.WeeklySharePer5hPct-26.0) > 0.2 {
+		t.Fatalf("unexpected google weekly share: %+v", g)
+	}
+	if len(rl.WeeklyWindows) < 1 {
+		t.Fatalf("expected >=1 weekly window for google, got %+v", rl.WeeklyWindows)
+	}
+	burn := map[string]ModelQuotaBurnRow{}
+	for _, m := range rl.ModelBurn {
+		burn[m.Model] = m
+	}
+	if math.Abs(burn["gemini-4-neon"].PctPerMillionTokens-5.0) > 0.1 || math.Abs(burn["gemini-4-hydrogen"].PctPerMillionTokens-1.0) > 0.1 {
+		t.Fatalf("unexpected google model burn: %+v", rl.ModelBurn)
+	}
+	if math.Abs(burn["gemini-4-neon"].RelativeBurn-5.0) > 0.1 {
+		t.Fatalf("expected 5x relative burn for neon vs hydrogen, got %.2f", burn["gemini-4-neon"].RelativeBurn)
+	}
+}

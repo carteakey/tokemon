@@ -43,30 +43,45 @@ type fileSig struct {
 	modTime int64
 }
 
-// Collector incrementally scans local Codex and Claude Code logs for
-// rate-limit telemetry, skipping unchanged files across ticks.
+// Collector incrementally scans local Codex, Claude Code, and Antigravity logs
+// (plus throttled `agy usage --json` snapshots) for rate-limit telemetry,
+// skipping unchanged files across ticks.
 type Collector struct {
-	home        string
-	accountKeys *accounts.KeyCache
-	mu          sync.Mutex
-	seenSigs    map[string]fileSig
+	home         string
+	accountKeys  *accounts.KeyCache
+	mu           sync.Mutex
+	seenSigs     map[string]fileSig
+	lastAgyPoll  time.Time
+	lastAgyState map[string]agyLiveState
+	agyProbe     func(ctx context.Context) ([]byte, error)
+	nowFunc      func() time.Time
+	localLoc     *time.Location
+}
+
+// CollectCommit holds incremental state produced by Collect that should be
+// passed to Commit after samples are successfully uploaded.
+type CollectCommit struct {
+	fileSigs map[string]fileSig
+	agyState map[string]agyLiveState
 }
 
 func NewCollector(home string) *Collector {
 	return &Collector{
-		home:        strings.TrimSpace(home),
-		accountKeys: accounts.NewKeyCache(),
-		seenSigs:    make(map[string]fileSig),
+		home:         strings.TrimSpace(home),
+		accountKeys:  accounts.NewKeyCache(),
+		seenSigs:     make(map[string]fileSig),
+		lastAgyState: make(map[string]agyLiveState),
 	}
 }
 
 // Collect returns validated rate-limit samples from any newly discovered or
-// modified Codex/Claude log files under c.home. Unchanged files since the
-// previous successful Collect call are skipped; callers should call Commit
-// only after samples have been uploaded successfully.
-func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.RateLimitSample, map[string]fileSig, error) {
+// modified Codex/Claude/Antigravity log files (and throttled live `agy usage`
+// snapshots) under c.home. Unchanged files since the previous successful Collect
+// call are skipped; callers should call Commit only after samples have been
+// uploaded successfully.
+func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.RateLimitSample, CollectCommit, error) {
 	if c == nil || c.home == "" || strings.TrimSpace(machineID) == "" {
-		return nil, nil, nil
+		return nil, CollectCommit{}, nil
 	}
 	var paths []struct {
 		kind string
@@ -84,6 +99,9 @@ func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.Rate
 	for _, p := range walkMatchingFiles(ctx, filepath.Join(c.home, ".claude", "projects"), ".jsonl") {
 		paths = append(paths, struct{ kind, path string }{"claude", p})
 	}
+	for _, p := range c.antigravityLogPaths(ctx) {
+		paths = append(paths, struct{ kind, path string }{"antigravity-log", p})
+	}
 
 	c.mu.Lock()
 	prevSigs := make(map[string]fileSig, len(c.seenSigs))
@@ -96,7 +114,7 @@ func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.Rate
 	var all []usage.RateLimitSample
 	for _, item := range paths {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, err
+			return nil, CollectCommit{}, err
 		}
 		info, err := os.Stat(item.path)
 		if err != nil || info.IsDir() {
@@ -112,6 +130,8 @@ func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.Rate
 			samples = c.scanCodexFile(ctx, item.path, machineID)
 		case "claude":
 			samples = c.scanClaudeFile(ctx, item.path, machineID)
+		case "antigravity-log":
+			samples = c.scanAntigravityLogFile(ctx, item.path, machineID)
 		}
 		for _, s := range samples {
 			if err := s.Validate(); err == nil {
@@ -121,24 +141,34 @@ func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.Rate
 		updatedSigs[item.path] = sig
 	}
 
+	now := time.Now().UTC()
+	if c.nowFunc != nil {
+		now = c.nowFunc().UTC()
+	}
+	liveSamples, nextAgyState := c.collectAntigravityLive(ctx, machineID, now)
+	all = append(all, liveSamples...)
+
 	sort.Slice(all, func(i, j int) bool {
 		if !all[i].ObservedAt.Equal(all[j].ObservedAt) {
 			return all[i].ObservedAt.Before(all[j].ObservedAt)
 		}
 		return all[i].SampleID < all[j].SampleID
 	})
-	return all, updatedSigs, nil
+	return all, CollectCommit{fileSigs: updatedSigs, agyState: nextAgyState}, nil
 }
 
-// Commit marks the file signatures scanned by a previous Collect call as
-// uploaded so subsequent ticks skip unchanged files.
-func (c *Collector) Commit(sigs map[string]fileSig) {
-	if c == nil || len(sigs) == 0 {
+// Commit marks the file signatures and live poll state scanned by a previous
+// Collect call as uploaded so subsequent ticks skip unchanged files.
+func (c *Collector) Commit(commit CollectCommit) {
+	if c == nil {
 		return
 	}
 	c.mu.Lock()
-	for k, v := range sigs {
+	for k, v := range commit.fileSigs {
 		c.seenSigs[k] = v
+	}
+	for k, v := range commit.agyState {
+		c.lastAgyState[k] = v
 	}
 	c.mu.Unlock()
 }

@@ -795,7 +795,7 @@ func runAgent(args []string) error {
 			} else {
 				rlCollector.Commit(rlSigs)
 			}
-		} else if len(rlSigs) > 0 {
+		} else {
 			rlCollector.Commit(rlSigs)
 		}
 		pending, err := stateStore.Pending(ctx, *machineID, events)

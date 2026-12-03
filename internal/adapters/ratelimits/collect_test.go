@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tokemon/tokemon/internal/usage"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -135,5 +137,91 @@ func TestCollectCodexLegacyResetsInSeconds(t *testing.T) {
 	}
 	if samples[0].SecondaryResetsAt == nil || *samples[0].SecondaryResetsAt != obs+365400 {
 		t.Fatalf("SecondaryResetsAt = %v, want %d", samples[0].SecondaryResetsAt, obs+365400)
+	}
+}
+
+func TestCollectAntigravityLogBackfillAndLiveUsageJSON(t *testing.T) {
+	home := t.TempDir()
+	logDir := filepath.Join(home, ".gemini", "antigravity-cli", "log")
+	if err := os.MkdirAll(logDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logBody := strings.Join([]string{
+		`I1125 23:15:51.100000 100 server_oauth.go:221] applyAuthResult: email=dev.user@example.com, authMethod=consumer, quotaProject=`,
+		// 503 overload must be ignored (not a personal quota limit).
+		`E1125 23:16:10.000000 101 errorreport.go:282] transport error (HTTP 503): MODEL_CAPACITY_EXHAUSTED. Resets in 30s.`,
+		// Weekly hit (>5h countdown: 111h45m53s).
+		`E1125 23:17:39.585992 102 errorreport.go:282] agent executor error: transport error (ResourceExhausted, HTTP 429): Individual quota reached. Resets in 111h45m53s.: RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 111h45m53s.`,
+		// Duplicate 1ms later must dedup into 1 weekly hit.
+		`E1125 23:17:39.586756 102 errorreport.go:282] generating and executing: transport error (ResourceExhausted, HTTP 429): Individual quota reached. Resets in 111h45m53s.`,
+		// 5h hit (2h6m32s countdown) on Dec 2 in same long-running log.
+		`E1202 17:32:38.322284 103 errorreport.go:282] agent executor error: transport error (ResourceExhausted, HTTP 429): Individual quota reached. Resets in 2h6m32s.`,
+		// Duplicate 3m36s later with matching reset must dedup to earliest timestamp.
+		`E1202 17:36:14.119443 104 errorreport.go:282] agent executor error: transport error (ResourceExhausted, HTTP 429): Individual quota reached. Resets in 2h2m56s.`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(filepath.Join(logDir, "cli-20261125_231551.log"), []byte(logBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	c := NewCollector(home)
+	c.localLoc = time.UTC
+	now := time.Date(2026, 12, 3, 7, 15, 0, 0, time.UTC)
+	c.nowFunc = func() time.Time { return now }
+	c.agyProbe = func(ctx context.Context) ([]byte, error) {
+		return []byte(`{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[` +
+			`{"name":"Gemini Models","buckets":[` +
+			`{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.2616,"reset_time":"2026-12-08T06:04:37Z"},` +
+			`{"id":"gemini-5h","window":"5h","remaining_fraction":0.5156,"reset_time":"2026-12-03T08:52:35Z"}]},` +
+			`{"name":"Claude and GPT models","buckets":[` +
+			`{"id":"claude-weekly","window":"weekly","remaining_fraction":1.0,"reset_time":"1970-01-01T00:00:00Z"},` +
+			`{"id":"claude-5h","window":"5h","remaining_fraction":1.0,"reset_time":"1970-01-01T00:00:00Z"}]}` +
+			`]}}}`), nil
+	}
+
+	samples, commit, err := c.Collect(context.Background(), "m1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAcct := usage.HashAccountEmail("google", "dev.user@example.com")
+	var log5h, logWeekly, liveCLI int
+	for _, s := range samples {
+		if strings.Contains(s.AccountKey, "@") || strings.Contains(s.SampleID, "dev.user") {
+			t.Fatalf("privacy leak in sample: %+v", s)
+		}
+		if s.AccountKey != wantAcct {
+			t.Fatalf("AccountKey = %q, want %q", s.AccountKey, wantAcct)
+		}
+		if s.Provider != "google" || s.Tool != "antigravity" {
+			t.Fatalf("unexpected provider/tool: %+v", s)
+		}
+		switch s.Source {
+		case "antigravity-log":
+			if s.HitWindow == "5h" && s.PrimaryResetsAt != nil {
+				log5h++
+			} else if s.HitWindow == "weekly" && s.SecondaryResetsAt != nil {
+				logWeekly++
+			}
+		case "antigravity-cli":
+			liveCLI++
+			if s.LimitID != "gemini" {
+				t.Fatalf("expected unused 1970-01-01 third-party group skipped, got limit_id=%q", s.LimitID)
+			}
+			if s.PrimaryUsedPercent == nil || *s.PrimaryUsedPercent < 48.0 || *s.PrimaryUsedPercent > 49.0 {
+				t.Fatalf("unexpected 5h used pct: %v", s.PrimaryUsedPercent)
+			}
+			if s.SecondaryUsedPercent == nil || *s.SecondaryUsedPercent < 73.5 || *s.SecondaryUsedPercent > 74.2 {
+				t.Fatalf("unexpected weekly used pct: %v", s.SecondaryUsedPercent)
+			}
+		}
+	}
+	if log5h != 1 || logWeekly != 1 || liveCLI != 1 {
+		t.Fatalf("counts: log5h=%d logWeekly=%d liveCLI=%d (samples=%+v)", log5h, logWeekly, liveCLI, samples)
+	}
+
+	// Commit + repeat within 5 minutes must yield 0 samples (file unchanged + CLI throttled).
+	c.Commit(commit)
+	again, _, err := c.Collect(context.Background(), "m1")
+	if err != nil || len(again) != 0 {
+		t.Fatalf("expected 0 samples after Commit within poll interval, got %d, err=%v", len(again), err)
 	}
 }

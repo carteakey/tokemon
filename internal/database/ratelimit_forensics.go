@@ -293,34 +293,37 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 	var weeklyWindows []LimitWindowPoint
 	var weeklyOnlySpans []RegimeBand
 
-	// --- A. Continuous rolling telemetry (Codex / OpenAI) ---
+	// --- A. Continuous rolling telemetry (Codex / OpenAI & Antigravity CLI / Google) ---
 	type codexCluster struct {
-		provider   string
-		accountKey string
-		limitID    string
-		planType   string
-		anchor     int64
-		samples    []rateLimitRow
+		provider        string
+		accountKey      string
+		limitID         string
+		planType        string
+		anchor          int64
+		isHighPrecision bool
+		samples         []rateLimitRow
 	}
 	type codexWeeklyObs struct {
-		observedAt   time.Time
-		provider     string
-		accountKey   string
-		limitID      string
-		planType     string
-		winMins      int
-		usedPct      float64
-		resetAt      int64
-		isWeeklyOnly bool
+		observedAt      time.Time
+		provider        string
+		accountKey      string
+		limitID         string
+		planType        string
+		winMins         int
+		usedPct         float64
+		resetAt         int64
+		isWeeklyOnly    bool
+		isHighPrecision bool
 	}
 	var codexSamples []rateLimitRow
 	var codexWeeklySamples []codexWeeklyObs
-	var claudeSamples []rateLimitRow
+	var hitOnlySamples []rateLimitRow
 	for _, r := range samples {
-		if r.source == "claude-transcript" || (r.provider == "anthropic" && r.isHit) {
-			claudeSamples = append(claudeSamples, r)
+		if r.source == "claude-transcript" || r.source == "antigravity-log" || (r.provider == "anthropic" && r.isHit) {
+			hitOnlySamples = append(hitOnlySamples, r)
 			continue
 		}
+		isHighPrec := r.source == "antigravity-cli"
 		if r.pWin >= 60 && r.pWin < 10000 && r.pPct.Valid && r.pResets.Valid && r.pResets.Int64 > 0 {
 			codexSamples = append(codexSamples, r)
 		}
@@ -329,33 +332,38 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 		// weekly windows alongside 5h windows.
 		if r.pWin >= 10000 && r.pWin <= 10200 && r.pPct.Valid && r.pResets.Valid && r.pResets.Int64 > 0 {
 			codexWeeklySamples = append(codexWeeklySamples, codexWeeklyObs{
-				observedAt:   r.observedAt,
-				provider:     r.provider,
-				accountKey:   r.accountKey,
-				limitID:      r.limitID,
-				planType:     r.planType,
-				winMins:      r.pWin,
-				usedPct:      r.pPct.Float64,
-				resetAt:      r.pResets.Int64,
-				isWeeklyOnly: r.sWin == 0,
+				observedAt:      r.observedAt,
+				provider:        r.provider,
+				accountKey:      r.accountKey,
+				limitID:         r.limitID,
+				planType:        r.planType,
+				winMins:         r.pWin,
+				usedPct:         r.pPct.Float64,
+				resetAt:         r.pResets.Int64,
+				isWeeklyOnly:    r.sWin == 0,
+				isHighPrecision: isHighPrec,
 			})
 		} else if r.sWin >= 10000 && r.sWin <= 10200 && r.sPct.Valid && r.sResets.Valid && r.sResets.Int64 > 0 {
 			codexWeeklySamples = append(codexWeeklySamples, codexWeeklyObs{
-				observedAt:   r.observedAt,
-				provider:     r.provider,
-				accountKey:   r.accountKey,
-				limitID:      r.limitID,
-				planType:     r.planType,
-				winMins:      r.sWin,
-				usedPct:      r.sPct.Float64,
-				resetAt:      r.sResets.Int64,
-				isWeeklyOnly: false,
+				observedAt:      r.observedAt,
+				provider:        r.provider,
+				accountKey:      r.accountKey,
+				limitID:         r.limitID,
+				planType:        r.planType,
+				winMins:         r.sWin,
+				usedPct:         r.sPct.Float64,
+				resetAt:         r.sResets.Int64,
+				isWeeklyOnly:    false,
+				isHighPrecision: isHighPrec,
 			})
 		}
 	}
 
-	// Track distinct weekly hits across both 5h+7d and weekly-only clusters.
+	// Track distinct weekly hits & continuous reset clusters across providers so
+	// hit-only log records never double-count windows already observed continuously.
 	weeklyHitClusters := make(map[string][]int64)
+	continuous5hResets := make(map[string][]int64)
+	continuous7dResets := make(map[string][]int64)
 
 	if len(codexSamples) > 0 {
 		// Group by (provider, accountKey, limitID) and cluster primary_resets_at within 120s.
@@ -384,16 +392,20 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 					if last.planType == "" && r.planType != "" {
 						last.planType = r.planType
 					}
+					if r.source == "antigravity-cli" {
+						last.isHighPrecision = true
+					}
 					continue
 				}
 			}
 			clusters = append(clusters, &codexCluster{
-				provider:   r.provider,
-				accountKey: r.accountKey,
-				limitID:    r.limitID,
-				planType:   r.planType,
-				anchor:     r.pResets.Int64,
-				samples:    []rateLimitRow{r},
+				provider:        r.provider,
+				accountKey:      r.accountKey,
+				limitID:         r.limitID,
+				planType:        r.planType,
+				anchor:          r.pResets.Int64,
+				isHighPrecision: r.source == "antigravity-cli",
+				samples:         []rateLimitRow{r},
 			})
 		}
 
@@ -454,28 +466,37 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			winStart := time.Unix(cl.anchor, 0).UTC().Add(-time.Duration(cl.samples[0].pWin) * time.Minute)
 			var spanFrom time.Time
 			var effectivePct float64
+			minDeltaP := 10.0
+			if cl.isHighPrecision {
+				minDeltaP = 5.0
+			}
 			if pMin <= 10.0 && pMax >= 10.0 {
 				// Window started cleanly near 0%: all events from window start through lastObs explain pMax%.
 				spanFrom = winStart.Add(-5 * time.Second)
 				effectivePct = pMax
-			} else if deltaP >= 10.0 {
+			} else if deltaP >= minDeltaP {
 				// Partial mid-window observation: events after firstObs explain deltaP%.
 				spanFrom = firstObs.Add(time.Second)
 				effectivePct = deltaP
-			} else if hasHit5h && pMax >= 99.0 {
-				// Single-point or tail-only 5h hit boundary: reconstruct full 5h window.
+			} else if (hasHit5h && pMax >= 99.0) || (cl.isHighPrecision && pMax >= 15.0) {
+				// Single-point hit boundary or initial mid-window high-precision CLI snapshot:
+				// reconstruct the full observed span from window start through lastObs.
 				spanFrom = winStart.Add(-5 * time.Second)
 				effectivePct = pMax
 			}
 			spanTo := lastObs.Add(90 * time.Second)
 
-			if effectivePct >= 10.0 {
+			if effectivePct >= minDeltaP {
 				winTok, winCost, hasCost, modelTok, modelCost := querySpanUsage(cl.provider, cl.accountKey, spanFrom, spanTo)
 				primaryModel, topTokShare := dominantModel(modelTok, winTok)
 
 				var weeklyShare float64
 				hasWeeklyShare := false
-				if deltaP >= 15.0 && sameWeekly && deltaS > 0 {
+				minShareDelta := 15.0
+				if cl.isHighPrecision {
+					minShareDelta = 5.0
+				}
+				if deltaP >= minShareDelta && sameWeekly && deltaS > 0 {
 					weeklyShare = (deltaS / deltaP) * 100.0
 					if weeklyShare > 0 && weeklyShare <= 100.0 {
 						hasWeeklyShare = true
@@ -484,6 +505,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				}
 
 				if winTok > 0 {
+					addUniqueResetCluster(continuous5hResets, cl.provider+"\x1f"+cl.accountKey, cl.anchor, 300)
 					ps.observedWindows++
 					impliedTok := int64(math.Round(float64(winTok) / (effectivePct / 100.0)))
 					ps.tok5hVals = append(ps.tok5hVals, impliedTok)
@@ -493,27 +515,27 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 						impliedUSD = winCost / (effectivePct / 100.0)
 						ps.api5hVals = append(ps.api5hVals, impliedUSD)
 					}
-					// Only add to the timeline when we have >=15% signal (or a full hit) so 1% rounding jitter stays small.
-					if effectivePct >= 15.0 || hasHit5h {
+					// Only add to the timeline when we have >=15% signal (or >=5% high-precision or full hit).
+					if effectivePct >= 15.0 || (cl.isHighPrecision && effectivePct >= 5.0) || hasHit5h {
 						obsLocal := lastObs.In(loc)
 						windows = append(windows, LimitWindowPoint{
-							Timestamp:        lastObs,
-							Date:             obsLocal.Format("2006-01-02"),
-							Label:            obsLocal.Format("Jan 2 · 15:04"),
-							Provider:         cl.provider,
-							PlanType:         cl.planType,
-							PrimaryModel:     primaryModel,
-							DeltaPrimaryPct:  effectivePct,
-							EndPrimaryPct:    pMax,
-							DeltaWeeklyPct:   deltaS,
-							WeeklySharePct:   weeklyShare,
-							HasWeeklyShare:   hasWeeklyShare,
+							Timestamp:           lastObs,
+							Date:                obsLocal.Format("2006-01-02"),
+							Label:               obsLocal.Format("Jan 2 · 15:04"),
+							Provider:            cl.provider,
+							PlanType:            cl.planType,
+							PrimaryModel:        primaryModel,
+							DeltaPrimaryPct:     effectivePct,
+							EndPrimaryPct:       pMax,
+							DeltaWeeklyPct:      deltaS,
+							WeeklySharePct:      weeklyShare,
+							HasWeeklyShare:      hasWeeklyShare,
 							ObservedTokens:      winTok,
 							ImpliedFull5hTokens: impliedTok,
 							ObservedAPIUSD:      winCost,
 							ImpliedFull5hUSD:    impliedUSD,
-							HasAPIUSD:        hasCost && winCost > 0,
-							IsFullHit:        hasHit5h,
+							HasAPIUSD:           hasCost && winCost > 0,
+							IsFullHit:           hasHit5h,
 						})
 					}
 
@@ -521,6 +543,24 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 					if primaryModel != "" && topTokShare >= 0.85 {
 						mCost := modelCost[primaryModel]
 						addModelBurn(cl.provider, primaryModel, effectivePct*topTokShare, modelTok[primaryModel], mCost, mCost > 0, "Single-model 5h windows")
+					} else if cl.isHighPrecision {
+						// High-precision CLI polls don't carry a model field; infer pure single-model
+						// intervals directly from usage_events between consecutive snapshots.
+						for i := 1; i < len(cl.samples); i++ {
+							prev, cur := cl.samples[i-1], cl.samples[i]
+							if !prev.pPct.Valid || !cur.pPct.Valid {
+								continue
+							}
+							segDP := cur.pPct.Float64 - prev.pPct.Float64
+							if segDP >= 2.0 {
+								sTok, _, sHasCost, sModTok, sModCost := querySpanUsage(cl.provider, cl.accountKey, prev.observedAt.Add(time.Second), cur.observedAt.Add(30*time.Second))
+								dom, share := dominantModel(sModTok, sTok)
+								if dom != "" && share >= 0.85 {
+									mc := sModCost[dom]
+									addModelBurn(cl.provider, dom, segDP*share, sModTok[dom], mc, sHasCost && mc > 0, "Single-model intervals")
+								}
+							}
+						}
 					} else {
 						// For mixed-model windows, look at contiguous single-model sample segments.
 						segStart := 0
@@ -571,13 +611,14 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 		})
 
 		type weeklyCluster struct {
-			provider     string
-			accountKey   string
-			limitID      string
-			planType     string
-			anchor       int64
-			isWeeklyOnly bool
-			obs          []codexWeeklyObs
+			provider        string
+			accountKey      string
+			limitID         string
+			planType        string
+			anchor          int64
+			isWeeklyOnly    bool
+			isHighPrecision bool
+			obs             []codexWeeklyObs
 		}
 		var wClusters []*weeklyCluster
 		for _, r := range codexWeeklySamples {
@@ -591,17 +632,21 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 					if r.isWeeklyOnly {
 						last.isWeeklyOnly = true
 					}
+					if r.isHighPrecision {
+						last.isHighPrecision = true
+					}
 					continue
 				}
 			}
 			wClusters = append(wClusters, &weeklyCluster{
-				provider:     r.provider,
-				accountKey:   r.accountKey,
-				limitID:      r.limitID,
-				planType:     r.planType,
-				anchor:       r.resetAt,
-				isWeeklyOnly: r.isWeeklyOnly,
-				obs:          []codexWeeklyObs{r},
+				provider:        r.provider,
+				accountKey:      r.accountKey,
+				limitID:         r.limitID,
+				planType:        r.planType,
+				anchor:          r.resetAt,
+				isWeeklyOnly:    r.isWeeklyOnly,
+				isHighPrecision: r.isHighPrecision,
+				obs:             []codexWeeklyObs{r},
 			})
 		}
 
@@ -645,17 +690,21 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			winStart := time.Unix(cl.anchor, 0).UTC().Add(-time.Duration(cl.obs[0].winMins) * time.Minute)
 			var spanFrom time.Time
 			var effectivePct float64
+			minDeltaW := 15.0
+			if cl.isHighPrecision {
+				minDeltaW = 5.0
+			}
 			if wMin <= 10.0 && wMax >= 15.0 {
 				spanFrom = winStart.Add(-60 * time.Second)
 				effectivePct = wMax
-			} else if deltaW >= 15.0 {
+			} else if deltaW >= minDeltaW {
 				spanFrom = firstObs.Add(time.Second)
 				effectivePct = deltaW
-			} else if hasHit7d && wMax >= 99.0 {
+			} else if (hasHit7d && wMax >= 99.0) || (cl.isHighPrecision && wMax >= 15.0) {
 				spanFrom = winStart.Add(-60 * time.Second)
 				effectivePct = wMax
 			}
-			if effectivePct < 15.0 {
+			if effectivePct < minDeltaW {
 				continue
 			}
 
@@ -663,6 +712,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			if winTok <= 0 {
 				continue
 			}
+			addUniqueResetCluster(continuous7dResets, cl.provider+"\x1f"+cl.accountKey, cl.anchor, 900)
 			ps.observedWeeklyWindows++
 			primaryModel, _ := dominantModel(modelTok, winTok)
 			impliedTok := int64(math.Round(float64(winTok) / (effectivePct / 100.0)))
@@ -733,20 +783,20 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 		}
 	}
 
-	// --- B. Hit-boundary reconstruction (Claude Code / Anthropic) ---
-	if len(claudeSamples) > 0 {
-		// Deduplicate clustered 5h and weekly hits across machines for the same account+reset.
-		type claudeHit struct {
+	// --- B. Hit-boundary reconstruction (Claude Code / Anthropic & Antigravity CLI logs / Google) ---
+	if len(hitOnlySamples) > 0 {
+		// Deduplicate clustered 5h and weekly hits across machines for the same provider+account+reset.
+		type boundaryHit struct {
 			sample rateLimitRow
 			reset  int64
 		}
-		var hits5h []claudeHit
-		var hits7d []claudeHit
-		for _, r := range claudeSamples {
+		var hits5h []boundaryHit
+		var hits7d []boundaryHit
+		for _, r := range hitOnlySamples {
 			if r.hitWindow == "5h" && r.pResets.Valid && r.pResets.Int64 > 0 {
 				merged := false
 				for i := range hits5h {
-					if hits5h[i].sample.accountKey == r.accountKey && absInt64(hits5h[i].reset-r.pResets.Int64) <= 180 {
+					if hits5h[i].sample.provider == r.provider && hits5h[i].sample.accountKey == r.accountKey && absInt64(hits5h[i].reset-r.pResets.Int64) <= 180 {
 						if r.observedAt.Before(hits5h[i].sample.observedAt) {
 							hits5h[i].sample = r
 						}
@@ -755,12 +805,12 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 					}
 				}
 				if !merged {
-					hits5h = append(hits5h, claudeHit{sample: r, reset: r.pResets.Int64})
+					hits5h = append(hits5h, boundaryHit{sample: r, reset: r.pResets.Int64})
 				}
 			} else if r.hitWindow == "weekly" && r.sResets.Valid && r.sResets.Int64 > 0 {
 				merged := false
 				for i := range hits7d {
-					if hits7d[i].sample.accountKey == r.accountKey && absInt64(hits7d[i].reset-r.sResets.Int64) <= 600 {
+					if hits7d[i].sample.provider == r.provider && hits7d[i].sample.accountKey == r.accountKey && absInt64(hits7d[i].reset-r.sResets.Int64) <= 600 {
 						if r.observedAt.Before(hits7d[i].sample.observedAt) {
 							hits7d[i].sample = r
 						}
@@ -769,95 +819,111 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 					}
 				}
 				if !merged {
-					hits7d = append(hits7d, claudeHit{sample: r, reset: r.sResets.Int64})
+					hits7d = append(hits7d, boundaryHit{sample: r, reset: r.sResets.Int64})
 				}
 			}
 		}
 
-		if len(hits5h) > 0 || len(hits7d) > 0 {
-			ps := ensureProv("anthropic", "Reconstructed from limit-hit boundaries")
-			for _, h := range hits5h {
-				ps.hits5h++
-				winStart := time.Unix(h.reset, 0).UTC().Add(-5 * time.Hour)
-				winEnd := h.sample.observedAt.Add(30 * time.Second)
-				if winEnd.Before(winStart) {
-					continue
-				}
-				winTok, winCost, hasCost, modelTok, modelCost := querySpanUsage("anthropic", h.sample.accountKey, winStart, winEnd)
-				if winTok <= 0 {
-					continue
-				}
-				ps.observedWindows++
-				ps.tok5hVals = append(ps.tok5hVals, winTok)
-				if hasCost && winCost > 0 {
-					ps.api5hVals = append(ps.api5hVals, winCost)
-				}
-				domModel, domTokShare := dominantModel(modelTok, winTok)
-				if hasCost && winCost > 0 {
-					if cm, cs := dominantModelFloat(modelCost, winCost); cm != "" && cs >= 0.80 {
-						domModel = cm
-						domTokShare = cs
-					}
-				}
-				obsLocal := h.sample.observedAt.In(loc)
-				windows = append(windows, LimitWindowPoint{
-					Timestamp:        h.sample.observedAt,
-					Date:             obsLocal.Format("2006-01-02"),
-					Label:            obsLocal.Format("Jan 2 · 15:04"),
-					Provider:         "anthropic",
-					PrimaryModel:     domModel,
-					DeltaPrimaryPct:  100.0,
-					EndPrimaryPct:    100.0,
-					ObservedTokens:      winTok,
-					ImpliedFull5hTokens: winTok,
-					ObservedAPIUSD:      winCost,
-					ImpliedFull5hUSD:    winCost,
-					HasAPIUSD:        hasCost && winCost > 0,
-					IsFullHit:        true,
-				})
-				if domModel != "" && domTokShare >= 0.80 && modelTok[domModel] > 0 {
-					mc := modelCost[domModel]
-					addModelBurn("anthropic", domModel, 100.0*domTokShare, modelTok[domModel], mc, hasCost && mc > 0, "Dominant-model 5h hits")
+		for _, h := range hits5h {
+			prov := h.sample.provider
+			if hasResetCluster(continuous5hResets, prov+"\x1f"+h.sample.accountKey, h.reset, 300) {
+				continue
+			}
+			ps := ensureProv(prov, "Reconstructed from limit-hit boundaries")
+			if h.sample.planType != "" && ps.planType == "" {
+				ps.planType = h.sample.planType
+			}
+			ps.hits5h++
+			winStart := time.Unix(h.reset, 0).UTC().Add(-5 * time.Hour)
+			winEnd := h.sample.observedAt.Add(30 * time.Second)
+			if winEnd.Before(winStart) {
+				continue
+			}
+			winTok, winCost, hasCost, modelTok, modelCost := querySpanUsage(prov, h.sample.accountKey, winStart, winEnd)
+			if winTok <= 0 {
+				continue
+			}
+			ps.observedWindows++
+			ps.tok5hVals = append(ps.tok5hVals, winTok)
+			if hasCost && winCost > 0 {
+				ps.api5hVals = append(ps.api5hVals, winCost)
+			}
+			domModel, domTokShare := dominantModel(modelTok, winTok)
+			if hasCost && winCost > 0 {
+				if cm, cs := dominantModelFloat(modelCost, winCost); cm != "" && cs >= 0.80 {
+					domModel = cm
+					domTokShare = cs
 				}
 			}
-			for _, h := range hits7d {
-				ps.hitsWeekly++
-				winStart := time.Unix(h.reset, 0).UTC().Add(-7 * 24 * time.Hour)
-				winEnd := h.sample.observedAt.Add(30 * time.Second)
-				if winEnd.Before(winStart) {
-					continue
-				}
-				winTok, winCost, hasCost, modelTok, modelCost := querySpanUsage("anthropic", h.sample.accountKey, winStart, winEnd)
-				if winTok <= 0 {
-					continue
-				}
-				ps.observedWeeklyWindows++
-				if hasCost && winCost > 0 {
-					ps.weeklyAPIVals = append(ps.weeklyAPIVals, winCost)
-				}
-				domModel, _ := dominantModel(modelTok, winTok)
-				if hasCost && winCost > 0 {
-					if cm, cs := dominantModelFloat(modelCost, winCost); cm != "" && cs >= 0.80 {
-						domModel = cm
-					}
-				}
-				obsLocal := h.sample.observedAt.In(loc)
-				weeklyWindows = append(weeklyWindows, LimitWindowPoint{
-					Timestamp:           h.sample.observedAt,
-					Date:                obsLocal.Format("2006-01-02"),
-					Label:               obsLocal.Format("Jan 2 · 15:04"),
-					Provider:            "anthropic",
-					PrimaryModel:        domModel,
-					DeltaPrimaryPct:     100.0,
-					EndPrimaryPct:       100.0,
-					ObservedTokens:      winTok,
-					ImpliedFull5hTokens: winTok,
-					ObservedAPIUSD:      winCost,
-					ImpliedFull5hUSD:    winCost,
-					HasAPIUSD:           hasCost && winCost > 0,
-					IsFullHit:           true,
-				})
+			obsLocal := h.sample.observedAt.In(loc)
+			windows = append(windows, LimitWindowPoint{
+				Timestamp:           h.sample.observedAt,
+				Date:                obsLocal.Format("2006-01-02"),
+				Label:               obsLocal.Format("Jan 2 · 15:04"),
+				Provider:            prov,
+				PlanType:            h.sample.planType,
+				PrimaryModel:        domModel,
+				DeltaPrimaryPct:     100.0,
+				EndPrimaryPct:       100.0,
+				ObservedTokens:      winTok,
+				ImpliedFull5hTokens: winTok,
+				ObservedAPIUSD:      winCost,
+				ImpliedFull5hUSD:    winCost,
+				HasAPIUSD:           hasCost && winCost > 0,
+				IsFullHit:           true,
+			})
+			if domModel != "" && domTokShare >= 0.80 && modelTok[domModel] > 0 {
+				mc := modelCost[domModel]
+				addModelBurn(prov, domModel, 100.0*domTokShare, modelTok[domModel], mc, hasCost && mc > 0, "Dominant-model 5h hits")
 			}
+		}
+
+		for _, h := range hits7d {
+			prov := h.sample.provider
+			if hasResetCluster(continuous7dResets, prov+"\x1f"+h.sample.accountKey, h.reset, 900) {
+				continue
+			}
+			ps := ensureProv(prov, "Reconstructed from limit-hit boundaries")
+			if h.sample.planType != "" && ps.planType == "" {
+				ps.planType = h.sample.planType
+			}
+			ps.hitsWeekly++
+			winStart := time.Unix(h.reset, 0).UTC().Add(-7 * 24 * time.Hour)
+			winEnd := h.sample.observedAt.Add(30 * time.Second)
+			if winEnd.Before(winStart) {
+				continue
+			}
+			winTok, winCost, hasCost, modelTok, modelCost := querySpanUsage(prov, h.sample.accountKey, winStart, winEnd)
+			if winTok <= 0 {
+				continue
+			}
+			ps.observedWeeklyWindows++
+			if hasCost && winCost > 0 {
+				ps.weeklyAPIVals = append(ps.weeklyAPIVals, winCost)
+			}
+			domModel, _ := dominantModel(modelTok, winTok)
+			if hasCost && winCost > 0 {
+				if cm, cs := dominantModelFloat(modelCost, winCost); cm != "" && cs >= 0.80 {
+					domModel = cm
+				}
+			}
+			obsLocal := h.sample.observedAt.In(loc)
+			weeklyWindows = append(weeklyWindows, LimitWindowPoint{
+				Timestamp:           h.sample.observedAt,
+				Date:                obsLocal.Format("2006-01-02"),
+				Label:               obsLocal.Format("Jan 2 · 15:04"),
+				Provider:            prov,
+				PlanType:            h.sample.planType,
+				PrimaryModel:        domModel,
+				DeltaPrimaryPct:     100.0,
+				EndPrimaryPct:       100.0,
+				ObservedTokens:      winTok,
+				ImpliedFull5hTokens: winTok,
+				ObservedAPIUSD:      winCost,
+				ImpliedFull5hUSD:    winCost,
+				HasAPIUSD:           hasCost && winCost > 0,
+				IsFullHit:           true,
+			})
 		}
 	}
 
@@ -1002,6 +1068,8 @@ func (s *Store) queryUsageSpanSQL(ctx context.Context, provider, accountKey stri
 	var args []any
 	if provider == "openai" {
 		provClause = "provider IN ('openai', 'openai-codex')"
+	} else if provider == "google" {
+		provClause = "provider IN ('google', 'google-antigravity')"
 	} else {
 		provClause = "provider = ?"
 		args = append(args, provider)
@@ -1082,6 +1150,15 @@ func addUniqueResetCluster(m map[string][]int64, provider string, resetSec, tol 
 		}
 	}
 	m[provider] = append(m[provider], resetSec)
+}
+
+func hasResetCluster(m map[string][]int64, key string, resetSec, tol int64) bool {
+	for _, existing := range m[key] {
+		if absInt64(existing-resetSec) <= tol {
+			return true
+		}
+	}
+	return false
 }
 
 func medianFloat64(vals []float64) float64 {
