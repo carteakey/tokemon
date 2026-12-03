@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tokemon/tokemon/internal/adapters"
+	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/usage"
 )
 
@@ -25,12 +26,19 @@ const (
 )
 
 type Adapter struct {
+	home        string
 	root        string
 	directories *adapters.DirectoryCache
+	accountKeys *accounts.KeyCache
 }
 
 func New(home string) *Adapter {
-	return &Adapter{root: filepath.Join(home, ".claude", "projects"), directories: adapters.NewDirectoryCache()}
+	return &Adapter{
+		home:        home,
+		root:        filepath.Join(home, ".claude", "projects"),
+		directories: adapters.NewDirectoryCache(),
+		accountKeys: accounts.NewKeyCache(),
+	}
 }
 
 func (a *Adapter) ID() string { return adapterID }
@@ -147,6 +155,10 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 	defer file.Close()
 
 	identity := a.sourceIdentity(source.Path)
+	var accountKey string
+	if a.home != "" {
+		accountKey = a.accountKeys.ResolveClaudeKey(a.home)
+	}
 	var lastCWD string
 	info, err := file.Stat()
 	if err != nil {
@@ -248,6 +260,7 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 		}
 		event := normalize(record, rawUsage, machineID, identity, lineNumber, sessionID, timestamp)
 		event.Project = claudeProjectLabel(eventCWD, source.Path)
+		event.AccountKey = accountKey
 		events = append(events, event)
 		if errors.Is(readErr, io.EOF) {
 			break

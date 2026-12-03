@@ -340,12 +340,17 @@ type insightsPageData struct {
 	ActiveFilterCount    int
 	ShowUnknownAlertBar  bool
 	UnknownEventsMessage string
+	TodayDate            string
+	CurrentURL           string
 }
 
 type aliasRow struct {
 	Identity      string
 	Alias         string
 	Default       string
+	Provider      string
+	Machines      []string
+	PlanName      string
 	Tokens        int64
 	Events        int64
 	UnknownEvents int64
@@ -390,14 +395,20 @@ type settingsBackupInfo struct {
 
 type settingsPage struct {
 	PageChrome
-	Models        []aliasRow
-	Machines      []aliasRow
-	Quotas        []settingsQuotaRow
-	Subscriptions []settingsSubscriptionRow
-	Facets        database.AnalyticsFacets
-	TodayDate     string
-	AI            settingsAIView
-	Backup        settingsBackupInfo
+	Models                  []aliasRow
+	Machines                []aliasRow
+	Accounts                []aliasRow
+	MachineAliases          map[string]string
+	Quotas                  []settingsQuotaRow
+	Subscriptions           []settingsSubscriptionRow
+	ActiveSubscriptions     []settingsSubscriptionRow
+	HistoricalSubscriptions []settingsSubscriptionRow
+	DetectedUntracked       []settingsDetectedAccountRow
+	SubsSummary             settingsSubsSummary
+	Facets                  database.AnalyticsFacets
+	TodayDate               string
+	AI                      settingsAIView
+	Backup                  settingsBackupInfo
 	Saved         bool
 	MachineNotice string
 	QuotaNotice   string
@@ -2174,6 +2185,76 @@ func aliasMaps(values []database.DisplayAlias) (map[string]string, map[string]st
 	return models, machines
 }
 
+func accountAliasMap(values []database.DisplayAlias) map[string]string {
+	accounts := make(map[string]string)
+	for _, value := range values {
+		if value.Kind == database.AliasKindAccount && strings.TrimSpace(value.Alias) != "" {
+			accounts[strings.ToLower(strings.TrimSpace(value.Identity))] = strings.TrimSpace(value.Alias)
+		}
+	}
+	return accounts
+}
+
+func defaultAccountLabel(provider, identity string) string {
+	trimmed := strings.TrimSpace(identity)
+	if prefix, suffix, ok := strings.Cut(trimmed, "-"); ok && len(suffix) == 8 {
+		isHex := true
+		for i := 0; i < len(suffix); i++ {
+			c := suffix[i]
+			if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+				isHex = false
+				break
+			}
+		}
+		if isHex {
+			return providerDisplayLabel(prefix) + " · " + strings.ToLower(suffix)
+		}
+	}
+	if provider != "" && !strings.EqualFold(provider, trimmed) {
+		return providerDisplayLabel(provider) + " · " + trimmed
+	}
+	return providerDisplayLabel(trimmed)
+}
+
+func accountAliasRows(observed []database.ObservedAccount, aliases map[string]string) []aliasRow {
+	rows := make([]aliasRow, 0, len(observed)+len(aliases))
+	seen := make(map[string]struct{}, len(observed))
+	for _, item := range observed {
+		normKey := strings.ToLower(strings.TrimSpace(item.AccountKey))
+		if normKey == "" {
+			continue
+		}
+		seen[normKey] = struct{}{}
+		rows = append(rows, aliasRow{
+			Identity:      item.AccountKey,
+			Alias:         aliases[normKey],
+			Default:       defaultAccountLabel(item.Provider, item.AccountKey),
+			Provider:      item.Provider,
+			Machines:      item.Machines,
+			PlanName:      item.PlanName,
+			Tokens:        item.Tokens,
+			Events:        item.Events,
+			UnknownEvents: item.UnknownEvents,
+			HasUsage:      item.Events > 0,
+		})
+	}
+	for identity, alias := range aliases {
+		normKey := strings.ToLower(strings.TrimSpace(identity))
+		if _, ok := seen[normKey]; ok || normKey == "" {
+			continue
+		}
+		prov, _, _ := strings.Cut(normKey, "-")
+		rows = append(rows, aliasRow{
+			Identity: normKey,
+			Alias:    alias,
+			Default:  defaultAccountLabel(prov, normKey),
+			Provider: prov,
+		})
+	}
+	sort.SliceStable(rows, func(left, right int) bool { return compareAliasRows(rows[left], rows[right]) })
+	return rows
+}
+
 func compareAliasRows(left, right aliasRow) bool {
 	if left.HasUsage != right.HasUsage {
 		return left.HasUsage
@@ -2458,6 +2539,42 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		},
 		"hasSubscriptions": func(f *database.InsightsForensics) bool {
 			return f != nil && len(f.Subscriptions) > 0
+		},
+		"hasUntrackedAccounts": func(f *database.InsightsForensics) bool {
+			if f == nil {
+				return false
+			}
+			for _, acct := range f.AccountEconomics {
+				if !acct.CoveredBySubscription && acct.HasCost && acct.APICostUSD > 0 {
+					return true
+				}
+			}
+			return false
+		},
+		"untrackedAccounts": func(f *database.InsightsForensics) []database.AccountEconomicRow {
+			if f == nil {
+				return nil
+			}
+			var out []database.AccountEconomicRow
+			for _, acct := range f.AccountEconomics {
+				if !acct.CoveredBySubscription && acct.HasCost && acct.APICostUSD > 0 {
+					out = append(out, acct)
+				}
+			}
+			return out
+		},
+		"expiryPill": expiryPillLabel,
+		"accountPlanLabel": func(acct database.AccountEconomicRow) string {
+			if acct.DetectedPlanName != "" {
+				return acct.DetectedPlanName
+			}
+			return acct.Label
+		},
+		"accountBillingMode": func(acct database.AccountEconomicRow) string {
+			if acct.DetectedBillingMode != "" {
+				return acct.DetectedBillingMode
+			}
+			return database.BillingModeSubscription
 		},
 		"subBarWidth": func(mult float64) float64 {
 			if mult <= 0 {
@@ -2848,14 +2965,15 @@ type heartbeatSource struct {
 }
 
 type heartbeatRequest struct {
-	MachineID        string             `json:"machine_id"`
-	AgentVersion     string             `json:"agent_version"`
-	OperatingSystem  string             `json:"operating_system"`
-	Architecture     string             `json:"architecture"`
-	Adapters         []heartbeatAdapter `json:"adapters"`
-	SourceCount      int                `json:"source_count"`
-	SourceErrorCount int                `json:"source_error_count"`
-	Sources          []heartbeatSource  `json:"sources"`
+	MachineID        string                  `json:"machine_id"`
+	AgentVersion     string                  `json:"agent_version"`
+	OperatingSystem  string                  `json:"operating_system"`
+	Architecture     string                  `json:"architecture"`
+	Adapters         []heartbeatAdapter      `json:"adapters"`
+	SourceCount      int                     `json:"source_count"`
+	SourceErrorCount int                     `json:"source_error_count"`
+	Sources          []heartbeatSource       `json:"sources"`
+	DetectedAccounts []usage.DetectedAccount `json:"detected_accounts,omitempty"`
 }
 
 // maxHeartbeatBodyBytes bounds the decompressed heartbeat payload; ingest
@@ -2970,6 +3088,17 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "too many sources"})
 		return
 	}
+	if len(request.DetectedAccounts) > usage.MaxDetectedAccounts {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "too many detected accounts"})
+		return
+	}
+	for index, acct := range request.DetectedAccounts {
+		if err := acct.Validate(); err != nil {
+			// Never echo offending payload fields or validation details back to callers.
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("detected account %d is invalid", index+1)})
+			return
+		}
+	}
 	syncClockSkewLimit := 24 * time.Hour
 	for _, source := range request.Sources {
 		if strings.TrimSpace(source.Adapter) == "" || len([]rune(source.Adapter)) > 128 {
@@ -3034,6 +3163,15 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		s.logger.Error("heartbeat_failed")
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not persist heartbeat"})
 		return
+	}
+	if len(request.DetectedAccounts) > 0 {
+		if err := s.store.UpsertDetectedAccounts(r.Context(), request.MachineID, request.DetectedAccounts); err != nil {
+			s.metrics.observeDB(started)
+			s.logger.Error("heartbeat_detected_accounts_failed")
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not persist detected accounts"})
+			return
+		}
+		s.invalidateInsightsCache()
 	}
 	s.metrics.observeDB(started)
 	s.invalidateOverviewCache()
@@ -4308,6 +4446,11 @@ func (s *Server) insightsPage(w http.ResponseWriter, r *http.Request) {
 	if activeView == "live" {
 		recap = s.insightsRecap(r.Context(), result)
 	}
+	todayDate := time.Now().In(s.store.Location()).Format("2006-01-02")
+	currentURL := "/insights"
+	if r.URL.RawQuery != "" {
+		currentURL += "?" + r.URL.RawQuery
+	}
 	page := insightsPageData{
 		PageChrome:           s.pageChrome("Tokemon · Insights", "insights", false),
 		Insights:             result,
@@ -4327,6 +4470,8 @@ func (s *Server) insightsPage(w http.ResponseWriter, r *http.Request) {
 		ActiveFilterCount:    activeFilters,
 		ShowUnknownAlertBar:  showUnknownAlert,
 		UnknownEventsMessage: unknownMsg,
+		TodayDate:            todayDate,
+		CurrentURL:           currentURL,
 	}
 	if err := s.template.ExecuteTemplate(w, "insights", page); err != nil {
 		return
@@ -4929,27 +5074,39 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	}
 	statuses := s.store.QuotaStatus(ctx, time.Now())
 	subs, _ := s.store.ListSubscriptions(ctx)
+	detected, _ := s.store.ListDetectedAccounts(ctx)
+	observedAccounts, _ := s.store.ObservedAccounts(ctx)
 	facets, _ := s.store.Facets(ctx)
 	todayDate := time.Now().In(s.store.Location()).Format("2006-01-02")
 	modelAliases, machineAliases := aliasMaps(aliases)
+	accountAliases := accountAliasMap(aliases)
+	allSubs, activeSubs, historySubs := settingsSubscriptionRows(subs, todayDate, accountAliases)
+	untrackedDetected := settingsDetectedUntrackedRows(detected, todayDate)
+	subsSummary := buildSettingsSubsSummary(activeSubs, untrackedDetected)
 	authMode, tokenSource := s.authSummary()
 	return settingsPage{
-		PageChrome:    s.pageChrome("Tokemon · Settings", "settings", false),
-		Models:        modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex),
-		Machines:      machineAliasRows(result.ByMachine, result.Machines, machineAliases),
-		Quotas:        settingsQuotaRows(configuredQuotas, statuses),
-		Subscriptions: settingsSubscriptionRows(subs, todayDate),
-		Facets:        facets,
-		TodayDate:     todayDate,
-		AI:            s.settingsAIStatus(ctx, aiNotice, ""),
-		Backup:        s.settingsBackupStatus(),
-		Saved:         saved,
-		MachineNotice: machineNotice,
-		QuotaNotice:   quotaNotice,
-		SubNotice:     subNotice,
-		Error:         errMsg,
-		AuthMode:      authMode,
-		TokenSource:   tokenSource,
+		PageChrome:              s.pageChrome("Tokemon · Settings", "settings", false),
+		Models:                  modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex),
+		Machines:                machineAliasRows(result.ByMachine, result.Machines, machineAliases),
+		Accounts:                accountAliasRows(observedAccounts, accountAliases),
+		MachineAliases:          machineAliases,
+		Quotas:                  settingsQuotaRows(configuredQuotas, statuses),
+		Subscriptions:           allSubs,
+		ActiveSubscriptions:     activeSubs,
+		HistoricalSubscriptions: historySubs,
+		DetectedUntracked:       untrackedDetected,
+		SubsSummary:             subsSummary,
+		Facets:                  facets,
+		TodayDate:               todayDate,
+		AI:                      s.settingsAIStatus(ctx, aiNotice, ""),
+		Backup:                  s.settingsBackupStatus(),
+		Saved:                   saved,
+		MachineNotice:           machineNotice,
+		QuotaNotice:             quotaNotice,
+		SubNotice:               subNotice,
+		Error:                   errMsg,
+		AuthMode:                authMode,
+		TokenSource:             tokenSource,
 	}, nil
 }
 
@@ -5137,9 +5294,19 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.metrics.observeDB(started)
-	// Alias edits change the rendered dashboard page; drop the cached page so
-	// the next view renders with the new names instead of waiting out the TTL.
+	if len(r.Form["account_identity"]) > 0 || len(r.Form["account_alias"]) > 0 {
+		started = time.Now()
+		if err := saveAliasGroup(r.Context(), s.store, database.AliasKindAccount, r.Form["account_identity"], r.Form["account_alias"]); err != nil {
+			s.metrics.observeDB(started)
+			writeAccessibleError(w, http.StatusBadRequest, "Could not save account aliases. Use friendly names without emails or paths.")
+			return
+		}
+		s.metrics.observeDB(started)
+	}
+	// Alias edits change the rendered dashboard and Insights pages; drop
+	// caches so the next view renders with the new names immediately.
 	s.dropOverviewHTMLCache()
+	s.invalidateInsightsCache()
 	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
 }
 

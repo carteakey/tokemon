@@ -219,6 +219,13 @@
     .sub-cycle-note { margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--line); color: var(--accent); font: 10px/1.25 var(--font-data); }
     .sub-unattributed { margin-top: 7px; color: var(--faint); font: 10px/1.3 var(--font-data); }
     .sub-unattributed strong { color: var(--warm); }
+    .sub-section-divider { margin: 12px 0 6px; padding-top: 8px; border-top: 1px dashed var(--line-bright); color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
+    .sub-row-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .sub-quick-save { display: inline-flex; margin: 0; }
+    .sub-save-btn { padding: 4px 8px; border: 1px solid rgba(155, 187, 160, .6); border-radius: 4px; background: transparent; color: var(--accent); cursor: pointer; font: 700 9px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+    .sub-save-btn:hover, .sub-save-btn:focus-visible { background: rgba(155, 187, 160, .14); border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
+    .harness-chip.tier-chip { border-color: rgba(155, 187, 160, .45); color: var(--accent); }
+    .gen-badge.expiry { border-color: rgba(210, 164, 119, .55); color: var(--warm); }
 
     .forensic-table { min-width: 500px; width: 100%; border-collapse: collapse; }
     .forensic-table th, .forensic-table td { padding: 6px 0; border-bottom: 1px solid var(--line); font: 11px/1.25 var(--font-data); }
@@ -515,15 +522,18 @@
       </div>
       <div class="forensic-body">
         <div class="mult-view" data-mult-view="account">
-          {{if hasSubscriptions $f}}
           <div class="mult-filter-bar" data-mult-filter-bar="account">
-            <div class="mult-filter-chips" role="group" aria-label="Toggle subscriptions">
+            <div class="mult-filter-chips" role="group" aria-label="Toggle plans and accounts">
               {{range $f.Subscriptions}}
               <button type="button" class="viz-series-toggle" data-mult-item-toggle="sub:{{.SubscriptionID}}" data-default-excluded="false" aria-pressed="true">{{providerIcon .Provider "" 14}}<span>{{.Label}}</span></button>
+              {{end}}
+              {{range untrackedAccounts $f}}
+              <button type="button" class="viz-series-toggle" data-mult-item-toggle="acct:{{.AccountKey}}" data-default-excluded="{{.DefaultExcluded}}" aria-pressed="{{if .DefaultExcluded}}false{{else}}true{{end}}">{{providerIcon .Provider "" 14}}<span>{{.Label}}</span></button>
               {{end}}
             </div>
             <button type="button" class="viz-series-reset" data-mult-reset="account" hidden>Reset</button>
           </div>
+          {{if hasSubscriptions $f}}
           <div class="sub-rows">
             {{range $idx, $sub := $f.Subscriptions}}
             <div class="sub-row" data-mult-item-key="sub:{{$sub.SubscriptionID}}" data-default-excluded="false">
@@ -532,14 +542,15 @@
                   {{providerIcon $sub.Provider "" 16}}
                   <span class="sub-row-name">{{$sub.Label}}</span>
                   <span class="gen-badge{{if $sub.ActiveNow}} ai{{end}}">{{if $sub.ActiveNow}}Active{{else}}Ended{{end}}</span>
-                  {{if eq $sub.BillingMode "api"}}<span class="gen-badge">API</span>{{else if eq $sub.BillingMode "free"}}<span class="gen-badge">Free</span>{{end}}
+                  {{if eq $sub.BillingMode "trial"}}<span class="gen-badge">Trial</span>{{else if eq $sub.BillingMode "api"}}<span class="gen-badge">API</span>{{else if eq $sub.BillingMode "free"}}<span class="gen-badge">Free</span>{{else if eq $sub.BillingMode "local"}}<span class="gen-badge">Local</span>{{end}}
+                  {{if $sub.HasExpiry}}<span class="gen-badge expiry">{{expiryPill $sub.DaysRemaining}}</span>{{end}}
                 </div>
                 <div class="harness-chips">
                   {{range $sub.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}
-                  {{if $sub.AccountLabel}}<span class="harness-chip">{{$sub.AccountLabel}}</span>{{end}}
+                  {{if $sub.AccountDisplayLabel}}<span class="harness-chip">{{$sub.AccountDisplayLabel}}</span>{{else if $sub.AccountLabel}}<span class="harness-chip">{{$sub.AccountLabel}}</span>{{end}}
                 </div>
               </div>
-              {{if eq $sub.BillingMode "subscription"}}
+              {{if or (eq $sub.BillingMode "subscription") (and (eq $sub.BillingMode "trial") (gt $sub.ProratedPlanUSD 0.0))}}
               <div class="sub-bar-row">
                 <div class="sub-track" role="img" aria-label="API value multiplier for {{$sub.Label}}"><div class="sub-fill{{if ge $sub.ValueMultiplier 5.0}} high{{end}}" style="--i:{{$idx}}; width: {{printf "%.1f" (subBarWidth $sub.ValueMultiplier)}}%"></div></div>
                 <span class="sub-mult">{{if $sub.HasMultiplier}}{{printf "%.1f×" $sub.ValueMultiplier}}{{else}}—{{end}}</span>
@@ -547,9 +558,9 @@
               {{end}}
               <div class="sub-meta">
                 <span>{{$sub.StartDate}} &rarr; {{if $sub.EndDate}}{{$sub.EndDate}}{{else}}Present{{end}} ({{printf "%.0f" $sub.OverlapDays}}d)</span>
-                {{if eq $sub.BillingMode "subscription"}}<span>Plan: <strong>{{money $sub.ProratedPlanUSD}}</strong></span>{{end}}
+                {{if or (eq $sub.BillingMode "subscription") (and (eq $sub.BillingMode "trial") (gt $sub.ProratedPlanUSD 0.0))}}<span>Plan: <strong>{{money $sub.ProratedPlanUSD}}</strong></span>{{end}}
                 <span>Cost (Est.): <strong>{{if $sub.HasCost}}{{money $sub.APICostUSD}}{{else}}Unknown{{end}}</strong></span>
-                {{if and (eq $sub.BillingMode "subscription") $sub.HasMultiplier (gt $sub.NetSavingsUSD 0.0)}}<span>Net: <strong style="color:var(--accent)">+{{money $sub.NetSavingsUSD}}</strong></span>{{end}}
+                {{if and $sub.HasMultiplier (gt $sub.NetSavingsUSD 0.0)}}<span>Net: <strong style="color:var(--accent)">+{{money $sub.NetSavingsUSD}}</strong></span>{{end}}
                 {{if $sub.HasCacheSavings}}<span>Cache: <strong>{{money $sub.CacheSavingsUSD}}</strong></span>{{end}}
               </div>
               {{if $sub.HasCycleData}}
@@ -558,48 +569,56 @@
             </div>
             {{end}}
           </div>
-          {{if gt $f.UnattributedAPICostUSD 0.01}}
-          <div class="sub-unattributed">Outside configured plans: <strong>{{money $f.UnattributedAPICostUSD}}</strong></div>
           {{end}}
-          {{else}}
-          <div class="mult-filter-bar" data-mult-filter-bar="account">
-            <div class="mult-filter-chips" role="group" aria-label="Toggle accounts">
-              {{range $f.AccountEconomics}}
-                {{if and .HasCost (gt .APICostUSD 0.0)}}
-                <button type="button" class="viz-series-toggle" data-mult-item-toggle="acct:{{.AccountKey}}" data-default-excluded="{{.DefaultExcluded}}" aria-pressed="{{if .DefaultExcluded}}false{{else}}true{{end}}">{{providerIcon .Provider "" 14}}<span>{{.Label}}</span></button>
-                {{end}}
-              {{end}}
-            </div>
-            <button type="button" class="viz-series-reset" data-mult-reset="account" hidden>Reset</button>
-          </div>
+
+          {{if hasUntrackedAccounts $f}}
+          {{if hasSubscriptions $f}}<div class="sub-section-divider">Untracked accounts</div>{{end}}
           <div class="sub-rows" id="sub-multiplier-list" data-mult-estimator="account">
-            {{range $idx, $acct := $f.AccountEconomics}}
-              {{if and $acct.HasCost (gt $acct.APICostUSD 0.0)}}
-              <div class="sub-row" data-mult-item-key="acct:{{$acct.AccountKey}}" data-provider="{{$acct.AccountKey}}" data-runrate="{{printf "%.2f" $acct.MonthlyRunRateUSD}}" data-default-plan="{{printf "%.0f" $acct.SuggestedPlanUSD}}" data-default-excluded="{{$acct.DefaultExcluded}}"{{if $acct.DefaultExcluded}} hidden{{end}}>
-                <div class="sub-row-head">
-                  <div class="sub-row-id">
-                    {{providerIcon $acct.Provider "" 16}}
-                    <span class="sub-row-name">{{$acct.Label}}</span>
-                    {{if or $acct.Harnesses $acct.Machines}}
-                    <span class="harness-chips">{{range $acct.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}{{if ne $acct.AccountKey $acct.Provider}}{{range $acct.Machines}}<span class="harness-chip machine-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}{{end}}</span>
-                    {{end}}
-                  </div>
+            {{range $idx, $acct := untrackedAccounts $f}}
+            <div class="sub-row" data-mult-item-key="acct:{{$acct.AccountKey}}" data-provider="{{$acct.AccountKey}}" data-runrate="{{printf "%.2f" $acct.MonthlyRunRateUSD}}" data-default-plan="{{printf "%.0f" $acct.SuggestedPlanUSD}}" data-default-excluded="{{$acct.DefaultExcluded}}"{{if $acct.DefaultExcluded}} hidden{{end}}>
+              <div class="sub-row-head">
+                <div class="sub-row-id">
+                  {{providerIcon $acct.Provider "" 16}}
+                  <span class="sub-row-name">{{$acct.Label}}</span>
+                  {{if $acct.DetectedPlanName}}<span class="harness-chip tier-chip">{{$acct.DetectedPlanName}}</span>{{end}}
+                  {{if or $acct.Harnesses $acct.Machines}}
+                  <span class="harness-chips">{{range $acct.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}{{if ne $acct.AccountKey $acct.Provider}}{{range $acct.Machines}}<span class="harness-chip machine-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}{{end}}</span>
+                  {{end}}
+                </div>
+                <div class="sub-row-controls">
                   <label class="sub-plan-wrap">$/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" $acct.SuggestedPlanUSD}}" aria-label="Monthly plan cost in USD for {{$acct.Label}}"></label>
-                </div>
-                <div class="sub-bar-row">
-                  <div class="sub-track" role="img" aria-label="API value multiplier bar for {{$acct.Label}}"><div class="sub-fill" style="--i:{{$idx}}; width: 10%"></div></div>
-                  <span class="sub-mult">{{printf "%.1f×" (divFloat $acct.MonthlyRunRateUSD $acct.SuggestedPlanUSD)}}</span>
-                </div>
-                <div class="sub-meta">
-                  <span>Window: <strong>{{money $acct.APICostUSD}}</strong></span>
-                  <span>30d rate: <strong>{{money $acct.MonthlyRunRateUSD}}/mo</strong></span>
-                  {{if $acct.HasCacheSavings}}<span>Cache: <strong>{{money $acct.CacheSavingsUSD}}</strong></span>{{end}}
-                  {{if $acct.UnpricedTokens}}<span>Unpriced: {{compact $acct.UnpricedTokens}}</span>{{end}}
+                  <form class="sub-quick-save" action="/settings/subscriptions" method="post" aria-label="Save plan for {{$acct.Label}}">
+                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                    <input type="hidden" name="action" value="create">
+                    <input type="hidden" name="redirect" value="{{$.CurrentURL}}">
+                    <input type="hidden" name="label" value="{{accountPlanLabel $acct}}">
+                    <input type="hidden" name="provider" value="{{$acct.Provider}}">
+                    {{if ne $acct.AccountKey $acct.Provider}}<input type="hidden" name="account_label" value="{{$acct.AccountKey}}">{{end}}
+                    <input type="hidden" name="billing_mode" value="{{if eq (accountBillingMode $acct) "trial"}}trial{{else}}subscription{{end}}">
+                    <input type="hidden" name="monthly_usd" value="{{printf "%.0f" $acct.SuggestedPlanUSD}}" data-quick-save-usd>
+                    <input type="hidden" name="start_date" value="{{if $acct.DetectedActiveStart}}{{$acct.DetectedActiveStart}}{{else}}{{$.TodayDate}}{{end}}">
+                    {{if $acct.DetectedActiveUntil}}<input type="hidden" name="end_date" value="{{$acct.DetectedActiveUntil}}">{{end}}
+                    <button class="sub-save-btn" type="submit">Save plan</button>
+                  </form>
                 </div>
               </div>
-              {{end}}
+              <div class="sub-bar-row">
+                <div class="sub-track" role="img" aria-label="API value multiplier bar for {{$acct.Label}}"><div class="sub-fill" style="--i:{{$idx}}; width: 10%"></div></div>
+                <span class="sub-mult">{{printf "%.1f×" (divFloat $acct.MonthlyRunRateUSD $acct.SuggestedPlanUSD)}}</span>
+              </div>
+              <div class="sub-meta">
+                <span>Window: <strong>{{money $acct.APICostUSD}}</strong></span>
+                <span>30d rate: <strong>{{money $acct.MonthlyRunRateUSD}}/mo</strong></span>
+                {{if $acct.HasCacheSavings}}<span>Cache: <strong>{{money $acct.CacheSavingsUSD}}</strong></span>{{end}}
+                {{if $acct.UnpricedTokens}}<span>Unpriced: {{compact $acct.UnpricedTokens}}</span>{{end}}
+              </div>
+            </div>
             {{end}}
           </div>
+          {{end}}
+
+          {{if and (hasSubscriptions $f) (gt $f.UnattributedAPICostUSD 0.01)}}
+          <div class="sub-unattributed">Outside configured plans: <strong>{{money $f.UnattributedAPICostUSD}}</strong></div>
           {{end}}
         </div>
 
@@ -1240,16 +1259,24 @@
         listEl.querySelectorAll('.sub-row').forEach((row) => {
           const key = row.dataset.provider || '';
           const input = row.querySelector('.plan-input');
+          const saveUSD = row.querySelector('[data-quick-save-usd]');
           if (!input) return;
           if (savedPlans[key] && Number(savedPlans[key]) > 0) {
             input.value = String(savedPlans[key]);
           }
+          const syncQuickSave = () => {
+            if (saveUSD && Number(input.value) > 0) {
+              saveUSD.value = String(input.value);
+            }
+          };
+          syncQuickSave();
           input.addEventListener('input', () => {
             const val = Number(input.value);
             if (val > 0) {
               savedPlans[key] = val;
               writeJSON(PLANS_KEY, savedPlans);
             }
+            syncQuickSave();
             recomputeEstimator(listEl);
           });
         });

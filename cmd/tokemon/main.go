@@ -25,6 +25,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/tokemon/tokemon/internal/adapters"
+	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/adapters/builtin"
 	localagent "github.com/tokemon/tokemon/internal/agent"
 	"github.com/tokemon/tokemon/internal/api"
@@ -689,6 +690,16 @@ func runAgent(args []string) error {
 			ID: definition.ID, Version: definition.Version, Capabilities: list[index].Capabilities(),
 		})
 	}
+	var cachedDetected []usage.DetectedAccount
+	var cachedDetectedAt time.Time
+	detectAccounts := func() []usage.DetectedAccount {
+		if !cachedDetectedAt.IsZero() && time.Since(cachedDetectedAt) < time.Minute {
+			return cachedDetected
+		}
+		cachedDetected = accounts.DetectLocalAccounts(*home)
+		cachedDetectedAt = time.Now()
+		return cachedDetected
+	}
 	pass := func(ctx context.Context) error {
 		if err := client.Health(ctx); err != nil {
 			return fmt.Errorf("hub health check: %w", err)
@@ -768,6 +779,7 @@ func runAgent(args []string) error {
 			SourceCount:      sourceCount,
 			SourceErrorCount: len(sourceErrors),
 			Sources:          sourceHealth,
+			DetectedAccounts: detectAccounts(),
 		}); err != nil {
 			// Heartbeats are diagnostic and must never prevent a successful data
 			// upload or advance/rollback local cursor state.

@@ -8,14 +8,19 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
+
+	"github.com/tokemon/tokemon/internal/usage"
 )
 
 const (
 	BillingModeSubscription = "subscription"
+	BillingModeTrial        = "trial"
 	BillingModeAPI          = "api"
 	BillingModeFree         = "free"
+	BillingModeLocal        = "local"
 )
 
 var (
@@ -51,15 +56,18 @@ type SubscriptionROI struct {
 	Provider        string   `json:"provider"`
 	Tool            string   `json:"tool,omitempty"`
 	MachineID       string   `json:"machine_id,omitempty"`
-	AccountLabel    string   `json:"account_label,omitempty"`
-	Harnesses       []string `json:"harnesses,omitempty"`
-	BillingMode     string   `json:"billing_mode"`
-	MonthlyUSD      float64  `json:"monthly_usd"`
-	BillingDay      int      `json:"billing_day"`
-	StartDate       string   `json:"start_date"`
-	EndDate         string   `json:"end_date,omitempty"`
-	ActiveNow       bool     `json:"active_now"`
-	OverlapDays     float64  `json:"overlap_days"`
+	AccountLabel        string   `json:"account_label,omitempty"`
+	AccountDisplayLabel string   `json:"account_display_label,omitempty"`
+	Harnesses           []string `json:"harnesses,omitempty"`
+	BillingMode         string   `json:"billing_mode"`
+	MonthlyUSD          float64  `json:"monthly_usd"`
+	BillingDay          int      `json:"billing_day"`
+	StartDate           string   `json:"start_date"`
+	EndDate             string   `json:"end_date,omitempty"`
+	ActiveNow           bool     `json:"active_now"`
+	HasExpiry           bool     `json:"has_expiry,omitempty"`
+	DaysRemaining       int      `json:"days_remaining,omitempty"`
+	OverlapDays         float64  `json:"overlap_days"`
 	ProratedPlanUSD float64  `json:"prorated_plan_usd"`
 	MatchedTokens   int64    `json:"matched_tokens"`
 	MatchedEvents   int64    `json:"matched_events"`
@@ -158,9 +166,9 @@ func ValidateSubscription(sub Subscription) (Subscription, error) {
 	switch sub.BillingMode {
 	case "", BillingModeSubscription:
 		sub.BillingMode = BillingModeSubscription
-	case BillingModeAPI, BillingModeFree:
+	case BillingModeTrial, BillingModeAPI, BillingModeFree, BillingModeLocal:
 	default:
-		return Subscription{}, fmt.Errorf("invalid billing_mode %q (expected subscription, api, or free)", sub.BillingMode)
+		return Subscription{}, fmt.Errorf("invalid billing_mode %q (expected subscription, trial, api, free, or local)", sub.BillingMode)
 	}
 	if math.IsNaN(sub.MonthlyUSD) || math.IsInf(sub.MonthlyUSD, 0) || sub.MonthlyUSD < 0 || sub.MonthlyUSD > 100_000 {
 		return Subscription{}, errors.New("monthly_usd must be a finite non-negative amount")
@@ -168,7 +176,7 @@ func ValidateSubscription(sub Subscription) (Subscription, error) {
 	if sub.BillingMode == BillingModeSubscription && sub.MonthlyUSD <= 0 {
 		return Subscription{}, errors.New("flat subscription requires monthly_usd > 0")
 	}
-	if sub.BillingMode != BillingModeSubscription {
+	if sub.BillingMode != BillingModeSubscription && sub.BillingMode != BillingModeTrial {
 		sub.MonthlyUSD = 0
 	}
 	if sub.BillingDay == 0 {
@@ -277,9 +285,458 @@ func (s *Store) DeleteSubscription(ctx context.Context, id string) error {
 	return nil
 }
 
+// ChangeSubscription atomically transitions an existing subscription to a new
+// plan starting on effectiveDate (YYYY-MM-DD): oldID is closed on
+// effectiveDate - 1 day (clamped to >= old.StartDate) and next is inserted
+// with a fresh ID, inheriting scope fields (provider, tool, machine_id,
+// account_label, billing_day) unless overridden. Historical ROI windows stay
+// accurate across both periods with zero history loss.
+func (s *Store) ChangeSubscription(ctx context.Context, oldID, effectiveDate string, next Subscription) (Subscription, Subscription, error) {
+	oldID = strings.TrimSpace(oldID)
+	if oldID == "" {
+		return Subscription{}, Subscription{}, ErrSubscriptionNotFound
+	}
+	effDate, err := validateDateYMD(effectiveDate)
+	if err != nil || effDate == "" {
+		return Subscription{}, Subscription{}, errors.New("effective_date is required in YYYY-MM-DD format")
+	}
+	effTime, err := time.Parse("2006-01-02", effDate)
+	if err != nil {
+		return Subscription{}, Subscription{}, errors.New("effective_date is required in YYYY-MM-DD format")
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Subscription{}, Subscription{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var prev Subscription
+	err = tx.QueryRowContext(ctx, `SELECT
+id, label, provider, tool, machine_id, account_label, billing_mode,
+monthly_usd, billing_day, start_date, end_date, notes, updated_at
+FROM subscriptions WHERE id = ?`, oldID).Scan(
+		&prev.ID, &prev.Label, &prev.Provider, &prev.Tool, &prev.MachineID,
+		&prev.AccountLabel, &prev.BillingMode, &prev.MonthlyUSD, &prev.BillingDay,
+		&prev.StartDate, &prev.EndDate, &prev.Notes, &prev.UpdatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Subscription{}, Subscription{}, ErrSubscriptionNotFound
+	}
+	if err != nil {
+		return Subscription{}, Subscription{}, err
+	}
+
+	closeDate := effTime.AddDate(0, 0, -1).Format("2006-01-02")
+	if closeDate < prev.StartDate {
+		closeDate = prev.StartDate
+	}
+
+	next.ID = ""
+	if strings.TrimSpace(next.Provider) == "" {
+		next.Provider = prev.Provider
+	}
+	if strings.TrimSpace(next.Tool) == "" {
+		next.Tool = prev.Tool
+	}
+	if strings.TrimSpace(next.MachineID) == "" {
+		next.MachineID = prev.MachineID
+	}
+	if strings.TrimSpace(next.AccountLabel) == "" {
+		next.AccountLabel = prev.AccountLabel
+	}
+	if next.BillingDay == 0 {
+		next.BillingDay = prev.BillingDay
+	}
+	next.StartDate = effDate
+
+	validNext, err := ValidateSubscription(next)
+	if err != nil {
+		return Subscription{}, Subscription{}, err
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	prev.EndDate = closeDate
+	prev.UpdatedAt = now
+	validNext.UpdatedAt = now
+
+	if _, err := tx.ExecContext(ctx, `UPDATE subscriptions SET end_date = ?, updated_at = ? WHERE id = ?`,
+		prev.EndDate, prev.UpdatedAt, prev.ID); err != nil {
+		return Subscription{}, Subscription{}, fmt.Errorf("close previous subscription: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO subscriptions (
+id, label, provider, tool, machine_id, account_label, billing_mode,
+monthly_usd, billing_day, start_date, end_date, notes, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		validNext.ID, validNext.Label, validNext.Provider, validNext.Tool, validNext.MachineID,
+		validNext.AccountLabel, validNext.BillingMode, validNext.MonthlyUSD, validNext.BillingDay,
+		validNext.StartDate, validNext.EndDate, validNext.Notes, validNext.UpdatedAt,
+	); err != nil {
+		return Subscription{}, Subscription{}, fmt.Errorf("create replacement subscription: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return Subscription{}, Subscription{}, err
+	}
+	return prev, validNext, nil
+}
+
+// DetectedAccountSummary is the fleet-merged view of a locally detected
+// harness account grouped by (provider, account_key).
+type DetectedAccountSummary struct {
+	Provider      string   `json:"provider"`
+	AccountKey    string   `json:"account_key"`
+	DisplayLabel  string   `json:"display_label"`
+	Machines      []string `json:"machines,omitempty"`
+	Tools         []string `json:"tools,omitempty"`
+	PlanName      string   `json:"plan_name,omitempty"`
+	PlanTier      string   `json:"plan_tier,omitempty"`
+	BillingMode   string   `json:"billing_mode,omitempty"`
+	SuggestedUSD  float64  `json:"suggested_usd,omitempty"`
+	ActiveStart   string   `json:"active_start,omitempty"`
+	ActiveUntil   string   `json:"active_until,omitempty"`
+	RateLimitTier string   `json:"rate_limit_tier,omitempty"`
+	Source        string   `json:"source,omitempty"`
+	FirstSeenAt   string   `json:"first_seen_at,omitempty"`
+	LastSeenAt    string   `json:"last_seen_at,omitempty"`
+	Tracked       bool     `json:"tracked"`
+}
+
+// ObservedAccount combines account keys observed across usage_events and
+// detected_accounts for Settings account-alias management.
+type ObservedAccount struct {
+	AccountKey    string   `json:"account_key"`
+	Provider      string   `json:"provider"`
+	Machines      []string `json:"machines,omitempty"`
+	PlanName      string   `json:"plan_name,omitempty"`
+	Tokens        int64    `json:"tokens"`
+	Events        int64    `json:"events"`
+	UnknownEvents int64    `json:"unknown_events,omitempty"`
+}
+
+// UpsertDetectedAccounts validates and persists locally detected accounts
+// reported in an agent heartbeat for machineID.
+func (s *Store) UpsertDetectedAccounts(ctx context.Context, machineID string, detected []usage.DetectedAccount) error {
+	machineID = strings.TrimSpace(machineID)
+	if machineID == "" {
+		return errors.New("machine ID is required")
+	}
+	if len(detected) == 0 {
+		return nil
+	}
+	if len(detected) > usage.MaxDetectedAccounts {
+		return fmt.Errorf("too many detected accounts (max %d)", usage.MaxDetectedAccounts)
+	}
+	for i, acct := range detected {
+		if err := acct.Validate(); err != nil {
+			return fmt.Errorf("detected account %d: %w", i+1, err)
+		}
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	for _, acct := range detected {
+		prov := usage.NormalizeAccountProvider(acct.Provider)
+		if prov == "" {
+			prov = strings.ToLower(strings.TrimSpace(acct.Provider))
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO detected_accounts (
+machine_id, provider, account_key, tool, plan_name, plan_tier, billing_mode,
+suggested_usd, active_start, active_until, rate_limit_tier, source, first_seen_at, last_seen_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(machine_id, provider, account_key) DO UPDATE SET
+tool = CASE WHEN excluded.tool <> '' THEN excluded.tool ELSE detected_accounts.tool END,
+plan_name = CASE WHEN excluded.plan_name <> '' THEN excluded.plan_name ELSE detected_accounts.plan_name END,
+plan_tier = CASE WHEN excluded.plan_tier <> '' THEN excluded.plan_tier ELSE detected_accounts.plan_tier END,
+billing_mode = CASE WHEN excluded.billing_mode <> '' THEN excluded.billing_mode ELSE detected_accounts.billing_mode END,
+suggested_usd = CASE WHEN excluded.suggested_usd > 0 THEN excluded.suggested_usd ELSE detected_accounts.suggested_usd END,
+active_start = CASE WHEN excluded.active_start <> '' THEN excluded.active_start ELSE detected_accounts.active_start END,
+active_until = CASE WHEN excluded.active_until <> '' THEN excluded.active_until ELSE detected_accounts.active_until END,
+rate_limit_tier = CASE WHEN excluded.rate_limit_tier <> '' THEN excluded.rate_limit_tier ELSE detected_accounts.rate_limit_tier END,
+source = CASE WHEN excluded.source <> '' THEN excluded.source ELSE detected_accounts.source END,
+last_seen_at = excluded.last_seen_at`,
+			machineID, prov, strings.TrimSpace(acct.AccountKey), strings.ToLower(strings.TrimSpace(acct.Tool)),
+			strings.TrimSpace(acct.PlanName), strings.TrimSpace(acct.PlanTier), strings.ToLower(strings.TrimSpace(acct.BillingMode)),
+			acct.SuggestedUSD, strings.TrimSpace(acct.ActiveStart), strings.TrimSpace(acct.ActiveUntil),
+			strings.TrimSpace(acct.RateLimitTier), strings.TrimSpace(acct.Source), now, now,
+		); err != nil {
+			return fmt.Errorf("upsert detected account: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+// ListDetectedAccounts returns fleet-merged detected harness accounts grouped
+// by (provider, account_key), annotated with display aliases and whether an
+// active subscription currently covers each account.
+func (s *Store) ListDetectedAccounts(ctx context.Context) ([]DetectedAccountSummary, error) {
+	rows, err := s.readHandle().QueryContext(ctx, `SELECT
+machine_id, provider, account_key, tool, plan_name, plan_tier, billing_mode,
+suggested_usd, active_start, active_until, rate_limit_tier, source, first_seen_at, last_seen_at
+FROM detected_accounts
+ORDER BY last_seen_at DESC, provider ASC, account_key ASC, machine_id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	aliases, _ := s.DisplayAliases(ctx)
+	acctAliases := accountAliasLookup(aliases)
+	subs, _ := s.ListSubscriptions(ctx)
+	todayDate := time.Now().In(s.reportingLocation()).Format("2006-01-02")
+
+	type merged struct {
+		summary  DetectedAccountSummary
+		machines map[string]struct{}
+		tools    map[string]struct{}
+	}
+	byKey := make(map[string]*merged)
+	for rows.Next() {
+		var machineID, provider, accountKey, tool, planName, planTier, billingMode string
+		var activeStart, activeUntil, rateLimitTier, source, firstSeen, lastSeen string
+		var suggestedUSD float64
+		if err := rows.Scan(
+			&machineID, &provider, &accountKey, &tool, &planName, &planTier, &billingMode,
+			&suggestedUSD, &activeStart, &activeUntil, &rateLimitTier, &source, &firstSeen, &lastSeen,
+		); err != nil {
+			return nil, err
+		}
+		normProv := normalizeForensicProvider(provider)
+		if normProv == "" {
+			normProv = strings.ToLower(strings.TrimSpace(provider))
+		}
+		trimmedKey := strings.TrimSpace(accountKey)
+		mapKey := normProv + "\x00" + strings.ToLower(trimmedKey)
+		m := byKey[mapKey]
+		if m == nil {
+			m = &merged{
+				summary: DetectedAccountSummary{
+					Provider:    normProv,
+					AccountKey:  trimmedKey,
+					FirstSeenAt: firstSeen,
+					LastSeenAt:  lastSeen,
+				},
+				machines: make(map[string]struct{}),
+				tools:    make(map[string]struct{}),
+			}
+			byKey[mapKey] = m
+		}
+		if machineID != "" {
+			m.machines[machineID] = struct{}{}
+		}
+		if tool != "" {
+			m.tools[tool] = struct{}{}
+		}
+		// Rows are ordered by last_seen_at DESC, so the first non-empty value
+		// reflects the freshest fleet observation.
+		if m.summary.PlanName == "" && planName != "" {
+			m.summary.PlanName = planName
+		}
+		if m.summary.PlanTier == "" && planTier != "" {
+			m.summary.PlanTier = planTier
+		}
+		if m.summary.BillingMode == "" && billingMode != "" {
+			m.summary.BillingMode = billingMode
+		}
+		if m.summary.SuggestedUSD == 0 && suggestedUSD > 0 {
+			m.summary.SuggestedUSD = suggestedUSD
+		}
+		if m.summary.ActiveStart == "" && activeStart != "" {
+			m.summary.ActiveStart = activeStart
+		}
+		if m.summary.ActiveUntil == "" && activeUntil != "" {
+			m.summary.ActiveUntil = activeUntil
+		}
+		if m.summary.RateLimitTier == "" && rateLimitTier != "" {
+			m.summary.RateLimitTier = rateLimitTier
+		}
+		if m.summary.Source == "" && source != "" {
+			m.summary.Source = source
+		}
+		if firstSeen != "" && (m.summary.FirstSeenAt == "" || firstSeen < m.summary.FirstSeenAt) {
+			m.summary.FirstSeenAt = firstSeen
+		}
+		if lastSeen != "" && lastSeen > m.summary.LastSeenAt {
+			m.summary.LastSeenAt = lastSeen
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	out := make([]DetectedAccountSummary, 0, len(byKey))
+	for _, m := range byKey {
+		m.summary.Machines = sortedStringSet(m.machines)
+		m.summary.Tools = sortedStringSet(m.tools)
+		m.summary.DisplayLabel = resolveAccountDisplayLabel(m.summary.Provider, m.summary.AccountKey, acctAliases)
+		toolHint := ""
+		if len(m.summary.Tools) == 1 {
+			toolHint = m.summary.Tools[0]
+		}
+		machHint := ""
+		if len(m.summary.Machines) == 1 {
+			machHint = m.summary.Machines[0]
+		}
+		m.summary.Tracked = matchSubscriptionWithAliases(subs, todayDate, m.summary.Provider, toolHint, machHint, m.summary.AccountKey, acctAliases) >= 0
+		out = append(out, m.summary)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Provider != out[j].Provider {
+			return out[i].Provider < out[j].Provider
+		}
+		return out[i].AccountKey < out[j].AccountKey
+	})
+	return out, nil
+}
+
+// ObservedAccounts returns all distinct non-empty account keys seen in
+// usage_events and detected_accounts together with their machines and totals.
+func (s *Store) ObservedAccounts(ctx context.Context) ([]ObservedAccount, error) {
+	type accum struct {
+		item     ObservedAccount
+		machines map[string]struct{}
+	}
+	byKey := make(map[string]*accum)
+	ensure := func(key, provider string) *accum {
+		trimmed := strings.TrimSpace(key)
+		normKey := strings.ToLower(trimmed)
+		a := byKey[normKey]
+		if a == nil {
+			a = &accum{
+				item:     ObservedAccount{AccountKey: trimmed, Provider: normalizeForensicProvider(provider)},
+				machines: make(map[string]struct{}),
+			}
+			byKey[normKey] = a
+		} else if a.item.Provider == "" && provider != "" {
+			a.item.Provider = normalizeForensicProvider(provider)
+		}
+		return a
+	}
+
+	rows, err := s.readHandle().QueryContext(ctx, `SELECT
+account_key, provider, machine_id,
+COALESCE(SUM(total_tokens), 0),
+COUNT(*),
+SUM(CASE WHEN total_tokens IS NULL THEN 1 ELSE 0 END)
+FROM usage_events
+WHERE account_key <> ''
+GROUP BY account_key, provider, machine_id`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var key, provider, machineID string
+		var tokens, events, unknown int64
+		if err := rows.Scan(&key, &provider, &machineID, &tokens, &events, &unknown); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		a := ensure(key, provider)
+		if machineID != "" {
+			a.machines[machineID] = struct{}{}
+		}
+		a.item.Tokens += tokens
+		a.item.Events += events
+		a.item.UnknownEvents += unknown
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	_ = rows.Close()
+
+	detRows, err := s.readHandle().QueryContext(ctx, `SELECT
+account_key, provider, machine_id, plan_name
+FROM detected_accounts
+WHERE account_key <> ''
+ORDER BY last_seen_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer detRows.Close()
+	for detRows.Next() {
+		var key, provider, machineID, planName string
+		if err := detRows.Scan(&key, &provider, &machineID, &planName); err != nil {
+			return nil, err
+		}
+		a := ensure(key, provider)
+		if machineID != "" {
+			a.machines[machineID] = struct{}{}
+		}
+		if a.item.PlanName == "" && planName != "" {
+			a.item.PlanName = planName
+		}
+	}
+	if err := detRows.Err(); err != nil {
+		return nil, err
+	}
+
+	out := make([]ObservedAccount, 0, len(byKey))
+	for _, a := range byKey {
+		a.item.Machines = sortedStringSet(a.machines)
+		out = append(out, a.item)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Tokens != out[j].Tokens {
+			return out[i].Tokens > out[j].Tokens
+		}
+		if out[i].Events != out[j].Events {
+			return out[i].Events > out[j].Events
+		}
+		return out[i].AccountKey < out[j].AccountKey
+	})
+	return out, nil
+}
+
+func accountAliasLookup(aliases []DisplayAlias) map[string]string {
+	out := make(map[string]string)
+	for _, item := range aliases {
+		if item.Kind == AliasKindAccount && strings.TrimSpace(item.Alias) != "" {
+			out[strings.ToLower(strings.TrimSpace(item.Identity))] = strings.TrimSpace(item.Alias)
+		}
+	}
+	return out
+}
+
+func resolveAccountDisplayLabel(normProvider, accountKey string, acctAliases map[string]string) string {
+	trimmed := strings.TrimSpace(accountKey)
+	if trimmed != "" && len(acctAliases) > 0 {
+		if alias, ok := acctAliases[strings.ToLower(trimmed)]; ok && alias != "" {
+			return alias
+		}
+	}
+	return accountDisplayLabel(normProvider, trimmed)
+}
+
+func subscriptionDaysRemaining(endDate, todayDate string) (int, bool) {
+	if endDate == "" || todayDate == "" || endDate < todayDate {
+		return 0, false
+	}
+	tEnd, err1 := time.Parse("2006-01-02", endDate)
+	tToday, err2 := time.Parse("2006-01-02", todayDate)
+	if err1 != nil || err2 != nil {
+		return 0, false
+	}
+	days := int(math.Round(tEnd.Sub(tToday).Hours() / 24.0))
+	if days < 0 {
+		return 0, false
+	}
+	return days, true
+}
+
 // matchSubscription selects the most specific subscription active on eventDate
 // (YYYY-MM-DD) for the given event dimensions. Returns -1 if none matches.
 func matchSubscription(subs []Subscription, eventDate, provider, tool, machineID, accountKey string) int {
+	return matchSubscriptionWithAliases(subs, eventDate, provider, tool, machineID, accountKey, nil)
+}
+
+// matchSubscriptionWithAliases matches subscriptions where account_label may
+// reference either the exact opaque account_key or its configured display alias
+// (case-insensitive).
+func matchSubscriptionWithAliases(subs []Subscription, eventDate, provider, tool, machineID, accountKey string, acctAliases map[string]string) int {
 	if len(subs) == 0 || eventDate == "" {
 		return -1
 	}
@@ -290,6 +747,10 @@ func matchSubscription(subs []Subscription, eventDate, provider, tool, machineID
 	tl := strings.ToLower(strings.TrimSpace(tool))
 	mach := strings.TrimSpace(machineID)
 	acct := strings.ToLower(strings.TrimSpace(accountKey))
+	acctAlias := ""
+	if acct != "" && len(acctAliases) > 0 {
+		acctAlias = strings.TrimSpace(acctAliases[acct])
+	}
 
 	bestIdx := -1
 	bestScore := -1
@@ -316,7 +777,9 @@ func matchSubscription(subs []Subscription, eventDate, provider, tool, machineID
 		isAccountFallback := false
 		if sub.AccountLabel != "" {
 			if acct != "" {
-				if !strings.EqualFold(sub.AccountLabel, acct) {
+				matchedExact := strings.EqualFold(sub.AccountLabel, acct)
+				matchedAlias := acctAlias != "" && strings.EqualFold(sub.AccountLabel, acctAlias)
+				if !matchedExact && !matchedAlias {
 					continue
 				}
 				score += 8

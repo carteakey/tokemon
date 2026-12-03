@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/tokemon/tokemon/internal/adapters"
+	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/usage"
 )
 
@@ -29,12 +30,19 @@ const (
 // It deliberately consumes only session lifecycle metadata and shutdown
 // aggregates; prompts, responses, tool arguments, and file paths are ignored.
 type Adapter struct {
-	root  string
-	cache *adapters.SnapshotCache
+	home        string
+	root        string
+	cache       *adapters.SnapshotCache
+	accountKeys *accounts.KeyCache
 }
 
 func New(home string) *Adapter {
-	return &Adapter{root: filepath.Join(home, ".copilot", "session-state"), cache: adapters.NewSnapshotCache()}
+	return &Adapter{
+		home:        home,
+		root:        filepath.Join(home, ".copilot", "session-state"),
+		cache:       adapters.NewSnapshotCache(),
+		accountKeys: accounts.NewKeyCache(),
+	}
 }
 
 func (a *Adapter) ID() string { return adapterID }
@@ -207,9 +215,14 @@ func (a *Adapter) parseUncached(ctx context.Context, source adapters.Source, req
 		models = append(models, model)
 	}
 	sort.Strings(models)
+	var accountKey string
+	if a.home != "" {
+		accountKey = a.accountKeys.ResolveGitHubKey(a.home)
+	}
 	for _, rawModel := range models {
 		event, ok := normalizeMetric(latest.data.ModelMetrics[rawModel], request.MachineID, identity, sessionID, project, rawModel, timestamp, latest.offset)
 		if ok {
+			event.AccountKey = accountKey
 			result.Events = append(result.Events, event)
 		}
 	}

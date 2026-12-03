@@ -2,8 +2,6 @@ package antigravity
 
 import (
 	"bufio"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"os"
@@ -11,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/tokemon/tokemon/internal/usage"
 )
 
 const (
@@ -64,50 +64,7 @@ func (t accountTimeline) lookup(ts time.Time) string {
 // ("google-<8hex>") from a validated email address. Raw email addresses never
 // leave the adapter.
 func hashGoogleAccountEmail(raw string) string {
-	email, ok := normalizeValidEmail(raw)
-	if !ok {
-		return ""
-	}
-	sum := sha256.Sum256([]byte(email))
-	return "google-" + hex.EncodeToString(sum[:4])
-}
-
-func normalizeValidEmail(raw string) (string, bool) {
-	email := strings.ToLower(strings.TrimSpace(raw))
-	if len(email) < 5 || len(email) > 254 {
-		return "", false
-	}
-	at := strings.IndexByte(email, '@')
-	if at <= 0 || at != strings.LastIndexByte(email, '@') || at == len(email)-1 {
-		return "", false
-	}
-	local := email[:at]
-	domain := email[at+1:]
-	if len(local) > 64 || !strings.Contains(domain, ".") || strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") || strings.Contains(domain, "..") {
-		return "", false
-	}
-	for i := 0; i < len(local); i++ {
-		c := local[i]
-		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '%' || c == '+' || c == '-') {
-			return "", false
-		}
-	}
-	for i := 0; i < len(domain); i++ {
-		c := domain[i]
-		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-') {
-			return "", false
-		}
-	}
-	tld := domain[strings.LastIndexByte(domain, '.')+1:]
-	if len(tld) < 2 {
-		return "", false
-	}
-	for i := 0; i < len(tld); i++ {
-		if tld[i] < 'a' || tld[i] > 'z' {
-			return "", false
-		}
-	}
-	return email, true
+	return usage.HashAccountEmail("google", raw)
 }
 
 func (a *Adapter) accountTimelineForSource(sourcePath string) accountTimeline {

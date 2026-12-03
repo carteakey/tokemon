@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tokemon/tokemon/internal/adapters"
+	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/usage"
 )
 
@@ -26,16 +27,20 @@ const (
 )
 
 type Adapter struct {
-	root    string
-	cache   *adapters.SnapshotCache
-	handles *adapters.SQLiteHandles
+	home        string
+	root        string
+	cache       *adapters.SnapshotCache
+	handles     *adapters.SQLiteHandles
+	accountKeys *accounts.KeyCache
 }
 
 func New(home string) *Adapter {
 	return &Adapter{
-		root:    filepath.Join(home, ".hermes"),
-		cache:   adapters.NewSnapshotCache(),
-		handles: adapters.NewSQLiteHandles(8),
+		home:        home,
+		root:        filepath.Join(home, ".hermes"),
+		cache:       adapters.NewSnapshotCache(),
+		handles:     adapters.NewSQLiteHandles(8),
+		accountKeys: accounts.NewKeyCache(),
 	}
 }
 
@@ -338,6 +343,10 @@ func (a *Adapter) event(machineID, identity, rowKey, sessionID string, timestamp
 	if provider == "" {
 		provider = "unknown"
 	}
+	var accountKey string
+	if a.home != "" {
+		accountKey = a.accountKeys.ResolveProviderKey(a.home, provider)
+	}
 	event := usage.Event{
 		SchemaVersion:    usage.SchemaVersion,
 		EventID:          usage.DeterministicID(machineID, adapterID, identity, 0, rowKey, sessionID),
@@ -345,6 +354,7 @@ func (a *Adapter) event(machineID, identity, rowKey, sessionID string, timestamp
 		MachineID:        machineID,
 		SessionID:        sessionID,
 		Project:          project,
+		AccountKey:       accountKey,
 		Provider:         provider,
 		Model:            a.NormalizeModel(model),
 		Tool:             adapterID,

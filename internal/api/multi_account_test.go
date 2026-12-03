@@ -1,0 +1,242 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tokemon/tokemon/internal/catalog"
+	"github.com/tokemon/tokemon/internal/database"
+	"github.com/tokemon/tokemon/internal/usage"
+)
+
+func TestHeartbeatDetectedAccountsSettingsWorkflowAndInsightsHybridView(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	srv, err := NewWithConfig(store, Config{IngestToken: "secret-ingest", DashboardToken: testDashboardToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	handler := srv.Handler()
+
+	// 1. Privacy rejection: heartbeat containing raw email in detected_accounts must be rejected with 400.
+	badHB, _ := json.Marshal(map[string]any{
+		"machine_id": "m2",
+		"detected_accounts": []map[string]any{{
+			"provider":    "anthropic",
+			"account_key": "alice@example.com",
+		}},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/agents/heartbeat", bytes.NewReader(badHB))
+	req.Header.Set("Authorization", "Bearer secret-ingest")
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad detected_accounts heartbeat status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "alice@example.com") {
+		t.Fatalf("error response echoed sensitive value: %s", rec.Body.String())
+	}
+
+	// 2. Valid heartbeat with detected accounts persists cleanly.
+	claudeKey := usage.HashAccountID("anthropic", "uuid-m2-claude")
+	googleKey := usage.HashAccountEmail("google", "user.personal@example.com")
+	goodHB, _ := json.Marshal(map[string]any{
+		"machine_id":    "m2",
+		"agent_version": "0.6.0-dev",
+		"detected_accounts": []usage.DetectedAccount{
+			{
+				Provider:      "anthropic",
+				Tool:          "claude-code",
+				AccountKey:    claudeKey,
+				PlanName:      "Claude Pro",
+				PlanTier:      "pro",
+				BillingMode:   "subscription",
+				SuggestedUSD:  20,
+				ActiveStart:   "2026-02-13",
+				RateLimitTier: "default_claude_ai",
+				Source:        "claude-auth",
+			},
+			{
+				Provider:   "google",
+				Tool:       "antigravity",
+				AccountKey: googleKey,
+				PlanName:   "Google AI (Consumer)",
+				PlanTier:   "consumer",
+				Source:     "antigravity-oauth",
+			},
+		},
+	})
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/agents/heartbeat", bytes.NewReader(goodHB))
+	req.Header.Set("Authorization", "Bearer secret-ingest")
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid heartbeat status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+
+	// Ingest events for both accounts so Insights shows both.
+	now := time.Now().UTC()
+	if _, err := store.Ingest(context.Background(), []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "api-ev-claude",
+			Timestamp: now.Add(-2 * time.Hour), MachineID: "m2", SessionID: "s1",
+			AccountKey: claudeKey, Provider: "anthropic", Model: "claude-sonnet-4-6", Tool: "claude-code",
+			InputTokens: usage.Int64(50_000), OutputTokens: usage.Int64(10_000), TotalTokens: usage.Int64(60_000),
+			Cost: usage.Float64(45.0), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "claude-code", AdapterVersion: "0.2.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "api-ev-google",
+			Timestamp: now.Add(-1 * time.Hour), MachineID: "m2", SessionID: "s2",
+			AccountKey: googleKey, Provider: "google", Model: "gemini-4-neon", Tool: "antigravity",
+			InputTokens: usage.Int64(50_000), OutputTokens: usage.Int64(10_000), TotalTokens: usage.Int64(60_000),
+			Cost: usage.Float64(60.0), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. GET /settings shows auto-detected panel and Accounts alias table.
+	getSettings := func() string {
+		r := httptest.NewRequest(http.MethodGet, "/settings", nil)
+		r.SetBasicAuth("tokemon", testDashboardToken)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET /settings = %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	body := getSettings()
+	for _, want := range []string{
+		"Auto-detected from harnesses",
+		claudeKey,
+		googleKey,
+		"Claude Pro · since 2026-02-13",
+		"Track plan",
+		`id="accounts-title"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/settings missing %q", want)
+		}
+	}
+
+	// 4. Save an Account alias via POST /settings/aliases.
+	csrf := srv.csrfToken()
+	aliasForm := url.Values{
+		"csrf_token":       {csrf},
+		"account_identity": {googleKey},
+		"account_alias":    {"Google Ultra (Personal)"},
+	}
+	req = httptest.NewRequest(http.MethodPost, "/settings/aliases", strings.NewReader(aliasForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("tokemon", testDashboardToken)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("POST /settings/aliases = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 5. Track Claude plan via POST /settings/subscriptions, redirecting back to /insights?period=30d.
+	trackForm := url.Values{
+		"csrf_token":    {csrf},
+		"action":        {"create"},
+		"redirect":      {"/insights?period=30d"},
+		"label":         {"Claude Pro"},
+		"provider":      {"anthropic"},
+		"account_label": {claudeKey},
+		"billing_mode":  {"subscription"},
+		"monthly_usd":   {"20"},
+		"start_date":    {"2026-02-13"},
+	}
+	req = httptest.NewRequest(http.MethodPost, "/settings/subscriptions", strings.NewReader(trackForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("tokemon", testDashboardToken)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/insights?period=30d" {
+		t.Fatalf("Track plan redirect = %d -> %q", rec.Code, rec.Header().Get("Location"))
+	}
+
+	// 6. Verify /insights renders BOTH the saved Claude Pro subscription AND the untracked Google account with alias & Save plan!
+	req = httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil)
+	req.SetBasicAuth("tokemon", testDashboardToken)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /insights = %d", rec.Code)
+	}
+	insBody := rec.Body.String()
+	for _, want := range []string{
+		"Claude Pro",
+		"Untracked accounts",
+		"Google Ultra (Personal)",
+		"Google AI (Consumer)",
+		"Save plan",
+	} {
+		if !strings.Contains(insBody, want) {
+			t.Fatalf("/insights missing %q", want)
+		}
+	}
+
+	// 7. Trigger Change plan via POST /settings/subscriptions?action=change and confirm Plan History renders.
+	subs, err := store.ListSubscriptions(context.Background())
+	if err != nil || len(subs) != 1 {
+		t.Fatalf("expected 1 sub before change, got %+v, err=%v", subs, err)
+	}
+	changeForm := url.Values{
+		"csrf_token":     {csrf},
+		"action":         {"change"},
+		"id":             {subs[0].ID},
+		"effective_date": {time.Now().UTC().Format("2006-01-02")},
+		"label":          {"Claude Max 5x"},
+		"billing_mode":   {"subscription"},
+		"monthly_usd":    {"100"},
+	}
+	req = httptest.NewRequest(http.MethodPost, "/settings/subscriptions", strings.NewReader(changeForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("tokemon", testDashboardToken)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "sub_saved=changed") {
+		t.Fatalf("Change plan redirect = %d -> %q", rec.Code, rec.Header().Get("Location"))
+	}
+	afterSettings := getSettings()
+	for _, want := range []string{
+		"Claude Max 5x",
+		"Plan history (1 ended)",
+		"Claude Pro",
+	} {
+		if !strings.Contains(afterSettings, want) {
+			t.Fatalf("/settings after plan change missing %q", want)
+		}
+	}
+
+	// 8. Verify open-redirect protection on safeSubscriptionRedirect.
+	if got := safeSubscriptionRedirect("https://evil.example/phish", "/settings"); got != "/settings" {
+		t.Fatalf("open redirect leaked: %q", got)
+	}
+	if got := safeSubscriptionRedirect("//evil.example/phish", "/settings"); got != "/settings" {
+		t.Fatalf("protocol-relative redirect leaked: %q", got)
+	}
+}

@@ -73,6 +73,7 @@ type HeartbeatRequest struct {
 	SourceCount      int                     `json:"source_count"`
 	SourceErrorCount int                     `json:"source_error_count"`
 	Sources          []SourceHealthHeartbeat `json:"sources"`
+	DetectedAccounts []usage.DetectedAccount `json:"detected_accounts,omitempty"`
 }
 
 // SourceErrorClass reduces a collection error to a coarse, path-free token

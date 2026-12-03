@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/tokemon/tokemon/internal/adapters"
+	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/usage"
 )
 
@@ -20,15 +21,22 @@ const (
 )
 
 type Adapter struct {
-	paths []string
-	cache *adapters.SnapshotCache
+	home        string
+	paths       []string
+	cache       *adapters.SnapshotCache
+	accountKeys *accounts.KeyCache
 }
 
 func New(home string) *Adapter {
-	return &Adapter{paths: []string{
-		filepath.Join(home, ".local", "share", "opencode", "opencode.db"),
-		filepath.Join(home, "Library", "Application Support", "opencode", "opencode.db"),
-	}, cache: adapters.NewSnapshotCache()}
+	return &Adapter{
+		home: home,
+		paths: []string{
+			filepath.Join(home, ".local", "share", "opencode", "opencode.db"),
+			filepath.Join(home, "Library", "Application Support", "opencode", "opencode.db"),
+		},
+		cache:       adapters.NewSnapshotCache(),
+		accountKeys: accounts.NewKeyCache(),
+	}
 }
 
 func (a *Adapter) ID() string { return adapterID }
@@ -193,6 +201,10 @@ ORDER BY time_created, id`)
 		if updatedAt <= 0 {
 			timestamp = adapters.UnixTime(createdAt)
 		}
+		var accountKey string
+		if a.home != "" {
+			accountKey = a.accountKeys.ResolveProviderKey(a.home, provider)
+		}
 		event := usage.Event{
 			SchemaVersion:    usage.SchemaVersion,
 			EventID:          usage.DeterministicID(machineID, adapterID, sourceIdentity, 0, "snapshot", sessionID),
@@ -200,6 +212,7 @@ ORDER BY time_created, id`)
 			MachineID:        machineID,
 			SessionID:        normalizedSessionID,
 			Project:          usage.ResolveProject(workingDirectory),
+			AccountKey:       accountKey,
 			Provider:         provider,
 			Model:            model,
 			Tool:             "opencode",

@@ -75,24 +75,30 @@ type ContextDepthBucket struct {
 }
 
 type AccountEconomicRow struct {
-	AccountKey        string   `json:"account_key"`
-	Label             string   `json:"label"`
-	Provider          string   `json:"provider"`
-	Harnesses         []string `json:"harnesses,omitempty"`
-	Machines          []string `json:"machines,omitempty"`
-	Tokens            int64    `json:"tokens"`
-	Events            int64    `json:"events"`
-	Sessions          int64    `json:"sessions"`
-	PricedTokens      int64    `json:"priced_tokens"`
-	UnpricedTokens    int64    `json:"unpriced_tokens"`
-	APICostUSD        float64  `json:"api_cost_usd"`
-	HasCost           bool     `json:"has_cost"`
-	MonthlyRunRateUSD float64  `json:"monthly_run_rate_usd"`
-	HasMonthlyRunRate bool     `json:"has_monthly_run_rate"`
-	CacheSavingsUSD   float64  `json:"cache_savings_usd"`
-	HasCacheSavings   bool     `json:"has_cache_savings"`
-	SuggestedPlanUSD  float64  `json:"suggested_plan_usd"`
-	DefaultExcluded   bool     `json:"default_excluded,omitempty"`
+	AccountKey            string   `json:"account_key"`
+	Label                 string   `json:"label"`
+	Provider              string   `json:"provider"`
+	Harnesses             []string `json:"harnesses,omitempty"`
+	Machines              []string `json:"machines,omitempty"`
+	Tokens                int64    `json:"tokens"`
+	Events                int64    `json:"events"`
+	Sessions              int64    `json:"sessions"`
+	PricedTokens          int64    `json:"priced_tokens"`
+	UnpricedTokens        int64    `json:"unpriced_tokens"`
+	APICostUSD            float64  `json:"api_cost_usd"`
+	HasCost               bool     `json:"has_cost"`
+	MonthlyRunRateUSD     float64  `json:"monthly_run_rate_usd"`
+	HasMonthlyRunRate     bool     `json:"has_monthly_run_rate"`
+	CacheSavingsUSD       float64  `json:"cache_savings_usd"`
+	HasCacheSavings       bool     `json:"has_cache_savings"`
+	SuggestedPlanUSD      float64  `json:"suggested_plan_usd"`
+	DefaultExcluded       bool     `json:"default_excluded,omitempty"`
+	DetectedPlanName      string   `json:"detected_plan_name,omitempty"`
+	DetectedBillingMode   string   `json:"detected_billing_mode,omitempty"`
+	DetectedActiveStart   string   `json:"detected_active_start,omitempty"`
+	DetectedActiveUntil   string   `json:"detected_active_until,omitempty"`
+	DetectedSuggestedUSD  float64  `json:"detected_suggested_usd,omitempty"`
+	CoveredBySubscription bool     `json:"covered_by_subscription,omitempty"`
 }
 
 type HarnessEconomicRow struct {
@@ -444,6 +450,16 @@ func (s *Store) forensicRatesForModel(modelID string) forensicCacheRates {
 
 func (s *Store) insightsForensics(ctx context.Context, where string, args []any, query AnalyticsQuery, start, end time.Time) (*InsightsForensics, error) {
 	subs, _ := s.ListSubscriptions(ctx)
+	aliases, _ := s.DisplayAliases(ctx)
+	acctAliases := accountAliasLookup(aliases)
+	detectedList, _ := s.ListDetectedAccounts(ctx)
+	detectedByProvKey := make(map[string]DetectedAccountSummary, len(detectedList))
+	detectedByProv := make(map[string][]DetectedAccountSummary)
+	for _, det := range detectedList {
+		normProv := normalizeForensicProvider(det.Provider)
+		detectedByProvKey[normProv+"\x1f"+strings.ToLower(strings.TrimSpace(det.AccountKey))] = det
+		detectedByProv[normProv] = append(detectedByProv[normProv], det)
+	}
 	loc := s.reportingLocation()
 	nowLocal := query.Now
 	if nowLocal.IsZero() {
@@ -473,7 +489,7 @@ func (s *Store) insightsForensics(ctx context.Context, where string, args []any,
 	for i, sub := range subs {
 		active := sub.StartDate <= todayDate && (sub.EndDate == "" || todayDate <= sub.EndDate)
 		cs, ce := "", ""
-		if active && sub.BillingMode == BillingModeSubscription {
+		if active && (sub.BillingMode == BillingModeSubscription || (sub.BillingMode == BillingModeTrial && sub.MonthlyUSD > 0)) {
 			cs, ce = currentBillingCycleDates(sub.BillingDay, nowLocal)
 		}
 		subAccums[i] = subAccum{
@@ -531,12 +547,14 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 	}
 	type acctEconAccum struct {
 		accountKey     string
+		rawAccountKey  string
 		label          string
 		provider       string
 		harnesses      map[string]struct{}
 		machines       map[string]struct{}
 		tokens         int64
 		events         int64
+		coveredEvents  int64
 		sessions       int64
 		pricedTokens   int64
 		unpricedTokens int64
@@ -816,21 +834,22 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		trimmedAcct := strings.TrimSpace(accountKey)
 		acctKeyField := normProv
 		acctMapKey := normProv
-		acctLabel := accountDisplayLabel(normProv, "")
+		acctLabel := resolveAccountDisplayLabel(normProv, "", acctAliases)
 		if trimmedAcct != "" {
 			acctLower := strings.ToLower(trimmedAcct)
 			acctKeyField = strings.TrimPrefix(acctLower, "acct:")
 			acctMapKey = normProv + "\x1f" + acctKeyField
-			acctLabel = accountDisplayLabel(normProv, trimmedAcct)
+			acctLabel = resolveAccountDisplayLabel(normProv, trimmedAcct, acctAliases)
 		}
 		ae := acctEcons[acctMapKey]
 		if ae == nil {
 			ae = &acctEconAccum{
-				accountKey: acctKeyField,
-				label:      acctLabel,
-				provider:   normProv,
-				harnesses:  make(map[string]struct{}, 2),
-				machines:   make(map[string]struct{}, 2),
+				accountKey:    acctKeyField,
+				rawAccountKey: trimmedAcct,
+				label:         acctLabel,
+				provider:      normProv,
+				harnesses:     make(map[string]struct{}, 2),
+				machines:      make(map[string]struct{}, 2),
 			}
 			acctEcons[acctMapKey] = ae
 		}
@@ -894,7 +913,8 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		// Date-bounded subscription attribution
 		if len(subs) > 0 && parseErr == nil {
 			localDate := parsedAt.In(loc).Format("2006-01-02")
-			if sIdx := matchSubscription(subs, localDate, provider, tool, machine, accountKey); sIdx >= 0 {
+			if sIdx := matchSubscriptionWithAliases(subs, localDate, provider, tool, machine, accountKey, acctAliases); sIdx >= 0 {
+				ae.coveredEvents++
 				sa := &subAccums[sIdx]
 				sa.matchedEvents++
 				if toolNorm != "" {
@@ -1259,23 +1279,54 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 	}
 	acctList := make([]AccountEconomicRow, 0, len(acctEcons))
 	for _, ae := range acctEcons {
+		suggestedUSD := suggestedMonthlyPlanUSD(ae.provider)
+		var det DetectedAccountSummary
+		hasDet := false
+		if cand, ok := detectedByProvKey[ae.provider+"\x1f"+strings.ToLower(ae.accountKey)]; ok {
+			det = cand
+			hasDet = true
+		} else if ae.rawAccountKey == "" && len(detectedByProv[ae.provider]) == 1 {
+			det = detectedByProv[ae.provider][0]
+			hasDet = true
+		}
+		if hasDet && det.SuggestedUSD > 0 {
+			suggestedUSD = det.SuggestedUSD
+		}
+		covered := ae.coveredEvents > 0
+		if !covered && len(subs) > 0 {
+			acctHint := ae.rawAccountKey
+			if acctHint == "" && hasDet {
+				acctHint = det.AccountKey
+			}
+			if matchSubscriptionWithAliases(subs, todayDate, ae.provider, "", "", acctHint, acctAliases) >= 0 {
+				covered = true
+			}
+		}
 		row := AccountEconomicRow{
-			AccountKey:       ae.accountKey,
-			Label:            ae.label,
-			Provider:         ae.provider,
-			Harnesses:        sortedStringSet(ae.harnesses),
-			Machines:         sortedStringSet(ae.machines),
-			Tokens:           ae.tokens,
-			Events:           ae.events,
-			Sessions:         ae.sessions,
-			PricedTokens:     ae.pricedTokens,
-			UnpricedTokens:   ae.unpricedTokens,
-			APICostUSD:       ae.costUSD,
-			HasCost:          ae.hasCost,
-			CacheSavingsUSD:  ae.cacheSavings,
-			HasCacheSavings:  ae.hasSavings,
-			SuggestedPlanUSD: suggestedMonthlyPlanUSD(ae.provider),
-			DefaultExcluded:  ae.provider == "zai",
+			AccountKey:            ae.accountKey,
+			Label:                 ae.label,
+			Provider:              ae.provider,
+			Harnesses:             sortedStringSet(ae.harnesses),
+			Machines:              sortedStringSet(ae.machines),
+			Tokens:                ae.tokens,
+			Events:                ae.events,
+			Sessions:              ae.sessions,
+			PricedTokens:          ae.pricedTokens,
+			UnpricedTokens:        ae.unpricedTokens,
+			APICostUSD:            ae.costUSD,
+			HasCost:               ae.hasCost,
+			CacheSavingsUSD:       ae.cacheSavings,
+			HasCacheSavings:       ae.hasSavings,
+			SuggestedPlanUSD:      suggestedUSD,
+			DefaultExcluded:       ae.provider == "zai",
+			CoveredBySubscription: covered,
+		}
+		if hasDet {
+			row.DetectedPlanName = det.PlanName
+			row.DetectedBillingMode = det.BillingMode
+			row.DetectedActiveStart = det.ActiveStart
+			row.DetectedActiveUntil = det.ActiveUntil
+			row.DetectedSuggestedUSD = det.SuggestedUSD
 		}
 		if ae.hasCost && runRateScale > 0 {
 			row.MonthlyRunRateUSD = ae.costUSD * runRateScale
@@ -1488,8 +1539,9 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			if overlapDays <= 0 && sa.matchedEvents == 0 {
 				continue
 			}
+			isPaidPlan := sa.sub.BillingMode == BillingModeSubscription || (sa.sub.BillingMode == BillingModeTrial && sa.sub.MonthlyUSD > 0)
 			prorated := 0.0
-			if sa.sub.BillingMode == BillingModeSubscription && sa.sub.MonthlyUSD > 0 && overlapDays > 0 {
+			if isPaidPlan && sa.sub.MonthlyUSD > 0 && overlapDays > 0 {
 				if query.Period == "30d" && math.Abs(overlapDays-30.0) <= 1.5 {
 					prorated = sa.sub.MonthlyUSD
 				} else {
@@ -1504,37 +1556,45 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			if subProv == "" {
 				subProv = sa.sub.Provider
 			}
-			row := SubscriptionROI{
-				SubscriptionID:  sa.sub.ID,
-				Label:           sa.sub.Label,
-				Provider:        subProv,
-				Tool:            sa.sub.Tool,
-				MachineID:       sa.sub.MachineID,
-				AccountLabel:    sa.sub.AccountLabel,
-				Harnesses:       harnesses,
-				BillingMode:     sa.sub.BillingMode,
-				MonthlyUSD:      sa.sub.MonthlyUSD,
-				BillingDay:      sa.sub.BillingDay,
-				StartDate:       sa.sub.StartDate,
-				EndDate:         sa.sub.EndDate,
-				ActiveNow:       sa.activeNow,
-				OverlapDays:     overlapDays,
-				ProratedPlanUSD: prorated,
-				MatchedTokens:   sa.matchedTokens,
-				MatchedEvents:   sa.matchedEvents,
-				PricedTokens:    sa.pricedTokens,
-				UnpricedTokens:  sa.unpricedTokens,
-				APICostUSD:      sa.costUSD,
-				HasCost:         sa.hasCost,
-				CacheSavingsUSD: sa.cacheSavings,
-				HasCacheSavings: sa.hasSavings,
-				CycleStartDate:  sa.cycleStart,
-				CycleEndDate:    sa.cycleEnd,
-				CycleAPICostUSD: sa.cycleCostUSD,
-				CycleTokens:     sa.cycleTokens,
-				HasCycleData:    sa.cycleStart != "" && (sa.cycleTokens > 0 || sa.cycleCostUSD > 0),
+			daysRemaining, hasExpiry := subscriptionDaysRemaining(sa.sub.EndDate, todayDate)
+			acctDisplay := sa.sub.AccountLabel
+			if acctDisplay != "" {
+				acctDisplay = resolveAccountDisplayLabel(subProv, sa.sub.AccountLabel, acctAliases)
 			}
-			if sa.sub.BillingMode == BillingModeSubscription && prorated > 0 && sa.hasCost {
+			row := SubscriptionROI{
+				SubscriptionID:      sa.sub.ID,
+				Label:               sa.sub.Label,
+				Provider:            subProv,
+				Tool:                sa.sub.Tool,
+				MachineID:           sa.sub.MachineID,
+				AccountLabel:        sa.sub.AccountLabel,
+				AccountDisplayLabel: acctDisplay,
+				Harnesses:           harnesses,
+				BillingMode:         sa.sub.BillingMode,
+				MonthlyUSD:          sa.sub.MonthlyUSD,
+				BillingDay:          sa.sub.BillingDay,
+				StartDate:           sa.sub.StartDate,
+				EndDate:             sa.sub.EndDate,
+				ActiveNow:           sa.activeNow,
+				HasExpiry:           hasExpiry,
+				DaysRemaining:       daysRemaining,
+				OverlapDays:         overlapDays,
+				ProratedPlanUSD:     prorated,
+				MatchedTokens:       sa.matchedTokens,
+				MatchedEvents:       sa.matchedEvents,
+				PricedTokens:        sa.pricedTokens,
+				UnpricedTokens:      sa.unpricedTokens,
+				APICostUSD:          sa.costUSD,
+				HasCost:             sa.hasCost,
+				CacheSavingsUSD:     sa.cacheSavings,
+				HasCacheSavings:     sa.hasSavings,
+				CycleStartDate:      sa.cycleStart,
+				CycleEndDate:        sa.cycleEnd,
+				CycleAPICostUSD:     sa.cycleCostUSD,
+				CycleTokens:         sa.cycleTokens,
+				HasCycleData:        sa.cycleStart != "" && (sa.cycleTokens > 0 || sa.cycleCostUSD > 0),
+			}
+			if isPaidPlan && prorated > 0 && sa.hasCost {
 				row.ValueMultiplier = sa.costUSD / prorated
 				row.HasMultiplier = true
 				row.NetSavingsUSD = sa.costUSD - prorated

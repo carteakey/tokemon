@@ -168,7 +168,7 @@ type TokenComposition struct {
 const activityWeeks = 53
 
 const (
-	databaseSchemaVersion = 8
+	databaseSchemaVersion = 9
 	backupRetention       = 10
 )
 
@@ -770,7 +770,7 @@ CREATE INDEX IF NOT EXISTS idx_usage_events_machine ON usage_events(machine_id);
 CREATE INDEX IF NOT EXISTS idx_usage_events_total_tokens ON usage_events(total_tokens)
 WHERE total_tokens IS NOT NULL;
 CREATE TABLE IF NOT EXISTS display_aliases (
-  kind TEXT NOT NULL CHECK (kind IN ('model', 'machine')),
+  kind TEXT NOT NULL CHECK (kind IN ('model', 'machine', 'account')),
   identity TEXT NOT NULL,
   alias TEXT NOT NULL,
   updated_at TEXT NOT NULL,
@@ -824,7 +824,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   tool TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
   machine_id TEXT NOT NULL DEFAULT '',
   account_label TEXT NOT NULL DEFAULT '',
-  billing_mode TEXT NOT NULL DEFAULT 'subscription' CHECK (billing_mode IN ('subscription', 'api', 'free')),
+  billing_mode TEXT NOT NULL DEFAULT 'subscription' CHECK (billing_mode IN ('subscription', 'trial', 'api', 'free', 'local')),
   monthly_usd REAL NOT NULL DEFAULT 0 CHECK (monthly_usd >= 0),
   billing_day INTEGER NOT NULL DEFAULT 1 CHECK (billing_day >= 1 AND billing_day <= 31),
   start_date TEXT NOT NULL,
@@ -833,6 +833,24 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_subscriptions_provider_dates ON subscriptions(provider, start_date, end_date);
+CREATE TABLE IF NOT EXISTS detected_accounts (
+  machine_id      TEXT NOT NULL,
+  provider        TEXT NOT NULL,
+  account_key     TEXT NOT NULL,
+  tool            TEXT NOT NULL DEFAULT '',
+  plan_name       TEXT NOT NULL DEFAULT '',
+  plan_tier       TEXT NOT NULL DEFAULT '',
+  billing_mode    TEXT NOT NULL DEFAULT '',
+  suggested_usd   REAL NOT NULL DEFAULT 0,
+  active_start    TEXT NOT NULL DEFAULT '',
+  active_until    TEXT NOT NULL DEFAULT '',
+  rate_limit_tier TEXT NOT NULL DEFAULT '',
+  source          TEXT NOT NULL DEFAULT '',
+  first_seen_at   TEXT NOT NULL,
+  last_seen_at    TEXT NOT NULL,
+  PRIMARY KEY (machine_id, provider, account_key)
+);
+CREATE INDEX IF NOT EXISTS idx_detected_accounts_key ON detected_accounts (provider, account_key);
 CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -929,6 +947,12 @@ WHERE adapter = 'codex'
 				return fmt.Errorf("add %s.%s: %w", migration.table, migration.column, err)
 			}
 		}
+	}
+	if err := s.migrateDisplayAliasesV9(ctx); err != nil {
+		return err
+	}
+	if err := s.migrateSubscriptionsV9(ctx); err != nil {
+		return err
 	}
 	if _, err := s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_insight_reports_pinned_created ON insight_reports(pinned DESC, created_at DESC, id DESC)`); err != nil {
 		return err
@@ -1172,6 +1196,103 @@ func hasColumn(ctx context.Context, db *sql.DB, table, column string) (bool, err
 		}
 	}
 	return false, rows.Err()
+}
+
+func (s *Store) tableCreateSQL(ctx context.Context, table string) (string, error) {
+	var createSQL sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&createSQL)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return createSQL.String, nil
+}
+
+// migrateDisplayAliasesV9 widens the display_aliases.kind CHECK constraint to
+// permit 'account' aliases on databases upgraded from schema <= v8.
+func (s *Store) migrateDisplayAliasesV9(ctx context.Context) error {
+	createSQL, err := s.tableCreateSQL(ctx, "display_aliases")
+	if err != nil {
+		return fmt.Errorf("inspect display_aliases schema: %w", err)
+	}
+	if createSQL == "" || strings.Contains(createSQL, "'account'") {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin display_aliases v9 migration: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, stmt := range []string{
+		`CREATE TABLE display_aliases_v9 (
+  kind TEXT NOT NULL CHECK (kind IN ('model', 'machine', 'account')),
+  identity TEXT NOT NULL,
+  alias TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (kind, identity)
+)`,
+		`INSERT INTO display_aliases_v9 (kind, identity, alias, updated_at)
+SELECT kind, identity, alias, updated_at FROM display_aliases`,
+		`DROP TABLE display_aliases`,
+		`ALTER TABLE display_aliases_v9 RENAME TO display_aliases`,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("migrate display_aliases to v9: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+// migrateSubscriptionsV9 widens the subscriptions.billing_mode CHECK
+// constraint to permit 'trial' and 'local' modes on databases upgraded from
+// schema <= v8.
+func (s *Store) migrateSubscriptionsV9(ctx context.Context) error {
+	createSQL, err := s.tableCreateSQL(ctx, "subscriptions")
+	if err != nil {
+		return fmt.Errorf("inspect subscriptions schema: %w", err)
+	}
+	if createSQL == "" || (strings.Contains(createSQL, "'trial'") && strings.Contains(createSQL, "'local'")) {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin subscriptions v9 migration: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, stmt := range []string{
+		`CREATE TABLE subscriptions_v9 (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  provider TEXT NOT NULL COLLATE NOCASE,
+  tool TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+  machine_id TEXT NOT NULL DEFAULT '',
+  account_label TEXT NOT NULL DEFAULT '',
+  billing_mode TEXT NOT NULL DEFAULT 'subscription' CHECK (billing_mode IN ('subscription', 'trial', 'api', 'free', 'local')),
+  monthly_usd REAL NOT NULL DEFAULT 0 CHECK (monthly_usd >= 0),
+  billing_day INTEGER NOT NULL DEFAULT 1 CHECK (billing_day >= 1 AND billing_day <= 31),
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+)`,
+		`INSERT INTO subscriptions_v9 (
+  id, label, provider, tool, machine_id, account_label, billing_mode,
+  monthly_usd, billing_day, start_date, end_date, notes, updated_at
+) SELECT
+  id, label, provider, tool, machine_id, account_label, billing_mode,
+  monthly_usd, billing_day, start_date, end_date, notes, updated_at
+FROM subscriptions`,
+		`DROP TABLE subscriptions`,
+		`ALTER TABLE subscriptions_v9 RENAME TO subscriptions`,
+		`CREATE INDEX IF NOT EXISTS idx_subscriptions_provider_dates ON subscriptions(provider, start_date, end_date)`,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("migrate subscriptions to v9: %w", err)
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) Ingest(ctx context.Context, events []usage.Event) (IngestResult, error) {

@@ -39,8 +39,40 @@
     .settings-jump a { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid var(--line-bright); border-radius: 5px; background: var(--surface); color: var(--muted); font: 700 10px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
     .settings-jump a:hover, .settings-jump a:focus-visible { border-color: var(--accent); background: rgba(155, 187, 160, .08); color: var(--accent); }
     .sub-actions-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; }
-    @media (max-width: 720px) { .sub-grid, .ai-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 440px) { .sub-grid, .ai-form { grid-template-columns: 1fr; } }
+    .subs-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .subs-kpi { padding: 9px 11px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
+    .subs-kpi-label { color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .09em; text-transform: uppercase; }
+    .subs-kpi-value { margin-top: 4px; color: var(--text); font: 700 17px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+    .subs-kpi-value.accent { color: var(--accent); }
+    .subs-kpi-value.warm { color: var(--warm); }
+    .detected-panel { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
+    .detected-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+    .detected-head strong { color: var(--accent); font: 700 11px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .detected-head span { color: var(--faint); font: 10px/1.2 var(--font-data); }
+    .detected-list { display: grid; gap: 8px; margin-top: 8px; }
+    .detected-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #131611; }
+    .detected-info { min-width: 0; }
+    .detected-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 700 12px/1.25 var(--font-data); color: var(--text); }
+    .detected-meta { margin-top: 3px; color: var(--muted); font: 10px/1.3 var(--font-data); }
+    .detected-track-form { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+    .detected-track-form select { width: auto; min-width: 118px; }
+    .detected-track-form input[type="number"] { width: 78px; text-align: right; }
+    .acct-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .acct-chip { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--line-bright); border-radius: 999px; background: #141712; color: var(--muted); font: 600 9px/1.3 var(--font-data); }
+    .acct-chip.key { color: var(--faint); }
+    .acct-chip.plan { border-color: rgba(155, 187, 160, .4); color: var(--accent); }
+    .sub-change-details { margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--line); }
+    .sub-change-details summary { color: var(--accent); cursor: pointer; font: 700 10px/1.2 var(--font-data); letter-spacing: .07em; text-transform: uppercase; list-style-position: inside; }
+    .sub-change-details summary:hover, .sub-change-details summary:focus-visible { color: var(--warm); }
+    .sub-history-details { margin-top: 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
+    .sub-history-details summary { color: var(--muted); cursor: pointer; font: 700 11px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; list-style-position: inside; }
+    .sub-history-wrap { margin-top: 8px; overflow-x: auto; }
+    .sub-history-table { width: 100%; min-width: 520px; border-collapse: collapse; }
+    .sub-history-table th, .sub-history-table td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); text-align: left; font: 11px/1.3 var(--font-data); color: var(--muted); }
+    .sub-history-table th { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .sub-history-table td strong { color: var(--text); }
+    @media (max-width: 720px) { .sub-grid, .ai-form, .subs-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .detected-row { grid-template-columns: 1fr; } .detected-track-form { justify-content: flex-start; } }
+    @media (max-width: 440px) { .sub-grid, .ai-form, .subs-summary { grid-template-columns: 1fr; } }
     .reset-alias { flex: none; min-height: 30px; padding: 5px 9px; border: 1px solid var(--control-border); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
     .reset-alias:hover:not(:disabled), .reset-alias:focus-visible { border-color: var(--accent); color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
     .reset-alias:disabled { border-color: var(--line); color: var(--faint); opacity: .55; cursor: default; }
@@ -103,7 +135,8 @@
   <h1>Settings</h1>
   <p class="intro">Auth mode: <strong>{{.AuthMode}}</strong> · Dashboard token: <strong>{{.TokenSource}}</strong>.</p>
   <nav class="settings-jump" aria-label="Settings sections">
-    <a href="#settings-form-title">Display aliases</a>
+    <a href="#aliases">Display aliases</a>
+    <a href="#accounts-title">Accounts</a>
     <a href="#quotas-title">Monthly quotas</a>
     <a href="#subscriptions">Subscriptions</a>
     <a href="#ai-insights">AI Insights</a>
@@ -116,11 +149,11 @@
   {{if .AI.Notice}}<div class="notice" role="status">{{.AI.Notice}}</div>{{end}}
   {{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}</div>{{end}}
   <section class="panel filter-panel" role="search" aria-label="Filter aliases">
-    <label for="alias-filter">Filter models and machines</label>
+    <label for="alias-filter">Filter models, machines, and accounts</label>
     <input id="alias-filter" type="search" placeholder="Filter by ID, default, or alias" autocomplete="off" spellcheck="false">
-    <p class="filter-status" role="status" aria-live="polite" id="alias-filter-status">Showing {{len .Models}} model{{if ne (len .Models) 1}}s{{end}} and {{len .Machines}} machine{{if ne (len .Machines) 1}}s{{end}}.</p>
+    <p class="filter-status" role="status" aria-live="polite" id="alias-filter-status">Showing {{len .Models}} model{{if ne (len .Models) 1}}s{{end}}, {{len .Machines}} machine{{if ne (len .Machines) 1}}s{{end}}, and {{len .Accounts}} account{{if ne (len .Accounts) 1}}s{{end}}.</p>
   </section>
-  <form action="/settings/aliases" method="post" aria-label="Display name aliases">
+  <form id="aliases" action="/settings/aliases" method="post" aria-label="Display name aliases">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <h2 id="settings-form-title">Models</h2>
     {{if .Models}}
@@ -169,6 +202,29 @@
     </div>
     <p class="empty" data-filter-empty="machines" hidden>No machines match this filter.</p>
     {{else}}<p class="empty">No machines recorded yet.</p>{{end}}
+    <h2 id="accounts-title">Accounts</h2>
+    {{if .Accounts}}
+    <div class="alias-list">
+      {{range $index, $row := .Accounts}}
+      <div class="alias-row" data-alias-row data-kind="account" data-identity="{{$row.Identity}}" data-default="{{$row.Default}}" data-search="{{$row.Identity}} {{$row.Default}} {{$row.Alias}} {{$row.Provider}} {{$row.PlanName}} {{range $row.Machines}}{{.}} {{machineDisplayName $.MachineAliases .}} {{end}}">
+        <div class="alias-meta">
+          <div class="identity" title="{{$row.Identity}}">{{if $row.Provider}}{{providerIcon $row.Provider "" 14}} {{end}}{{$row.Identity}}</div>
+          <span class="default-name">Default: {{$row.Default}}{{if $row.PlanName}} · {{$row.PlanName}}{{end}}</span>
+          <div class="alias-sub">
+            {{if not $row.HasUsage}}<span class="alias-usage">Detected locally</span>{{else if eq $row.UnknownEvents $row.Events}}<span class="alias-usage unknown-value">Unknown tokens · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}</span>{{else}}<span class="alias-usage" title="{{commas $row.Tokens}} tokens · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}">{{compact $row.Tokens}} tokens · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}</span>{{end}}
+            {{if $row.Machines}}<span class="acct-chips">{{range $row.Machines}}<span class="acct-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}</span>{{end}}
+          </div>
+        </div>
+        <div class="alias-control">
+          <input id="account-alias-{{$index}}" name="account_alias" value="{{$row.Alias}}" placeholder="{{$row.Default}}" maxlength="48" aria-label="Alias for account {{$row.Identity}}" data-alias-input>
+          <button type="button" class="reset-alias" data-reset-alias aria-label="Reset alias for account {{$row.Identity}}"{{if not $row.Alias}} disabled{{end}}>Reset</button>
+          <input type="hidden" name="account_identity" value="{{$row.Identity}}">
+        </div>
+      </div>
+      {{end}}
+    </div>
+    <p class="empty" data-filter-empty="accounts" hidden>No accounts match this filter.</p>
+    {{else}}<p class="empty">No hashed or multi-account keys observed yet.</p>{{end}}
     <div class="actions"><button class="save-aliases" type="submit">Save aliases</button></div>
   </form>
   <form id="delete-machine-form" class="machine-delete-form" action="/settings/machines/delete" method="post" aria-label="Remove machine"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"></form>
@@ -238,15 +294,80 @@
 
   <section class="settings-section" id="subscriptions" aria-labelledby="subscriptions-title">
     <h2 id="subscriptions-title">Subscriptions &amp; billing periods</h2>
-    {{if .Subscriptions}}
+    <div class="subs-summary" aria-label="Active subscriptions summary">
+      <div class="subs-kpi">
+        <div class="subs-kpi-label">Active plans</div>
+        <div class="subs-kpi-value accent">{{.SubsSummary.ActiveCount}}</div>
+      </div>
+      <div class="subs-kpi">
+        <div class="subs-kpi-label">Committed burn</div>
+        <div class="subs-kpi-value">{{money .SubsSummary.CommittedMonthlyUSD}}/mo</div>
+      </div>
+      <div class="subs-kpi">
+        <div class="subs-kpi-label">Expiring &le;30d</div>
+        <div class="subs-kpi-value{{if gt .SubsSummary.ExpiringSoonCount 0}} warm{{end}}">{{.SubsSummary.ExpiringSoonCount}}</div>
+      </div>
+      <div class="subs-kpi">
+        <div class="subs-kpi-label">Untracked detected</div>
+        <div class="subs-kpi-value{{if gt .SubsSummary.UntrackedDetectedCount 0}} warm{{end}}">{{.SubsSummary.UntrackedDetectedCount}}</div>
+      </div>
+    </div>
+
+    {{if .DetectedUntracked}}
+    <div class="detected-panel" aria-labelledby="detected-accounts-title">
+      <div class="detected-head">
+        <strong id="detected-accounts-title">Auto-detected from harnesses</strong>
+        <span>Local offline metadata only · 1-click plan tracking</span>
+      </div>
+      <div class="detected-list">
+        {{range $index, $det := .DetectedUntracked}}
+        <div class="detected-row" data-detected-account="{{$det.AccountKey}}">
+          <div class="detected-info">
+            <div class="detected-title">
+              {{providerIcon $det.Provider "" 16}}
+              <span>{{$det.DisplayLabel}}</span>
+              {{if $det.ShowRawKey}}<span class="acct-chip key">{{$det.AccountKey}}</span>{{end}}
+              {{range $det.Machines}}<span class="acct-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}
+            </div>
+            <div class="detected-meta">
+              {{if $det.MetaSummary}}{{$det.MetaSummary}}{{else}}{{providerLabel $det.Provider}}{{end}}{{if $det.RateLimitTier}} · {{$det.RateLimitTier}}{{end}}
+            </div>
+          </div>
+          <form class="detected-track-form" action="/settings/subscriptions" method="post" aria-label="Track plan for {{$det.DisplayLabel}}">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="action" value="create">
+            <input type="hidden" name="label" value="{{$det.DefaultLabel}}">
+            <input type="hidden" name="provider" value="{{$det.Provider}}">
+            <input type="hidden" name="account_label" value="{{$det.AccountKey}}">
+            <input type="hidden" name="start_date" value="{{$det.DefaultStart}}">
+            <input type="hidden" name="end_date" value="{{$det.DefaultEnd}}">
+            <select name="billing_mode" aria-label="Billing mode for {{$det.DisplayLabel}}">
+              <option value="subscription"{{if eq $det.DefaultMode "subscription"}} selected{{end}}>Flat plan</option>
+              <option value="trial"{{if eq $det.DefaultMode "trial"}} selected{{end}}>Trial</option>
+              <option value="free"{{if eq $det.DefaultMode "free"}} selected{{end}}>Free</option>
+              <option value="api"{{if eq $det.DefaultMode "api"}} selected{{end}}>API</option>
+              <option value="local"{{if eq $det.DefaultMode "local"}} selected{{end}}>Local rig</option>
+            </select>
+            <input name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $det.DefaultUSD}}" aria-label="Monthly USD for {{$det.DisplayLabel}}">
+            <button class="quota-save" type="submit">Track plan</button>
+          </form>
+        </div>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+
+    {{if .ActiveSubscriptions}}
     <div class="quota-list">
-      {{range $index, $sub := .Subscriptions}}
+      {{range $index, $sub := .ActiveSubscriptions}}
       <article class="quota-card" data-sub-row>
         <div class="quota-card-head">
           <div class="quota-card-title">
+            {{providerIcon $sub.Provider "" 16}}
             <strong>{{$sub.Label}}</strong>
             <span class="quota-badge {{$sub.StatusClass}}">{{$sub.StatusBadge}}</span>
             <span class="quota-badge">{{$sub.ModeBadge}}</span>
+            {{if $sub.HasExpiry}}<span class="quota-badge override">{{$sub.ExpiryBadge}}</span>{{end}}
           </div>
           <span class="quota-scope">{{$sub.ScopeLabel}} · {{$sub.DateSpan}} · <strong>{{$sub.CostLabel}}</strong></span>
         </div>
@@ -257,12 +378,14 @@
           <label for="sub-label-{{$index}}">Plan label<input id="sub-label-{{$index}}" name="label" value="{{$sub.Label}}" maxlength="80" required></label>
           <label for="sub-provider-{{$index}}">Provider<input id="sub-provider-{{$index}}" name="provider" value="{{$sub.Provider}}" maxlength="64" required></label>
           <label for="sub-tool-{{$index}}">Harness (optional)<input id="sub-tool-{{$index}}" name="tool" value="{{$sub.Tool}}" maxlength="64" placeholder="All harnesses"></label>
-          <label for="sub-account-{{$index}}">Account (optional)<input id="sub-account-{{$index}}" name="account_label" value="{{$sub.AccountLabel}}" maxlength="80" placeholder="All accounts"></label>
+          <label for="sub-account-{{$index}}">Account (optional)<input id="sub-account-{{$index}}" name="account_label" list="account-suggestions" value="{{$sub.AccountLabel}}" maxlength="80" placeholder="All accounts"></label>
           <label for="sub-mode-{{$index}}">Billing mode
             <select id="sub-mode-{{$index}}" name="billing_mode">
               <option value="subscription"{{if eq $sub.BillingMode "subscription"}} selected{{end}}>Flat subscription</option>
+              <option value="trial"{{if eq $sub.BillingMode "trial"}} selected{{end}}>Trial / promo</option>
               <option value="api"{{if eq $sub.BillingMode "api"}} selected{{end}}>Pay-as-you-go API</option>
               <option value="free"{{if eq $sub.BillingMode "free"}} selected{{end}}>Included / Free</option>
+              <option value="local"{{if eq $sub.BillingMode "local"}} selected{{end}}>Local rig</option>
             </select>
           </label>
           <label for="sub-cost-{{$index}}">Monthly USD<input id="sub-cost-{{$index}}" name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $sub.MonthlyUSD}}"></label>
@@ -272,6 +395,28 @@
           <input type="hidden" name="billing_day" value="{{$sub.BillingDay}}">
           <div class="quota-form-actions"><button class="quota-save" type="submit">Save plan</button></div>
         </form>
+        <details class="sub-change-details">
+          <summary>Change plan (upgrade / downgrade / preserve history)</summary>
+          <form class="quota-edit-form" action="/settings/subscriptions" method="post" aria-label="Change plan for {{$sub.Label}}">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="action" value="change">
+            <input type="hidden" name="id" value="{{$sub.ID}}">
+            <label for="sub-change-eff-{{$index}}">Effective date<input id="sub-change-eff-{{$index}}" name="effective_date" type="date" value="{{$.TodayDate}}" required></label>
+            <label for="sub-change-label-{{$index}}">New plan label<input id="sub-change-label-{{$index}}" name="label" value="{{$sub.Label}}" maxlength="80" required></label>
+            <label for="sub-change-mode-{{$index}}">New mode
+              <select id="sub-change-mode-{{$index}}" name="billing_mode">
+                <option value="subscription"{{if eq $sub.BillingMode "subscription"}} selected{{end}}>Flat subscription</option>
+                <option value="trial"{{if eq $sub.BillingMode "trial"}} selected{{end}}>Trial / promo</option>
+                <option value="api"{{if eq $sub.BillingMode "api"}} selected{{end}}>Pay-as-you-go API</option>
+                <option value="free"{{if eq $sub.BillingMode "free"}} selected{{end}}>Included / Free</option>
+                <option value="local"{{if eq $sub.BillingMode "local"}} selected{{end}}>Local rig</option>
+              </select>
+            </label>
+            <label for="sub-change-cost-{{$index}}">New USD/mo<input id="sub-change-cost-{{$index}}" name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $sub.MonthlyUSD}}"></label>
+            <label for="sub-change-end-{{$index}}">Optional end date<input id="sub-change-end-{{$index}}" name="end_date" type="date"></label>
+            <div class="quota-form-actions"><button class="save-aliases" type="submit">Record plan change</button></div>
+          </form>
+        </details>
         <div class="sub-actions-row">
           {{if eq $sub.EndDate ""}}
           <form action="/settings/subscriptions" method="post" aria-label="End subscription {{$sub.Label}} today">
@@ -301,20 +446,62 @@
       {{end}}
     </div>
     {{else}}
-    <p class="empty">No subscriptions recorded yet. Add your active or past plans below so Insights evaluates true date-bounded API-equivalent ROI.</p>
+    <p class="empty">No active subscriptions recorded yet. Track a detected account above or add a plan below so Insights evaluates true date-bounded API-equivalent ROI.</p>
     {{end}}
+
+    {{if .HistoricalSubscriptions}}
+    <details class="sub-history-details">
+      <summary>Plan history ({{len .HistoricalSubscriptions}} ended)</summary>
+      <div class="sub-history-wrap">
+        <table class="sub-history-table" aria-label="Subscription plan history">
+          <thead>
+            <tr>
+              <th>Date span</th>
+              <th>Plan</th>
+              <th>Mode</th>
+              <th>Cost</th>
+              <th>Scope</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range $sub := .HistoricalSubscriptions}}
+            <tr data-sub-history-row>
+              <td>{{$sub.DateSpan}}</td>
+              <td><strong>{{$sub.Label}}</strong></td>
+              <td>{{$sub.ModeBadge}}</td>
+              <td>{{$sub.CostLabel}}</td>
+              <td>{{$sub.ScopeLabel}}</td>
+              <td>
+                <form action="/settings/subscriptions" method="post" aria-label="Delete historical subscription {{$sub.Label}}">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <input type="hidden" name="action" value="delete">
+                  <input type="hidden" name="id" value="{{$sub.ID}}">
+                  <button class="reset-alias" type="submit">Delete</button>
+                </form>
+              </td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {{end}}
+
     <form class="quota-add-form" action="/settings/subscriptions" method="post" aria-label="Add subscription or billing period">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="action" value="create">
       <label for="sub-new-label">Plan label<input id="sub-new-label" name="label" maxlength="80" placeholder="e.g. Claude Max 20x" required></label>
       <label for="sub-new-provider">Provider<input id="sub-new-provider" name="provider" list="provider-suggestions" maxlength="64" placeholder="anthropic, openai, google" required></label>
       <label for="sub-new-tool">Harness (optional)<input id="sub-new-tool" name="tool" list="tool-suggestions" maxlength="64" placeholder="claude-code, codex, antigravity"></label>
-      <label for="sub-new-account">Account label (optional)<input id="sub-new-account" name="account_label" maxlength="80" placeholder="Personal, Work (no emails)"></label>
+      <label for="sub-new-account">Account key / alias (optional)<input id="sub-new-account" name="account_label" list="account-suggestions" maxlength="80" placeholder="Personal, Work, google-a5e9dbc3"></label>
       <label for="sub-new-mode">Billing mode
         <select id="sub-new-mode" name="billing_mode">
           <option value="subscription" selected>Flat subscription</option>
+          <option value="trial">Trial / promo</option>
           <option value="api">Pay-as-you-go API</option>
           <option value="free">Included / Free</option>
+          <option value="local">Local rig</option>
         </select>
       </label>
       <label for="sub-new-cost">Monthly USD<input id="sub-new-cost" name="monthly_usd" type="number" min="0" step="0.01" placeholder="200"></label>
@@ -326,6 +513,7 @@
     </form>
     <datalist id="provider-suggestions">{{range .Facets.Providers}}<option value="{{.}}"></option>{{end}}</datalist>
     <datalist id="tool-suggestions">{{range .Facets.Tools}}<option value="{{.}}"></option>{{end}}</datalist>
+    <datalist id="account-suggestions">{{range .Accounts}}<option value="{{.Identity}}">{{if .Alias}}{{.Alias}}{{else}}{{.Default}}{{end}}</option>{{end}}</datalist>
   </section>
 
   <section class="settings-section" id="ai-insights" aria-labelledby="ai-insights-title">
@@ -404,6 +592,7 @@
     const rows = Array.from(document.querySelectorAll('[data-alias-row]'));
     const emptyModels = document.querySelector('[data-filter-empty="models"]');
     const emptyMachines = document.querySelector('[data-filter-empty="machines"]');
+    const emptyAccounts = document.querySelector('[data-filter-empty="accounts"]');
     if (!filter) return;
 
     const normalize = (value) => (value || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -412,12 +601,15 @@
       const active = document.activeElement;
       let shownModels = 0;
       let shownMachines = 0;
+      let shownAccounts = 0;
       let totalModels = 0;
       let totalMachines = 0;
+      let totalAccounts = 0;
       for (const row of rows) {
         const kind = row.dataset.kind;
         if (kind === 'model') totalModels += 1;
         else if (kind === 'machine') totalMachines += 1;
+        else if (kind === 'account') totalAccounts += 1;
         const haystack = normalize(row.dataset.search);
         const keepFocused = Boolean(active && row.contains(active));
         const match = keepFocused || terms.length === 0 || terms.every((term) => haystack.includes(term));
@@ -425,14 +617,16 @@
         if (match) {
           if (kind === 'model') shownModels += 1;
           else if (kind === 'machine') shownMachines += 1;
+          else if (kind === 'account') shownAccounts += 1;
         }
       }
       if (emptyModels) emptyModels.hidden = totalModels === 0 || shownModels > 0;
       if (emptyMachines) emptyMachines.hidden = totalMachines === 0 || shownMachines > 0;
+      if (emptyAccounts) emptyAccounts.hidden = totalAccounts === 0 || shownAccounts > 0;
       if (status) {
         status.textContent = terms.length === 0
-          ? 'Showing ' + totalModels + ' model' + (totalModels === 1 ? '' : 's') + ' and ' + totalMachines + ' machine' + (totalMachines === 1 ? '' : 's') + '.'
-          : 'Showing ' + shownModels + ' of ' + totalModels + ' model' + (totalModels === 1 ? '' : 's') + ' and ' + shownMachines + ' of ' + totalMachines + ' machine' + (totalMachines === 1 ? '' : 's') + '.';
+          ? 'Showing ' + totalModels + ' model' + (totalModels === 1 ? '' : 's') + ', ' + totalMachines + ' machine' + (totalMachines === 1 ? '' : 's') + ', and ' + totalAccounts + ' account' + (totalAccounts === 1 ? '' : 's') + '.'
+          : 'Showing ' + shownModels + ' of ' + totalModels + ' model' + (totalModels === 1 ? '' : 's') + ', ' + shownMachines + ' of ' + totalMachines + ' machine' + (totalMachines === 1 ? '' : 's') + ', and ' + shownAccounts + ' of ' + totalAccounts + ' account' + (totalAccounts === 1 ? '' : 's') + '.';
       }
     };
 

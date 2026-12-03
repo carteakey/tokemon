@@ -11,6 +11,7 @@ import (
 const (
 	AliasKindModel   = "model"
 	AliasKindMachine = "machine"
+	AliasKindAccount = "account"
 )
 
 type DisplayAlias struct {
@@ -63,7 +64,7 @@ func (s *Store) SetDisplayAlias(ctx context.Context, kind, identity, alias strin
 	kind = strings.TrimSpace(kind)
 	identity = strings.TrimSpace(identity)
 	alias = strings.TrimSpace(alias)
-	if kind != AliasKindModel && kind != AliasKindMachine {
+	if kind != AliasKindModel && kind != AliasKindMachine && kind != AliasKindAccount {
 		return fmt.Errorf("unsupported alias kind %q", kind)
 	}
 	if identity == "" {
@@ -74,6 +75,14 @@ func (s *Store) SetDisplayAlias(ctx context.Context, kind, identity, alias strin
 	}
 	if len([]rune(alias)) > 48 {
 		return fmt.Errorf("alias must be 48 characters or fewer")
+	}
+	if kind == AliasKindAccount {
+		if strings.ContainsAny(identity, `@/\`) {
+			return fmt.Errorf("account identity must be an opaque key, not an email or path")
+		}
+		if strings.ContainsAny(alias, `@/\`) {
+			return fmt.Errorf("account alias must be a friendly name, not an email or path")
+		}
 	}
 	if alias == "" {
 		if _, err := s.db.ExecContext(ctx, `DELETE FROM display_aliases WHERE kind = ? AND identity = ?`, kind, identity); err != nil {

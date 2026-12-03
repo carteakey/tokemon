@@ -23,7 +23,7 @@ const metadataNamespace = "tokemon_"
 
 var allowedEventFields = map[string]struct{}{
 	"schema_version": {}, "event_id": {}, "timestamp": {}, "machine_id": {},
-	"session_id": {}, "project": {}, "provider": {}, "model": {},
+	"session_id": {}, "project": {}, "account_key": {}, "provider": {}, "model": {},
 	"canonical_model": {}, "tool": {}, "input_tokens": {}, "output_tokens": {},
 	"cache_read_tokens": {}, "cache_write_tokens": {}, "reasoning_tokens": {},
 	"total_tokens": {}, "duration_ms": {}, "cost": {}, "cost_estimated": {},
@@ -88,12 +88,15 @@ func ValidateOutbound(event Event) error {
 	if strings.ContainsAny(event.Project, `/\\`) {
 		return fmt.Errorf("%w: project must be a basename label", ErrSensitiveContent)
 	}
+	if strings.ContainsAny(event.AccountKey, `@/\\`) {
+		return fmt.Errorf("%w: account_key must be an opaque label", ErrSensitiveContent)
+	}
 	if strings.ContainsAny(event.Source.Identity, `/\\`) {
 		return fmt.Errorf("%w: source identity contains a path", ErrSensitiveContent)
 	}
 	for name, value := range map[string]string{
 		"event_id": event.EventID, "machine_id": event.MachineID, "session_id": event.SessionID,
-		"provider": event.Provider, "model": event.Model, "canonical_model": event.CanonicalModel,
+		"account_key": event.AccountKey, "provider": event.Provider, "model": event.Model, "canonical_model": event.CanonicalModel,
 		"tool": event.Tool, "source.identity": event.Source.Identity, "source.adapter": event.Source.Adapter,
 		"source.adapter_version": event.Source.AdapterVersion,
 	} {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/tokemon/tokemon/internal/adapters"
+	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/usage"
 )
 
@@ -30,10 +31,12 @@ const (
 )
 
 type Adapter struct {
+	home           string
 	root           string
 	cache          *adapters.SnapshotCache
 	directories    *adapters.DirectoryCache
 	handles        *adapters.SQLiteHandles
+	accountKeys    *accounts.KeyCache
 	sessionFiles   map[string]string
 	metadataByPath map[string]sessionMetadata
 	// metadataSigs remembers the file signature each indexed session log had
@@ -45,7 +48,14 @@ type Adapter struct {
 }
 
 func New(home string) *Adapter {
-	return &Adapter{root: filepath.Join(home, ".codex"), cache: adapters.NewSnapshotCache(), directories: adapters.NewDirectoryCache(), handles: adapters.NewSQLiteHandles(8)}
+	return &Adapter{
+		home:        home,
+		root:        filepath.Join(home, ".codex"),
+		cache:       adapters.NewSnapshotCache(),
+		directories: adapters.NewDirectoryCache(),
+		handles:     adapters.NewSQLiteHandles(8),
+		accountKeys: accounts.NewKeyCache(),
+	}
 }
 
 func (a *Adapter) metadataReader() func(ctx context.Context, path string) (sessionMetadata, bool, error) {
@@ -768,6 +778,10 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 				}
 				seenUsage[usageKey] = struct{}{}
 			}
+			var accountKey string
+			if a.home != "" {
+				accountKey = a.accountKeys.ResolveProviderKey(a.home, provider)
+			}
 			events = append(events, usage.Event{
 				SchemaVersion:    usage.SchemaVersion,
 				EventID:          usage.DeterministicID(request.MachineID, adapterID, identity, lineNumber, record.Timestamp, eventSessionID),
@@ -775,6 +789,7 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 				MachineID:        request.MachineID,
 				SessionID:        stableSessionID,
 				Project:          project,
+				AccountKey:       accountKey,
 				Provider:         provider,
 				Model:            currentModel,
 				Tool:             "codex",
@@ -884,9 +899,13 @@ ORDER BY created_at_ms, id`)
 		if updatedAt <= 0 {
 			timestamp = adapters.UnixTime(createdAt)
 		}
+		var accountKey string
+		if a.home != "" {
+			accountKey = a.accountKeys.ResolveProviderKey(a.home, provider)
+		}
 		events = append(events, usage.Event{
 			SchemaVersion: usage.SchemaVersion, EventID: usage.DeterministicID(request.MachineID, adapterID, sourceIdentity, 0, "snapshot", sessionID),
-			Timestamp: timestamp, MachineID: request.MachineID, SessionID: sessionID, Project: usage.ResolveProject(cwd), Provider: provider, Model: model,
+			Timestamp: timestamp, MachineID: request.MachineID, SessionID: sessionID, Project: usage.ResolveProject(cwd), AccountKey: accountKey, Provider: provider, Model: model,
 			Tool: "codex", TotalTokens: usage.Int64(tokens), DurationMS: adapters.DurationMS(createdAt, updatedAt), Currency: "USD",
 			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: adapterID, AdapterVersion: "0.2.0", Identity: sourceIdentity},
 		})
