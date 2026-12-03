@@ -277,13 +277,20 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 		tok5hVals             []int64
 		weeklyShares          []float64
 		weeklyAPIVals         []float64
+		acctAPI5h             map[string][]float64
+		acctAPI7d             map[string][]float64
 		basis                 string
 	}
 	provSummaries := make(map[string]*provSummaryAccum)
 	ensureProv := func(prov, basis string) *provSummaryAccum {
 		ps := provSummaries[prov]
 		if ps == nil {
-			ps = &provSummaryAccum{provider: prov, basis: basis}
+			ps = &provSummaryAccum{
+				provider:  prov,
+				basis:     basis,
+				acctAPI5h: make(map[string][]float64),
+				acctAPI7d: make(map[string][]float64),
+			}
 			provSummaries[prov] = ps
 		}
 		return ps
@@ -514,6 +521,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 					if hasCost && winCost > 0 {
 						impliedUSD = winCost / (effectivePct / 100.0)
 						ps.api5hVals = append(ps.api5hVals, impliedUSD)
+						ps.acctAPI5h[cl.accountKey] = append(ps.acctAPI5h[cl.accountKey], impliedUSD)
 					}
 					// Only add to the timeline when we have >=15% signal (or >=5% high-precision or full hit).
 					if effectivePct >= 15.0 || (cl.isHighPrecision && effectivePct >= 5.0) || hasHit5h {
@@ -720,6 +728,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			if hasCost && winCost > 0 {
 				impliedUSD = winCost / (effectivePct / 100.0)
 				ps.weeklyAPIVals = append(ps.weeklyAPIVals, impliedUSD)
+				ps.acctAPI7d[cl.accountKey] = append(ps.acctAPI7d[cl.accountKey], impliedUSD)
 			}
 			obsLocal := lastObs.In(loc)
 			weeklyWindows = append(weeklyWindows, LimitWindowPoint{
@@ -847,6 +856,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			ps.tok5hVals = append(ps.tok5hVals, winTok)
 			if hasCost && winCost > 0 {
 				ps.api5hVals = append(ps.api5hVals, winCost)
+				ps.acctAPI5h[h.sample.accountKey] = append(ps.acctAPI5h[h.sample.accountKey], winCost)
 			}
 			domModel, domTokShare := dominantModel(modelTok, winTok)
 			if hasCost && winCost > 0 {
@@ -900,6 +910,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			ps.observedWeeklyWindows++
 			if hasCost && winCost > 0 {
 				ps.weeklyAPIVals = append(ps.weeklyAPIVals, winCost)
+				ps.acctAPI7d[h.sample.accountKey] = append(ps.acctAPI7d[h.sample.accountKey], winCost)
 			}
 			domModel, _ := dominantModel(modelTok, winTok)
 			if hasCost && winCost > 0 {
@@ -964,12 +975,36 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			if summary.WeeklySharePer5hPct > 0 {
 				summary.BurstsPerWeek = 100.0 / summary.WeeklySharePer5hPct
 			}
-		} else if summary.Has5hAPIUSD && summary.HasWeeklyAPIUSD && summary.MedianWeeklyAPIUSD > 0 {
-			ratio := (summary.Median5hAPIUSD / summary.MedianWeeklyAPIUSD) * 100.0
-			if ratio > 0 && ratio <= 100.0 {
+		} else {
+			// Compute 5h / 7d ratio per account first so multi-tier accounts under
+			// the same provider (e.g. AI Pro vs AI Ultra) never cross-divide.
+			var perAcctRatios []float64
+			for acct, vals5h := range ps.acctAPI5h {
+				vals7d := ps.acctAPI7d[acct]
+				if len(vals5h) == 0 || len(vals7d) == 0 {
+					continue
+				}
+				m5 := medianFloat64(vals5h)
+				m7 := medianFloat64(vals7d)
+				if m5 > 0 && m7 > 0 {
+					r := (m5 / m7) * 100.0
+					if r > 0 && r <= 100.0 {
+						perAcctRatios = append(perAcctRatios, r)
+					}
+				}
+			}
+			if len(perAcctRatios) > 0 {
+				ratio := medianFloat64(perAcctRatios)
 				summary.WeeklySharePer5hPct = ratio
 				summary.HasWeeklyShare = true
 				summary.BurstsPerWeek = 100.0 / ratio
+			} else if summary.Has5hAPIUSD && summary.HasWeeklyAPIUSD && summary.MedianWeeklyAPIUSD > 0 {
+				ratio := (summary.Median5hAPIUSD / summary.MedianWeeklyAPIUSD) * 100.0
+				if ratio > 0 && ratio <= 100.0 {
+					summary.WeeklySharePer5hPct = ratio
+					summary.HasWeeklyShare = true
+					summary.BurstsPerWeek = 100.0 / ratio
+				}
 			}
 		}
 		providers = append(providers, summary)
