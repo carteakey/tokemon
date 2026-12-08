@@ -409,13 +409,13 @@ type settingsPage struct {
 	TodayDate               string
 	AI                      settingsAIView
 	Backup                  settingsBackupInfo
-	Saved         bool
-	MachineNotice string
-	QuotaNotice   string
-	SubNotice     string
-	Error         string
-	AuthMode      string
-	TokenSource   string
+	Saved                   bool
+	MachineNotice           string
+	QuotaNotice             string
+	SubNotice               string
+	Error                   string
+	AuthMode                string
+	TokenSource             string
 }
 
 type activeFilterPill struct {
@@ -2524,19 +2524,50 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"insightsPeriodURL": func(query database.AnalyticsQuery, period string) string {
 			return insightsPeriodForViewURL(query, "", period)
 		},
-		"insightsPeriodViewURL": insightsPeriodForViewURL,
-		"insightsViewTabURL":    insightsViewTabURL,
-		"insightsReportURL":     insightsReportRedirectURL,
-		"savedViewHref":         savedViewHref,
-		"insightBar":            insightBarPercent,
-		"insightCoverage":       insightCoverage,
-		"insightRecapLabel":     insightRecapLabel,
+		"insightsPeriodViewURL":         insightsPeriodForViewURL,
+		"insightsViewTabURL":            insightsViewTabURL,
+		"insightsReportURL":             insightsReportRedirectURL,
+		"savedViewHref":                 savedViewHref,
+		"insightBar":                    insightBarPercent,
+		"insightCoverage":               insightCoverage,
+		"insightRecapLabel":             insightRecapLabel,
 		"renderReportChart":             renderReportChartHTML,
 		"renderCacheSurvival":           renderForensicCacheSurvivalHTML,
 		"renderContextGrowth":           renderForensicContextGrowthHTML,
 		"renderRateLimitTimeline":       renderRateLimitTimelineHTML,
 		"renderRateLimitWeeklyTimeline": renderRateLimitWeeklyTimelineHTML,
 		"renderRateLimitWeeklyShare":    renderRateLimitWeeklyShareHTML,
+		"renderHourlySparkline":         renderHourlySparklineHTML,
+		"renderWeeklyUtilizationChart":  renderWeeklyUtilizationChartHTML,
+		"hasSubscriptionUtilization": func(f *database.InsightsForensics) bool {
+			return f != nil && len(f.SubscriptionUtilization) > 0
+		},
+		"hasAnyWeeklyPctUtilization": func(items []database.SubscriptionUtilization) bool {
+			for _, item := range items {
+				for _, w := range item.Weeks {
+					if w.HasWeeklyPct {
+						return true
+					}
+				}
+			}
+			return false
+		},
+		"formatResetCountdown": formatResetCountdown,
+		"quotaBasisLabel":      quotaBasisLabel,
+		"quotaBasisShortLabel": quotaBasisShortLabel,
+		"taskBasisLabel":       taskBasisLabel,
+		"utilBarWidth": func(pct float64) float64 {
+			if pct <= 0 {
+				return 0
+			}
+			if pct < 2 {
+				return 2
+			}
+			if pct > 100 {
+				return 100
+			}
+			return pct
+		},
 		"hasRateLimitWeeklyShare": func(rl *database.RateLimitForensics) bool {
 			if rl == nil {
 				return false

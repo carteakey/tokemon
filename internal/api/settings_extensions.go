@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -24,6 +25,7 @@ type settingsSubscriptionRow struct {
 	ScopeLabel          string
 	DateSpan            string
 	CostLabel           string
+	BudgetLabel         string
 	AccountDisplayLabel string
 	ExpiryBadge         string
 	DaysRemaining       int
@@ -227,6 +229,7 @@ func settingsSubscriptionRows(subs []database.Subscription, todayDate string, ac
 			ScopeLabel:          strings.Join(parts, " · "),
 			DateSpan:            sub.StartDate + " → " + endLabel,
 			CostLabel:           costLabel,
+			BudgetLabel:         formatSubscriptionBudgetLabel(sub.WeeklyBudgetUSD, sub.WeeklyBudgetTokens),
 			AccountDisplayLabel: acctDisplay,
 			ExpiryBadge:         expiryBadge,
 			DaysRemaining:       daysRemaining,
@@ -242,6 +245,24 @@ func settingsSubscriptionRows(subs []database.Subscription, todayDate string, ac
 		}
 	}
 	return all, activeRows, historyRows
+}
+
+func formatSubscriptionBudgetLabel(weeklyUSD float64, weeklyTokens int64) string {
+	var parts []string
+	if weeklyUSD > 0 {
+		if weeklyUSD == float64(int64(weeklyUSD)) {
+			parts = append(parts, fmt.Sprintf("$%.0f/wk", weeklyUSD))
+		} else {
+			parts = append(parts, fmt.Sprintf("$%.2f/wk", weeklyUSD))
+		}
+	}
+	if weeklyTokens > 0 {
+		parts = append(parts, compact(weeklyTokens)+" tok/wk")
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Budget: " + strings.Join(parts, " · ")
 }
 
 func expiryPillLabel(days int) string {
@@ -448,22 +469,42 @@ func (s *Server) saveSubscription(w http.ResponseWriter, r *http.Request) {
 		}
 		billingDay = parsed
 	}
+	weeklyBudgetUSD := 0.0
+	if raw := strings.TrimSpace(r.Form.Get("weekly_budget_usd")); raw != "" {
+		parsed, err := strconv.ParseFloat(raw, 64)
+		if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed < 0 {
+			s.renderSettingsError(w, r, http.StatusBadRequest, "Weekly budget USD must be a non-negative number.")
+			return
+		}
+		weeklyBudgetUSD = parsed
+	}
+	weeklyBudgetTokens := int64(0)
+	if raw := strings.TrimSpace(r.Form.Get("weekly_budget_tokens")); raw != "" {
+		parsed, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || parsed < 0 {
+			s.renderSettingsError(w, r, http.StatusBadRequest, "Weekly token budget must be a non-negative whole number.")
+			return
+		}
+		weeklyBudgetTokens = parsed
+	}
 	if action == "change" {
 		effectiveDate := strings.TrimSpace(r.Form.Get("effective_date"))
 		if effectiveDate == "" {
 			effectiveDate = time.Now().In(s.store.Location()).Format("2006-01-02")
 		}
 		nextSub := database.Subscription{
-			Label:        r.Form.Get("label"),
-			Provider:     r.Form.Get("provider"),
-			Tool:         r.Form.Get("tool"),
-			MachineID:    r.Form.Get("machine_id"),
-			AccountLabel: r.Form.Get("account_label"),
-			BillingMode:  r.Form.Get("billing_mode"),
-			MonthlyUSD:   monthlyUSD,
-			BillingDay:   billingDay,
-			EndDate:      strings.TrimSpace(r.Form.Get("end_date")),
-			Notes:        r.Form.Get("notes"),
+			Label:              r.Form.Get("label"),
+			Provider:           r.Form.Get("provider"),
+			Tool:               r.Form.Get("tool"),
+			MachineID:          r.Form.Get("machine_id"),
+			AccountLabel:       r.Form.Get("account_label"),
+			BillingMode:        r.Form.Get("billing_mode"),
+			MonthlyUSD:         monthlyUSD,
+			WeeklyBudgetUSD:    weeklyBudgetUSD,
+			WeeklyBudgetTokens: weeklyBudgetTokens,
+			BillingDay:         billingDay,
+			EndDate:            strings.TrimSpace(r.Form.Get("end_date")),
+			Notes:              r.Form.Get("notes"),
 		}
 		if _, _, err := s.store.ChangeSubscription(r.Context(), id, effectiveDate, nextSub); err != nil {
 			s.renderSettingsError(w, r, http.StatusBadRequest, "Could not change plan: "+err.Error())
@@ -481,18 +522,20 @@ func (s *Server) saveSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sub := database.Subscription{
-		ID:           id,
-		Label:        r.Form.Get("label"),
-		Provider:     r.Form.Get("provider"),
-		Tool:         r.Form.Get("tool"),
-		MachineID:    r.Form.Get("machine_id"),
-		AccountLabel: r.Form.Get("account_label"),
-		BillingMode:  r.Form.Get("billing_mode"),
-		MonthlyUSD:   monthlyUSD,
-		BillingDay:   billingDay,
-		StartDate:    r.Form.Get("start_date"),
-		EndDate:      endDate,
-		Notes:        r.Form.Get("notes"),
+		ID:                 id,
+		Label:              r.Form.Get("label"),
+		Provider:           r.Form.Get("provider"),
+		Tool:               r.Form.Get("tool"),
+		MachineID:          r.Form.Get("machine_id"),
+		AccountLabel:       r.Form.Get("account_label"),
+		BillingMode:        r.Form.Get("billing_mode"),
+		MonthlyUSD:         monthlyUSD,
+		WeeklyBudgetUSD:    weeklyBudgetUSD,
+		WeeklyBudgetTokens: weeklyBudgetTokens,
+		BillingDay:         billingDay,
+		StartDate:          r.Form.Get("start_date"),
+		EndDate:            endDate,
+		Notes:              r.Form.Get("notes"),
 	}
 	if strings.TrimSpace(sub.StartDate) == "" {
 		sub.StartDate = time.Now().In(s.store.Location()).Format("2006-01-02")

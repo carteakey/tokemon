@@ -494,3 +494,187 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 		t.Fatal("/insights?view=reports violated no-standalone-known invariant")
 	}
 }
+
+func TestSubscriptionUtilizationAndWorkValueRendering(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	claudeKey := usage.HashAccountID("anthropic", "util-claude-uuid")
+	unknownKey := usage.HashAccountID("google", "util-google-uuid")
+	now := time.Now().UTC().Truncate(time.Minute)
+
+	// Configure a tracked Claude subscription with weekly budgets and an active Google plan without quota cap.
+	if _, err := store.UpsertSubscription(context.Background(), database.Subscription{
+		ID:                 "sub-claude-max",
+		Label:              "Claude Max 20x",
+		Provider:           "anthropic",
+		Tool:               "claude-code",
+		AccountLabel:       claudeKey,
+		BillingMode:        database.BillingModeSubscription,
+		MonthlyUSD:         200,
+		WeeklyBudgetUSD:    150,
+		WeeklyBudgetTokens: 20_000_000,
+		StartDate:          now.AddDate(0, 0, -14).Format("2006-01-02"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpsertSubscription(context.Background(), database.Subscription{
+		ID:           "sub-google-uncapped",
+		Label:        "Google AI Pro",
+		Provider:     "google",
+		Tool:         "antigravity",
+		AccountLabel: unknownKey,
+		BillingMode:  database.BillingModeSubscription,
+		MonthlyUSD:   20,
+		StartDate:    now.AddDate(0, 0, -14).Format("2006-01-02"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Ingest events with structural task counters across multiple sessions.
+	events := []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "util-ev-claude-1",
+			Timestamp:     now.Add(-90 * time.Minute),
+			MachineID:     "m1",
+			SessionID:     "sess-claude-a",
+			AccountKey:    claudeKey,
+			Provider:      "anthropic",
+			Model:         "claude-opus-4-6",
+			Tool:          "claude-code",
+			InputTokens:   usage.Int64(900_000),
+			OutputTokens:  usage.Int64(100_000),
+			TotalTokens:   usage.Int64(1_000_000),
+			DurationMS:    usage.Int64(180_000),
+			Cost:          usage.Float64(48.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "0.2.0"},
+			Metadata:      map[string]any{"tokemon_user_turns": 2, "tokemon_tool_calls": 6},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "util-ev-claude-2",
+			Timestamp:     now.Add(-30 * time.Minute),
+			MachineID:     "m1",
+			SessionID:     "sess-claude-b",
+			AccountKey:    claudeKey,
+			Provider:      "anthropic",
+			Model:         "claude-opus-4-6",
+			Tool:          "claude-code",
+			InputTokens:   usage.Int64(1_800_000),
+			OutputTokens:  usage.Int64(200_000),
+			TotalTokens:   usage.Int64(2_000_000),
+			DurationMS:    usage.Int64(360_000),
+			Cost:          usage.Float64(72.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "0.2.0"},
+			Metadata:      map[string]any{"tokemon_user_turns": 1, "tokemon_tool_calls": 20},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "util-ev-google-1",
+			Timestamp:     now.Add(-45 * time.Minute),
+			MachineID:     "m1",
+			SessionID:     "sess-google-a",
+			AccountKey:    unknownKey,
+			Provider:      "google",
+			Model:         "gemini-4-neon",
+			Tool:          "antigravity",
+			InputTokens:   usage.Int64(300_000),
+			OutputTokens:  usage.Int64(50_000),
+			TotalTokens:   usage.Int64(350_000),
+			DurationMS:    usage.Int64(120_000),
+			Cost:          usage.Float64(12.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+			Metadata:      map[string]any{"tokemon_user_turns": 1, "tokemon_tool_calls": 3},
+		},
+	}
+	if _, err := store.Ingest(context.Background(), events); err != nil {
+		t.Fatal(err)
+	}
+
+	// Ingest continuous claude-statusline samples for 5h + 7d live & weekly telemetry.
+	p5 := 24.0
+	p7 := 38.0
+	r5 := now.Add(2*time.Hour + 14*time.Minute).Unix()
+	r7 := now.Add(4 * 24 * time.Hour).Unix()
+	s1 := usage.RateLimitSample{
+		SampleID:               usage.DeterministicRateLimitID("m1", "claude-statusline", "anthropic", claudeKey, "claude", now.Add(-15*time.Minute).Format(time.RFC3339Nano), "s1"),
+		ObservedAt:             now.Add(-15 * time.Minute),
+		MachineID:              "m1",
+		Provider:               "anthropic",
+		AccountKey:             claudeKey,
+		Tool:                   "claude-code",
+		Model:                  "claude-opus-4-6",
+		LimitID:                "claude",
+		PrimaryWindowMinutes:   300,
+		PrimaryUsedPercent:     &p5,
+		PrimaryResetsAt:        &r5,
+		SecondaryWindowMinutes: 10080,
+		SecondaryUsedPercent:   &p7,
+		SecondaryResetsAt:      &r7,
+		Source:                 "claude-statusline",
+	}
+	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{s1}); err != nil {
+		t.Fatal(err)
+	}
+
+	server, err := newTestServer(store, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	// 1. HTML /insights renders Subscription utilization & work value panel cleanly.
+	rec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /insights = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`id="sub-util-title"`,
+		`Subscription utilization &amp; work value`,
+		`data-util-item-toggle="sub:sub-claude-max"`,
+		`data-util-card="sub:sub-claude-max"`,
+		`Claude Max 20x`,
+		`24% used · 76% avail`,
+		`38% used · 62% avail`,
+		`Resets in `,
+		`util-spark-svg`,
+		`24h hourly activity`,
+		`Weekly quota utilization across subscriptions`,
+		`Week-by-week utilization &amp; task ledger`,
+		`tabindex="0" role="region" aria-label="Weekly utilization and task ledger for Claude Max 20x"`,
+		`/ task`,
+		`/ chat`,
+		`Google AI Pro`,
+		`Cap: <span class="unknown-value">Unknown</span>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/insights missing %q", want)
+		}
+	}
+	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(body) {
+		t.Fatal("/insights violated no-standalone-known invariant")
+	}
+
+	// 2. JSON /api/v1/insights exposes subscription_utilization.
+	apiRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(apiRec, httptest.NewRequest(http.MethodGet, "/api/v1/insights?period=30d", nil))
+	if apiRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/insights = %d", apiRec.Code)
+	}
+	if !strings.Contains(apiRec.Body.String(), `"subscription_utilization"`) {
+		t.Fatalf("/api/v1/insights missing subscription_utilization: %s", apiRec.Body.String())
+	}
+}

@@ -1864,3 +1864,384 @@ func renderRateLimitWeeklyShareHTML(rl *database.RateLimitForensics) template.HT
 	b.WriteString(`</tbody></table></div></div>`)
 	return template.HTML(b.String())
 }
+
+// renderHourlySparklineHTML renders a compact 24-hour local hourly activity bar
+// sparkline SVG with accessible aria-label, <title>, and sr-only summary.
+func renderHourlySparklineHTML(points []database.HourlyUsagePoint) template.HTML {
+	if len(points) == 0 {
+		return ""
+	}
+	var totalTokens, totalTasks, maxTokens int64
+	var totalUSD float64
+	var hasCost bool
+	peakIdx := -1
+	for i, pt := range points {
+		totalTokens += pt.Tokens
+		totalTasks += pt.Tasks
+		if pt.HasCost {
+			hasCost = true
+			totalUSD += pt.APIUSD
+		}
+		if pt.Tokens > maxTokens {
+			maxTokens = pt.Tokens
+			peakIdx = i
+		}
+	}
+
+	const (
+		width  = 360.0
+		height = 52.0
+		padL   = 2.0
+		padR   = 2.0
+		padT   = 4.0
+		padB   = 12.0
+	)
+	plotW := width - padL - padR
+	plotH := height - padT - padB
+	baseY := padT + plotH
+	step := plotW / float64(len(points))
+	barW := math.Max(4.0, step-3.0)
+
+	totalSummary := fmt.Sprintf("%s tok (24h)", compact(totalTokens))
+	if hasCost {
+		totalSummary += " · " + money(totalUSD)
+	}
+	ariaLabel := fmt.Sprintf("24-hour hourly usage activity: %s across %d hours", totalSummary, len(points))
+	if peakIdx >= 0 && maxTokens > 0 {
+		ariaLabel += fmt.Sprintf(", peak %s at %s", compact(maxTokens), points[peakIdx].HourLabel)
+	}
+
+	var b strings.Builder
+	b.WriteString(`<div class="util-spark">`)
+	b.WriteString(`<div class="util-spark-head"><span class="util-spark-title">24h hourly activity</span>`)
+	fmt.Fprintf(&b, `<span class="util-spark-meta">%s</span></div>`, template.HTMLEscapeString(totalSummary))
+	fmt.Fprintf(&b, `<svg class="util-spark-svg" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s"><title>%s</title>`,
+		width, height, template.HTMLEscapeString(ariaLabel), template.HTMLEscapeString(ariaLabel))
+	fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#30352d" stroke-width="1"/>`,
+		padL, baseY, width-padR, baseY)
+
+	for i, pt := range points {
+		x := padL + float64(i)*step + (step-barW)/2.0
+		h := 2.0
+		fill := "#262b24"
+		if maxTokens > 0 && pt.Tokens > 0 {
+			h = math.Max(3.0, (float64(pt.Tokens)/float64(maxTokens))*plotH)
+			if i == peakIdx {
+				fill = "#d2a477"
+			} else {
+				fill = "#9bbba0"
+			}
+		}
+		y := baseY - h
+		tip := fmt.Sprintf("%s · %s tok", pt.HourLabel, compact(pt.Tokens))
+		if pt.HasCost {
+			tip += " · " + money(pt.APIUSD)
+		}
+		if pt.Tasks > 0 {
+			tip += fmt.Sprintf(" · %d task", pt.Tasks)
+			if pt.Tasks != 1 {
+				tip += "s"
+			}
+		}
+		fmt.Fprintf(&b, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="1" fill="%s"><title>%s</title></rect>`,
+			x, y, barW, h, fill, template.HTMLEscapeString(tip))
+	}
+
+	tickIndices := []int{0}
+	if len(points) > 2 {
+		tickIndices = append(tickIndices, len(points)/2)
+	}
+	if len(points) > 1 {
+		tickIndices = append(tickIndices, len(points)-1)
+	}
+	for idxPos, ptIdx := range tickIndices {
+		anchor := "middle"
+		x := padL + (float64(ptIdx)+0.5)*step
+		if idxPos == 0 {
+			anchor = "start"
+			x = padL
+		} else if idxPos == len(tickIndices)-1 {
+			anchor = "end"
+			x = width - padR
+		}
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a5ad9c" font-size="8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			x, height-1.5, anchor, template.HTMLEscapeString(points[ptIdx].HourLabel))
+	}
+	b.WriteString(`</svg>`)
+	fmt.Fprintf(&b, `<span class="sr-only">%s</span>`, template.HTMLEscapeString(ariaLabel))
+	b.WriteString(`</div>`)
+	return template.HTML(b.String())
+}
+
+// renderWeeklyUtilizationChartHTML renders a cross-subscription weekly quota
+// utilization % line chart (up to 12 most recent weeks) with a 100% ceiling
+// guide, clean legend, role="img", aria-label, <title>, and sr-only table.
+func renderWeeklyUtilizationChartHTML(items []database.SubscriptionUtilization) template.HTML {
+	type weekAxis struct {
+		start string
+		label string
+	}
+	weekMap := make(map[string]string)
+	type subSeries struct {
+		label string
+		color string
+		byWk  map[string]float64
+	}
+	palette := []string{"#9bbba0", "#d2a477", "#7fa7c5", "#a995d3", "#d88b7e"}
+
+	var series []subSeries
+	for _, item := range items {
+		byWk := make(map[string]float64)
+		for _, w := range item.Weeks {
+			if w.HasWeeklyPct {
+				byWk[w.WeekStart] = w.WeeklyUsedPct
+				weekMap[w.WeekStart] = w.WeekLabel
+			}
+		}
+		if len(byWk) == 0 {
+			continue
+		}
+		color := palette[len(series)%len(palette)]
+		series = append(series, subSeries{
+			label: item.Label,
+			color: color,
+			byWk:  byWk,
+		})
+	}
+	if len(series) == 0 || len(weekMap) == 0 {
+		return ""
+	}
+
+	weeks := make([]weekAxis, 0, len(weekMap))
+	for start, label := range weekMap {
+		weeks = append(weeks, weekAxis{start: start, label: label})
+	}
+	sort.Slice(weeks, func(i, j int) bool { return weeks[i].start < weeks[j].start })
+	if len(weeks) > 12 {
+		weeks = weeks[len(weeks)-12:]
+	}
+
+	maxVal := 100.0
+	for _, s := range series {
+		for _, w := range weeks {
+			if v, ok := s.byWk[w.start]; ok && v > maxVal {
+				maxVal = math.Ceil(v/10.0) * 10.0
+			}
+		}
+	}
+
+	const (
+		width    = 960.0
+		height   = 196.0
+		padL     = 44.0
+		padR     = 24.0
+		padT     = 16.0
+		padB     = 28.0
+		axisFont = 9.0
+	)
+	plotW := width - padL - padR
+	plotH := height - padT - padB
+	plotRight := width - padR
+	baselineY := padT + plotH
+
+	xFor := func(i int) float64 {
+		if len(weeks) <= 1 {
+			return padL + plotW/2
+		}
+		return padL + (float64(i)/float64(len(weeks)-1))*plotW
+	}
+	yFor := func(v float64) float64 {
+		ratio := v / maxVal
+		if ratio < 0 {
+			ratio = 0
+		}
+		if ratio > 1 {
+			ratio = 1
+		}
+		return padT + plotH*(1-ratio)
+	}
+
+	var b strings.Builder
+	b.WriteString(`<div class="rl-subchart-block">`)
+	b.WriteString(`<div class="rl-subchart-head"><span class="rl-subchart-title">Weekly quota utilization across subscriptions</span>`)
+	fmt.Fprintf(&b, `<span class="rl-subchart-meta">Up to %d recent weeks · 100%% ceiling</span></div>`, len(weeks))
+
+	b.WriteString(`<div class="viz-legend-bar"><div class="viz-legend" aria-label="Subscriptions plotted">`)
+	for _, s := range series {
+		fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="viz-swatch" style="background:%s" aria-hidden="true"></i>%s</span>`,
+			s.color, template.HTMLEscapeString(s.label))
+	}
+	b.WriteString(`<span class="viz-legend-sep" aria-hidden="true">·</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-dash" aria-hidden="true"></i>100% ceiling</span>`)
+	b.WriteString(`</div></div>`)
+
+	chartTitle := fmt.Sprintf("Weekly quota utilization percentage across %d subscription(s) and %d week(s)", len(series), len(weeks))
+	fmt.Fprintf(&b, `<svg class="viz-svg" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s"><title>%s</title>`,
+		width, height, template.HTMLEscapeString(chartTitle), template.HTMLEscapeString(chartTitle))
+
+	// Gridlines & Y axis
+	for _, pctTick := range []float64{0, 25, 50, 75, 100} {
+		if pctTick > maxVal {
+			continue
+		}
+		y := yFor(pctTick)
+		stroke := "#262b24"
+		dash := ` stroke-dasharray="3 3"`
+		if pctTick == 0 {
+			stroke = "#30352d"
+			dash = ""
+		} else if pctTick == 100 {
+			stroke = "#d2a477"
+			dash = ` stroke-dasharray="5 4"`
+		}
+		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-opacity="0.7" stroke-width="1"%s/>`,
+			padL, y, plotRight, y, stroke, dash)
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#a5ad9c" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.0f%%</text>`,
+			padL-7, y+3, axisFont, pctTick)
+	}
+
+	// X axis week labels
+	stepX := 1
+	if len(weeks) > 6 {
+		stepX = 2
+	}
+	for i, w := range weeks {
+		if i%stepX != 0 && i != len(weeks)-1 {
+			continue
+		}
+		x := xFor(i)
+		anchor := "middle"
+		if len(weeks) > 1 && i == 0 {
+			anchor = "start"
+		} else if len(weeks) > 1 && i == len(weeks)-1 {
+			anchor = "end"
+		}
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a5ad9c" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			x, height-9, anchor, axisFont, template.HTMLEscapeString(w.label))
+	}
+	_ = baselineY
+
+	// Series lines & dots
+	for sIdx, s := range series {
+		var segPts []string
+		flush := func() {
+			if len(segPts) >= 2 {
+				fmt.Fprintf(&b, `<polyline class="viz-line-path" pathLength="100" fill="none" stroke="%s" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" style="--s:%d" points="%s"/>`,
+					s.color, sIdx, strings.Join(segPts, " "))
+			}
+			segPts = segPts[:0]
+		}
+		for i, w := range weeks {
+			v, ok := s.byWk[w.start]
+			if !ok {
+				flush()
+				continue
+			}
+			segPts = append(segPts, fmt.Sprintf("%.1f,%.1f", xFor(i), yFor(v)))
+		}
+		flush()
+
+		for i, w := range weeks {
+			v, ok := s.byWk[w.start]
+			if !ok {
+				continue
+			}
+			cx := xFor(i)
+			cy := yFor(v)
+			tip := fmt.Sprintf("%s · %s · %.0f%% used", s.label, w.label, v)
+			fmt.Fprintf(&b, `<circle class="viz-dot" style="--i:%d" cx="%.1f" cy="%.1f" r="4" fill="%s" stroke="#11130f" stroke-width="1.3"><title>%s</title></circle>`,
+				i, cx, cy, s.color, template.HTMLEscapeString(tip))
+		}
+	}
+
+	b.WriteString(`</svg>`)
+
+	// Screen-reader accessible summary table
+	b.WriteString(`<div class="sr-only"><table><caption>Weekly quota utilization by subscription</caption><thead><tr><th scope="col">Subscription</th>`)
+	for _, w := range weeks {
+		fmt.Fprintf(&b, `<th scope="col">%s</th>`, template.HTMLEscapeString(w.label))
+	}
+	b.WriteString(`</tr></thead><tbody>`)
+	for _, s := range series {
+		fmt.Fprintf(&b, `<tr><th scope="row">%s</th>`, template.HTMLEscapeString(s.label))
+		for _, w := range weeks {
+			if v, ok := s.byWk[w.start]; ok {
+				fmt.Fprintf(&b, `<td>%.0f%%</td>`, v)
+			} else {
+				b.WriteString(`<td>—</td>`)
+			}
+		}
+		b.WriteString(`</tr>`)
+	}
+	b.WriteString(`</tbody></table></div></div>`)
+	return template.HTML(b.String())
+}
+
+func formatResetCountdown(resetsAt int64, resetPassed bool) string {
+	return formatResetCountdownAt(resetsAt, resetPassed, time.Now().UTC())
+}
+
+func formatResetCountdownAt(resetsAt int64, resetPassed bool, now time.Time) string {
+	if resetPassed {
+		return "Reset · 100% avail"
+	}
+	if resetsAt <= 0 {
+		return ""
+	}
+	rem := time.Unix(resetsAt, 0).Sub(now)
+	if rem <= 0 {
+		return "Reset · 100% avail"
+	}
+	if rem >= 24*time.Hour {
+		days := int(rem.Hours() / 24)
+		hours := int(rem.Hours()) % 24
+		return fmt.Sprintf("Resets in %dd %dh", days, hours)
+	}
+	if rem >= time.Hour {
+		hours := int(rem.Hours())
+		mins := int(rem.Minutes()) % 60
+		return fmt.Sprintf("Resets in %dh %dm", hours, mins)
+	}
+	mins := int(math.Ceil(rem.Minutes()))
+	if mins < 1 {
+		mins = 1
+	}
+	return fmt.Sprintf("Resets in %dm", mins)
+}
+
+func quotaBasisLabel(basis string) string {
+	switch strings.ToLower(strings.TrimSpace(basis)) {
+	case "reported":
+		return "Reported"
+	case "hit_calibrated":
+		return "Est. from hits"
+	case "configured":
+		return "Budget"
+	default:
+		return "Usage only"
+	}
+}
+
+func quotaBasisShortLabel(basis string) string {
+	switch strings.ToLower(strings.TrimSpace(basis)) {
+	case "reported":
+		return "Reported"
+	case "hit_calibrated":
+		return "Est."
+	case "configured":
+		return "Budget"
+	default:
+		return "Usage"
+	}
+}
+
+func taskBasisLabel(basis string) string {
+	switch strings.ToLower(strings.TrimSpace(basis)) {
+	case "reported":
+		return "Reported"
+	case "burst_est":
+		return "Burst est."
+	default:
+		return "Sessions"
+	}
+}

@@ -145,12 +145,12 @@
     .viz-legend-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 6px; }
     .viz-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; color: var(--muted); font: 10px/1.1 var(--font-data); }
     .viz-legend-item { display: inline-flex; align-items: center; gap: 5px; }
-    .viz-series-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--line-bright); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 600 10px/1 var(--font-data); cursor: pointer; transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
+    .viz-series-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 600 10px/1 var(--font-data); cursor: pointer; transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
     .viz-series-toggle:hover, .viz-series-toggle:focus-visible { border-color: var(--accent); }
-    .viz-series-toggle[aria-pressed="false"] { border-style: dashed; border-color: var(--line-bright); background: #11130f; color: var(--faint); }
+    .viz-series-toggle[aria-pressed="false"] { border-style: dashed; border-color: var(--control-border); background: #11130f; color: var(--faint); }
     .viz-series-toggle[aria-pressed="false"] .viz-swatch { opacity: .32; }
     .viz-series-toggle[aria-pressed="false"] span { text-decoration: line-through; }
-    .viz-series-reset { padding: 3px 7px; border: 1px solid var(--line-bright); border-radius: 3px; background: transparent; color: var(--warm); font: 700 9px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+    .viz-series-reset { padding: 3px 7px; border: 1px solid var(--control-border); border-radius: 3px; background: transparent; color: var(--warm); font: 700 9px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
     .viz-series-reset:hover, .viz-series-reset:focus-visible { border-color: var(--warm); color: var(--text); }
     .viz-swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
     .viz-svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
@@ -282,6 +282,44 @@
     .rl-mult-pill.high { border-color: rgba(210, 164, 119, .55); color: var(--warm); }
     .rl-mult-pill.extreme { border-color: rgba(216, 139, 126, .6); color: #d88b7e; }
 
+    /* Subscription Utilization & Work Value Panel */
+    .util-subtitle { margin: 2px 0 0; color: var(--muted); font: 11px/1.3 var(--font-data); }
+    .util-cards { display: grid; gap: 10px; }
+    .util-card { display: grid; gap: 9px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface-raised); }
+    .util-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+    .util-card-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+    .util-card-right { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .util-mult-pill { display: inline-flex; align-items: center; padding: 3px 8px; border: 1px solid rgba(210, 164, 119, .55); border-radius: 4px; background: #11130f; color: var(--warm); font: 700 12px/1 var(--font-data); font-variant-numeric: tabular-nums; }
+    .util-gauges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .util-gauge { display: grid; gap: 5px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
+    .util-gauge-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; font: 11px/1.2 var(--font-data); }
+    .util-gauge-title { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .util-gauge-pct { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .util-gauge-track { height: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); }
+    .util-gauge-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); }
+    .util-gauge-fill.high { background: linear-gradient(90deg, #9a7449, var(--warm)); }
+    .util-gauge-fill.extreme { background: linear-gradient(90deg, #a66257, #d88b7e); }
+    .util-gauge-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; color: var(--faint); font: 10px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+    .util-lenses { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .util-lens { min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; overflow-wrap: anywhere; }
+    .util-lens-label { color: var(--faint); font: 700 9px/1.15 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .util-lens-val { margin-top: 4px; color: var(--text); font: 700 13px/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
+    .util-lens-sub { margin-top: 3px; color: var(--muted); font: 10px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+    .util-spark { min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
+    .util-spark-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; margin-bottom: 4px; font: 10px/1.2 var(--font-data); }
+    .util-spark-title { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .util-spark-meta { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .util-spark-svg { display: block; width: 100%; height: auto; }
+    .util-ledger-details { border-top: 1px dashed var(--line); padding-top: 7px; }
+    .util-ledger-details summary { cursor: pointer; color: var(--accent); font: 700 10px/1.2 var(--font-data); letter-spacing: .07em; text-transform: uppercase; list-style-position: inside; }
+    .util-ledger-details summary:hover, .util-ledger-details summary:focus-visible { color: var(--warm); }
+    .util-ledger-table { min-width: 720px; width: 100%; border-collapse: collapse; margin-top: 6px; }
+    .util-inline-bar { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+    .util-inline-track { display: inline-block; width: 44px; height: 7px; overflow: hidden; border: 1px solid var(--line); border-radius: 2px; background: #11130f; flex: none; }
+    .util-inline-fill { display: block; height: 100%; background: var(--accent); }
+    .util-inline-fill.high { background: var(--warm); }
+    .util-inline-fill.extreme { background: #d88b7e; }
+
     /* Existing Evidence Cards, 24h Rhythm, Weekday & AI Recap */
     .insight-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
     .insight-card { min-width: 0; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
@@ -408,8 +446,8 @@
       }
     }
 
-    @media (max-width: 960px) { .forensics-grid, .report-sections, .saved-grid { grid-template-columns: 1fr; } .forensic-panel.wide, .report-sec.wide { grid-column: auto; } .filter-form { grid-template-columns: repeat(3, minmax(0, 1fr)); } .filter-actions { grid-column: span 3; } .distribution-grid { grid-template-columns: 1fr; } }
-    @media (max-width: 700px) { .heading { align-items: start; flex-direction: column; padding: 10px 6px 8px; } .heading-actions { width: 100%; justify-content: start; } .window-nav { display: grid; width: 100%; grid-template-columns: repeat(5, 1fr); } .window-link { text-align: center; } .filter-panel { padding: 10px; } .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-actions { grid-column: span 2; } .filter-actions .action { flex: 1; } .insight-cards { grid-template-columns: 1fr; } .insight-card:last-child:nth-child(odd) { grid-column: auto; } .rhythm-readout { grid-template-columns: 1fr; gap: 4px; } .readout-mix { text-align: left; white-space: normal; } .rl-metric-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 960px) { .forensics-grid, .report-sections, .saved-grid { grid-template-columns: 1fr; } .forensic-panel.wide, .report-sec.wide { grid-column: auto; } .filter-form { grid-template-columns: repeat(3, minmax(0, 1fr)); } .filter-actions { grid-column: span 3; } .distribution-grid { grid-template-columns: 1fr; } .util-lenses { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 700px) { .heading { align-items: start; flex-direction: column; padding: 10px 6px 8px; } .heading-actions { width: 100%; justify-content: start; } .window-nav { display: grid; width: 100%; grid-template-columns: repeat(5, 1fr); } .window-link { text-align: center; } .filter-panel { padding: 10px; } .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-actions { grid-column: span 2; } .filter-actions .action { flex: 1; } .insight-cards { grid-template-columns: 1fr; } .insight-card:last-child:nth-child(odd) { grid-column: auto; } .rhythm-readout { grid-template-columns: 1fr; gap: 4px; } .readout-mix { text-align: left; white-space: normal; } .rl-metric-grid, .util-gauges { grid-template-columns: 1fr; } }
     @media (max-width: 430px) { .filter-form { grid-template-columns: 1fr; } .filter-actions { grid-column: auto; } .histogram { padding-inline: 6px; gap: 2px; } .hour-label { font-size: 7px; } }
   </style>
 </head>
@@ -542,6 +580,175 @@
           {{if $f.CacheSurvival.HasPenalty}}<span>Est. penalty: <strong class="warm">{{money $f.CacheSurvival.ColdMissPenaltyUSD}}</strong></span>{{end}}
         </div>
         {{renderCacheSurvival $f.CacheSurvival}}
+      </div>
+    </article>
+    {{end}}
+
+    {{if hasSubscriptionUtilization $f}}
+    <article class="panel forensic-panel wide" aria-labelledby="sub-util-title" data-sub-util-panel>
+      <div class="section-head">
+        <div>
+          <h2 class="section-title" id="sub-util-title">Subscription utilization &amp; work value</h2>
+          <p class="util-subtitle">Live 5h &amp; weekly headroom · per-week used/available · vendor-neutral $/task &amp; $/chat</p>
+        </div>
+        <div class="section-head-controls">
+          <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Plans &amp; budgets &rarr;</a>
+        </div>
+      </div>
+      <div class="forensic-body">
+        <div class="mult-filter-bar">
+          <div class="mult-filter-chips" role="group" aria-label="Toggle subscriptions">
+            {{range $f.SubscriptionUtilization}}
+            <button type="button" class="viz-series-toggle" data-util-item-toggle="{{.Key}}" aria-pressed="true">{{providerIcon .Provider "" 14}}<span>{{.Label}}</span></button>
+            {{end}}
+          </div>
+          <button type="button" class="viz-series-reset" data-util-reset hidden>Reset</button>
+        </div>
+
+        <div class="util-cards">
+          {{range $idx, $u := $f.SubscriptionUtilization}}
+          <section class="util-card" data-util-card="{{$u.Key}}" aria-label="{{$u.Label}} utilization">
+            <div class="util-card-head">
+              <div class="util-card-id">
+                {{providerIcon $u.Provider "" 16}}
+                <span class="sub-row-name">{{$u.Label}}</span>
+                {{if not $u.Tracked}}<span class="gen-badge">Untracked</span>{{else if $u.ActiveNow}}<span class="gen-badge ai">Active</span>{{else}}<span class="gen-badge">Ended</span>{{end}}
+                {{if eq $u.BillingMode "trial"}}<span class="gen-badge">Trial</span>{{else if eq $u.BillingMode "api"}}<span class="gen-badge">API</span>{{else if eq $u.BillingMode "free"}}<span class="gen-badge">Free</span>{{else if eq $u.BillingMode "local"}}<span class="gen-badge">Local</span>{{end}}
+                <span class="gen-badge">{{quotaBasisLabel $u.QuotaBasis}}</span>
+              </div>
+              <div class="util-card-right">
+                {{if $u.Harnesses}}<div class="harness-chips">{{range $u.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}</div>{{end}}
+                {{if and $u.AccountDisplayLabel (ne $u.AccountDisplayLabel $u.Label)}}<span class="harness-chip">{{$u.AccountDisplayLabel}}</span>{{end}}
+                {{if $u.Summary.HasMultiplier}}<span class="util-mult-pill">{{printf "%.1f×" $u.Summary.ValueMultiplier}}</span>{{end}}
+              </div>
+            </div>
+
+            <div class="util-gauges">
+              <div class="util-gauge">
+                <div class="util-gauge-head">
+                  <span class="util-gauge-title">5-Hour Window</span>
+                  {{if and $u.Live5h $u.Live5h.HasPct}}
+                  <span class="util-gauge-pct">{{printf "%.0f%%" $u.Live5h.UsedPct}} used · {{printf "%.0f%%" $u.Live5h.AvailablePct}} avail</span>
+                  {{else}}
+                  <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
+                  {{end}}
+                </div>
+                {{if and $u.Live5h $u.Live5h.HasPct}}
+                <div class="util-gauge-track" role="img" aria-label="5-hour quota {{printf "%.0f" $u.Live5h.UsedPct}} percent used, {{printf "%.0f" $u.Live5h.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.Live5h.UsedPct 95.0}} extreme{{else if ge $u.Live5h.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live5h.UsedPct)}}%"></span></div>
+                <div class="util-gauge-meta">
+                  <span>{{formatResetCountdown $u.Live5h.ResetsAt $u.Live5h.ResetPassed}}</span>
+                  <span>{{if $u.Live5h.HasCapUSD}}{{money $u.Live5h.UsedAPIUSD}} used · ~{{money $u.Live5h.ImpliedAvailableUSD}} avail{{else if $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}} used{{else if gt $u.Live5h.UsedTokens 0}}{{compact $u.Live5h.UsedTokens}} tok{{end}}</span>
+                </div>
+                {{else}}
+                <div class="util-gauge-meta">
+                  <span>Used: {{if and $u.Live5h $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}}{{else if and $u.Live5h (gt $u.Live5h.UsedTokens 0)}}{{compact $u.Live5h.UsedTokens}} tok{{else}}—{{end}} · Cap: <span class="unknown-value">Unknown</span></span>
+                </div>
+                {{end}}
+              </div>
+
+              <div class="util-gauge">
+                <div class="util-gauge-head">
+                  <span class="util-gauge-title">Weekly (7-Day) Window</span>
+                  {{if and $u.Live7d $u.Live7d.HasPct}}
+                  <span class="util-gauge-pct">{{printf "%.0f%%" $u.Live7d.UsedPct}} used · {{printf "%.0f%%" $u.Live7d.AvailablePct}} avail</span>
+                  {{else}}
+                  <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
+                  {{end}}
+                </div>
+                {{if and $u.Live7d $u.Live7d.HasPct}}
+                <div class="util-gauge-track" role="img" aria-label="Weekly quota {{printf "%.0f" $u.Live7d.UsedPct}} percent used, {{printf "%.0f" $u.Live7d.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.Live7d.UsedPct 95.0}} extreme{{else if ge $u.Live7d.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live7d.UsedPct)}}%"></span></div>
+                <div class="util-gauge-meta">
+                  <span>{{formatResetCountdown $u.Live7d.ResetsAt $u.Live7d.ResetPassed}}</span>
+                  <span>{{if $u.Live7d.HasCapUSD}}{{money $u.Live7d.UsedAPIUSD}} used · ~{{money $u.Live7d.ImpliedAvailableUSD}} avail{{else if gt $u.WeeklyBudgetTokens 0}}Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{else if $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}} used{{end}}{{if and (gt $u.WeeklyBudgetUSD 0.0) (not $u.Live7d.HasCapUSD)}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{end}}</span>
+                </div>
+                {{else}}
+                <div class="util-gauge-meta">
+                  <span>Used: {{if and $u.Live7d $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}}{{else if and $u.Live7d (gt $u.Live7d.UsedTokens 0)}}{{compact $u.Live7d.UsedTokens}} tok{{else}}—{{end}} · Cap: <span class="unknown-value">Unknown</span>{{if gt $u.WeeklyBudgetUSD 0.0}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{else if gt $u.WeeklyBudgetTokens 0}} · Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{end}}</span>
+                </div>
+                {{end}}
+              </div>
+            </div>
+
+            <div class="util-lenses">
+              <div class="util-lens">
+                <div class="util-lens-label">Avg Weekly Utilized</div>
+                <div class="util-lens-val">{{if $u.Summary.HasAvgWeeklyPct}}{{printf "%.0f%%" $u.Summary.AvgWeeklyUsedPct}} used{{else}}<span class="unknown-value">—</span>{{end}}</div>
+                <div class="util-lens-sub">{{if $u.Summary.HasAvgWeeklyPct}}{{printf "%.0f%%" $u.Summary.AvgWeeklyAvailablePct}} left unused{{if $u.Summary.HasTotalUnusedCap}} · ~{{money $u.Summary.TotalUnusedCapUSD}} headroom{{end}}{{else}}No weekly cap{{end}}</div>
+              </div>
+              <div class="util-lens">
+                <div class="util-lens-label">Atomic Tasks &amp; $/Task</div>
+                <div class="util-lens-val">{{commas $u.Summary.TotalTasks}} task{{if ne $u.Summary.TotalTasks 1}}s{{end}}{{if $u.Summary.HasCostPerTask}} · {{money $u.Summary.CostPerTask}} / task{{end}}</div>
+                <div class="util-lens-sub">{{$u.Summary.LightTasks}}L · {{$u.Summary.StandardTasks}}M · {{$u.Summary.HeavyTasks}}H · {{taskBasisLabel $u.Summary.TaskBasis}}{{if $u.Summary.HasCostPerHeavyTask}} · {{money $u.Summary.CostPerHeavyTask}}/heavy{{end}}</div>
+              </div>
+              <div class="util-lens">
+                <div class="util-lens-label">Sessions &amp; $/Chat</div>
+                <div class="util-lens-val">{{commas $u.Summary.TotalSessions}} chat{{if ne $u.Summary.TotalSessions 1}}s{{end}}{{if $u.Summary.HasCostPerSession}} · {{money $u.Summary.CostPerSession}} / chat{{end}}</div>
+                <div class="util-lens-sub">{{printf "%.1f" $u.Summary.TasksPerSession}} tasks/chat · {{printf "%.1f" $u.Summary.StepsPerTask}} steps/task</div>
+              </div>
+              <div class="util-lens">
+                <div class="util-lens-label">Throughput &amp; Agent Time</div>
+                <div class="util-lens-val">{{if $u.Summary.HasTasksPerFull5h}}~{{printf "%.0f" $u.Summary.TasksPerFull5h}} tasks / 5h{{else if $u.Summary.HasTasksPerWeeklyCap}}~{{printf "%.0f" $u.Summary.TasksPerWeeklyCap}} tasks / wk{{else}}—{{end}}</div>
+                <div class="util-lens-sub">{{if and $u.Summary.HasTasksPerFull5h $u.Summary.HasTasksPerWeeklyCap}}~{{printf "%.0f" $u.Summary.TasksPerWeeklyCap}} tasks/wk · {{end}}{{printf "%.1f" $u.Summary.ActiveAgentHours}} agent-hrs{{if $u.Summary.HasCostPerAgentHour}} · {{money $u.Summary.CostPerAgentHour}}/hr{{end}}</div>
+              </div>
+            </div>
+
+            {{renderHourlySparkline $u.Hourly24h}}
+
+            {{if $u.Weeks}}
+            <details class="util-ledger-details"{{if eq $idx 0}} open{{end}}>
+              <summary>Week-by-week utilization &amp; task ledger ({{len $u.Weeks}} wk{{if ne (len $u.Weeks) 1}}s{{end}})</summary>
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Weekly utilization and task ledger for {{$u.Label}}">
+                <table class="forensic-table util-ledger-table" aria-label="Weekly utilization and task ledger for {{$u.Label}}">
+                  <thead>
+                    <tr>
+                      <th scope="col">Week</th>
+                      <th scope="col">Used</th>
+                      <th scope="col">API &times;</th>
+                      <th scope="col">Weekly Used / Avail</th>
+                      <th scope="col">5h Bursts</th>
+                      <th scope="col">Tasks (L/M/H)</th>
+                      <th scope="col">Chats</th>
+                      <th scope="col">$/Task</th>
+                      <th scope="col">$/Chat</th>
+                      <th scope="col">Basis</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {{range $w := $u.Weeks}}
+                    <tr>
+                      <td>{{$w.WeekLabel}}{{if $w.IsCurrentWeek}} <span class="gen-badge ai">Now</span>{{end}}</td>
+                      <td>{{compact $w.Tokens}}{{if $w.HasCost}} · {{money $w.APIUSD}}{{end}}</td>
+                      <td>{{if $w.HasMultiplier}}{{printf "%.1f×" $w.ValueMultiplier}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                      <td>
+                        {{if $w.HasWeeklyPct}}
+                        <span class="util-inline-bar">
+                          <span class="util-inline-track" aria-hidden="true"><span class="util-inline-fill{{if ge $w.WeeklyUsedPct 95.0}} extreme{{else if ge $w.WeeklyUsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $w.WeeklyUsedPct)}}%"></span></span>
+                          <span>{{printf "%.0f%%" $w.WeeklyUsedPct}} / {{printf "%.0f%%" $w.WeeklyAvailablePct}}{{if $w.HasCapUSD}} · ~{{money $w.ImpliedAvailableUSD}}{{end}}</span>
+                        </span>
+                        {{else}}
+                        <span class="unknown-value">Unknown</span>
+                        {{end}}
+                      </td>
+                      <td>{{$w.Active5hWindows}}{{if $w.Hits5h}} <span class="gen-badge expiry">{{$w.Hits5h}} hit{{if ne $w.Hits5h 1}}s{{end}}</span>{{end}}</td>
+                      <td title="{{taskBasisLabel $w.TaskBasis}}">{{commas $w.Tasks}} ({{$w.LightTasks}}/{{$w.StandardTasks}}/{{$w.HeavyTasks}})</td>
+                      <td>{{commas $w.Sessions}}</td>
+                      <td>{{if $w.HasCostPerTask}}{{money $w.CostPerTask}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                      <td>{{if $w.HasCostPerSession}}{{money $w.CostPerSession}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                      <td>{{quotaBasisShortLabel $w.QuotaBasis}}</td>
+                    </tr>
+                    {{end}}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+            {{end}}
+          </section>
+          {{end}}
+        </div>
+
+        {{if hasAnyWeeklyPctUtilization $f.SubscriptionUtilization}}
+        {{renderWeeklyUtilizationChart $f.SubscriptionUtilization}}
+        {{end}}
       </div>
     </article>
     {{end}}
@@ -1555,6 +1762,48 @@
         syncViewFilters();
       });
       recomputeAllEstimators();
+    }
+
+    // 3b. Subscription Utilization & Work Value filter chips.
+    const subUtilPanel = document.querySelector('[data-sub-util-panel]');
+    if (subUtilPanel) {
+      const UTIL_HIDDEN_KEY = 'tokemon-sub-util-hidden-v1';
+      const savedUtilHidden = readJSON(UTIL_HIDDEN_KEY, {});
+      const chips = Array.from(subUtilPanel.querySelectorAll('[data-util-item-toggle]'));
+      const resetBtn = subUtilPanel.querySelector('[data-util-reset]');
+
+      const syncUtilFilters = () => {
+        let customized = false;
+        chips.forEach((chip) => {
+          const itemKey = chip.dataset.utilItemToggle || '';
+          const excluded = Boolean(savedUtilHidden[itemKey]);
+          if (excluded) customized = true;
+          chip.setAttribute('aria-pressed', excluded ? 'false' : 'true');
+          const card = subUtilPanel.querySelector('[data-util-card="' + CSS.escape(itemKey) + '"]');
+          if (card) card.hidden = excluded;
+        });
+        if (resetBtn) resetBtn.hidden = !customized;
+      };
+
+      chips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const itemKey = chip.dataset.utilItemToggle || '';
+          savedUtilHidden[itemKey] = !savedUtilHidden[itemKey];
+          writeJSON(UTIL_HIDDEN_KEY, savedUtilHidden);
+          syncUtilFilters();
+        });
+      });
+
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          chips.forEach((chip) => {
+            delete savedUtilHidden[chip.dataset.utilItemToggle || ''];
+          });
+          writeJSON(UTIL_HIDDEN_KEY, savedUtilHidden);
+          syncUtilFilters();
+        });
+      }
+      syncUtilFilters();
     }
 
     const genForm = document.querySelector('[data-generate-report-form]');

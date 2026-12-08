@@ -250,3 +250,134 @@ func TestHeartbeatDetectedAccountsSettingsWorkflowAndInsightsHybridView(t *testi
 		t.Fatalf("protocol-relative redirect leaked: %q", got)
 	}
 }
+
+func TestSettingsWeeklyBudgetsAndClaudeStatuslineNote(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	srv, err := NewWithConfig(store, Config{IngestToken: "secret-ingest", DashboardToken: testDashboardToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	handler := srv.Handler()
+	csrf := srv.csrfToken()
+
+	// 1. Negative weekly budgets are rejected with 400.
+	badUSD := url.Values{
+		"csrf_token":        {csrf},
+		"action":            {"create"},
+		"label":             {"Bad Plan"},
+		"provider":          {"anthropic"},
+		"monthly_usd":       {"100"},
+		"weekly_budget_usd": {"-10"},
+		"start_date":        {"2026-12-01"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/settings/subscriptions", strings.NewReader(badUSD.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("tokemon", testDashboardToken)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Weekly budget USD must be a non-negative number.") {
+		t.Fatalf("negative weekly_budget_usd = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	badTok := url.Values{
+		"csrf_token":           {csrf},
+		"action":               {"create"},
+		"label":                {"Bad Tok Plan"},
+		"provider":             {"anthropic"},
+		"monthly_usd":          {"100"},
+		"weekly_budget_tokens": {"-5"},
+		"start_date":           {"2026-12-01"},
+	}
+	req = httptest.NewRequest(http.MethodPost, "/settings/subscriptions", strings.NewReader(badTok.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("tokemon", testDashboardToken)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Weekly token budget must be a non-negative whole number.") {
+		t.Fatalf("negative weekly_budget_tokens = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Valid create persists WeeklyBudgetUSD + WeeklyBudgetTokens and renders them + Claude statusline setup note on /settings.
+	good := url.Values{
+		"csrf_token":           {csrf},
+		"action":               {"create"},
+		"label":                {"Claude Max 5x"},
+		"provider":             {"anthropic"},
+		"tool":                 {"claude-code"},
+		"billing_mode":         {"subscription"},
+		"monthly_usd":          {"100"},
+		"weekly_budget_usd":    {"50.00"},
+		"weekly_budget_tokens": {"2500000"},
+		"start_date":           {"2026-12-01"},
+	}
+	req = httptest.NewRequest(http.MethodPost, "/settings/subscriptions", strings.NewReader(good.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("tokemon", testDashboardToken)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create subscription = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	subs, err := store.ListSubscriptions(context.Background())
+	if err != nil || len(subs) != 1 {
+		t.Fatalf("ListSubscriptions = %+v, err=%v", subs, err)
+	}
+	if subs[0].WeeklyBudgetUSD != 50 || subs[0].WeeklyBudgetTokens != 2_500_000 {
+		t.Fatalf("persisted budgets = ($%.2f, %d), want ($50.00, 2500000)", subs[0].WeeklyBudgetUSD, subs[0].WeeklyBudgetTokens)
+	}
+
+	// 3. Update & change plan also preserve/update weekly budgets.
+	upd := url.Values{
+		"csrf_token":           {csrf},
+		"action":               {"update"},
+		"id":                   {subs[0].ID},
+		"label":                {"Claude Max 5x"},
+		"provider":             {"anthropic"},
+		"tool":                 {"claude-code"},
+		"billing_mode":         {"subscription"},
+		"monthly_usd":          {"100"},
+		"weekly_budget_usd":    {"60.00"},
+		"weekly_budget_tokens": {"3000000"},
+		"start_date":           {"2026-12-01"},
+	}
+	req = httptest.NewRequest(http.MethodPost, "/settings/subscriptions", strings.NewReader(upd.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("tokemon", testDashboardToken)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("update subscription = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	getReq := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	getReq.SetBasicAuth("tokemon", testDashboardToken)
+	getRec := httptest.NewRecorder()
+	handler.ServeHTTP(getRec, getReq)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET /settings = %d", getRec.Code)
+	}
+	settingsBody := getRec.Body.String()
+	for _, want := range []string{
+		`Budget: $60/wk · 3M tok/wk`,
+		`name="weekly_budget_usd"`,
+		`name="weekly_budget_tokens"`,
+		`Enable continuous 5h &amp; weekly tracking for Claude Code`,
+		`tokemon claude-statusline`,
+		`~/.claude/settings.json`,
+	} {
+		if !strings.Contains(settingsBody, want) {
+			t.Fatalf("/settings missing %q", want)
+		}
+	}
+}
