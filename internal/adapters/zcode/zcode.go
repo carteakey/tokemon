@@ -193,6 +193,12 @@ func (a *Adapter) parseUncached(ctx context.Context, path, machineID, identity, 
 		return adapters.ParseResult{}, err
 	}
 
+	turnCounts, err := readTurnCounts(ctx, db)
+	if err != nil {
+		return adapters.ParseResult{}, err
+	}
+	attachedSession := make(map[string]bool)
+
 	for _, key := range order {
 		aggregate := aggregates[key]
 		if !aggregate.tokens.nonZero() {
@@ -202,7 +208,16 @@ func (a *Adapter) parseUncached(ctx context.Context, path, machineID, identity, 
 		if timestamp.IsZero() {
 			continue
 		}
-		result.Events = append(result.Events, a.event(machineID, identity, aggregate, timestamp))
+		event := a.event(machineID, identity, aggregate, timestamp)
+		if !attachedSession[aggregate.sessionID] {
+			if counts, ok := turnCounts[aggregate.sessionID]; ok {
+				if metadata := structuralMetadata(counts.userTurns, counts.toolCalls); metadata != nil {
+					event.Metadata = metadata
+				}
+			}
+			attachedSession[aggregate.sessionID] = true
+		}
+		result.Events = append(result.Events, event)
 	}
 	return result, nil
 }
@@ -221,7 +236,7 @@ WHERE COALESCE(u.input_tokens, 0) + COALESCE(u.output_tokens, 0) +
       COALESCE(u.cache_read_input_tokens, 0) + COALESCE(u.cache_creation_input_tokens, 0) +
       COALESCE(u.reasoning_tokens, 0) > 0
 GROUP BY u.session_id, u.model_id, ` + textExpr(c, "provider_id") + `
-ORDER BY 5, u.session_id, u.model_id`
+ORDER BY 5, u.session_id, u.model_id, 3`
 	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read ZCode model usage: %w", err)
@@ -293,6 +308,68 @@ func (a *Adapter) event(machineID, identity string, aggregate *sessionAggregate,
 		event.DurationMS = usage.Int64(aggregate.durationMS)
 	}
 	return event
+}
+
+func structuralMetadata(userTurns, toolCalls int) map[string]any {
+	if userTurns <= 0 && toolCalls <= 0 {
+		return nil
+	}
+	metadata := make(map[string]any, 2)
+	if userTurns > 0 {
+		metadata["tokemon_user_turns"] = userTurns
+	}
+	if toolCalls > 0 {
+		metadata["tokemon_tool_calls"] = toolCalls
+	}
+	return metadata
+}
+
+type sessionTurnCounts struct {
+	userTurns int
+	toolCalls int
+}
+
+func readTurnCounts(ctx context.Context, db *sql.DB) (map[string]sessionTurnCounts, error) {
+	hasTurns, err := adapters.HasTable(ctx, db, "turn_usage")
+	if err != nil {
+		return nil, err
+	}
+	if !hasTurns {
+		return nil, nil
+	}
+	cols, err := columns(ctx, db, "turn_usage")
+	if err != nil {
+		return nil, err
+	}
+	if !cols["session_id"] {
+		return nil, nil
+	}
+	toolExpr := "0"
+	if cols["tool_call_count"] {
+		toolExpr = "COALESCE(SUM(COALESCE(tool_call_count, 0)), 0)"
+	}
+	rows, err := db.QueryContext(ctx, `SELECT session_id, COUNT(*), `+toolExpr+` FROM turn_usage GROUP BY session_id`)
+	if err != nil {
+		return nil, fmt.Errorf("read ZCode turn usage: %w", err)
+	}
+	defer rows.Close()
+
+	counts := make(map[string]sessionTurnCounts)
+	for rows.Next() {
+		var sessionID string
+		var userTurns, toolCalls int64
+		if err := rows.Scan(&sessionID, &userTurns, &toolCalls); err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(sessionID) == "" {
+			continue
+		}
+		counts[sessionID] = sessionTurnCounts{
+			userTurns: int(max64(0, userTurns)),
+			toolCalls: int(max64(0, toolCalls)),
+		}
+	}
+	return counts, rows.Err()
 }
 
 func rowKey(aggregate *sessionAggregate) string {

@@ -344,3 +344,70 @@ func TestNormalizeModel(t *testing.T) {
 		t.Fatalf("NormalizeModel = %q, want unknown", got)
 	}
 }
+
+func TestParseTurnUsageOncePerSessionAcrossMultipleModels(t *testing.T) {
+	home, path := newFixture(t)
+	db := createSchema(t, path, true)
+	if _, err := db.Exec(`CREATE TABLE turn_usage (
+id TEXT PRIMARY KEY,
+session_id TEXT NOT NULL,
+turn_id TEXT NOT NULL DEFAULT '',
+tool_call_count INTEGER NOT NULL DEFAULT 0
+)`); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	insertUsage(t, db,
+		// Session A uses two models: first sorted row (by MIN(started_at), session_id, model_id) gets metadata; second does not.
+		[]any{"u1", "sess-multi", "account:test", "GLM-5.3-Flash", "completed", int64(1793723498000), int64(1793723499000), int64(1000), int64(500), int64(50), int64(0), int64(0), int64(100)},
+		[]any{"u2", "sess-multi", "account:test", "GLM-4.7", "completed", int64(1793723500000), int64(1793723501000), int64(1000), int64(300), int64(30), int64(0), int64(0), int64(0)},
+		// Session B has model_usage but no turn_usage rows: Metadata must remain nil.
+		[]any{"u3", "sess-no-turns", "account:test", "GLM-5.3-Flash", "completed", int64(1793723505000), int64(1793723506000), int64(1000), int64(100), int64(10), int64(0), int64(0), int64(0)},
+	)
+	if _, err := db.Exec(`INSERT INTO turn_usage (id, session_id, turn_id, tool_call_count) VALUES
+('t1', 'sess-multi', 'turn-1', 3),
+('t2', 'sess-multi', 'turn-2', 4)`); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	adapter := New(home)
+	sources, err := adapter.Discover(context.Background())
+	if err != nil || len(sources) != 1 {
+		t.Fatalf("sources = %+v, err %v", sources, err)
+	}
+	res, err := adapter.Parse(context.Background(), sources[0], adapters.ParseRequest{MachineID: "machine"})
+	if err != nil || len(res.Events) != 3 {
+		t.Fatalf("parse = %d events, err %v", len(res.Events), err)
+	}
+
+	// Event 0: first model row for sess-multi gets tokemon_user_turns=2, tokemon_tool_calls=7
+	if res.Events[0].SessionID != "sess-multi" || res.Events[0].Model != "GLM-5.3-Flash" {
+		t.Fatalf("unexpected event 0: %+v", res.Events[0])
+	}
+	if res.Events[0].Metadata == nil || res.Events[0].Metadata["tokemon_user_turns"] != 2 || res.Events[0].Metadata["tokemon_tool_calls"] != 7 {
+		t.Fatalf("event 0 metadata = %+v, want user_turns=2 tool_calls=7", res.Events[0].Metadata)
+	}
+	// Event 1: second model row for sess-multi must NOT double-count
+	if res.Events[1].SessionID != "sess-multi" || res.Events[1].Model != "GLM-4.7" {
+		t.Fatalf("unexpected event 1: %+v", res.Events[1])
+	}
+	if res.Events[1].Metadata != nil {
+		t.Fatalf("event 1 metadata = %+v, want nil to avoid double-counting", res.Events[1].Metadata)
+	}
+	// Event 2: sess-no-turns must keep nil Metadata
+	if res.Events[2].Metadata != nil {
+		t.Fatalf("event 2 metadata = %+v, want nil", res.Events[2].Metadata)
+	}
+	for i, ev := range res.Events {
+		if err := ev.Validate(); err != nil {
+			t.Fatalf("event %d Validate: %v", i, err)
+		}
+	}
+	if err := usage.ValidateOutboundBatch(res.Events); err != nil {
+		t.Fatalf("ValidateOutboundBatch: %v", err)
+	}
+}

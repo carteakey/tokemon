@@ -527,6 +527,9 @@ type codexParseState struct {
 	ForkResolved          bool                  `json:"fork_resolved,omitempty"`
 	ForkPrefixPending     bool                  `json:"fork_prefix_pending,omitempty"`
 	RemainingForkPrefix   *normalizedTokenUsage `json:"remaining_fork_prefix,omitempty"`
+	PendingUserTurns      int                   `json:"pending_user_turns,omitempty"`
+	PendingToolCalls      int                   `json:"pending_tool_calls,omitempty"`
+	SawTaskStarted        bool                  `json:"saw_task_started,omitempty"`
 	CompressedSize        int64                 `json:"compressed_size,omitempty"`
 	CompressedModTime     int64                 `json:"compressed_mod_time,omitempty"`
 }
@@ -635,6 +638,8 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 	metadata, _ := a.sourceMetadata(ctx, source.Path)
 	var forkBaseline, remainingForkPrefix, previousCumulative normalizedTokenUsage
 	var hasPreviousCumulative, forkResolved, forkPrefixPending bool
+	var pendingUserTurns, pendingToolCalls int
+	var sawTaskStarted bool
 	if resume {
 		sessionID, sourceSessionID = state.SessionID, state.SourceSessionID
 		provider, model, project = state.Provider, state.Model, state.Project
@@ -644,6 +649,9 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 		forkResolved = state.ForkResolved
 		forkPrefixPending = state.ForkPrefixPending
 		remainingForkPrefix = derefTokenUsage(state.RemainingForkPrefix)
+		pendingUserTurns = state.PendingUserTurns
+		pendingToolCalls = state.PendingToolCalls
+		sawTaskStarted = state.SawTaskStarted
 	} else {
 		forkBaseline, forkResolved = a.resolveForkBaseline(ctx, source.Path, metadata)
 		remainingForkPrefix = forkBaseline
@@ -673,7 +681,13 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 		if readErr != nil && !errors.Is(readErr, io.EOF) {
 			return adapters.ParseResult{}, readErr
 		}
-		if !bytes.Contains(line, []byte(`"session_meta"`)) && !bytes.Contains(line, []byte(`"turn_context"`)) && !bytes.Contains(line, []byte(`"token_count"`)) {
+		if !bytes.Contains(line, []byte(`"session_meta"`)) &&
+			!bytes.Contains(line, []byte(`"turn_context"`)) &&
+			!bytes.Contains(line, []byte(`"token_count"`)) &&
+			!bytes.Contains(line, []byte(`"task_started"`)) &&
+			!bytes.Contains(line, []byte(`"user_message"`)) &&
+			!bytes.Contains(line, []byte(`"function_call"`)) &&
+			!bytes.Contains(line, []byte(`"custom_tool_call"`)) {
 			continue
 		}
 		var record logRecord
@@ -711,9 +725,39 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 			}
 			model = firstNonEmpty(a.NormalizeModel(turn.Model), model)
 			project = firstNonEmpty(usage.ResolveProject(turn.CWD), project)
+		case "response_item":
+			var item struct {
+				Type string `json:"type"`
+			}
+			if json.Unmarshal(record.Payload, &item) != nil {
+				continue
+			}
+			if item.Type == "function_call" || item.Type == "custom_tool_call" {
+				pendingToolCalls++
+			}
 		case "event_msg":
+			var header struct {
+				Type string `json:"type"`
+			}
+			if json.Unmarshal(record.Payload, &header) != nil {
+				continue
+			}
+			switch header.Type {
+			case "task_started":
+				pendingUserTurns++
+				sawTaskStarted = true
+				continue
+			case "user_message":
+				if !sawTaskStarted {
+					pendingUserTurns++
+				}
+				continue
+			case "token_count":
+			default:
+				continue
+			}
 			var payload eventPayload
-			if json.Unmarshal(record.Payload, &payload) != nil || payload.Type != "token_count" || payload.Info == nil || (payload.Info.LastTokenUsage == nil && payload.Info.TotalTokenUsage == nil) {
+			if json.Unmarshal(record.Payload, &payload) != nil || payload.Info == nil || (payload.Info.LastTokenUsage == nil && payload.Info.TotalTokenUsage == nil) {
 				continue
 			}
 			var tokenValues normalizedTokenUsage
@@ -782,7 +826,7 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 			if a.home != "" {
 				accountKey = a.accountKeys.ResolveProviderKey(a.home, provider)
 			}
-			events = append(events, usage.Event{
+			event := usage.Event{
 				SchemaVersion:    usage.SchemaVersion,
 				EventID:          usage.DeterministicID(request.MachineID, adapterID, identity, lineNumber, record.Timestamp, eventSessionID),
 				Timestamp:        timestamp,
@@ -802,7 +846,13 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 				Currency:         "USD",
 				TokenAccuracy:    usage.AccuracyReported,
 				Source:           usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: identity, Offset: lineNumber},
-			})
+			}
+			if metadata := structuralMetadata(pendingUserTurns, pendingToolCalls); metadata != nil {
+				event.Metadata = metadata
+				pendingUserTurns = 0
+				pendingToolCalls = 0
+			}
+			events = append(events, event)
 		}
 	}
 	cursorOffset := position
@@ -829,10 +879,27 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 			ForkResolved:          forkResolved,
 			ForkPrefixPending:     forkPrefixPending,
 			RemainingForkPrefix:   &remainingForkPrefix,
+			PendingUserTurns:      pendingUserTurns,
+			PendingToolCalls:      pendingToolCalls,
+			SawTaskStarted:        sawTaskStarted,
 			CompressedSize:        compressedSize,
 			CompressedModTime:     compressedModTime,
 		}),
 	}}, nil
+}
+
+func structuralMetadata(userTurns, toolCalls int) map[string]any {
+	if userTurns <= 0 && toolCalls <= 0 {
+		return nil
+	}
+	metadata := make(map[string]any, 2)
+	if userTurns > 0 {
+		metadata["tokemon_user_turns"] = userTurns
+	}
+	if toolCalls > 0 {
+		metadata["tokemon_tool_calls"] = toolCalls
+	}
+	return metadata
 }
 
 func codexUsageKey(sessionID, timestamp, provider, model string, input, cached, output, reasoning, total int64) string {

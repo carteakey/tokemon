@@ -482,3 +482,85 @@ func TestParsePartialCacheCreationTiers(t *testing.T) {
 		t.Fatalf("neither-tier event = %+v, want cacheWrite=nil total=nil unknown", e3)
 	}
 }
+
+func TestParseStructuralUserTurnsToolCallsAndDurationReplay(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, ".claude", "projects", "project", "structural.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	poll1 := strings.Join([]string{
+		// Ignored user records (isMeta, isSidechain, pure tool_result)
+		`{"type":"user","isMeta":true,"timestamp":"2026-12-01T10:00:00Z","sessionId":"s-struct","message":{"role":"user","content":"secret meta prompt"}}`,
+		`{"type":"user","isSidechain":true,"timestamp":"2026-12-01T10:00:00Z","sessionId":"s-struct","message":{"role":"user","content":"secret sidechain prompt"}}`,
+		// Real human prompt (string) + assistant with 2 tool_use blocks
+		`{"type":"user","timestamp":"2026-12-01T10:00:01Z","sessionId":"s-struct","message":{"role":"user","content":"secret human prompt 1"}}`,
+		`{"type":"assistant","timestamp":"2026-12-01T10:00:02Z","sessionId":"s-struct","message":{"model":"claude-sonnet-4","content":[{"type":"text","text":"secret thought"},{"type":"tool_use","id":"t1","name":"secret_bash","input":{"cmd":"ls"}},{"type":"tool_use","id":"t2","name":"secret_read","input":{"path":"/secret/file"}}],"usage":{"input_tokens":10,"output_tokens":20,"cache_read_input_tokens":30,"cache_creation_input_tokens":40}}}`,
+		// Tool result user message must NOT count as a human turn
+		`{"type":"user","timestamp":"2026-12-01T10:00:03Z","sessionId":"s-struct","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"secret tool output"}]}}`,
+		`{"type":"assistant","timestamp":"2026-12-01T10:00:04Z","sessionId":"s-struct","message":{"model":"claude-sonnet-4","content":[{"type":"tool_use","id":"t3","name":"secret_grep","input":{}}],"usage":{"input_tokens":15,"output_tokens":25,"cache_read_input_tokens":35,"cache_creation_input_tokens":45}}}`,
+		// Follow-up human prompt using array content with a text block + tool_result
+		`{"type":"user","timestamp":"2026-12-01T10:00:05Z","sessionId":"s-struct","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t3","content":"ok"},{"type":"text","text":"secret follow up"}]}}`,
+		`{"type":"assistant","timestamp":"2026-12-01T10:00:06Z","sessionId":"s-struct","message":{"model":"claude-sonnet-4","content":[{"type":"text","text":"secret final reply"}],"usage":{"input_tokens":20,"output_tokens":30,"cache_read_input_tokens":40,"cache_creation_input_tokens":50}}}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(path, []byte(poll1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	adapter := New(home)
+	res1, err := adapter.Parse(context.Background(), adapters.Source{Path: path}, adapters.ParseRequest{MachineID: "machine"})
+	if err != nil || len(res1.Events) != 3 {
+		t.Fatalf("res1 = %+v, err %v", res1, err)
+	}
+	// Event 0: user_turns=1, tool_calls=2
+	if res1.Events[0].Metadata == nil || res1.Events[0].Metadata["tokemon_user_turns"] != 1 || res1.Events[0].Metadata["tokemon_tool_calls"] != 2 {
+		t.Fatalf("event 0 metadata = %+v, want user_turns=1 tool_calls=2", res1.Events[0].Metadata)
+	}
+	// Event 1: only tool_calls=1 (tool_result user turn was NOT counted)
+	if res1.Events[1].Metadata == nil || res1.Events[1].Metadata["tokemon_tool_calls"] != 1 {
+		t.Fatalf("event 1 metadata = %+v, want tool_calls=1", res1.Events[1].Metadata)
+	}
+	if _, hasTurns := res1.Events[1].Metadata["tokemon_user_turns"]; hasTurns {
+		t.Fatalf("event 1 unexpectedly counted tool_result as user turn: %+v", res1.Events[1].Metadata)
+	}
+	// Event 2: follow-up user_turns=1, no tool_calls
+	if res1.Events[2].Metadata == nil || res1.Events[2].Metadata["tokemon_user_turns"] != 1 {
+		t.Fatalf("event 2 metadata = %+v, want user_turns=1", res1.Events[2].Metadata)
+	}
+	if _, hasTools := res1.Events[2].Metadata["tokemon_tool_calls"]; hasTools {
+		t.Fatalf("event 2 unexpectedly has tool_calls: %+v", res1.Events[2].Metadata)
+	}
+	for i, ev := range res1.Events {
+		if err := ev.Validate(); err != nil {
+			t.Fatalf("event %d Validate: %v", i, err)
+		}
+		if err := usage.ValidateOutbound(ev); err != nil {
+			t.Fatalf("event %d ValidateOutbound: %v", i, err)
+		}
+		encoded, err := json.Marshal(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, forbidden := range []string{"secret", "bash", "grep", "/secret/file"} {
+			if strings.Contains(string(encoded), forbidden) {
+				t.Fatalf("event %d leaked %q: %s", i, forbidden, encoded)
+			}
+		}
+	}
+
+	// Appending turn_duration replays the last assistant line and must NOT drop tokemon_user_turns.
+	duration := `{"type":"system","subtype":"turn_duration","timestamp":"2026-12-01T10:00:07Z","sessionId":"s-struct","durationMs":4321}` + "\n"
+	if err := os.WriteFile(path, []byte(poll1+duration), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res2, err := adapter.Parse(context.Background(), adapters.Source{Path: path}, adapters.ParseRequest{MachineID: "machine", Cursor: res1.Cursor})
+	if err != nil || len(res2.Events) != 1 {
+		t.Fatalf("res2 replay = %+v, err %v", res2, err)
+	}
+	if res2.Events[0].DurationMS == nil || *res2.Events[0].DurationMS != 4321 {
+		t.Fatalf("replayed event missing duration: %+v", res2.Events[0])
+	}
+	if res2.Events[0].Metadata == nil || res2.Events[0].Metadata["tokemon_user_turns"] != 1 {
+		t.Fatalf("replayed event dropped metadata: %+v", res2.Events[0].Metadata)
+	}
+}

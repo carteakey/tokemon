@@ -167,10 +167,16 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 	cursorID := cursorIdentity(source.Path, info)
 	offset := request.Cursor.Offset
 	lineNumber := request.Cursor.Line
+	var state claudeParseState
 	if (request.Cursor.Identity != "" && request.Cursor.Identity != cursorID) || offset < 0 || offset > info.Size() {
 		offset = 0
 		lineNumber = 0
+	} else if offset > 0 {
+		state, _ = decodeClaudeParseState(request.Cursor.State)
 	}
+	pendingUserTurns := state.PendingUserTurns
+	lastLine := state.LastLine
+	lastUserTurns := state.LastUserTurns
 	if _, err := file.Seek(offset, io.SeekStart); err != nil {
 		return adapters.ParseResult{}, err
 	}
@@ -185,6 +191,9 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 			} else if start < offset {
 				offset = start
 				lineNumber--
+				if lastLine == lineNumber+1 {
+					pendingUserTurns = lastUserTurns
+				}
 				if _, err := file.Seek(offset, io.SeekStart); err != nil {
 					return adapters.ParseResult{}, err
 				}
@@ -228,6 +237,12 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 			}
 			continue
 		}
+		if record.Type == "user" && !record.IsSidechain && !record.IsMeta && record.Message != nil {
+			if isHumanPromptContent(record.Message.Content) {
+				pendingUserTurns++
+			}
+			continue
+		}
 		if record.Type != "assistant" || record.Message == nil {
 			continue
 		}
@@ -261,6 +276,13 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 		event := normalize(record, rawUsage, machineID, identity, lineNumber, sessionID, timestamp)
 		event.Project = claudeProjectLabel(eventCWD, source.Path)
 		event.AccountKey = accountKey
+		toolCalls := countAssistantToolCalls(record.Message.Content)
+		if metadata := structuralMetadata(pendingUserTurns, toolCalls); metadata != nil {
+			event.Metadata = metadata
+		}
+		lastLine = lineNumber
+		lastUserTurns = pendingUserTurns
+		pendingUserTurns = 0
 		events = append(events, event)
 		if errors.Is(readErr, io.EOF) {
 			break
@@ -269,7 +291,16 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 			return adapters.ParseResult{}, readErr
 		}
 	}
-	return adapters.ParseResult{Events: events, Cursor: adapters.Cursor{Identity: cursorID, Offset: position, Line: lineNumber}}, nil
+	return adapters.ParseResult{Events: events, Cursor: adapters.Cursor{
+		Identity: cursorID,
+		Offset:   position,
+		Line:     lineNumber,
+		State: encodeClaudeParseState(claudeParseState{
+			PendingUserTurns: pendingUserTurns,
+			LastLine:         lastLine,
+			LastUserTurns:    lastUserTurns,
+		}),
+	}}, nil
 }
 
 func nextLineIsDuration(file *os.File, offset int64) (bool, error) {
@@ -355,14 +386,108 @@ type transcriptRecord struct {
 	SessionIDAlt string         `json:"session_id"`
 	Entrypoint   string         `json:"entrypoint"`
 	CWD          string         `json:"cwd"`
+	IsSidechain  bool           `json:"isSidechain"`
+	IsMeta       bool           `json:"isMeta"`
 	DurationMS   *int64         `json:"durationMs"`
 	Message      *messageRecord `json:"message"`
 	Usage        *tokenUsage    `json:"usage"`
 }
 
 type messageRecord struct {
-	Model string      `json:"model"`
-	Usage *tokenUsage `json:"usage"`
+	Model   string          `json:"model"`
+	Content json.RawMessage `json:"content"`
+	Usage   *tokenUsage     `json:"usage"`
+}
+
+const claudeParseStateVersion = 1
+
+type claudeParseState struct {
+	Version          int   `json:"version"`
+	PendingUserTurns int   `json:"pending_user_turns,omitempty"`
+	LastLine         int64 `json:"last_line,omitempty"`
+	LastUserTurns    int   `json:"last_user_turns,omitempty"`
+}
+
+func encodeClaudeParseState(state claudeParseState) string {
+	if state.PendingUserTurns == 0 && state.LastUserTurns == 0 {
+		return ""
+	}
+	state.Version = claudeParseStateVersion
+	encoded, err := json.Marshal(state)
+	if err != nil {
+		return ""
+	}
+	return string(encoded)
+}
+
+func decodeClaudeParseState(raw string) (claudeParseState, bool) {
+	if strings.TrimSpace(raw) == "" {
+		return claudeParseState{}, false
+	}
+	var state claudeParseState
+	if err := json.Unmarshal([]byte(raw), &state); err != nil || state.Version != claudeParseStateVersion {
+		return claudeParseState{}, false
+	}
+	return state, true
+}
+
+func isHumanPromptContent(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return false
+	}
+	if trimmed[0] == '"' {
+		return true
+	}
+	if trimmed[0] == '[' {
+		var blocks []struct {
+			Type string `json:"type"`
+		}
+		if err := json.Unmarshal(trimmed, &blocks); err != nil || len(blocks) == 0 {
+			return false
+		}
+		for _, block := range blocks {
+			if block.Type != "tool_result" {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
+func countAssistantToolCalls(raw json.RawMessage) int {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return 0
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(trimmed, &blocks); err != nil {
+		return 0
+	}
+	count := 0
+	for _, block := range blocks {
+		if block.Type == "tool_use" {
+			count++
+		}
+	}
+	return count
+}
+
+func structuralMetadata(userTurns, toolCalls int) map[string]any {
+	if userTurns <= 0 && toolCalls <= 0 {
+		return nil
+	}
+	metadata := make(map[string]any, 2)
+	if userTurns > 0 {
+		metadata["tokemon_user_turns"] = userTurns
+	}
+	if toolCalls > 0 {
+		metadata["tokemon_tool_calls"] = toolCalls
+	}
+	return metadata
 }
 
 type tokenUsage struct {
