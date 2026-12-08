@@ -59,23 +59,23 @@ type ProviderLimitSummary struct {
 // LimitWindowPoint represents one observed 5-hour quota window plotted
 // chronologically on the 5-hour API-equivalent allowance timeline.
 type LimitWindowPoint struct {
-	Timestamp        time.Time `json:"-"`
-	Date             string    `json:"date"`
-	Label            string    `json:"label"`
-	Provider         string    `json:"provider"`
-	PlanType         string    `json:"plan_type,omitempty"`
-	PrimaryModel     string    `json:"primary_model,omitempty"`
-	DeltaPrimaryPct  float64   `json:"delta_primary_pct"`
-	EndPrimaryPct    float64   `json:"end_primary_pct"`
-	DeltaWeeklyPct   float64   `json:"delta_weekly_pct,omitempty"`
-	WeeklySharePct   float64   `json:"weekly_share_pct,omitempty"`
-	HasWeeklyShare   bool      `json:"has_weekly_share,omitempty"`
+	Timestamp           time.Time `json:"-"`
+	Date                string    `json:"date"`
+	Label               string    `json:"label"`
+	Provider            string    `json:"provider"`
+	PlanType            string    `json:"plan_type,omitempty"`
+	PrimaryModel        string    `json:"primary_model,omitempty"`
+	DeltaPrimaryPct     float64   `json:"delta_primary_pct"`
+	EndPrimaryPct       float64   `json:"end_primary_pct"`
+	DeltaWeeklyPct      float64   `json:"delta_weekly_pct,omitempty"`
+	WeeklySharePct      float64   `json:"weekly_share_pct,omitempty"`
+	HasWeeklyShare      bool      `json:"has_weekly_share,omitempty"`
 	ObservedTokens      int64     `json:"observed_tokens"`
 	ImpliedFull5hTokens int64     `json:"implied_full_5h_tokens"`
 	ObservedAPIUSD      float64   `json:"observed_api_usd"`
 	ImpliedFull5hUSD    float64   `json:"implied_full_5h_usd"`
-	HasAPIUSD        bool      `json:"has_api_usd"`
-	IsFullHit        bool      `json:"is_full_hit"`
+	HasAPIUSD           bool      `json:"has_api_usd"`
+	IsFullHit           bool      `json:"is_full_hit"`
 }
 
 // ModelQuotaBurnRow quantifies how much of a 5-hour quota window one model
@@ -106,23 +106,23 @@ type forensicUsageSlice struct {
 }
 
 type rateLimitRow struct {
-	observedAt     time.Time
-	machineID      string
-	provider       string
-	accountKey     string
-	tool           string
-	model          string
-	limitID        string
-	planType       string
-	pWin           int
-	pPct           sql.NullFloat64
-	pResets        sql.NullInt64
-	sWin           int
-	sPct           sql.NullFloat64
-	sResets        sql.NullInt64
-	isHit          bool
-	hitWindow      string
-	source         string
+	observedAt time.Time
+	machineID  string
+	provider   string
+	accountKey string
+	tool       string
+	model      string
+	limitID    string
+	planType   string
+	pWin       int
+	pPct       sql.NullFloat64
+	pResets    sql.NullInt64
+	sWin       int
+	sPct       sql.NullFloat64
+	sResets    sql.NullInt64
+	isHit      bool
+	hitWindow  string
+	source     string
 }
 
 func (s *Store) computeRateLimitForensics(
@@ -326,11 +326,11 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 	var codexWeeklySamples []codexWeeklyObs
 	var hitOnlySamples []rateLimitRow
 	for _, r := range samples {
-		if r.source == "claude-transcript" || r.source == "antigravity-log" || (r.provider == "anthropic" && r.isHit) {
+		if r.source == "claude-transcript" || r.source == "antigravity-log" || (r.provider == "anthropic" && r.isHit && r.source != "claude-statusline") {
 			hitOnlySamples = append(hitOnlySamples, r)
 			continue
 		}
-		isHighPrec := r.source == "antigravity-cli"
+		isHighPrec := isHighPrecisionRateLimitSource(r.source)
 		if r.pWin >= 60 && r.pWin < 10000 && r.pPct.Valid && r.pResets.Valid && r.pResets.Int64 > 0 {
 			codexSamples = append(codexSamples, r)
 		}
@@ -399,7 +399,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 					if last.planType == "" && r.planType != "" {
 						last.planType = r.planType
 					}
-					if r.source == "antigravity-cli" {
+					if isHighPrecisionRateLimitSource(r.source) {
 						last.isHighPrecision = true
 					}
 					continue
@@ -411,7 +411,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				limitID:         r.limitID,
 				planType:        r.planType,
 				anchor:          r.pResets.Int64,
-				isHighPrecision: r.source == "antigravity-cli",
+				isHighPrecision: isHighPrecisionRateLimitSource(r.source),
 				samples:         []rateLimitRow{r},
 			})
 		}
@@ -1220,6 +1220,10 @@ func medianInt64(vals []int64) int64 {
 		return cp[mid]
 	}
 	return (cp[mid-1] + cp[mid]) / 2
+}
+
+func isHighPrecisionRateLimitSource(source string) bool {
+	return source == "antigravity-cli" || source == "claude-statusline"
 }
 
 func absInt64(v int64) int64 {
