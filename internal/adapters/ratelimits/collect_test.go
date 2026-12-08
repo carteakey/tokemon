@@ -225,3 +225,30 @@ func TestCollectAntigravityLogBackfillAndLiveUsageJSON(t *testing.T) {
 		t.Fatalf("expected 0 samples after Commit within poll interval, got %d, err=%v", len(again), err)
 	}
 }
+
+func TestCollectIncludesClaudeStatuslineSpool(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, ClaudeStatuslineLogPath(home), `{"observed_at":"2026-12-08T18:00:00Z","model":"claude-sonnet-4-6","five_hour_pct":18.5,"five_hour_resets_at":1796770000,"seven_day_pct":33.0,"seven_day_resets_at":1797200000}`+"\n")
+
+	c := NewCollector(home)
+	samples, commit, err := c.Collect(context.Background(), "m1")
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if len(samples) != 1 {
+		t.Fatalf("got %d samples, want 1: %+v", len(samples), samples)
+	}
+	s := samples[0]
+	if s.Source != "claude-statusline" || s.Provider != "anthropic" || s.Tool != "claude-code" || s.LimitID != "claude" {
+		t.Fatalf("unexpected sample: %+v", s)
+	}
+	if s.PrimaryUsedPercent == nil || *s.PrimaryUsedPercent != 18.5 || s.SecondaryUsedPercent == nil || *s.SecondaryUsedPercent != 33.0 {
+		t.Fatalf("unexpected percentages: %+v", s)
+	}
+
+	c.Commit(commit)
+	again, _, err := c.Collect(context.Background(), "m1")
+	if err != nil || len(again) != 0 {
+		t.Fatalf("expected 0 samples after Commit, got %d, err=%v", len(again), err)
+	}
+}

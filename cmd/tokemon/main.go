@@ -65,13 +65,15 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("command required; try: tokemon serve, agent, status, import, export, inspect, discover, catalog, art, version, purge, or backup")
+		return errors.New("command required; try: tokemon serve, agent, status, claude-statusline, import, export, inspect, discover, catalog, art, version, purge, or backup")
 	}
 	switch args[0] {
 	case "serve":
 		return runServe(args[1:])
 	case "status":
 		return runStatus(args[1:])
+	case "claude-statusline":
+		return runClaudeStatusline(args[1:])
 	case "import":
 		return runImport(args[1:])
 	case "export":
@@ -1830,25 +1832,27 @@ func printUsage() {
 	fmt.Println(`tokemon — local-first token analytics
 
 Commands:
-  serve       start the HTTP API and dashboard
-  agent       scan local provider usage and upload metadata
-  status      check server health, evolution stage, and token totals
-  passwd      generate a bcrypt hash for the dashboard login password (at most 72 bytes)
-  version     print build and platform identity
-  import      ingest normalized JSONL into SQLite
-  export      export normalized JSONL from SQLite
-  inspect     validate and print the outgoing JSONL payload
-  discover    report supported local tool locations
-  catalog     validate the model pricing catalog
-  art         validate evolution art assets and manifest
-  insights    export telemetry briefs and publish agent visualization reports
-  purge       delete events before a date
-  backup      create, verify, or restore SQLite snapshots
+  serve             start the HTTP API and dashboard
+  agent             scan local provider usage and upload metadata
+  status            check server health, evolution stage, and token totals
+  passwd            generate a bcrypt hash for the dashboard login password (at most 72 bytes)
+  version           print build and platform identity
+  import            ingest normalized JSONL into SQLite
+  export            export normalized JSONL from SQLite
+  inspect           validate and print the outgoing JSONL payload
+  discover          report supported local tool locations
+  catalog           validate the model pricing catalog
+  art               validate evolution art assets and manifest
+  insights          export telemetry briefs and publish agent visualization reports
+  claude-statusline capture Claude Code 5h/7d rate-limit metadata from statusLine JSON
+  purge             delete events before a date
+  backup            create, verify, or restore SQLite snapshots
 
 Examples:
   tokemon serve --config ~/.config/tokemon/server.env
   tokemon agent --server http://127.0.0.1:8080 --adapters claude-code,codex --once
   tokemon status --short
+  tokemon claude-statusline --quiet < statusline.json
   tokemon version
   tokemon import --database ./data/tokemon.db usage.jsonl
   tokemon insights generate --runner claude --period 30d
