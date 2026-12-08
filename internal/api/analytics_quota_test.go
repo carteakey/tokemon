@@ -169,8 +169,9 @@ func TestAnalyticsWarmRenderWithQuotasNeedsNoDatabaseAndMeetsBudget(t *testing.T
 }
 
 // TestQuotasAPIAndAnalyticsInvalidateOnIngestCoalesces verifies that HTTP
-// ingest immediately invalidates quotaCache while keeping reads inside the 2s
-// SWR coalescing window non-blocking on cached data.
+// ingest invalidates quotaCache while keeping reads inside the 2s SWR
+// coalescing window non-blocking on cached data, and refreshes to the newly
+// ingested totals once the coalescing window elapses.
 func TestQuotasAPIAndAnalyticsInvalidateOnIngestCoalesces(t *testing.T) {
 	store, err := database.OpenWithLocation(
 		filepath.Join(t.TempDir(), "ingest-quota-swr.db"),
@@ -264,12 +265,41 @@ func TestQuotasAPIAndAnalyticsInvalidateOnIngestCoalesces(t *testing.T) {
 		t.Fatalf("inside-window quotas = %+v, want coalesced stale 500", insideStatuses)
 	}
 
-	// QuotaStatusFresh sees the invalidated state immediately once refresh runs,
-	// or wait until the 2s coalescing window passes? No sleep needed: verify
-	// /analytics also serves cached immediately inside the coalescing window.
 	analyticsRec := httptest.NewRecorder()
 	handler.ServeHTTP(analyticsRec, httptest.NewRequest(http.MethodGet, "/analytics", nil))
 	if analyticsRec.Code != http.StatusOK || !strings.Contains(analyticsRec.Body.String(), "OpenAI Cap") {
 		t.Fatalf("inside-window /analytics = %d", analyticsRec.Code)
+	}
+
+	// Once the 2s coalescing window elapses, polling /api/v1/quotas triggers
+	// the SWR refresh and observes the newly ingested 900 tokens. Without
+	// Store.Ingest calling invalidateQuotaCache(), quotaCache stays valid for
+	// quotaCacheTTL (1m) and this deadline expires at 500.
+	deadline := time.Now().Add(5 * time.Second)
+	var refreshed bool
+	for time.Now().Before(deadline) {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/quotas", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("post-window /api/v1/quotas = %d", rec.Code)
+		}
+		var statuses []database.QuotaStatus
+		if err := json.Unmarshal(rec.Body.Bytes(), &statuses); err != nil {
+			t.Fatal(err)
+		}
+		if len(statuses) == 1 && statuses[0].TokensUsed == 900 {
+			refreshed = true
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !refreshed {
+		t.Fatal("timed out waiting for /api/v1/quotas to refresh to 900 tokens after ingest")
+	}
+
+	refreshedPage := httptest.NewRecorder()
+	handler.ServeHTTP(refreshedPage, httptest.NewRequest(http.MethodGet, "/analytics", nil))
+	if refreshedPage.Code != http.StatusOK || !strings.Contains(refreshedPage.Body.String(), "900 tokens / 10,000 tokens") {
+		t.Fatalf("post-refresh /analytics = %d, missing refreshed 900 tokens", refreshedPage.Code)
 	}
 }
