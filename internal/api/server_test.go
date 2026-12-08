@@ -709,6 +709,130 @@ func TestDashboardPollsAndUpdatesLifetimeCounter(t *testing.T) {
 	}
 }
 
+func TestDashboardMobileHandheldHeroContracts(t *testing.T) {
+	t.Run("empty database keeps unknown freshness honest", func(t *testing.T) {
+		store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		server, err := newTestServer(store, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("dashboard status = %d, want 200", response.Code)
+		}
+		body := response.Body.String()
+		for _, want := range []string{
+			`<div class="handheld-top" aria-hidden="true">`,
+			`<span>FORM 00 / 18</span>`,
+			`<span>Unknown · no events yet</span>`,
+			`<div class="stage-unlock">STAGE 00 · UNLOCKED AT 0</div>`,
+			`<div class="power-freshness " title="Newest stored event: no events yet">Unknown</div>`,
+			`<span class="progress-label-mobile">NEXT · STAGE 01</span>`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("empty dashboard missing handheld contract %q", want)
+			}
+		}
+		if strings.Contains(body, `DEMO FEED`) || strings.Contains(body, `SAMPLE DATA`) {
+			t.Fatal("dashboard should not contain marketing sample labels")
+		}
+	})
+
+	t.Run("populated stage 8 keeps single DOM IDs and accessibility contracts", func(t *testing.T) {
+		store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		server, err := newTestServer(store, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		event := usage.Event{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "handheld-stage-8",
+			Timestamp:     time.Now().UTC().Add(-2 * time.Minute),
+			MachineID:     "mac-studio",
+			Provider:      "anthropic",
+			Model:         "claude-sonnet-4",
+			Tool:          "claude-code",
+			InputTokens:   usage.Int64(362_400_000),
+			OutputTokens:  usage.Int64(50_506_318),
+			TotalTokens:   usage.Int64(412_906_318),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1"},
+		}
+		if _, err := store.Ingest(context.Background(), []usage.Event{event}); err != nil {
+			t.Fatal(err)
+		}
+		response := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("dashboard status = %d, want 200", response.Code)
+		}
+		body := response.Body.String()
+		for _, want := range []string{
+			`<span>FORM 08 / 18</span>`,
+			`<div class="stage-unlock">STAGE 08 · UNLOCKED AT 100M</div>`,
+			`<span class="progress-label-mobile">NEXT · STAGE 09</span>`,
+			`Fresh · `,
+			`<div class="power-freshness connected"`,
+			`<div class="handheld-halo" aria-hidden="true"></div>`,
+			`<div class="handheld-shadow" aria-hidden="true"></div>`,
+			`<div class="handheld-scan" aria-hidden="true"></div>`,
+			`@media (max-width: 640px)`,
+			`@media (prefers-reduced-motion: reduce)`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("populated dashboard missing handheld contract %q", want)
+			}
+		}
+		for _, id := range []string{`id="lifetime-counter"`, `id="token-composition"`, `id="live-progress"`} {
+			if count := strings.Count(body, id); count != 1 {
+				t.Fatalf("expected single DOM %s, got %d occurrences", id, count)
+			}
+		}
+	})
+
+	t.Run("final stage 18 renders final label", func(t *testing.T) {
+		store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		server, err := newTestServer(store, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		event := usage.Event{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "handheld-stage-18",
+			Timestamp:     time.Now().UTC(),
+			MachineID:     "mac-studio",
+			Provider:      "anthropic",
+			Model:         "claude-sonnet-4",
+			Tool:          "claude-code",
+			TotalTokens:   usage.Int64(1_000_000_000_000),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1"},
+		}
+		if _, err := store.Ingest(context.Background(), []usage.Event{event}); err != nil {
+			t.Fatal(err)
+		}
+		response := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+		body := response.Body.String()
+		if !strings.Contains(body, `<span>FORM 18 / 18</span>`) || !strings.Contains(body, `<span class="progress-label-mobile">FINAL · STAGE 18</span>`) {
+			t.Fatalf("stage 18 dashboard missing final stage handheld labels")
+		}
+	})
+}
+
 func TestEvolutionEndpointIncludesTokenComposition(t *testing.T) {
 	store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
 	if err != nil {
