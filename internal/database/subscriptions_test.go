@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"math"
 	"path/filepath"
 	"testing"
 	"time"
@@ -390,5 +391,121 @@ func TestMatchSubscriptionAccountFallbackProviderNormalizationAndHarnessRollup(t
 	}
 	if byLabel["Z.ai Starter"].APICostUSD != 12.0 {
 		t.Fatalf("Z.ai Starter APICostUSD = %.2f, want 12.00 (account:zai-start-plan normalized)", byLabel["Z.ai Starter"].APICostUSD)
+	}
+}
+
+func TestSubscriptionWeeklyBudgetsValidationPersistenceAndChange(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+
+	// ValidateSubscription bounds for WeeklyBudgetUSD and WeeklyBudgetTokens.
+	base := Subscription{
+		Label:       "Z.ai Coding Plan",
+		Provider:    "zai",
+		BillingMode: BillingModeSubscription,
+		MonthlyUSD:  30,
+		StartDate:   "2026-11-01",
+	}
+	if _, err := ValidateSubscription(base); err != nil {
+		t.Fatalf("zero weekly budgets should be valid: %v", err)
+	}
+	maxValid := base
+	maxValid.WeeklyBudgetUSD = 1_000_000
+	maxValid.WeeklyBudgetTokens = 1_000_000_000_000
+	if _, err := ValidateSubscription(maxValid); err != nil {
+		t.Fatalf("max weekly budgets should be valid: %v", err)
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(*Subscription)
+	}{
+		{"nan-usd", func(s *Subscription) { s.WeeklyBudgetUSD = math.NaN() }},
+		{"pos-inf-usd", func(s *Subscription) { s.WeeklyBudgetUSD = math.Inf(1) }},
+		{"neg-inf-usd", func(s *Subscription) { s.WeeklyBudgetUSD = math.Inf(-1) }},
+		{"neg-usd", func(s *Subscription) { s.WeeklyBudgetUSD = -0.01 }},
+		{"over-usd", func(s *Subscription) { s.WeeklyBudgetUSD = 1_000_000.01 }},
+		{"neg-tokens", func(s *Subscription) { s.WeeklyBudgetTokens = -1 }},
+		{"over-tokens", func(s *Subscription) { s.WeeklyBudgetTokens = 1_000_000_000_001 }},
+	} {
+		sub := base
+		tc.mutate(&sub)
+		if _, err := ValidateSubscription(sub); err == nil {
+			t.Errorf("%s: expected validation error", tc.name)
+		}
+	}
+
+	// Upsert + List persistence and ON CONFLICT DO UPDATE.
+	sub := base
+	sub.WeeklyBudgetUSD = 50.25
+	sub.WeeklyBudgetTokens = 2_500_000
+	saved, err := store.UpsertSubscription(ctx, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := store.ListSubscriptions(ctx)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("ListSubscriptions = %+v, err=%v", list, err)
+	}
+	if list[0].WeeklyBudgetUSD != 50.25 || list[0].WeeklyBudgetTokens != 2_500_000 {
+		t.Fatalf("unexpected persisted weekly budgets: %+v", list[0])
+	}
+
+	saved.WeeklyBudgetUSD = 75.5
+	saved.WeeklyBudgetTokens = 5_000_000
+	if _, err := store.UpsertSubscription(ctx, saved); err != nil {
+		t.Fatal(err)
+	}
+	list, err = store.ListSubscriptions(ctx)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("ListSubscriptions after update = %+v, err=%v", list, err)
+	}
+	if list[0].WeeklyBudgetUSD != 75.5 || list[0].WeeklyBudgetTokens != 5_000_000 {
+		t.Fatalf("unexpected updated weekly budgets: %+v", list[0])
+	}
+
+	// ChangeSubscription preserves prev budgets and does NOT inherit them onto next.
+	prev, nextWithCap, err := store.ChangeSubscription(ctx, saved.ID, "2026-11-15", Subscription{
+		Label:              "Z.ai Max",
+		BillingMode:        BillingModeSubscription,
+		MonthlyUSD:         60,
+		WeeklyBudgetUSD:    120,
+		WeeklyBudgetTokens: 8_000_000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prev.WeeklyBudgetUSD != 75.5 || prev.WeeklyBudgetTokens != 5_000_000 || prev.EndDate != "2026-11-14" {
+		t.Fatalf("unexpected closed prev: %+v", prev)
+	}
+	if nextWithCap.WeeklyBudgetUSD != 120 || nextWithCap.WeeklyBudgetTokens != 8_000_000 {
+		t.Fatalf("unexpected nextWithCap: %+v", nextWithCap)
+	}
+
+	_, nextNoCap, err := store.ChangeSubscription(ctx, nextWithCap.ID, "2026-12-01", Subscription{
+		Label:       "Z.ai Uncapped",
+		BillingMode: BillingModeSubscription,
+		MonthlyUSD:  80,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nextNoCap.WeeklyBudgetUSD != 0 || nextNoCap.WeeklyBudgetTokens != 0 {
+		t.Fatalf("ChangeSubscription must not inherit weekly budgets from prev, got %+v", nextNoCap)
+	}
+
+	list, err = store.ListSubscriptions(ctx)
+	if err != nil || len(list) != 3 {
+		t.Fatalf("expected 3 historical/active subscriptions, got %+v, err=%v", list, err)
+	}
+	byLabel := make(map[string]Subscription)
+	for _, item := range list {
+		byLabel[item.Label] = item
+	}
+	if byLabel["Z.ai Coding Plan"].WeeklyBudgetUSD != 75.5 || byLabel["Z.ai Max"].WeeklyBudgetTokens != 8_000_000 || byLabel["Z.ai Uncapped"].WeeklyBudgetUSD != 0 || byLabel["Z.ai Uncapped"].WeeklyBudgetTokens != 0 {
+		t.Fatalf("unexpected subscription history after changes: %+v", byLabel)
 	}
 }

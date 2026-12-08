@@ -3,8 +3,10 @@ package database
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -755,7 +757,9 @@ CREATE TABLE IF NOT EXISTS usage_events (
   duration_ms INTEGER,
   token_accuracy TEXT NOT NULL,
   adapter TEXT NOT NULL,
-  adapter_version TEXT NOT NULL
+  adapter_version TEXT NOT NULL,
+  user_turns INTEGER NOT NULL DEFAULT 0,
+  tool_calls INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS codex_thread_totals (
   machine_id TEXT NOT NULL,
@@ -826,6 +830,8 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   account_label TEXT NOT NULL DEFAULT '',
   billing_mode TEXT NOT NULL DEFAULT 'subscription' CHECK (billing_mode IN ('subscription', 'trial', 'api', 'free', 'local')),
   monthly_usd REAL NOT NULL DEFAULT 0 CHECK (monthly_usd >= 0),
+  weekly_budget_usd REAL NOT NULL DEFAULT 0 CHECK (weekly_budget_usd >= 0),
+  weekly_budget_tokens INTEGER NOT NULL DEFAULT 0 CHECK (weekly_budget_tokens >= 0),
   billing_day INTEGER NOT NULL DEFAULT 1 CHECK (billing_day >= 1 AND billing_day <= 31),
   start_date TEXT NOT NULL,
   end_date TEXT NOT NULL DEFAULT '',
@@ -975,6 +981,26 @@ WHERE adapter = 'codex'
 	}
 	if err := s.migrateSubscriptionsV9(ctx); err != nil {
 		return err
+	}
+	for _, migration := range []struct {
+		table      string
+		column     string
+		definition string
+	}{
+		{table: "usage_events", column: "user_turns", definition: "INTEGER NOT NULL DEFAULT 0"},
+		{table: "usage_events", column: "tool_calls", definition: "INTEGER NOT NULL DEFAULT 0"},
+		{table: "subscriptions", column: "weekly_budget_usd", definition: "REAL NOT NULL DEFAULT 0"},
+		{table: "subscriptions", column: "weekly_budget_tokens", definition: "INTEGER NOT NULL DEFAULT 0"},
+	} {
+		exists, err := hasColumn(ctx, s.db, migration.table, migration.column)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			if _, err := s.db.ExecContext(ctx, `ALTER TABLE `+migration.table+` ADD COLUMN `+migration.column+` `+migration.definition); err != nil {
+				return fmt.Errorf("add %s.%s: %w", migration.table, migration.column, err)
+			}
+		}
 	}
 	if _, err := s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_insight_reports_pinned_created ON insight_reports(pinned DESC, created_at DESC, id DESC)`); err != nil {
 		return err
@@ -1293,6 +1319,8 @@ func (s *Store) migrateSubscriptionsV9(ctx context.Context) error {
   account_label TEXT NOT NULL DEFAULT '',
   billing_mode TEXT NOT NULL DEFAULT 'subscription' CHECK (billing_mode IN ('subscription', 'trial', 'api', 'free', 'local')),
   monthly_usd REAL NOT NULL DEFAULT 0 CHECK (monthly_usd >= 0),
+  weekly_budget_usd REAL NOT NULL DEFAULT 0 CHECK (weekly_budget_usd >= 0),
+  weekly_budget_tokens INTEGER NOT NULL DEFAULT 0 CHECK (weekly_budget_tokens >= 0),
   billing_day INTEGER NOT NULL DEFAULT 1 CHECK (billing_day >= 1 AND billing_day <= 31),
   start_date TEXT NOT NULL,
   end_date TEXT NOT NULL DEFAULT '',
@@ -1437,8 +1465,8 @@ AND cache_read_tokens IS NULL`, event.MachineID, event.Timestamp.UTC().Format("2
 event_id, timestamp, machine_id, project, account_key, provider, raw_model, canonical_model, tool,
 input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
 total_tokens, cost, cost_estimated, currency, session_id, duration_ms, token_accuracy,
-adapter, adapter_version
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+adapter, adapter_version, user_turns, tool_calls
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			args...,
 		)
 		if err != nil {
@@ -1502,13 +1530,62 @@ adapter, adapter_version
 	return result, nil
 }
 
+func extractMetadataInt(meta map[string]any, key string, maxVal int64) int64 {
+	if len(meta) == 0 || maxVal <= 0 {
+		return 0
+	}
+	raw, ok := meta[key]
+	if !ok || raw == nil {
+		return 0
+	}
+	clamp := func(n int64) int64 {
+		if n <= 0 {
+			return 0
+		}
+		if n > maxVal {
+			return maxVal
+		}
+		return n
+	}
+	fromFloat := func(f float64) int64 {
+		if math.IsNaN(f) || math.IsInf(f, 0) || f <= 0 || math.Trunc(f) != f {
+			return 0
+		}
+		if f >= float64(maxVal) {
+			return maxVal
+		}
+		return clamp(int64(f))
+	}
+	switch v := raw.(type) {
+	case int:
+		return clamp(int64(v))
+	case int64:
+		return clamp(v)
+	case float64:
+		return fromFloat(v)
+	case json.Number:
+		if n, err := v.Int64(); err == nil {
+			return clamp(n)
+		}
+		if f, err := v.Float64(); err == nil {
+			return fromFloat(f)
+		}
+		return 0
+	default:
+		return 0
+	}
+}
+
 func usageEventArgs(event usage.Event, canonicalModel string, cost *float64, costEstimated int) []any {
+	userTurns := extractMetadataInt(event.Metadata, "tokemon_user_turns", 100000)
+	toolCalls := extractMetadataInt(event.Metadata, "tokemon_tool_calls", 100000)
 	return []any{
 		event.EventID, event.Timestamp.UTC().Format("2006-01-02T15:04:05.999999999Z07:00"), event.MachineID,
 		usage.NormalizeProject(event.Project), strings.TrimSpace(event.AccountKey), event.Provider, event.Model, canonicalModel, event.Tool,
 		ptrValue(event.InputTokens), ptrValue(event.OutputTokens), ptrValue(event.CacheReadTokens), ptrValue(event.CacheWriteTokens), ptrValue(event.ReasoningTokens),
 		ptrValue(event.TotalTokens), cost, costEstimated, currency(event.Currency), nullString(event.SessionID), ptrValue(event.DurationMS),
 		string(event.TokenAccuracy), event.Source.Adapter, event.Source.AdapterVersion,
+		userTurns, toolCalls,
 	}
 }
 
@@ -1527,7 +1604,7 @@ func refreshUsageEvent(ctx context.Context, tx *sql.Tx, event usage.Event, effec
 event_id=?, timestamp=?, machine_id=?, project=?, account_key=?, provider=?, raw_model=?, canonical_model=?, tool=?,
 input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, reasoning_tokens=?,
 total_tokens=?, cost=?, cost_estimated=?, currency=?, session_id=?, duration_ms=?, token_accuracy=?,
-adapter=?, adapter_version=?
+adapter=?, adapter_version=?, user_turns=MAX(user_turns, ?), tool_calls=MAX(tool_calls, ?)
 WHERE event_id=?`, updateArgs...)
 	if err != nil {
 		return false, false, err
@@ -1576,7 +1653,7 @@ WHERE event_id=?`, updateArgs...)
 event_id=?, timestamp=?, machine_id=?, project=?, account_key=?, provider=?, raw_model=?, canonical_model=?, tool=?,
 input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, reasoning_tokens=?,
 total_tokens=?, cost=?, cost_estimated=?, currency=?, session_id=?, duration_ms=?, token_accuracy=?,
-adapter=?, adapter_version=?
+adapter=?, adapter_version=?, user_turns=MAX(user_turns, ?), tool_calls=MAX(tool_calls, ?)
 WHERE event_id=?`, updateArgs...)
 	if err != nil {
 		return false, true, err
@@ -3653,7 +3730,8 @@ func (s *Store) invalidateFacetsCache() {
 func (s *Store) Events(ctx context.Context) ([]usage.Event, error) {
 	rows, err := s.readHandle().QueryContext(ctx, `SELECT event_id, timestamp, machine_id, project, provider, raw_model, canonical_model, tool,
 input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens,
-cost, cost_estimated, currency, session_id, duration_ms, token_accuracy, adapter, adapter_version
+cost, cost_estimated, currency, session_id, duration_ms, token_accuracy, adapter, adapter_version,
+user_turns, tool_calls
 FROM usage_events ORDER BY timestamp, event_id`)
 	if err != nil {
 		return nil, err
@@ -3669,8 +3747,10 @@ FROM usage_events ORDER BY timestamp, event_id`)
 		var costEstimated int
 		var session sql.NullString
 		var accuracy, adapter, adapterVersion string
+		var userTurns, toolCalls int64
 		if err := rows.Scan(&event.EventID, &timestamp, &event.MachineID, &event.Project, &event.Provider, &event.Model, &canonicalModel, &event.Tool,
-			&input, &output, &cacheRead, &cacheWrite, &reasoning, &total, &cost, &costEstimated, &event.Currency, &session, &duration, &accuracy, &adapter, &adapterVersion); err != nil {
+			&input, &output, &cacheRead, &cacheWrite, &reasoning, &total, &cost, &costEstimated, &event.Currency, &session, &duration, &accuracy, &adapter, &adapterVersion,
+			&userTurns, &toolCalls); err != nil {
 			return nil, err
 		}
 		parsed, err := timeParse(timestamp)
@@ -3692,6 +3772,16 @@ FROM usage_events ORDER BY timestamp, event_id`)
 		event.SessionID = session.String
 		event.TokenAccuracy = usage.Accuracy(accuracy)
 		event.Source = usage.Source{Adapter: adapter, AdapterVersion: adapterVersion}
+		if userTurns > 0 || toolCalls > 0 {
+			meta := make(map[string]any, 2)
+			if userTurns > 0 {
+				meta["tokemon_user_turns"] = userTurns
+			}
+			if toolCalls > 0 {
+				meta["tokemon_tool_calls"] = toolCalls
+			}
+			event.Metadata = meta
+		}
 		events = append(events, event)
 	}
 	return events, rows.Err()

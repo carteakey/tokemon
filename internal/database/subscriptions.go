@@ -33,34 +33,38 @@ var (
 // harness, machine, or account label. Multiple entries over time capture plan
 // upgrades, downgrades, and cancellations accurately across historical windows.
 type Subscription struct {
-	ID           string  `json:"id"`
-	Label        string  `json:"label"`
-	Provider     string  `json:"provider"`
-	Tool         string  `json:"tool,omitempty"`
-	MachineID    string  `json:"machine_id,omitempty"`
-	AccountLabel string  `json:"account_label,omitempty"`
-	BillingMode  string  `json:"billing_mode"` // "subscription", "api", "free"
-	MonthlyUSD   float64 `json:"monthly_usd"`
-	BillingDay   int     `json:"billing_day"`
-	StartDate    string  `json:"start_date"`         // YYYY-MM-DD inclusive
-	EndDate      string  `json:"end_date,omitempty"` // YYYY-MM-DD inclusive, or "" if active
-	Notes        string  `json:"notes,omitempty"`
-	UpdatedAt    string  `json:"updated_at,omitempty"`
+	ID                 string  `json:"id"`
+	Label              string  `json:"label"`
+	Provider           string  `json:"provider"`
+	Tool               string  `json:"tool,omitempty"`
+	MachineID          string  `json:"machine_id,omitempty"`
+	AccountLabel       string  `json:"account_label,omitempty"`
+	BillingMode        string  `json:"billing_mode"` // "subscription", "api", "free"
+	MonthlyUSD         float64 `json:"monthly_usd"`
+	WeeklyBudgetUSD    float64 `json:"weekly_budget_usd,omitempty"`
+	WeeklyBudgetTokens int64   `json:"weekly_budget_tokens,omitempty"`
+	BillingDay         int     `json:"billing_day"`
+	StartDate          string  `json:"start_date"`         // YYYY-MM-DD inclusive
+	EndDate            string  `json:"end_date,omitempty"` // YYYY-MM-DD inclusive, or "" if active
+	Notes              string  `json:"notes,omitempty"`
+	UpdatedAt          string  `json:"updated_at,omitempty"`
 }
 
 // SubscriptionROI summarizes window-attributed API-equivalent spend versus
 // prorated subscription cost for one date-bounded billing plan.
 type SubscriptionROI struct {
-	SubscriptionID  string   `json:"subscription_id"`
-	Label           string   `json:"label"`
-	Provider        string   `json:"provider"`
-	Tool            string   `json:"tool,omitempty"`
-	MachineID       string   `json:"machine_id,omitempty"`
+	SubscriptionID      string   `json:"subscription_id"`
+	Label               string   `json:"label"`
+	Provider            string   `json:"provider"`
+	Tool                string   `json:"tool,omitempty"`
+	MachineID           string   `json:"machine_id,omitempty"`
 	AccountLabel        string   `json:"account_label,omitempty"`
 	AccountDisplayLabel string   `json:"account_display_label,omitempty"`
 	Harnesses           []string `json:"harnesses,omitempty"`
 	BillingMode         string   `json:"billing_mode"`
 	MonthlyUSD          float64  `json:"monthly_usd"`
+	WeeklyBudgetUSD     float64  `json:"weekly_budget_usd,omitempty"`
+	WeeklyBudgetTokens  int64    `json:"weekly_budget_tokens,omitempty"`
 	BillingDay          int      `json:"billing_day"`
 	StartDate           string   `json:"start_date"`
 	EndDate             string   `json:"end_date,omitempty"`
@@ -68,23 +72,23 @@ type SubscriptionROI struct {
 	HasExpiry           bool     `json:"has_expiry,omitempty"`
 	DaysRemaining       int      `json:"days_remaining,omitempty"`
 	OverlapDays         float64  `json:"overlap_days"`
-	ProratedPlanUSD float64  `json:"prorated_plan_usd"`
-	MatchedTokens   int64    `json:"matched_tokens"`
-	MatchedEvents   int64    `json:"matched_events"`
-	PricedTokens    int64    `json:"priced_tokens"`
-	UnpricedTokens  int64    `json:"unpriced_tokens"`
-	APICostUSD      float64  `json:"api_cost_usd"`
-	HasCost         bool     `json:"has_cost"`
-	CacheSavingsUSD float64  `json:"cache_savings_usd"`
-	HasCacheSavings bool     `json:"has_cache_savings"`
-	ValueMultiplier float64  `json:"value_multiplier"`
-	HasMultiplier   bool     `json:"has_multiplier"`
-	NetSavingsUSD   float64  `json:"net_savings_usd"`
-	CycleStartDate  string   `json:"cycle_start_date,omitempty"`
-	CycleEndDate    string   `json:"cycle_end_date,omitempty"`
-	CycleAPICostUSD float64  `json:"cycle_api_cost_usd,omitempty"`
-	CycleTokens     int64    `json:"cycle_tokens,omitempty"`
-	HasCycleData    bool     `json:"has_cycle_data,omitempty"`
+	ProratedPlanUSD     float64  `json:"prorated_plan_usd"`
+	MatchedTokens       int64    `json:"matched_tokens"`
+	MatchedEvents       int64    `json:"matched_events"`
+	PricedTokens        int64    `json:"priced_tokens"`
+	UnpricedTokens      int64    `json:"unpriced_tokens"`
+	APICostUSD          float64  `json:"api_cost_usd"`
+	HasCost             bool     `json:"has_cost"`
+	CacheSavingsUSD     float64  `json:"cache_savings_usd"`
+	HasCacheSavings     bool     `json:"has_cache_savings"`
+	ValueMultiplier     float64  `json:"value_multiplier"`
+	HasMultiplier       bool     `json:"has_multiplier"`
+	NetSavingsUSD       float64  `json:"net_savings_usd"`
+	CycleStartDate      string   `json:"cycle_start_date,omitempty"`
+	CycleEndDate        string   `json:"cycle_end_date,omitempty"`
+	CycleAPICostUSD     float64  `json:"cycle_api_cost_usd,omitempty"`
+	CycleTokens         int64    `json:"cycle_tokens,omitempty"`
+	HasCycleData        bool     `json:"has_cycle_data,omitempty"`
 }
 
 // SavedInsightView stores a user-bookmarked Insights lens (Live Telemetry
@@ -173,6 +177,12 @@ func ValidateSubscription(sub Subscription) (Subscription, error) {
 	if math.IsNaN(sub.MonthlyUSD) || math.IsInf(sub.MonthlyUSD, 0) || sub.MonthlyUSD < 0 || sub.MonthlyUSD > 100_000 {
 		return Subscription{}, errors.New("monthly_usd must be a finite non-negative amount")
 	}
+	if math.IsNaN(sub.WeeklyBudgetUSD) || math.IsInf(sub.WeeklyBudgetUSD, 0) || sub.WeeklyBudgetUSD < 0 || sub.WeeklyBudgetUSD > 1_000_000 {
+		return Subscription{}, errors.New("weekly_budget_usd must be a finite non-negative amount up to 1000000")
+	}
+	if sub.WeeklyBudgetTokens < 0 || sub.WeeklyBudgetTokens > 1_000_000_000_000 {
+		return Subscription{}, errors.New("weekly_budget_tokens must be non-negative and at most 1000000000000")
+	}
 	if sub.BillingMode == BillingModeSubscription && sub.MonthlyUSD <= 0 {
 		return Subscription{}, errors.New("flat subscription requires monthly_usd > 0")
 	}
@@ -208,7 +218,7 @@ func ValidateSubscription(sub Subscription) (Subscription, error) {
 func (s *Store) ListSubscriptions(ctx context.Context) ([]Subscription, error) {
 	rows, err := s.readHandle().QueryContext(ctx, `SELECT
 id, label, provider, tool, machine_id, account_label, billing_mode,
-monthly_usd, billing_day, start_date, end_date, notes, updated_at
+monthly_usd, weekly_budget_usd, weekly_budget_tokens, billing_day, start_date, end_date, notes, updated_at
 FROM subscriptions
 ORDER BY CASE WHEN end_date = '' THEN 0 ELSE 1 END, start_date DESC, provider ASC, id ASC`)
 	if err != nil {
@@ -220,7 +230,8 @@ ORDER BY CASE WHEN end_date = '' THEN 0 ELSE 1 END, start_date DESC, provider AS
 		var item Subscription
 		if err := rows.Scan(
 			&item.ID, &item.Label, &item.Provider, &item.Tool, &item.MachineID,
-			&item.AccountLabel, &item.BillingMode, &item.MonthlyUSD, &item.BillingDay,
+			&item.AccountLabel, &item.BillingMode, &item.MonthlyUSD,
+			&item.WeeklyBudgetUSD, &item.WeeklyBudgetTokens, &item.BillingDay,
 			&item.StartDate, &item.EndDate, &item.Notes, &item.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -240,8 +251,8 @@ func (s *Store) UpsertSubscription(ctx context.Context, sub Subscription) (Subsc
 	valid.UpdatedAt = now
 	_, err = s.db.ExecContext(ctx, `INSERT INTO subscriptions (
 id, label, provider, tool, machine_id, account_label, billing_mode,
-monthly_usd, billing_day, start_date, end_date, notes, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+monthly_usd, weekly_budget_usd, weekly_budget_tokens, billing_day, start_date, end_date, notes, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
 label = excluded.label,
 provider = excluded.provider,
@@ -250,13 +261,16 @@ machine_id = excluded.machine_id,
 account_label = excluded.account_label,
 billing_mode = excluded.billing_mode,
 monthly_usd = excluded.monthly_usd,
+weekly_budget_usd = excluded.weekly_budget_usd,
+weekly_budget_tokens = excluded.weekly_budget_tokens,
 billing_day = excluded.billing_day,
 start_date = excluded.start_date,
 end_date = excluded.end_date,
 notes = excluded.notes,
 updated_at = excluded.updated_at`,
 		valid.ID, valid.Label, valid.Provider, valid.Tool, valid.MachineID,
-		valid.AccountLabel, valid.BillingMode, valid.MonthlyUSD, valid.BillingDay,
+		valid.AccountLabel, valid.BillingMode, valid.MonthlyUSD,
+		valid.WeeklyBudgetUSD, valid.WeeklyBudgetTokens, valid.BillingDay,
 		valid.StartDate, valid.EndDate, valid.Notes, valid.UpdatedAt,
 	)
 	if err != nil {
@@ -314,10 +328,11 @@ func (s *Store) ChangeSubscription(ctx context.Context, oldID, effectiveDate str
 	var prev Subscription
 	err = tx.QueryRowContext(ctx, `SELECT
 id, label, provider, tool, machine_id, account_label, billing_mode,
-monthly_usd, billing_day, start_date, end_date, notes, updated_at
+monthly_usd, weekly_budget_usd, weekly_budget_tokens, billing_day, start_date, end_date, notes, updated_at
 FROM subscriptions WHERE id = ?`, oldID).Scan(
 		&prev.ID, &prev.Label, &prev.Provider, &prev.Tool, &prev.MachineID,
-		&prev.AccountLabel, &prev.BillingMode, &prev.MonthlyUSD, &prev.BillingDay,
+		&prev.AccountLabel, &prev.BillingMode, &prev.MonthlyUSD,
+		&prev.WeeklyBudgetUSD, &prev.WeeklyBudgetTokens, &prev.BillingDay,
 		&prev.StartDate, &prev.EndDate, &prev.Notes, &prev.UpdatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -366,10 +381,11 @@ FROM subscriptions WHERE id = ?`, oldID).Scan(
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO subscriptions (
 id, label, provider, tool, machine_id, account_label, billing_mode,
-monthly_usd, billing_day, start_date, end_date, notes, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+monthly_usd, weekly_budget_usd, weekly_budget_tokens, billing_day, start_date, end_date, notes, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		validNext.ID, validNext.Label, validNext.Provider, validNext.Tool, validNext.MachineID,
-		validNext.AccountLabel, validNext.BillingMode, validNext.MonthlyUSD, validNext.BillingDay,
+		validNext.AccountLabel, validNext.BillingMode, validNext.MonthlyUSD,
+		validNext.WeeklyBudgetUSD, validNext.WeeklyBudgetTokens, validNext.BillingDay,
 		validNext.StartDate, validNext.EndDate, validNext.Notes, validNext.UpdatedAt,
 	); err != nil {
 		return Subscription{}, Subscription{}, fmt.Errorf("create replacement subscription: %w", err)
