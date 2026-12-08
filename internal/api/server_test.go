@@ -797,6 +797,9 @@ func TestDashboardMobileHandheldHeroContracts(t *testing.T) {
 				t.Fatalf("expected single DOM %s, got %d occurrences", id, count)
 			}
 		}
+		if strings.Contains(body, `handheld-controls`) {
+			t.Fatal("compact bezel option B should omit decorative footer controls")
+		}
 	})
 
 	t.Run("final stage 18 renders final label", func(t *testing.T) {
