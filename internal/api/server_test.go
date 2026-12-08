@@ -785,6 +785,9 @@ func TestDashboardMobileHandheldHeroContracts(t *testing.T) {
 			`<div class="handheld-halo" aria-hidden="true"></div>`,
 			`<div class="handheld-shadow" aria-hidden="true"></div>`,
 			`<div class="handheld-scan" aria-hidden="true"></div>`,
+			`<div class="handheld-controls" aria-hidden="true">`,
+			`<span class="handheld-dpad"><i></i><i></i></span>`,
+			`<span class="handheld-ab"><i></i><i></i></span>`,
 			`@media (max-width: 640px)`,
 			`@media (prefers-reduced-motion: reduce)`,
 		} {
