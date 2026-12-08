@@ -460,10 +460,12 @@ func (c *Collector) parseAgyUsageJSON(raw []byte, machineID string, now time.Tim
 			emitted: now,
 		}
 		if prev, ok := prevStates[limitID]; ok {
+			pResetSame := absInt64Local(state.pReset-prev.pReset) <= 120 || (state.pPct < 0.05 && prev.pPct < 0.05)
+			sResetSame := absInt64Local(state.sReset-prev.sReset) <= 120 || (state.sPct < 0.05 && prev.sPct < 0.05)
 			unchanged := math.Abs(state.pPct-prev.pPct) < 0.1 &&
 				math.Abs(state.sPct-prev.sPct) < 0.1 &&
-				absInt64Local(state.pReset-prev.pReset) <= 120 &&
-				absInt64Local(state.sReset-prev.sReset) <= 120 &&
+				pResetSame &&
+				sResetSame &&
 				now.Sub(prev.emitted) < agyMaxHeartbeatGap
 			if unchanged {
 				continue

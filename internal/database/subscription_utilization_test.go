@@ -744,3 +744,118 @@ func TestSubscriptionUtilizationTaskModesAndUnitEconomics(t *testing.T) {
 		t.Fatalf("session ActiveAgentMinutes = %.2f, want 51.0", sw.ActiveAgentMinutes)
 	}
 }
+
+func TestSubscriptionUtilizationIdleSlidingResetsNotOvercounted(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	sub, err := store.UpsertSubscription(ctx, Subscription{
+		Label:        "Google Ultra",
+		Provider:     "google",
+		AccountLabel: "google-a5e9dbc3",
+		BillingMode:  BillingModeSubscription,
+		MonthlyUSD:   250,
+		StartDate:    "2026-12-01",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Monday 2026-12-07 00:00 UTC through Wednesday 2026-12-09.
+	base := time.Date(2026, 12, 7, 8, 0, 0, 0, time.UTC)
+	now := base.Add(10 * time.Hour)
+
+	var samples []usage.RateLimitSample
+	p0, s0 := 0.0, 0.0
+	for i := 0; i < 50; i++ {
+		obs := base.Add(time.Duration(i) * 5 * time.Minute)
+		pReset := obs.Add(5 * time.Hour).Unix()
+		sReset := obs.Add(7 * 24 * time.Hour).Unix()
+		samples = append(samples, usage.RateLimitSample{
+			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-a5e9dbc3", "gemini", obs.Format(time.RFC3339Nano), "idle"),
+			ObservedAt:             obs,
+			MachineID:              "m1",
+			Provider:               "google",
+			AccountKey:             "google-a5e9dbc3",
+			Tool:                   "antigravity",
+			LimitID:                "gemini",
+			PrimaryWindowMinutes:   300,
+			PrimaryUsedPercent:     &p0,
+			PrimaryResetsAt:        &pReset,
+			SecondaryWindowMinutes: 10080,
+			SecondaryUsedPercent:   &s0,
+			SecondaryResetsAt:      &sReset,
+			Source:                 "antigravity-cli",
+		})
+	}
+
+	// Add 2 real active 5h bursts with non-zero usage.
+	p15, p42, s12, s28 := 15.0, 42.0, 12.0, 28.0
+	b1Obs := base.Add(6 * time.Hour)
+	b1Reset := b1Obs.Add(4 * time.Hour).Unix()
+	b2Obs := base.Add(9 * time.Hour)
+	b2Reset := b2Obs.Add(9 * time.Hour).Unix()
+	wReset := base.Add(6 * 24 * time.Hour).Unix()
+	samples = append(samples,
+		usage.RateLimitSample{
+			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-a5e9dbc3", "gemini", b1Obs.Format(time.RFC3339Nano), "b1"),
+			ObservedAt:             b1Obs,
+			MachineID:              "m1",
+			Provider:               "google",
+			AccountKey:             "google-a5e9dbc3",
+			Tool:                   "antigravity",
+			LimitID:                "gemini",
+			PrimaryWindowMinutes:   300,
+			PrimaryUsedPercent:     &p15,
+			PrimaryResetsAt:        &b1Reset,
+			SecondaryWindowMinutes: 10080,
+			SecondaryUsedPercent:   &s12,
+			SecondaryResetsAt:      &wReset,
+			Source:                 "antigravity-cli",
+		},
+		usage.RateLimitSample{
+			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-a5e9dbc3", "gemini", b2Obs.Format(time.RFC3339Nano), "b2"),
+			ObservedAt:             b2Obs,
+			MachineID:              "m1",
+			Provider:               "google",
+			AccountKey:             "google-a5e9dbc3",
+			Tool:                   "antigravity",
+			LimitID:                "gemini",
+			PrimaryWindowMinutes:   300,
+			PrimaryUsedPercent:     &p42,
+			PrimaryResetsAt:        &b2Reset,
+			SecondaryWindowMinutes: 10080,
+			SecondaryUsedPercent:   &s28,
+			SecondaryResetsAt:      &wReset,
+			Source:                 "antigravity-cli",
+		},
+	)
+	if _, err := store.IngestRateLimits(ctx, samples); err != nil {
+		t.Fatal(err)
+	}
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *SubscriptionUtilization
+	for i := range ins.Forensics.SubscriptionUtilization {
+		if ins.Forensics.SubscriptionUtilization[i].SubscriptionID == sub.ID {
+			got = &ins.Forensics.SubscriptionUtilization[i]
+			break
+		}
+	}
+	if got == nil || len(got.Weeks) != 1 {
+		t.Fatalf("unexpected subscription utilization: %+v", ins.Forensics.SubscriptionUtilization)
+	}
+	if got.Weeks[0].Active5hWindows != 2 {
+		t.Fatalf("Active5hWindows = %d, want 2 (50 idle sliding 0%% samples must not be counted)", got.Weeks[0].Active5hWindows)
+	}
+	if !almostEqualUtil(got.Weeks[0].WeeklyUsedPct, 28.0, 0.01) {
+		t.Fatalf("WeeklyUsedPct = %.2f, want 28.0", got.Weeks[0].WeeklyUsedPct)
+	}
+}

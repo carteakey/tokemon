@@ -3,6 +3,7 @@ package ratelimits
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -250,5 +251,55 @@ func TestCollectIncludesClaudeStatuslineSpool(t *testing.T) {
 	again, _, err := c.Collect(context.Background(), "m1")
 	if err != nil || len(again) != 0 {
 		t.Fatalf("expected 0 samples after Commit, got %d, err=%v", len(again), err)
+	}
+}
+
+func TestAntigravityIdleSlidingResetThrottled(t *testing.T) {
+	home := t.TempDir()
+	c := NewCollector(home)
+	c.localLoc = time.UTC
+
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	c.nowFunc = func() time.Time { return now }
+	rem := 1.0
+	c.agyProbe = func(ctx context.Context) ([]byte, error) {
+		pReset := now.Add(5 * time.Hour).Format(time.RFC3339)
+		sReset := now.Add(7 * 24 * time.Hour).Format(time.RFC3339)
+		payload := fmt.Sprintf(`{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[`+
+			`{"id":"gemini-weekly","window":"weekly","remaining_fraction":%.4f,"reset_time":%q},`+
+			`{"id":"gemini-5h","window":"5h","remaining_fraction":%.4f,"reset_time":%q}`+
+			`]}]}}}`, rem, sReset, rem, pReset)
+		return []byte(payload), nil
+	}
+
+	// 1. Initial idle 0% poll emits 1 sample.
+	s1, c1, err := c.Collect(context.Background(), "m1")
+	if err != nil || len(s1) != 1 {
+		t.Fatalf("initial Collect = %d samples, err=%v", len(s1), err)
+	}
+	c.Commit(c1)
+
+	// 2. Five minutes later, still 0% used with reset_time shifted +5m -> throttled (0 samples).
+	now = now.Add(5 * time.Minute)
+	s2, c2, err := c.Collect(context.Background(), "m1")
+	if err != nil || len(s2) != 0 {
+		t.Fatalf("5m idle sliding reset Collect = %d samples, want 0 (err=%v)", len(s2), err)
+	}
+	c.Commit(c2)
+
+	// 3. Past 30m heartbeat gap -> emits 1 heartbeat sample.
+	now = now.Add(26 * time.Minute)
+	s3, c3, err := c.Collect(context.Background(), "m1")
+	if err != nil || len(s3) != 1 {
+		t.Fatalf("31m heartbeat Collect = %d samples, want 1 (err=%v)", len(s3), err)
+	}
+	c.Commit(c3)
+
+	// 4. Five minutes later, usage jumps to 10% (remaining_fraction=0.9) -> emits immediately.
+	now = now.Add(5 * time.Minute)
+	rem = 0.90
+	s4, _, err := c.Collect(context.Background(), "m1")
+	if err != nil || len(s4) != 1 {
+		t.Fatalf("usage-change Collect = %d samples, want 1 (err=%v)", len(s4), err)
 	}
 }

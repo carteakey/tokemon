@@ -798,7 +798,6 @@ func (s *Store) calibrateUtilizationBucket(
 			lastObs := cl.samples[len(cl.samples)-1].observedAt
 			wsKey, _ := localISOWeekBounds(lastObs, loc)
 			ws := ensureWeekStats(wsKey)
-			ws.active5hWindows++
 
 			pMin, pMax := 999.0, -1.0
 			hasHit5h := false
@@ -824,6 +823,9 @@ func (s *Store) calibrateUtilizationBucket(
 						}
 					}
 				}
+			}
+			if pMax > 0.05 || hasHit5h {
+				ws.active5hWindows++
 			}
 			if hasHit5h {
 				ws.hits5h++
@@ -938,11 +940,23 @@ func (s *Store) calibrateUtilizationBucket(
 				}
 				perWeek[wsKey] = cur
 			}
-			// Attribute each observed week's peak % for this cluster.
+			// Attribute each observed week's peak % for this cluster, ignoring
+			// zero-usage idle clusters when non-zero clusters exist (and never
+			// appending duplicate 0% idle placeholders).
+			hasHit7d := wMax >= 99.0
 			clusterScope := cl.acctKey + "\x1f" + cl.limitID
 			for wsKey, summary := range perWeek {
 				ws := ensureWeekStats(wsKey)
-				ws.reportedClusters[clusterScope] = append(ws.reportedClusters[clusterScope], summary)
+				existing := ws.reportedClusters[clusterScope]
+				if summary.wMax > 0.05 || hasHit7d {
+					if len(existing) == 1 && existing[0].wMax <= 0.05 {
+						ws.reportedClusters[clusterScope] = []weeklyClusterSummary{summary}
+					} else {
+						ws.reportedClusters[clusterScope] = append(existing, summary)
+					}
+				} else if len(existing) == 0 {
+					ws.reportedClusters[clusterScope] = []weeklyClusterSummary{summary}
+				}
 			}
 			if wMax >= 99.0 {
 				hitWsKey, _ := localISOWeekBounds(lastObs, loc)
