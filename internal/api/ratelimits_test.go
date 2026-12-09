@@ -114,13 +114,13 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Warm /insights cache BEFORE uploading rate limits to verify cache invalidation.
-	warmReq := httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil)
+	// Warm /plans cache BEFORE uploading rate limits to verify cache invalidation.
+	warmReq := httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil)
 	warmReq.Header.Set("Authorization", "Bearer "+testDashboardToken)
 	warmRec := httptest.NewRecorder()
 	handler.ServeHTTP(warmRec, warmReq)
 	if warmRec.Code != http.StatusOK {
-		t.Fatalf("warm /insights status = %d", warmRec.Code)
+		t.Fatalf("warm /plans status = %d", warmRec.Code)
 	}
 
 	p2, s50, s65 := 2.0, 50.0, 65.0
@@ -207,13 +207,13 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 		t.Fatalf("duplicate ingest result = %+v, want accepted=0 duplicates=5", res)
 	}
 
-	// 4. Verify GET /insights?period=30d renders both new panels cleanly and passes the no-standalone-'known' check.
-	req = httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil)
+	// 4. Verify GET /plans?period=30d renders both rate-limit panels cleanly and passes the no-standalone-'known' check.
+	req = httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil)
 	req.Header.Set("Authorization", "Bearer "+testDashboardToken)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /insights status = %d", rec.Code)
+		t.Fatalf("GET /plans status = %d", rec.Code)
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
@@ -226,29 +226,33 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 		"Median 5h API equiv",
 		"1 full 5h",
 		"bursts / wk",
+		"In / 1% 5h",
+		"Out / 1% 5h",
 		"5.0×",
 		"1.0×",
 		"GPT-5 Codex",
 		"claude-sonnet-4",
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("GET /insights missing %q", want)
+			t.Errorf("GET /plans missing %q", want)
 		}
 	}
 	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(body) {
-		t.Fatalf("GET /insights must not contain standalone word 'known'")
+		t.Fatalf("GET /plans must not contain standalone word 'known'")
 	}
 
-	// 5. Verify /api/v1/insights/brief exposes rate_limits forensics JSON.
-	req = httptest.NewRequest(http.MethodGet, "/api/v1/insights/brief?period=30d", nil)
-	req.Header.Set("Authorization", "Bearer "+testDashboardToken)
-	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/v1/insights/brief status = %d", rec.Code)
-	}
-	if !strings.Contains(rec.Body.String(), `"rate_limits"`) || !strings.Contains(rec.Body.String(), `"model_burn"`) {
-		t.Fatalf("insights brief missing rate_limits payload: %s", rec.Body.String())
+	// 5. Verify /api/v1/plans and /api/v1/insights/brief expose rate_limits forensics JSON.
+	for _, path := range []string{"/api/v1/plans?period=30d", "/api/v1/insights/brief?period=30d"} {
+		req = httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+testDashboardToken)
+		rec = httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d", path, rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), `"rate_limits"`) || !strings.Contains(rec.Body.String(), `"model_burn"`) {
+			t.Fatalf("%s missing rate_limits payload: %s", path, rec.Body.String())
+		}
 	}
 }
 

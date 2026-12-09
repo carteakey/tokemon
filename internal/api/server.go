@@ -2528,6 +2528,16 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"insightsViewTabURL":            insightsViewTabURL,
 		"insightsReportURL":             insightsReportRedirectURL,
 		"savedViewHref":                 savedViewHref,
+		"plansPeriodURL":                plansPeriodURL,
+		"renderWeeklyCycleCompletion":   renderWeeklyCycleCompletionHTML,
+		"renderWeeklyPaceCurve":         renderWeeklyPaceCurveHTML,
+		"renderFiveHourCompletion":      renderFiveHourCompletionHTML,
+		"formatPaceProjection":          formatPaceProjection,
+		"formatTrendDelta":              formatTrendDelta,
+		"formatDurationMinutes":         formatDurationMinutes,
+		"formatTokenMixShort":           formatTokenMixShort,
+		"accountEconomicsForUtil":       accountEconomicsForUtil,
+		"hasHarnessEconomicsRows":       hasHarnessEconomicsRows,
 		"insightBar":                    insightBarPercent,
 		"insightCoverage":               insightCoverage,
 		"insightRecapLabel":             insightRecapLabel,
@@ -2877,6 +2887,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /", dashboard(http.HandlerFunc(s.dashboard)))
 	mux.Handle("GET /analytics", dashboard(http.HandlerFunc(s.analyticsPage)))
 	mux.Handle("GET /data", dashboard(http.HandlerFunc(s.analyticsPage)))
+	mux.Handle("GET /plans", dashboard(http.HandlerFunc(s.plansPage)))
+	mux.Handle("GET /api/v1/plans", dashboard(http.HandlerFunc(s.plansAPI)))
 	mux.Handle("GET /insights", dashboard(http.HandlerFunc(s.insightsPage)))
 	mux.Handle("POST /insights/reports/generate", s.withDeadline(s.config.ReportGenerateTimeout, s.dashboardAuth(http.HandlerFunc(s.insightsReportGeneratePage))))
 	mux.Handle("POST /insights/reports/{id}/pin", dashboard(http.HandlerFunc(s.insightsReportPinPage)))

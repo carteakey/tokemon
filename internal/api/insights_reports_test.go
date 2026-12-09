@@ -156,15 +156,25 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		"Agent Cache Eviction Study",
 		"Cache hit drops 34.7pp past 5 minutes",
 		"Prompt cache survival",
-		"Subscription value multiplier",
 		"Context depth",
 		"Model &amp; reasoning economics",
 		"Session archetypes",
 		"viz-svg",
 		"Open in AI Reports",
+		`href="/plans"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/insights live tab missing %q", want)
+		}
+	}
+	for _, moved := range []string{
+		"Subscription utilization &amp; work value",
+		"5-hour &amp; weekly limit allowance",
+		"Model quota burn efficiency",
+		"Subscription value multiplier",
+	} {
+		if strings.Contains(body, moved) {
+			t.Errorf("/insights live tab should not contain moved panel %q", moved)
 		}
 	}
 	if strings.Contains(body, "private-report-sess") || strings.Contains(body, "session_id") {
@@ -435,9 +445,6 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 		`class="viz-hover-col"`,
 		`data-viz-readout`,
 		`data-viz-reset`,
-		`data-mult-mode="account"`,
-		`data-mult-mode="harness"`,
-		`Anthropic Account`,
 		`Claude Code`,
 		`Antigravity`,
 		`provider-icon`,
@@ -450,6 +457,26 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 	} {
 		if !strings.Contains(liveBody, want) {
 			t.Errorf("/insights live tab missing %q", want)
+		}
+	}
+
+	// Verify /plans renders account & harness utilization / multiplier controls.
+	plansRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(plansRec, httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil))
+	if plansRec.Code != http.StatusOK {
+		t.Fatalf("GET /plans = %d", plansRec.Code)
+	}
+	plansBody := plansRec.Body.String()
+	for _, want := range []string{
+		`data-sub-util-panel`,
+		`data-mult-estimator="harness"`,
+		`Anthropic Account`,
+		`Claude Code`,
+		`Antigravity`,
+		`provider-icon`,
+	} {
+		if !strings.Contains(plansBody, want) {
+			t.Errorf("/plans missing %q", want)
 		}
 	}
 	for _, unwanted := range []string{
@@ -634,11 +661,11 @@ func TestSubscriptionUtilizationAndWorkValueRendering(t *testing.T) {
 	}
 	defer server.Close()
 
-	// 1. HTML /insights renders Subscription utilization & work value panel cleanly.
+	// 1. HTML /plans renders Subscription utilization & work value panel cleanly.
 	rec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil))
+	testHandler(server).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil))
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /insights = %d", rec.Code)
+		t.Fatalf("GET /plans = %d", rec.Code)
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
@@ -661,20 +688,22 @@ func TestSubscriptionUtilizationAndWorkValueRendering(t *testing.T) {
 		`Cap: <span class="unknown-value">Unknown</span>`,
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("/insights missing %q", want)
+			t.Errorf("/plans missing %q", want)
 		}
 	}
 	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(body) {
-		t.Fatal("/insights violated no-standalone-known invariant")
+		t.Fatal("/plans violated no-standalone-known invariant")
 	}
 
-	// 2. JSON /api/v1/insights exposes subscription_utilization.
-	apiRec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(apiRec, httptest.NewRequest(http.MethodGet, "/api/v1/insights?period=30d", nil))
-	if apiRec.Code != http.StatusOK {
-		t.Fatalf("GET /api/v1/insights = %d", apiRec.Code)
-	}
-	if !strings.Contains(apiRec.Body.String(), `"subscription_utilization"`) {
-		t.Fatalf("/api/v1/insights missing subscription_utilization: %s", apiRec.Body.String())
+	// 2. JSON /api/v1/plans and /api/v1/insights expose subscription_utilization.
+	for _, apiPath := range []string{"/api/v1/plans?period=30d", "/api/v1/insights?period=30d"} {
+		apiRec := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(apiRec, httptest.NewRequest(http.MethodGet, apiPath, nil))
+		if apiRec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", apiPath, apiRec.Code)
+		}
+		if !strings.Contains(apiRec.Body.String(), `"subscription_utilization"`) {
+			t.Fatalf("%s missing subscription_utilization: %s", apiPath, apiRec.Body.String())
+		}
 	}
 }

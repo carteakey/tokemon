@@ -141,14 +141,14 @@ func TestHeartbeatDetectedAccountsSettingsWorkflowAndInsightsHybridView(t *testi
 		}
 	}
 
-	// 3b. Warm /insights cache BEFORE saving aliases or subscriptions so we
+	// 3b. Warm /plans cache BEFORE saving aliases or subscriptions so we
 	// verify immediate read-your-own-writes (no stale SWR render after POST).
-	warmReq := httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil)
+	warmReq := httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil)
 	warmReq.SetBasicAuth("tokemon", testDashboardToken)
 	warmRec := httptest.NewRecorder()
 	handler.ServeHTTP(warmRec, warmReq)
 	if warmRec.Code != http.StatusOK {
-		t.Fatalf("warm GET /insights = %d", warmRec.Code)
+		t.Fatalf("warm GET /plans = %d", warmRec.Code)
 	}
 
 	// 4. Save an Account alias via POST /settings/aliases.
@@ -167,11 +167,11 @@ func TestHeartbeatDetectedAccountsSettingsWorkflowAndInsightsHybridView(t *testi
 		t.Fatalf("POST /settings/aliases = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 5. Track Claude plan via POST /settings/subscriptions, redirecting back to /insights?period=30d.
+	// 5. Track Claude plan via POST /settings/subscriptions, redirecting back to /plans?period=30d.
 	trackForm := url.Values{
 		"csrf_token":    {csrf},
 		"action":        {"create"},
-		"redirect":      {"/insights?period=30d"},
+		"redirect":      {"/plans?period=30d"},
 		"label":         {"Claude Pro"},
 		"provider":      {"anthropic"},
 		"account_label": {claudeKey},
@@ -184,28 +184,27 @@ func TestHeartbeatDetectedAccountsSettingsWorkflowAndInsightsHybridView(t *testi
 	req.SetBasicAuth("tokemon", testDashboardToken)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/insights?period=30d" {
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/plans?period=30d" {
 		t.Fatalf("Track plan redirect = %d -> %q", rec.Code, rec.Header().Get("Location"))
 	}
 
-	// 6. Verify /insights renders BOTH the saved Claude Pro subscription AND the untracked Google account with alias & Save plan!
-	req = httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil)
+	// 6. Verify /plans renders BOTH the saved Claude Pro subscription AND the untracked Google account with alias & Save plan!
+	req = httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil)
 	req.SetBasicAuth("tokemon", testDashboardToken)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /insights = %d", rec.Code)
+		t.Fatalf("GET /plans = %d", rec.Code)
 	}
-	insBody := rec.Body.String()
+	plansBody := rec.Body.String()
 	for _, want := range []string{
 		"Claude Pro",
-		"Untracked accounts",
+		"Untracked",
 		"Google Ultra (Personal)",
-		"Google AI (Consumer)",
 		"Save plan",
 	} {
-		if !strings.Contains(insBody, want) {
-			t.Fatalf("/insights missing %q", want)
+		if !strings.Contains(plansBody, want) {
+			t.Fatalf("/plans missing %q", want)
 		}
 	}
 

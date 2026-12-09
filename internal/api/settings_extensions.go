@@ -364,7 +364,7 @@ func safeSubscriptionRedirect(raw, fallback string) string {
 	if err != nil || u.Scheme != "" || u.Host != "" {
 		return fallback
 	}
-	if u.Path != "/insights" && u.Path != "/settings" {
+	if u.Path != "/insights" && u.Path != "/plans" && u.Path != "/settings" {
 		return fallback
 	}
 	return u.RequestURI()
