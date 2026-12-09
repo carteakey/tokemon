@@ -10,6 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: base,
+    alternates: { canonical: base.toString() },
     title: "Tokemon — Your coding tokens are evolving",
     description: "Metadata-only token analytics for coding agents, with an evolving creature, focused analytics, a static Tokedex, and multi-machine collection.",
     icons: { icon: "/tokemon/token-dex.png", shortcut: "/tokemon/token-dex.png" },

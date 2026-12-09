@@ -52,7 +52,11 @@ export default defineConfig(async () => {
       sites(),
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
-        config: localBindingConfig,
+        configPath: "./wrangler.jsonc",
+        config: () => ({
+          ...(d1 ? { d1_databases: localBindingConfig.d1_databases } : {}),
+          ...(r2 ? { r2_buckets: localBindingConfig.r2_buckets } : {}),
+        }),
       }),
     ],
   };

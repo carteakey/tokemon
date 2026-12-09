@@ -43,6 +43,21 @@ npm run lint
 
 ## Hosting
 
-The site uses the repository's `.openai/hosting.json` and the existing vinext
-Cloudflare-compatible build. Keep the hosting metadata in sync with the
-configured Sites project and deploy the validated build from the pushed branch.
+The site preserves `.openai/hosting.json` for OpenAI Sites and also ships a
+standalone Cloudflare Workers configuration (`wrangler.jsonc`) for
+`https://tokemon.lol`:
+
+```bash
+# Authenticate Wrangler once (or export CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID)
+npx wrangler login
+
+# Preview deploy (*.workers.dev)
+npm run deploy
+
+# Production deploy (tokemon.lol + www.tokemon.lol custom domains; requires tokemon.lol zone in Cloudflare DNS)
+npm run deploy:prod
+```
+
+Automatic deploys run from `.github/workflows/site-deploy.yml` on pushes to
+`main` affecting `site/**` once `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` repository secrets are configured.
