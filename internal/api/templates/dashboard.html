@@ -123,8 +123,8 @@
     .health-scroll, .sessions-scroll { overflow-x: auto; }
     .table-muted { display: block; margin-top: 2px; color: var(--faint); font-size: 10px; font-weight: 400; }
     .data-panel { min-height: 0; padding: 8px 11px; }
-    .section-head { gap: 14px; }
-    .section-title { font-size: 11px; letter-spacing: .08em; }
+    .section-head { gap: 14px; align-items: center; }
+    .section-title { font-size: 12px; letter-spacing: .12em; }
     table { table-layout: fixed; margin-top: 2px; }
     th, td { padding: 5px 0; }
     th { color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
@@ -211,15 +211,39 @@
       .power-panel { min-height: 350px; }
       .stat-grid { grid-template-columns: repeat(2, 1fr); }
       .stat-grid > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
-      .activity-panel { padding: 18px; }
-      .context-grid { grid-template-columns: 1fr; }
+      .activity-panel { padding: 14px; }
+    }
+    @media (min-width: 501px) and (max-width: 820px) {
+      .stat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .stat-grid > .stat { grid-column: span 2; }
+      .stat-grid > .stat:nth-child(4),
+      .stat-grid > .stat:nth-child(5) { grid-column: span 3; }
+      .content-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 700px) {
+      body { padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
+      .refresh-control {
+        position: fixed;
+        z-index: 35;
+        right: 14px;
+        bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        padding: 5px;
+        border: 1px solid var(--control-border);
+        border-radius: 999px;
+        background: rgba(23, 25, 22, .96);
+        box-shadow: 0 10px 26px rgba(0, 0, 0, .58);
+      }
+      .refresh-control .icon-btn { width: 42px; height: 42px; min-width: 42px; min-height: 42px; }
+      .topbar-divider { display: none; }
     }
     @media (max-width: 640px) {
       /* Phones stack each health and session row into a labelled card. */
       .health-table, .sessions-table { min-width: 0; }
       .health-table :is(th, td):first-child, .sessions-table :is(th, td):first-child { min-width: 0; }
       .health-table thead, .sessions-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
-      .health-table tbody tr, .sessions-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+      .health-table tbody, .sessions-table tbody { display: grid; gap: 8px; padding-top: 8px; }
+      .health-table tbody tr, .sessions-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 11px 12px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
+      .health-table tbody tr.empty-row, .sessions-table tbody tr.empty-row { padding: 8px 0; border: 0; background: transparent; }
       .health-table td, .sessions-table td { display: block; width: auto; padding: 0; border: 0; text-align: left; white-space: normal; }
       .health-table :is(th, td):last-child { padding-left: 0; min-width: 0; }
       .health-table td:first-child, .sessions-table td:first-child, .empty-row td { grid-column: 1 / -1; }
@@ -234,10 +258,14 @@
     @media (max-width: 500px) {
       .hero { padding-top: 14px; }
       .creature-panel { padding: 16px; }
-      .power-panel, .data-panel { padding: 18px; }
-      .activity-panel { padding: 16px; }
+      .power-panel, .data-panel { padding: 14px; }
+      .activity-panel { padding: 14px; }
+      .context-grid { grid-template-columns: 1fr; }
       .stat { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding: 10px; }
       .stat-icon { width: 30px; height: 30px; }
+      .stat-grid > .stat:last-child:nth-child(odd) { min-height: 46px; padding: 8px 12px; }
+      .stat-grid > .stat:last-child:nth-child(odd) .stat-copy { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+      .stat-grid > .stat:last-child:nth-child(odd) .stat-value { margin-top: 0; }
       .power-value { column-gap: 2px; font-size: clamp(26px, 9vw, 48px); }
       .odometer-reel { flex-basis: .8em; }
       .odometer-separator { flex-basis: .18em; }
