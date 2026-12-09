@@ -2932,6 +2932,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/analytics/timeline", dashboard(http.HandlerFunc(s.timelineAPI)))
 	mux.Handle("GET /api/v1/analytics/export", dashboard(http.HandlerFunc(s.analyticsExport)))
 	mux.Handle("GET /api/v1/card.svg", dashboard(http.HandlerFunc(s.shareCardSVG)))
+	mux.Handle("GET /api/v1/card/field.svg", dashboard(http.HandlerFunc(s.fieldCardSVG)))
 	mux.Handle("GET /metrics", dashboard(http.HandlerFunc(s.metricsHandler)))
 	return s.requestLogging(securityHeaders(gzipMiddleware(mux)))
 }
