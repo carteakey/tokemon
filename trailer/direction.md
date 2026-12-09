@@ -67,7 +67,7 @@ All four typefaces are SIL Open Font License 1.1 and bundled locally in `trailer
 - **Grid:** 120 BPM (`0.5 s` / 30 frames per beat) at `60 fps` (`window.__FPS__ = 60`, `window.__TOTAL_DURATION__ = 34.0`). Cuts land on beats.
 - **One hero move per shot:** Keep the focal action unmistakable; stagger secondary reveals rather than fading everything in at once.
 - **Signature transition (used twice, nowhere else):** 8×8 Bayer pixel dissolve to cream (`#f0ede5`) in `24 px` blocks over `15 frames` (`0.25 s`) at `5.75–6.0 s` and `29.75–30.0 s`.
-- **Hard blackout:** Instant cut to `--bg-deep` (`#0b0c0a`) at `27.0–27.25 s` while the score tape-stops across `27.0–28.0 s`.
+- **CRT power-cut & blackout:** Crisp 9-frame CRT collapse (`27.0–27.14 s`) into a solid `--bg-deep` (`#0b0c0a`) blackout (`27.14–27.25 s`) while the score tape-stops across `27.0–28.0 s`.
 - **Sync:** Sound effect first peaks land one frame after their visual hit; `scene.html` exports `window.__SFX__` so `build.mjs` writes `build/sfx.json` for `tools/mix.py`.
 - **Holds:** Text stays stationary while read; the end card holds for a full `4.0 s` (`30.0–34.0 s`).
 
@@ -81,8 +81,8 @@ All four typefaces are SIL Open Font License 1.1 and bundled locally in `trailer
 | `8.0–12.0` | **Multi-machine collection** | `tokemon serve` + `tokemon agent --once`; 4 machine cards stream metadata-only envelopes into a single local `tokemon.db`. |
 | `12.0–17.5` | **Privacy gate** | `tokemon inspect usage.jsonl` hits real refusal (`outbound payload contains disallowed sensitive content: field "prompt" is not approved`), terminal pane shakes and takes a hard `--err` `blocked.` stamp; next payload strips unapproved fields and passes `metadata only ✓` in `--sage`. |
 | `17.5–23.0` | **Watch it evolve** *(README loop cut-down)* | Mechanical split-flap odometer clicks past `100,000,000`; Stage `00 Egg` evolves to Stage `08 Context Dragon`; 4-form public ladder (`00 Egg`, `08 Context Dragon`, `13 Inference Leviathan`, `18 The Singularity`) with 15 sealed silhouette slots. |
-| `23.0–27.0` | **Calm analytics & plans** | Input/Output segmented meter (sage input, amber output), `91.7%` cache hit, 53-week pixel activity field, `/plans` 5h/7d quota pace bars, and `$0.04 / task`. |
-| `27.0–27.25` | **Hard blackout** | Solid `--bg-deep` (`#0b0c0a`); score tape-stops across `27.0–28.0 s`. |
+| `23.0–27.0` | **Calm analytics & plans** | Input/Output segmented meter (sage input, amber output), `91.7%` cache hit, 53-week pixel activity field, `/plans` 5h/7d quota pace bars, and `$0.16 eff. / task` (`4.8x` plan multiplier). |
+| `27.0–27.25` | **CRT power-cut** | 9-frame CRT collapse into solid `--bg-deep` (`#0b0c0a`); score tape-stops across `27.0–28.0 s`. |
 | `27.25–29.75` | **Own your data** | `no cloud.` / `one Go binary. one SQLite file.` alongside real `tokemon status` output. |
 | `29.75–30.0` | **Bayer dissolve to cream** | 8×8 Bayer pixel dissolve to `--cream` (`#f0ede5`), `24 px` blocks, `15 frames`. |
 | `30.0–34.0` | **End card** *(on final chord)* | `token-dex.png`, `TOKEMON`, *your coding tokens are evolving.*, `$ go run ./cmd/tokemon serve --dev-loopback`, and `tokemon.lol · github.com/carteakey/tokemon` (`endcard.png` captured at `33.5 s`). |

@@ -42,7 +42,8 @@ node trailer/build.mjs --workers 5
 # Optional range / fps override for partial checks:
 # node trailer/build.mjs --from 17.5 --to 23.0 --fps 60
 
-# 3. Mix score + SFX -> trailer/build/mix.wav (owned by trailer/tools/mix.py)
+# 3. Mix score + SFX -> trailer/build/mix.wav (-14.0 LUFS; defaults to trim=2.0s for music/eleven-tokemon.flac, or pass --procedural offline)
+~/repos/k-squared/.venv/bin/python trailer/tools/mix.py --stems
 #    (If trailer/build/mix.wav is absent, --mux writes a silent master copy.)
 
 # 4. Mux master -> trailer/build/tokemon-trailer.mp4 (-14 LUFS / -1.5 dBTP, AAC 256k 48 kHz)
