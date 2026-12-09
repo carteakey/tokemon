@@ -85,6 +85,11 @@ type ModelQuotaBurnRow struct {
 	Model               string  `json:"model"`
 	PctPerMillionTokens float64 `json:"pct_per_million_tokens"`
 	TokensPerFull5h     int64   `json:"tokens_per_full_5h"`
+	InputPerFull5h      int64   `json:"input_per_full_5h,omitempty"`
+	OutputPerFull5h     int64   `json:"output_per_full_5h,omitempty"`
+	CacheReadPerFull5h  int64   `json:"cache_read_per_full_5h,omitempty"`
+	InputPer1Pct5h      int64   `json:"input_per_1pct_5h,omitempty"`
+	OutputPer1Pct5h     int64   `json:"output_per_1pct_5h,omitempty"`
 	PctPerAPIUSD        float64 `json:"pct_per_api_usd,omitempty"`
 	APIUSDPerFull5h     float64 `json:"api_usd_per_full_5h,omitempty"`
 	HasAPIUSD           bool    `json:"has_api_usd,omitempty"`
@@ -96,13 +101,28 @@ type ModelQuotaBurnRow struct {
 }
 
 type forensicUsageSlice struct {
-	ts         time.Time
-	provider   string
-	accountKey string
-	model      string
-	tokens     int64
-	cost       float64
-	hasCost    bool
+	ts               time.Time
+	provider         string
+	accountKey       string
+	model            string
+	tokens           int64
+	inputTokens      int64
+	outputTokens     int64
+	cacheReadTokens  int64
+	cacheWriteTokens int64
+	reasoningTokens  int64
+	cost             float64
+	hasCost          bool
+}
+
+type spanUsageResult struct {
+	tokens    int64
+	mix       TokenMix
+	cost      float64
+	hasCost   bool
+	modelTok  map[string]int64
+	modelCost map[string]float64
+	modelMix  map[string]TokenMix
 }
 
 type rateLimitRow struct {
@@ -199,20 +219,20 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 		sort.Slice(list, func(i, j int) bool { return list[i].ts.Before(list[j].ts) })
 	}
 
-	querySpanUsage := func(provider, accountKey string, from, to time.Time) (int64, float64, bool, map[string]int64, map[string]float64) {
+	querySpanUsage := func(provider, accountKey string, from, to time.Time) spanUsageResult {
 		if (!start.IsZero() && from.Before(start)) || strings.TrimSpace(query.Model) != "" {
 			return s.queryUsageSpanSQL(ctx, provider, accountKey, from, to)
 		}
 		list := usageByProvider[provider]
 		if len(list) == 0 {
-			return 0, 0, false, nil, nil
+			return spanUsageResult{}
 		}
 		idx := sort.Search(len(list), func(i int) bool { return !list[i].ts.Before(from) })
-		var tokens int64
-		var cost float64
-		hasCost := false
-		modelTok := make(map[string]int64)
-		modelCost := make(map[string]float64)
+		res := spanUsageResult{
+			modelTok:  make(map[string]int64),
+			modelCost: make(map[string]float64),
+			modelMix:  make(map[string]TokenMix),
+		}
 		for i := idx; i < len(list); i++ {
 			ev := list[i]
 			if ev.ts.After(to) {
@@ -221,33 +241,50 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			if accountKey != "" && ev.accountKey != "" && !strings.EqualFold(ev.accountKey, accountKey) {
 				continue
 			}
-			tokens += ev.tokens
+			res.tokens += ev.tokens
+			res.mix.InputTokens += ev.inputTokens
+			res.mix.OutputTokens += ev.outputTokens
+			res.mix.CacheReadTokens += ev.cacheReadTokens
+			res.mix.CacheWriteTokens += ev.cacheWriteTokens
+			res.mix.ReasoningTokens += ev.reasoningTokens
+			res.mix.TotalTokens += ev.tokens
 			if ev.model != "" {
-				modelTok[ev.model] += ev.tokens
+				res.modelTok[ev.model] += ev.tokens
+				mm := res.modelMix[ev.model]
+				mm.InputTokens += ev.inputTokens
+				mm.OutputTokens += ev.outputTokens
+				mm.CacheReadTokens += ev.cacheReadTokens
+				mm.CacheWriteTokens += ev.cacheWriteTokens
+				mm.ReasoningTokens += ev.reasoningTokens
+				mm.TotalTokens += ev.tokens
+				res.modelMix[ev.model] = mm
 			}
 			if ev.hasCost {
-				cost += ev.cost
-				hasCost = true
+				res.cost += ev.cost
+				res.hasCost = true
 				if ev.model != "" {
-					modelCost[ev.model] += ev.cost
+					res.modelCost[ev.model] += ev.cost
 				}
 			}
 		}
-		return tokens, cost, hasCost, modelTok, modelCost
+		return res
 	}
 
 	type modelBurnAccum struct {
-		provider string
-		model    string
-		deltaPct float64
-		tokens   int64
-		costUSD  float64
-		hasCost  bool
-		windows  int
-		basis    string
+		provider     string
+		model        string
+		deltaPct     float64
+		tokens       int64
+		inputTok     int64
+		outputTok    int64
+		cacheReadTok int64
+		costUSD      float64
+		hasCost      bool
+		windows      int
+		basis        string
 	}
 	modelBurns := make(map[string]*modelBurnAccum)
-	addModelBurn := func(provider, model string, deltaPct float64, tokens int64, cost float64, hasCost bool, basis string) {
+	addModelBurn := func(provider, model string, deltaPct float64, tokens int64, mix TokenMix, cost float64, hasCost bool, basis string) {
 		if model == "" || model == "unknown" || strings.HasPrefix(model, "<") || deltaPct <= 0 || tokens <= 0 {
 			return
 		}
@@ -259,6 +296,9 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 		}
 		mb.deltaPct += deltaPct
 		mb.tokens += tokens
+		mb.inputTok += mix.InputTokens
+		mb.outputTok += mix.OutputTokens
+		mb.cacheReadTok += mix.CacheReadTokens
 		if hasCost && cost > 0 {
 			mb.costUSD += cost
 			mb.hasCost = true
@@ -494,7 +534,8 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			spanTo := lastObs.Add(90 * time.Second)
 
 			if effectivePct >= minDeltaP {
-				winTok, winCost, hasCost, modelTok, modelCost := querySpanUsage(cl.provider, cl.accountKey, spanFrom, spanTo)
+				spanRes := querySpanUsage(cl.provider, cl.accountKey, spanFrom, spanTo)
+				winTok, winCost, hasCost, modelTok, modelCost := spanRes.tokens, spanRes.cost, spanRes.hasCost, spanRes.modelTok, spanRes.modelCost
 				primaryModel, topTokShare := dominantModel(modelTok, winTok)
 
 				var weeklyShare float64
@@ -550,7 +591,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 					// Pure single-model 5h window attribution (>=85% of tokens from one model).
 					if primaryModel != "" && topTokShare >= 0.85 {
 						mCost := modelCost[primaryModel]
-						addModelBurn(cl.provider, primaryModel, effectivePct*topTokShare, modelTok[primaryModel], mCost, mCost > 0, "Single-model 5h windows")
+						addModelBurn(cl.provider, primaryModel, effectivePct*topTokShare, modelTok[primaryModel], spanRes.modelMix[primaryModel], mCost, mCost > 0, "Single-model 5h windows")
 					} else if cl.isHighPrecision {
 						// High-precision CLI polls don't carry a model field; infer pure single-model
 						// intervals directly from usage_events between consecutive snapshots.
@@ -561,11 +602,11 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 							}
 							segDP := cur.pPct.Float64 - prev.pPct.Float64
 							if segDP >= 2.0 {
-								sTok, _, sHasCost, sModTok, sModCost := querySpanUsage(cl.provider, cl.accountKey, prev.observedAt.Add(time.Second), cur.observedAt.Add(30*time.Second))
-								dom, share := dominantModel(sModTok, sTok)
+								sRes := querySpanUsage(cl.provider, cl.accountKey, prev.observedAt.Add(time.Second), cur.observedAt.Add(30*time.Second))
+								dom, share := dominantModel(sRes.modelTok, sRes.tokens)
 								if dom != "" && share >= 0.85 {
-									mc := sModCost[dom]
-									addModelBurn(cl.provider, dom, segDP*share, sModTok[dom], mc, sHasCost && mc > 0, "Single-model intervals")
+									mc := sRes.modelCost[dom]
+									addModelBurn(cl.provider, dom, segDP*share, sRes.modelTok[dom], sRes.modelMix[dom], mc, sRes.hasCost && mc > 0, "Single-model intervals")
 								}
 							}
 						}
@@ -583,11 +624,11 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 								if endIdx > segStart && cl.samples[segStart].model != "" && cl.samples[segStart].pPct.Valid && cl.samples[endIdx].pPct.Valid {
 									segDP := cl.samples[endIdx].pPct.Float64 - cl.samples[segStart].pPct.Float64
 									if segDP >= 3.0 {
-										sTok, _, sHasCost, sModTok, sModCost := querySpanUsage(cl.provider, cl.accountKey, cl.samples[segStart].observedAt.Add(time.Second), cl.samples[endIdx].observedAt.Add(30*time.Second))
-										dom, share := dominantModel(sModTok, sTok)
+										sRes := querySpanUsage(cl.provider, cl.accountKey, cl.samples[segStart].observedAt.Add(time.Second), cl.samples[endIdx].observedAt.Add(30*time.Second))
+										dom, share := dominantModel(sRes.modelTok, sRes.tokens)
 										if dom != "" && share >= 0.85 {
-											mc := sModCost[dom]
-											addModelBurn(cl.provider, dom, segDP*share, sModTok[dom], mc, sHasCost && mc > 0, "Single-model segments")
+											mc := sRes.modelCost[dom]
+											addModelBurn(cl.provider, dom, segDP*share, sRes.modelTok[dom], sRes.modelMix[dom], mc, sRes.hasCost && mc > 0, "Single-model segments")
 										}
 									}
 								}
@@ -716,7 +757,8 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				continue
 			}
 
-			winTok, winCost, hasCost, modelTok, _ := querySpanUsage(cl.provider, cl.accountKey, spanFrom, lastObs.Add(90*time.Second))
+			spanRes := querySpanUsage(cl.provider, cl.accountKey, spanFrom, lastObs.Add(90*time.Second))
+			winTok, winCost, hasCost, modelTok := spanRes.tokens, spanRes.cost, spanRes.hasCost, spanRes.modelTok
 			if winTok <= 0 {
 				continue
 			}
@@ -848,7 +890,8 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			if winEnd.Before(winStart) {
 				continue
 			}
-			winTok, winCost, hasCost, modelTok, modelCost := querySpanUsage(prov, h.sample.accountKey, winStart, winEnd)
+			spanRes := querySpanUsage(prov, h.sample.accountKey, winStart, winEnd)
+			winTok, winCost, hasCost, modelTok, modelCost := spanRes.tokens, spanRes.cost, spanRes.hasCost, spanRes.modelTok, spanRes.modelCost
 			if winTok <= 0 {
 				continue
 			}
@@ -884,7 +927,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			})
 			if domModel != "" && domTokShare >= 0.80 && modelTok[domModel] > 0 {
 				mc := modelCost[domModel]
-				addModelBurn(prov, domModel, 100.0*domTokShare, modelTok[domModel], mc, hasCost && mc > 0, "Dominant-model 5h hits")
+				addModelBurn(prov, domModel, 100.0*domTokShare, modelTok[domModel], spanRes.modelMix[domModel], mc, hasCost && mc > 0, "Dominant-model 5h hits")
 			}
 		}
 
@@ -903,7 +946,8 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			if winEnd.Before(winStart) {
 				continue
 			}
-			winTok, winCost, hasCost, modelTok, modelCost := querySpanUsage(prov, h.sample.accountKey, winStart, winEnd)
+			spanRes := querySpanUsage(prov, h.sample.accountKey, winStart, winEnd)
+			winTok, winCost, hasCost, modelTok, modelCost := spanRes.tokens, spanRes.cost, spanRes.hasCost, spanRes.modelTok, spanRes.modelCost
 			if winTok <= 0 {
 				continue
 			}
@@ -1052,6 +1096,17 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			WindowCount:         mb.windows,
 			Basis:               mb.basis,
 		}
+		if mb.inputTok > 0 {
+			row.InputPerFull5h = int64(math.Round(float64(mb.inputTok) / (mb.deltaPct / 100.0)))
+			row.InputPer1Pct5h = int64(math.Round(float64(mb.inputTok) / mb.deltaPct))
+		}
+		if mb.outputTok > 0 {
+			row.OutputPerFull5h = int64(math.Round(float64(mb.outputTok) / (mb.deltaPct / 100.0)))
+			row.OutputPer1Pct5h = int64(math.Round(float64(mb.outputTok) / mb.deltaPct))
+		}
+		if mb.cacheReadTok > 0 {
+			row.CacheReadPerFull5h = int64(math.Round(float64(mb.cacheReadTok) / (mb.deltaPct / 100.0)))
+		}
 		if mb.hasCost && mb.costUSD > 0 {
 			row.PctPerAPIUSD = mb.deltaPct / mb.costUSD
 			row.APIUSDPerFull5h = mb.costUSD / (mb.deltaPct / 100.0)
@@ -1098,7 +1153,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 	}
 }
 
-func (s *Store) queryUsageSpanSQL(ctx context.Context, provider, accountKey string, from, to time.Time) (int64, float64, bool, map[string]int64, map[string]float64) {
+func (s *Store) queryUsageSpanSQL(ctx context.Context, provider, accountKey string, from, to time.Time) spanUsageResult {
 	var provClause string
 	var args []any
 	if provider == "openai" {
@@ -1110,42 +1165,58 @@ func (s *Store) queryUsageSpanSQL(ctx context.Context, provider, accountKey stri
 		args = append(args, provider)
 	}
 	args = append(args, from.UTC().Format("2006-01-02T15:04:05"), to.UTC().Format("2006-01-02T15:04:05.999999999Z"))
-	query := `SELECT COALESCE(NULLIF(canonical_model, ''), raw_model), COALESCE(account_key, ''), COALESCE(total_tokens, 0), cost
+	query := `SELECT COALESCE(NULLIF(canonical_model, ''), raw_model), COALESCE(account_key, ''),
+COALESCE(input_tokens, 0), COALESCE(output_tokens, 0), COALESCE(cache_read_tokens, 0),
+COALESCE(cache_write_tokens, 0), COALESCE(reasoning_tokens, 0), COALESCE(total_tokens, 0), cost
 FROM usage_events
 WHERE ` + provClause + ` AND timestamp >= ? AND timestamp <= ?`
 	rows, err := s.readHandle().QueryContext(ctx, query, args...)
 	if err != nil {
-		return 0, 0, false, nil, nil
+		return spanUsageResult{}
 	}
 	defer rows.Close()
-	var tokens int64
-	var cost float64
-	hasCost := false
-	modelTok := make(map[string]int64)
-	modelCost := make(map[string]float64)
+	res := spanUsageResult{
+		modelTok:  make(map[string]int64),
+		modelCost: make(map[string]float64),
+		modelMix:  make(map[string]TokenMix),
+	}
 	for rows.Next() {
 		var model, acct string
-		var tok int64
+		var inTok, outTok, crTok, cwTok, reasonTok, tok int64
 		var c sql.NullFloat64
-		if err := rows.Scan(&model, &acct, &tok, &c); err != nil {
+		if err := rows.Scan(&model, &acct, &inTok, &outTok, &crTok, &cwTok, &reasonTok, &tok, &c); err != nil {
 			continue
 		}
 		if accountKey != "" && acct != "" && !strings.EqualFold(acct, accountKey) {
 			continue
 		}
-		tokens += tok
+		res.tokens += tok
+		res.mix.InputTokens += inTok
+		res.mix.OutputTokens += outTok
+		res.mix.CacheReadTokens += crTok
+		res.mix.CacheWriteTokens += cwTok
+		res.mix.ReasoningTokens += reasonTok
+		res.mix.TotalTokens += tok
 		if model != "" {
-			modelTok[model] += tok
+			res.modelTok[model] += tok
+			mm := res.modelMix[model]
+			mm.InputTokens += inTok
+			mm.OutputTokens += outTok
+			mm.CacheReadTokens += crTok
+			mm.CacheWriteTokens += cwTok
+			mm.ReasoningTokens += reasonTok
+			mm.TotalTokens += tok
+			res.modelMix[model] = mm
 		}
 		if c.Valid {
-			cost += c.Float64
-			hasCost = true
+			res.cost += c.Float64
+			res.hasCost = true
 			if model != "" {
-				modelCost[model] += c.Float64
+				res.modelCost[model] += c.Float64
 			}
 		}
 	}
-	return tokens, cost, hasCost, modelTok, modelCost
+	return res
 }
 
 func dominantModel(modelTok map[string]int64, total int64) (string, float64) {

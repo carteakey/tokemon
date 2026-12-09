@@ -745,6 +745,23 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		if model == "" {
 			model = "unknown"
 		}
+		var inVal, crVal, cwVal, outVal, reasonVal int64
+		if input.Valid {
+			inVal = input.Int64
+		}
+		if cacheRead.Valid {
+			crVal = cacheRead.Int64
+		}
+		if cacheWrite.Valid {
+			cwVal = cacheWrite.Int64
+		}
+		if output.Valid {
+			outVal = output.Int64
+		}
+		if reasoning.Valid {
+			reasonVal = reasoning.Int64
+		}
+
 		parsedAt, parseErr := timeParse(tsRaw)
 		if parseErr == nil {
 			if minObserved.IsZero() || parsedAt.Before(minObserved) {
@@ -755,13 +772,18 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			}
 			if normProv == "openai" || normProv == "anthropic" || normProv == "google" {
 				usageByProv[normProv] = append(usageByProv[normProv], forensicUsageSlice{
-					ts:         parsedAt.UTC(),
-					provider:   normProv,
-					accountKey: strings.TrimSpace(accountKey),
-					model:      model,
-					tokens:     total.Int64,
-					cost:       cost.Float64,
-					hasCost:    cost.Valid,
+					ts:               parsedAt.UTC(),
+					provider:         normProv,
+					accountKey:       strings.TrimSpace(accountKey),
+					model:            model,
+					tokens:           total.Int64,
+					inputTokens:      inVal,
+					outputTokens:     outVal,
+					cacheReadTokens:  crVal,
+					cacheWriteTokens: cwVal,
+					reasoningTokens:  reasonVal,
+					cost:             cost.Float64,
+					hasCost:          cost.Valid,
 				})
 			}
 		}
@@ -793,39 +815,28 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		}
 		if parseErr == nil {
 			utilEvents = append(utilEvents, utilUsageEvent{
-				ts:           parsedAt.UTC(),
-				provider:     provider,
-				normProvider: normProv,
-				tool:         toolNorm,
-				machineID:    strings.TrimSpace(machine),
-				accountKey:   strings.TrimSpace(accountKey),
-				sessionID:    sessionID,
-				tokens:       evTokens,
-				cost:         cost.Float64,
-				hasCost:      cost.Valid,
-				userTurns:    userTurns,
-				toolCalls:    toolCalls,
-				durationMS:   durationMS.Int64,
+				ts:               parsedAt.UTC(),
+				provider:         provider,
+				normProvider:     normProv,
+				tool:             toolNorm,
+				machineID:        strings.TrimSpace(machine),
+				accountKey:       strings.TrimSpace(accountKey),
+				sessionID:        sessionID,
+				tokens:           evTokens,
+				inputTokens:      inVal,
+				outputTokens:     outVal,
+				cacheReadTokens:  crVal,
+				cacheWriteTokens: cwVal,
+				reasoningTokens:  reasonVal,
+				cost:             cost.Float64,
+				hasCost:          cost.Valid,
+				userTurns:        userTurns,
+				toolCalls:        toolCalls,
+				durationMS:       durationMS.Int64,
 			})
 		}
 
 		// Prompt components & true cache hit denominator (includes cache_write for Anthropic).
-		var inVal, crVal, cwVal, outVal, reasonVal int64
-		if input.Valid {
-			inVal = input.Int64
-		}
-		if cacheRead.Valid {
-			crVal = cacheRead.Int64
-		}
-		if cacheWrite.Valid {
-			cwVal = cacheWrite.Int64
-		}
-		if output.Valid {
-			outVal = output.Int64
-		}
-		if reasoning.Valid {
-			reasonVal = reasoning.Int64
-		}
 		promptTokens := inVal + crVal + cwVal
 		cacheEligible := input.Valid && cacheRead.Valid && promptTokens > 0
 

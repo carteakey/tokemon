@@ -35,6 +35,11 @@ type LiveQuotaWindow struct {
 	BudgetTokens        int64   `json:"budget_tokens,omitempty"`
 	AvailableTokens     int64   `json:"available_tokens,omitempty"`
 	Basis               string  `json:"basis"` // "reported", "hit_calibrated", "configured", "unknown"
+	ElapsedPct          float64 `json:"elapsed_pct,omitempty"`
+	ProjectedEndPct     float64 `json:"projected_end_pct,omitempty"`
+	ProjectedHitUnix    int64   `json:"projected_hit_unix,omitempty"`
+	PaceDeltaPct        float64 `json:"pace_delta_pct,omitempty"`
+	HasPace             bool    `json:"has_pace,omitempty"`
 }
 
 // HourlyUsagePoint captures one local hour in the trailing 24-hour usage series.
@@ -162,22 +167,29 @@ type SubscriptionUtilization struct {
 	Hourly24h           []HourlyUsagePoint      `json:"hourly_24h,omitempty"`
 	Weeks               []SubscriptionWeekRow   `json:"weeks,omitempty"`
 	Summary             SubscriptionUtilSummary `json:"summary"`
+	Completion          *CompletionTrends       `json:"completion,omitempty"`
+	TokenQuota          *TokenQuotaEfficiency   `json:"token_quota,omitempty"`
 }
 
 type utilUsageEvent struct {
-	ts           time.Time
-	provider     string
-	normProvider string
-	tool         string
-	machineID    string
-	accountKey   string
-	sessionID    string
-	tokens       int64
-	cost         float64
-	hasCost      bool
-	userTurns    int64
-	toolCalls    int64
-	durationMS   int64
+	ts               time.Time
+	provider         string
+	normProvider     string
+	tool             string
+	machineID        string
+	accountKey       string
+	sessionID        string
+	tokens           int64
+	inputTokens      int64
+	outputTokens     int64
+	cacheReadTokens  int64
+	cacheWriteTokens int64
+	reasoningTokens  int64
+	cost             float64
+	hasCost          bool
+	userTurns        int64
+	toolCalls        int64
+	durationMS       int64
 }
 
 type utilBucket struct {
@@ -232,6 +244,7 @@ func (s *Store) computeSubscriptionUtilization(
 		live5h, live7d := s.buildLiveQuotaWindows(ctx, b, query, start, nowLocal, loc, cal)
 		hourly24h := buildHourly24h(b.events, nowLocal, loc)
 		weeks, summary := computeSubscriptionWeeks(b, nowLocal, loc, cal)
+		completion, tokenQuota := s.computeCompletionAndTokenQuota(ctx, b, query, start, nowLocal, loc, cal, weeks, summary)
 
 		quotaBasis := resolvePrimaryQuotaBasis(live5h, live7d, weeks)
 		label := b.accountDisplayLabel
@@ -273,6 +286,8 @@ func (s *Store) computeSubscriptionUtilization(
 			Hourly24h:           hourly24h,
 			Weeks:               weeks,
 			Summary:             summary,
+			Completion:          completion,
+			TokenQuota:          tokenQuota,
 		})
 	}
 
@@ -683,8 +698,8 @@ func (s *Store) calibrateUtilizationBucket(
 			if acct == "" {
 				acct = b.accountKey
 			}
-			tok, cost, hasCost, _, _ := s.queryUsageSpanSQL(ctx, b.provider, acct, from, to)
-			return tok, cost, hasCost
+			res := s.queryUsageSpanSQL(ctx, b.provider, acct, from, to)
+			return res.tokens, res.cost, res.hasCost
 		}
 		return sumBucketEventsSpan(b.events, sampleAcct, from, to)
 	}
@@ -1102,8 +1117,8 @@ func (s *Store) buildLiveQuotaWindows(
 			if acct == "" {
 				acct = b.accountKey
 			}
-			tok, cost, hasCost, _, _ := s.queryUsageSpanSQL(ctx, b.provider, acct, from, to)
-			return tok, cost, hasCost
+			res := s.queryUsageSpanSQL(ctx, b.provider, acct, from, to)
+			return res.tokens, res.cost, res.hasCost
 		}
 		return sumBucketEventsSpan(b.events, sampleAcct, from, to)
 	}
@@ -1353,7 +1368,43 @@ func (s *Store) buildLiveQuotaWindows(
 		}
 	}
 
+	populateLiveWindowPace(live5h, nowUnix)
+	populateLiveWindowPace(live7d, nowUnix)
+
 	return live5h, live7d
+}
+
+func populateLiveWindowPace(win *LiveQuotaWindow, nowUnix int64) {
+	if win == nil || !win.HasPct || win.ResetPassed || win.ResetsAt <= 0 || win.WindowMinutes <= 0 {
+		return
+	}
+	winDurSec := float64(win.WindowMinutes) * 60.0
+	winStartSec := float64(win.ResetsAt) - winDurSec
+	elapsedSec := float64(nowUnix) - winStartSec
+	if elapsedSec <= 0 || elapsedSec >= winDurSec {
+		return
+	}
+	win.ElapsedPct = clampUtilPct((elapsedSec / winDurSec) * 100.0)
+	win.PaceDeltaPct = win.UsedPct - win.ElapsedPct
+	win.HasPace = true
+	if win.ElapsedPct >= 3.0 && win.UsedPct > 0 {
+		win.ProjectedEndPct = math.Min(999.0, win.UsedPct/(win.ElapsedPct/100.0))
+		if win.ProjectedEndPct >= 100.0 {
+			if win.UsedPct >= 99.0 {
+				win.ProjectedHitUnix = nowUnix
+			} else {
+				secsToFull := (100.0 / win.UsedPct) * elapsedSec
+				hitUnix := int64(winStartSec + secsToFull)
+				if hitUnix < nowUnix {
+					hitUnix = nowUnix
+				}
+				if hitUnix > win.ResetsAt {
+					hitUnix = win.ResetsAt
+				}
+				win.ProjectedHitUnix = hitUnix
+			}
+		}
+	}
 }
 
 func sumBucketEventsSpan(events []utilUsageEvent, sampleAcct string, from, to time.Time) (int64, float64, bool) {
