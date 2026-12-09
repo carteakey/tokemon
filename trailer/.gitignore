@@ -1,0 +1,4 @@
+build/
+music/*.flac
+music/*.wav
+music/*.mp3

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tokemon trailer — 1:1 square frame</title>
+<style>
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("/trailer/fonts/pixelify-sans-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Silkscreen";
+  src: url("/trailer/fonts/silkscreen-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/trailer/fonts/jetbrainsmono.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  --bg: #10110f;
+  --surface: #171916;
+  --line: #30352d;
+  --cream: #f0ede5;
+  --muted: #a2a69b;
+  --sage: #9bbba0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 1080px;
+  height: 1080px;
+  overflow: hidden;
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+.frame {
+  position: relative;
+  width: 1080px;
+  height: 1080px;
+  background: transparent;
+}
+
+.band {
+  position: absolute;
+  left: 0;
+  width: 1080px;
+  height: 236px;
+  background: var(--bg);
+}
+
+.top {
+  top: 0;
+  border-bottom: 3px solid var(--line);
+  padding: 0 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  min-width: 0;
+}
+
+.brand img {
+  display: block;
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.wordmark {
+  font-family: "Pixelify Sans", sans-serif;
+  font-weight: 700;
+  font-size: 104px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--cream);
+  white-space: nowrap;
+}
+
+.badge {
+  font-family: "Silkscreen", monospace;
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sage);
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  padding: 12px 18px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bot {
+  top: 844px;
+  border-top: 3px solid var(--line);
+  padding: 0 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.cmd {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 500;
+  font-size: 32px;
+  line-height: 1.25;
+  color: var(--cream);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cmd .prompt {
+  color: var(--sage);
+}
+
+.sub {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 500;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  white-space: pre;
+}
+</style>
+</head>
+<body>
+  <div class="frame">
+    <header class="band top">
+      <div class="brand">
+        <img src="/site/public/tokemon/token-dex.png" alt="Tokemon" width="112" height="112">
+        <span class="wordmark">TOKEMON</span>
+      </div>
+      <span class="badge">METADATA ONLY</span>
+    </header>
+
+    <footer class="band bot">
+      <div class="cmd"><span class="prompt">$</span> go run ./cmd/tokemon serve --dev-loopback</div>
+      <div class="sub">tokemon.lol  ·  local-first token garden</div>
+    </footer>
+  </div>
+
+<script>
+  window.__ready = Promise.all([
+    document.fonts.ready,
+    ...Array.from(document.images, (img) => img.decode()),
+  ]);
+</script>
+</body>
+</html>
