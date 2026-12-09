@@ -242,6 +242,10 @@ footer { display: flex; justify-content: space-between; gap: 16px; padding: 10px
   .topbar-actions { margin-left: auto; }
 }
 
+@media (min-width: 641px) and (max-width: 820px) {
+  main:not(.login-card) { width: min(100% - 24px, 756px); padding: 12px; }
+}
+
 @media (max-width: 640px) {
   .nav-link { padding: 6px 7px; font-size: 10px; }
   footer { flex-direction: column; gap: 4px; }
