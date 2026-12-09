@@ -1258,6 +1258,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		{path: "/sessions", invariants: []string{exportInvariantJS, sortInvariantJS, sessionsFilterInvariantJS}},
 		{path: "/sessions/smoke-sess-alpha", invariants: []string{sessionDetailInvariantJS}},
 		{path: "/insights", invariants: []string{insightsRovingInvariantJS}},
+		{path: "/plans", invariants: []string{plansSmokeInvariantJS}},
 		{path: "/settings", invariants: []string{settingsAliasInvariantJS}},
 	}
 	for _, page := range pages {
@@ -2471,6 +2472,11 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 			return JSON.stringify(problems);
 		})()`)
 	})
+
+	t.Run("plans-populated", func(t *testing.T) {
+		plansURL := startPopulatedPlansServer(t)
+		assertPageAtViewports(t, ctx, plansURL, "/plans", []string{plansPopulatedInvariantJS})
+	})
 }
 
 // assertPageAtViewports renders one page at every gated viewport, runs the
@@ -2864,4 +2870,400 @@ func startQuotaServer(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return serveStore(t, store, false)
+}
+
+const plansSmokeInvariantJS = `(() => {
+	const problems = [];
+	const h1 = document.querySelector('h1');
+	if (!h1 || !h1.textContent.includes('Plans')) {
+		problems.push('missing Plans heading');
+	}
+	const navLink = document.querySelector('nav a[href^="/plans"][aria-current="page"]');
+	if (!navLink) {
+		problems.push('topbar /plans link missing aria-current="page"');
+	}
+	const cards = Array.from(document.querySelectorAll('.util-card'));
+	if (cards.length < 1) {
+		problems.push('expected at least 1 .util-card on seeded /plans page');
+	}
+	const chips = Array.from(document.querySelectorAll('[data-util-item-toggle]'));
+	if (chips.length > 0) {
+		const chip = chips[0];
+		const key = chip.getAttribute('data-util-item-toggle');
+		const card = document.querySelector('[data-util-card="' + CSS.escape(key) + '"]');
+		chip.click();
+		if (chip.getAttribute('aria-pressed') !== 'false' || (card && !card.hidden)) {
+			problems.push('filter chip click did not hide card ' + key);
+		}
+		const resetBtn = document.querySelector('[data-util-reset]');
+		if (!resetBtn || resetBtn.hidden) {
+			problems.push('reset button did not become visible after hiding a plan');
+		} else {
+			resetBtn.click();
+			if (chip.getAttribute('aria-pressed') !== 'true' || (card && card.hidden) || !resetBtn.hidden) {
+				problems.push('reset button did not restore hidden plan card ' + key);
+			}
+		}
+	}
+	for (const wrap of document.querySelectorAll('.table-scroll')) {
+		if (wrap.getAttribute('tabindex') !== '0' || wrap.getAttribute('role') !== 'region') {
+			problems.push('table-scroll wrapper missing tabindex="0" or role="region": ' + wrap.className);
+		}
+		if (!wrap.getAttribute('aria-label') || !wrap.getAttribute('aria-label').trim()) {
+			problems.push('table-scroll wrapper missing aria-label');
+		}
+	}
+	for (const svg of document.querySelectorAll('svg.viz-svg, svg.util-spark-svg')) {
+		const role = svg.getAttribute('role');
+		if (role !== 'img' && role !== 'group') {
+			problems.push('chart svg missing role="img" or role="group": ' + svg.className.baseVal);
+		}
+		const aria = svg.getAttribute('aria-label');
+		if (!aria || !aria.trim()) {
+			problems.push('chart svg missing non-empty aria-label: ' + svg.className.baseVal);
+		}
+	}
+	return JSON.stringify(problems);
+})()`
+
+const plansPopulatedInvariantJS = `(() => {
+	const problems = [];
+	const fleetKPIs = document.querySelectorAll('.fleet-summary-grid .fleet-kpi');
+	if (fleetKPIs.length !== 4) {
+		problems.push('expected 4 fleet summary KPIs, got ' + fleetKPIs.length);
+	}
+	const cards = Array.from(document.querySelectorAll('.util-card'));
+	if (cards.length < 2) {
+		problems.push('expected at least 2 populated plan cards, got ' + cards.length);
+	}
+	// Toggle a filter chip to hide/show a card, then Reset to restore all cards.
+	const chips = Array.from(document.querySelectorAll('[data-util-item-toggle]'));
+	if (chips.length < 2) {
+		problems.push('expected >=2 plan filter chips, got ' + chips.length);
+	} else {
+		const targetChip = chips[0];
+		const key = targetChip.getAttribute('data-util-item-toggle');
+		const targetCard = document.querySelector('[data-util-card="' + CSS.escape(key) + '"]');
+		targetChip.click();
+		if (targetChip.getAttribute('aria-pressed') !== 'false' || !targetCard || !targetCard.hidden) {
+			problems.push('populated plan filter toggle did not hide ' + key);
+		}
+		const resetBtn = document.querySelector('[data-util-reset]');
+		if (!resetBtn || resetBtn.hidden) {
+			problems.push('populated plan reset button stayed hidden');
+		} else {
+			resetBtn.click();
+			if (targetChip.getAttribute('aria-pressed') !== 'true' || targetCard.hidden || !resetBtn.hidden) {
+				problems.push('populated plan reset did not restore ' + key);
+			}
+		}
+	}
+	// Expand all completion & ledger disclosures so every chart and table is visible to axe and overflow checks.
+	for (const d of document.querySelectorAll('details.comp-details, details.util-ledger-details')) {
+		d.open = true;
+	}
+	const svgs = Array.from(document.querySelectorAll('svg.viz-svg, svg.util-spark-svg'));
+	const completionAndSparkSVGs = Array.from(document.querySelectorAll('.comp-chart-card svg.viz-svg, svg.util-spark-svg'));
+	const labels = completionAndSparkSVGs.map((s) => s.getAttribute('aria-label') || '');
+	const requiredCharts = [
+		'Weekly reset-cycle completion',
+		'Weekly burn-down pace',
+		'5-hour window completion',
+		'24-hour hourly usage activity',
+	];
+	for (const prefix of requiredCharts) {
+		if (!labels.some((lbl) => lbl.includes(prefix))) {
+			problems.push('missing populated SVG chart matching ' + JSON.stringify(prefix) + '; saw: ' + JSON.stringify(labels));
+		}
+	}
+	for (const svg of completionAndSparkSVGs) {
+		if (svg.getAttribute('role') !== 'img') {
+			problems.push('completion/sparkline SVG missing role="img": ' + (svg.getAttribute('aria-label') || svg.className.baseVal));
+		}
+	}
+	for (const svg of svgs) {
+		const role = svg.getAttribute('role');
+		if (role !== 'img' && role !== 'group') {
+			problems.push('SVG chart missing role="img" or role="group": ' + (svg.getAttribute('aria-label') || svg.className.baseVal));
+		}
+		const lbl = svg.getAttribute('aria-label');
+		if (!lbl || !lbl.trim()) {
+			problems.push('SVG chart missing non-empty aria-label');
+		}
+	}
+	const scrollWraps = Array.from(document.querySelectorAll('.table-scroll'));
+	if (scrollWraps.length < 2) {
+		problems.push('expected multiple scrollable tables on populated /plans, got ' + scrollWraps.length);
+	}
+	for (const wrap of scrollWraps) {
+		if (wrap.getAttribute('tabindex') !== '0' || wrap.getAttribute('role') !== 'region') {
+			problems.push('scrollable table wrapper missing tabindex="0" role="region"');
+		}
+	}
+	// Re-check document horizontal overflow after expanding all completion disclosures.
+	const root = document.documentElement;
+	if (root.scrollWidth > root.clientWidth + 1) {
+		problems.push('expanded /plans overflows horizontally by ' + (root.scrollWidth - root.clientWidth) + 'px');
+	}
+	return JSON.stringify(problems);
+})()`
+
+func startPopulatedPlansServer(t *testing.T) string {
+	t.Helper()
+	store, err := database.Open(filepath.Join(t.TempDir(), "plans-populated.db"), smokeCatalog())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+
+	if _, err := store.UpsertSubscription(ctx, database.Subscription{
+		Label:           "Claude Pro",
+		Provider:        "anthropic",
+		AccountLabel:    "acct-smoke-claude-pro",
+		BillingMode:     database.BillingModeSubscription,
+		MonthlyUSD:      20,
+		WeeklyBudgetUSD: 50,
+		BillingDay:      1,
+		StartDate:       now.AddDate(0, -1, -5).Format("2006-01-02"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var events []usage.Event
+	var samples []usage.RateLimitSample
+
+	// Claude Pro events (with tokemon_user_turns + tokemon_tool_calls) and a 5h hit boundary.
+	events = append(events,
+		usage.Event{
+			SchemaVersion:   usage.SchemaVersion,
+			EventID:         "plans-claude-1",
+			Timestamp:       now.Add(-2 * time.Hour),
+			MachineID:       "smoke-laptop",
+			Project:         "smoke-project",
+			Provider:        "anthropic",
+			Model:           "claude-sonnet-4",
+			Tool:            "claude-code",
+			AccountKey:      "acct-smoke-claude-pro",
+			SessionID:       "plans-sess-c1",
+			InputTokens:     usage.Int64(500_000),
+			OutputTokens:    usage.Int64(150_000),
+			CacheReadTokens: usage.Int64(1_500_000),
+			TotalTokens:     usage.Int64(2_150_000),
+			Cost:            usage.Float64(8.0),
+			Currency:        "USD",
+			Metadata:        map[string]any{"tokemon_user_turns": 3, "tokemon_tool_calls": 9},
+			TokenAccuracy:   usage.AccuracyReported,
+			Source:          usage.Source{Adapter: "claude-code", AdapterVersion: "smoke"},
+		},
+		usage.Event{
+			SchemaVersion:   usage.SchemaVersion,
+			EventID:         "plans-claude-2",
+			Timestamp:       now.Add(-8 * 24 * time.Hour),
+			MachineID:       "smoke-laptop",
+			Project:         "smoke-project",
+			Provider:        "anthropic",
+			Model:           "claude-sonnet-4",
+			Tool:            "claude-code",
+			AccountKey:      "acct-smoke-claude-pro",
+			SessionID:       "plans-sess-c2",
+			InputTokens:     usage.Int64(800_000),
+			OutputTokens:    usage.Int64(200_000),
+			CacheReadTokens: usage.Int64(2_000_000),
+			TotalTokens:     usage.Int64(3_000_000),
+			Cost:            usage.Float64(12.0),
+			Currency:        "USD",
+			Metadata:        map[string]any{"tokemon_user_turns": 4, "tokemon_tool_calls": 14},
+			TokenAccuracy:   usage.AccuracyReported,
+			Source:          usage.Source{Adapter: "claude-code", AdapterVersion: "smoke"},
+		},
+	)
+	c5hReset := now.Add(3 * time.Hour).Unix()
+	samples = append(samples, usage.RateLimitSample{
+		SampleID:             usage.DeterministicRateLimitID("smoke-laptop", "claude-transcript", "anthropic", "acct-smoke-claude-pro", "claude-code", now.Add(-90*time.Minute).Format(time.RFC3339Nano), "c1"),
+		ObservedAt:           now.Add(-90 * time.Minute),
+		MachineID:            "smoke-laptop",
+		Provider:             "anthropic",
+		AccountKey:           "acct-smoke-claude-pro",
+		Tool:                 "claude-code",
+		LimitID:              "claude",
+		PrimaryWindowMinutes: 300,
+		PrimaryResetsAt:      &c5hReset,
+		IsHit:                true,
+		HitWindow:            "5h",
+		Source:               "claude-transcript",
+	})
+
+	// Untracked continuous OpenAI/Codex account with 4 completed 7d cycles (30%, 75%, 100%, 60%) + active current cycle (25%).
+	completedWeekly := []struct {
+		daysAgoReset int
+		pct          float64
+	}{
+		{daysAgoReset: 22, pct: 30.0},
+		{daysAgoReset: 15, pct: 75.0},
+		{daysAgoReset: 8, pct: 100.0},
+		{daysAgoReset: 1, pct: 60.0},
+	}
+	for i, cw := range completedWeekly {
+		resetAt := now.Add(-time.Duration(cw.daysAgoReset) * 24 * time.Hour)
+		startAt := resetAt.Add(-7 * 24 * time.Hour)
+		resUnix := resetAt.Unix()
+		pStart := 5.0
+		pEnd := cw.pct
+		samples = append(samples,
+			usage.RateLimitSample{
+				SampleID:               usage.DeterministicRateLimitID("smoke-desktop", "codex-rollout", "openai", "acct-smoke-codex", "codex", startAt.Add(24*time.Hour).Format(time.RFC3339Nano), fmt.Sprintf("w%d-a", i)),
+				ObservedAt:             startAt.Add(24 * time.Hour),
+				MachineID:              "smoke-desktop",
+				Provider:               "openai",
+				AccountKey:             "acct-smoke-codex",
+				Tool:                   "codex",
+				Model:                  "gpt-5",
+				LimitID:                "codex",
+				PlanType:               "pro",
+				SecondaryWindowMinutes: 10080,
+				SecondaryUsedPercent:   &pStart,
+				SecondaryResetsAt:      &resUnix,
+				Source:                 "codex-rollout",
+			},
+			usage.RateLimitSample{
+				SampleID:               usage.DeterministicRateLimitID("smoke-desktop", "codex-rollout", "openai", "acct-smoke-codex", "codex", resetAt.Add(-24*time.Hour).Format(time.RFC3339Nano), fmt.Sprintf("w%d-b", i)),
+				ObservedAt:             resetAt.Add(-24 * time.Hour),
+				MachineID:              "smoke-desktop",
+				Provider:               "openai",
+				AccountKey:             "acct-smoke-codex",
+				Tool:                   "codex",
+				Model:                  "gpt-5",
+				LimitID:                "codex",
+				PlanType:               "pro",
+				SecondaryWindowMinutes: 10080,
+				SecondaryUsedPercent:   &pEnd,
+				SecondaryResetsAt:      &resUnix,
+				Source:                 "codex-rollout",
+			},
+		)
+		events = append(events, usage.Event{
+			SchemaVersion:   usage.SchemaVersion,
+			EventID:         fmt.Sprintf("plans-codex-w%d", i),
+			Timestamp:       startAt.Add(36 * time.Hour),
+			MachineID:       "smoke-desktop",
+			Project:         "smoke-project",
+			Provider:        "openai",
+			Model:           "gpt-5",
+			Tool:            "codex",
+			AccountKey:      "acct-smoke-codex",
+			SessionID:       fmt.Sprintf("plans-sess-o%d", i),
+			InputTokens:     usage.Int64(int64(cw.pct) * 120_000),
+			OutputTokens:    usage.Int64(int64(cw.pct) * 20_000),
+			CacheReadTokens: usage.Int64(int64(cw.pct) * 300_000),
+			TotalTokens:     usage.Int64(int64(cw.pct) * 440_000),
+			Cost:            usage.Float64(cw.pct),
+			Currency:        "USD",
+			Metadata:        map[string]any{"tokemon_user_turns": 2, "tokemon_tool_calls": 8},
+			TokenAccuracy:   usage.AccuracyReported,
+			Source:          usage.Source{Adapter: "codex", AdapterVersion: "smoke"},
+		})
+	}
+
+	// Active current 7d cycle (started 1d ago, resets in 6d) + multiple 5h windows in trailing 24h.
+	cur7dReset := now.Add(6 * 24 * time.Hour).Unix()
+	sCur7d := 25.0
+	w5aReset := now.Add(-9 * time.Hour).Unix()
+	w5bReset := now.Add(-3 * time.Hour).Unix()
+	w5cReset := now.Add(3 * time.Hour).Unix()
+	p0, p40, p100, p65 := 0.0, 40.0, 100.0, 65.0
+
+	samples = append(samples,
+		// 5h window A (completed at 40%)
+		usage.RateLimitSample{
+			SampleID:   usage.DeterministicRateLimitID("smoke-desktop", "codex-rollout", "openai", "acct-smoke-codex", "codex", now.Add(-13*time.Hour).Format(time.RFC3339Nano), "5ha-1"),
+			ObservedAt: now.Add(-13 * time.Hour),
+			MachineID:  "smoke-desktop", Provider: "openai", AccountKey: "acct-smoke-codex", Tool: "codex", Model: "gpt-5", LimitID: "codex", PlanType: "pro",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p0, PrimaryResetsAt: &w5aReset,
+			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &sCur7d, SecondaryResetsAt: &cur7dReset,
+			Source: "codex-rollout",
+		},
+		usage.RateLimitSample{
+			SampleID:   usage.DeterministicRateLimitID("smoke-desktop", "codex-rollout", "openai", "acct-smoke-codex", "codex", now.Add(-10*time.Hour).Format(time.RFC3339Nano), "5ha-2"),
+			ObservedAt: now.Add(-10 * time.Hour),
+			MachineID:  "smoke-desktop", Provider: "openai", AccountKey: "acct-smoke-codex", Tool: "codex", Model: "gpt-5", LimitID: "codex", PlanType: "pro",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p40, PrimaryResetsAt: &w5aReset,
+			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &sCur7d, SecondaryResetsAt: &cur7dReset,
+			Source: "codex-rollout",
+		},
+		// 5h window B (hit 100%)
+		usage.RateLimitSample{
+			SampleID:   usage.DeterministicRateLimitID("smoke-desktop", "codex-rollout", "openai", "acct-smoke-codex", "codex", now.Add(-7*time.Hour).Format(time.RFC3339Nano), "5hb-1"),
+			ObservedAt: now.Add(-7 * time.Hour),
+			MachineID:  "smoke-desktop", Provider: "openai", AccountKey: "acct-smoke-codex", Tool: "codex", Model: "gpt-5", LimitID: "codex", PlanType: "pro",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p0, PrimaryResetsAt: &w5bReset,
+			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &sCur7d, SecondaryResetsAt: &cur7dReset,
+			Source: "codex-rollout",
+		},
+		usage.RateLimitSample{
+			SampleID:   usage.DeterministicRateLimitID("smoke-desktop", "codex-rollout", "openai", "acct-smoke-codex", "codex", now.Add(-5*time.Hour).Format(time.RFC3339Nano), "5hb-2"),
+			ObservedAt: now.Add(-5 * time.Hour),
+			MachineID:  "smoke-desktop", Provider: "openai", AccountKey: "acct-smoke-codex", Tool: "codex", Model: "gpt-5", LimitID: "codex", PlanType: "pro",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p100, PrimaryResetsAt: &w5bReset, IsHit: true, HitWindow: "5h",
+			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &sCur7d, SecondaryResetsAt: &cur7dReset,
+			Source: "codex-rollout",
+		},
+		// 5h window C (active current at 65% with live pace)
+		usage.RateLimitSample{
+			SampleID:   usage.DeterministicRateLimitID("smoke-desktop", "codex-rollout", "openai", "acct-smoke-codex", "codex", now.Add(-90*time.Minute).Format(time.RFC3339Nano), "5hc-1"),
+			ObservedAt: now.Add(-90 * time.Minute),
+			MachineID:  "smoke-desktop", Provider: "openai", AccountKey: "acct-smoke-codex", Tool: "codex", Model: "gpt-5", LimitID: "codex", PlanType: "pro",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p0, PrimaryResetsAt: &w5cReset,
+			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &sCur7d, SecondaryResetsAt: &cur7dReset,
+			Source: "codex-rollout",
+		},
+		usage.RateLimitSample{
+			SampleID:   usage.DeterministicRateLimitID("smoke-desktop", "codex-rollout", "openai", "acct-smoke-codex", "codex", now.Add(-10*time.Minute).Format(time.RFC3339Nano), "5hc-2"),
+			ObservedAt: now.Add(-10 * time.Minute),
+			MachineID:  "smoke-desktop", Provider: "openai", AccountKey: "acct-smoke-codex", Tool: "codex", Model: "gpt-5", LimitID: "codex", PlanType: "pro",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p65, PrimaryResetsAt: &w5cReset,
+			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &sCur7d, SecondaryResetsAt: &cur7dReset,
+			Source: "codex-rollout",
+		},
+	)
+
+	events = append(events,
+		usage.Event{
+			SchemaVersion: usage.SchemaVersion, EventID: "plans-codex-5ha",
+			Timestamp: now.Add(-11 * time.Hour), MachineID: "smoke-desktop", Project: "smoke-project",
+			Provider: "openai", Model: "gpt-5", Tool: "codex", AccountKey: "acct-smoke-codex", SessionID: "plans-sess-o5a",
+			InputTokens: usage.Int64(1_200_000), OutputTokens: usage.Int64(200_000), CacheReadTokens: usage.Int64(2_600_000), TotalTokens: usage.Int64(4_000_000),
+			Cost: usage.Float64(8.0), Currency: "USD",
+			Metadata: map[string]any{"tokemon_user_turns": 2, "tokemon_tool_calls": 6}, TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "smoke"},
+		},
+		usage.Event{
+			SchemaVersion: usage.SchemaVersion, EventID: "plans-codex-5hb",
+			Timestamp: now.Add(-6 * time.Hour), MachineID: "smoke-desktop", Project: "smoke-project",
+			Provider: "openai", Model: "gpt-5", Tool: "codex", AccountKey: "acct-smoke-codex", SessionID: "plans-sess-o5b",
+			InputTokens: usage.Int64(3_000_000), OutputTokens: usage.Int64(500_000), CacheReadTokens: usage.Int64(6_500_000), TotalTokens: usage.Int64(10_000_000),
+			Cost: usage.Float64(20.0), Currency: "USD",
+			Metadata: map[string]any{"tokemon_user_turns": 3, "tokemon_tool_calls": 18}, TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "smoke"},
+		},
+		usage.Event{
+			SchemaVersion: usage.SchemaVersion, EventID: "plans-codex-5hc",
+			Timestamp: now.Add(-45 * time.Minute), MachineID: "smoke-desktop", Project: "smoke-project",
+			Provider: "openai", Model: "gpt-5", Tool: "codex", AccountKey: "acct-smoke-codex", SessionID: "plans-sess-o5c",
+			InputTokens: usage.Int64(2_000_000), OutputTokens: usage.Int64(300_000), CacheReadTokens: usage.Int64(4_200_000), TotalTokens: usage.Int64(6_500_000),
+			Cost: usage.Float64(13.0), Currency: "USD",
+			Metadata: map[string]any{"tokemon_user_turns": 2, "tokemon_tool_calls": 10}, TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "smoke"},
+		},
+	)
+
+	if _, err := store.Ingest(ctx, events); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.IngestRateLimits(ctx, samples); err != nil {
+		t.Fatal(err)
+	}
+	return serveStore(t, store, true)
 }
