@@ -63,6 +63,7 @@ html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
   white-space: nowrap;
 }
 .mono { font-family: "JetBrains Mono", monospace; font-weight: 500; font-variant-numeric: tabular-nums; }
+.num { font-family: "Fredoka", sans-serif; font-weight: 700; font-size: 0.96em; letter-spacing: -0.02em; }
 .sg { color: var(--sage); }
 .am { color: var(--amber); }
 .er { color: var(--err); }
@@ -268,14 +269,14 @@ img { display: block; user-select: none; }
   color: var(--err);
 }
 .stamp-blocked {
-  padding: 14px 40px;
+  padding: 14px 32px;
   background: var(--bg-deep);
-  border: 10px solid var(--err);
+  border: 8px solid var(--err);
   border-radius: 10px;
-  box-shadow: 0 12px 0 var(--shadow);
+  box-shadow: 0 10px 0 var(--shadow);
   font-family: "Pixelify Sans", sans-serif;
   font-weight: 700;
-  font-size: 92px;
+  font-size: 68px;
   line-height: 1;
   color: var(--err);
   letter-spacing: 0.01em;
@@ -751,8 +752,8 @@ crtLine.id = "crt-line";
   put(kick, { x: 114, y: 268 });
 
   const BEATS = [
-    { a: 0.00, b: 1.00, size: 142, html: "5 agents." },
-    { a: 1.00, b: 2.00, size: 132, html: "3 machines." },
+    { a: 0.00, b: 1.00, size: 142, html: '<span class="num">5</span> agents.' },
+    { a: 1.00, b: 2.00, size: 132, html: '<span class="num">3</span> machines.' },
     { a: 2.00, b: 3.25, size: 106, html: "where did the<br>tokens go?" },
     { a: 3.25, b: 4.50, size: 106, html: "what&rsquo;s left<br>on the plan?" },
     { a: 4.50, b: 6.00, size: 124, html: 'hit the <span class="er">wall.</span>' },
@@ -941,6 +942,9 @@ crtLine.id = "crt-line";
       logPre.textContent = ag.lines.join("\n");
     }
 
+    // Hide raw log lines under the red 429 wall alert so zero characters peek behind it
+    logPre.style.opacity = hitWall ? "0" : "1";
+
     // Flickering unknown counters
     const flick = Math.floor(t * 10) % 3;
     const unk = ["???", "???,???", "---"][flick];
@@ -1004,7 +1008,7 @@ crtLine.id = "crt-line";
   const sc = scene(8.0, 12.0, "dots");
   const root = sc.root;
 
-  const h1 = el("div", "abs hero", root, '8 adapters. <span class="sg">one hub.</span>');
+  const h1 = el("div", "abs hero", root, '<span class="num">8</span> adapters. <span class="sg">one hub.</span>');
   h1.style.fontSize = "112px";
   h1.style.transformOrigin = "0% 50%";
   const h2 = el("div", "abs hero", root, 'every machine, <span class="am">one SQLite file.</span>');
@@ -1033,10 +1037,10 @@ crtLine.id = "crt-line";
 
   // Right topology: 4 machine cards + crisp orthogonal tracks + animated sage square packets + SQLite hub
   const MACHINES = [
-    { name: "macbook-air", srcs: "claude-code · codex", x: 1020, y: 245, t: 9.50, stat: "arm64 · macOS" },
-    { name: "studio-hub", srcs: "antigravity · zcode", x: 1430, y: 245, t: 9.85, stat: "arm64 · macOS" },
-    { name: "linux-box", srcs: "opencode · copilot-cli", x: 1020, y: 427, t: 10.20, stat: "amd64 · Linux" },
-    { name: "pi-node", srcs: "openclaw · hermes-agent", x: 1430, y: 427, t: 10.55, stat: "arm64 · Linux" },
+    { name: "macbook-air", srcs: "claude-code · codex", x: 1020, y: 245, t: 9.35, stat: "arm64 · macOS" },
+    { name: "studio-hub", srcs: "antigravity · zcode", x: 1430, y: 245, t: 9.60, stat: "arm64 · macOS" },
+    { name: "linux-box", srcs: "opencode · copilot-cli", x: 1020, y: 427, t: 9.85, stat: "amd64 · Linux" },
+    { name: "pi-node", srcs: "openclaw · hermes-agent", x: 1430, y: 427, t: 10.10, stat: "arm64 · Linux" },
   ];
 
   // Static orthogonal connector tracks SVG (x: 1020..1810, y: 245..725)
@@ -1048,13 +1052,13 @@ crtLine.id = "crt-line";
     `</svg>`;
   put(tracks, { x: 1020, y: 245 });
 
-  // Animated sage square packets along 4 clean paths into the hub
+  // Animated sage square packets along 4 clean paths into the hub (final arrival at 11.40s -> 0.6s clean hold)
   const PACKET_PATHS = [
-    { t0: 10.00, dur: 0.65, pts: [[1210, 403], [1210, 415], [1415, 415], [1415, 725]] },
-    { t0: 10.35, dur: 0.65, pts: [[1620, 403], [1620, 415], [1415, 415], [1415, 725]] },
-    { t0: 10.70, dur: 0.55, pts: [[1210, 585], [1210, 660], [1385, 660], [1385, 725]] },
-    { t0: 11.05, dur: 0.55, pts: [[1620, 585], [1620, 660], [1445, 660], [1445, 725]] },
-    { t0: 11.35, dur: 0.55, pts: [[1210, 585], [1210, 660], [1385, 660], [1385, 725]] },
+    { t0: 9.75, dur: 0.45, pts: [[1210, 403], [1210, 415], [1415, 415], [1415, 725]] },
+    { t0: 10.05, dur: 0.45, pts: [[1620, 403], [1620, 415], [1415, 415], [1415, 725]] },
+    { t0: 10.35, dur: 0.40, pts: [[1210, 585], [1210, 660], [1385, 660], [1385, 725]] },
+    { t0: 10.65, dur: 0.40, pts: [[1620, 585], [1620, 660], [1445, 660], [1445, 725]] },
+    { t0: 11.00, dur: 0.40, pts: [[1210, 585], [1210, 660], [1385, 660], [1385, 725]] },
   ];
   const pktEls = PACKET_PATHS.map(() => {
     const p = el("div", "abs", root);
@@ -1153,7 +1157,7 @@ crtLine.id = "crt-line";
 
     const hu = spring(t - 9.20, 0.55, 20);
     put(hub, { x: 1020, y: 725 + (1 - hu) * 30, o: t < 9.20 ? 0 : clamp((t - 9.20) * 25) });
-    tracks.style.opacity = t < 9.50 ? "0" : clamp((t - 9.50) * 4).toFixed(3);
+    tracks.style.opacity = t < 9.35 ? "0" : clamp((t - 9.35) * 4).toFixed(3);
 
     MACHINES.forEach((M, i) => {
       const pu = spring(t - M.t, 0.48, 22);
@@ -1292,10 +1296,10 @@ crtLine.id = "crt-line";
     let iHtml = "";
     if (t >= 12.20) {
       const c = typed(INSPECT_CMD, t, 12.25, 12.90);
-      iHtml = `<span class="sg">$</span> ${esc(c)}${t < 12.95 ? '<span class="cur"></span>' : ""}`;
+      iHtml = `<div><span class="sg">$</span> ${esc(c)}${t < 12.95 ? '<span class="cur"></span>' : ""}</div>`;
     }
     if (refused) {
-      iHtml += `\n\n<span class="er" style="font-weight:700">${esc(REAL_ERR)}</span>`;
+      iHtml += `<div class="er" style="margin-top:14px;font-weight:700">${esc(REAL_ERR)}</div>`;
     }
     if (iHtml !== lastInspectHTML) {
       inspectOut.innerHTML = iHtml;
@@ -1305,10 +1309,10 @@ crtLine.id = "crt-line";
     if (t >= 13.30) {
       const su = spring(t - 13.30, 0.45, 24);
       put(stamp, {
-        x: 280 + sx,
-        y: 495 + sy,
-        s: 1.55 - 0.55 * su,
-        r: -7,
+        x: 515 + sx,
+        y: 748 + sy,
+        s: 1.45 - 0.45 * su,
+        r: -6,
         o: clamp((t - 13.30) * 35) * dimLeft,
       });
     } else {
@@ -1349,7 +1353,7 @@ crtLine.id = "crt-line";
   h1.style.fontSize = "112px"; h1.style.transformOrigin = "0% 50%";
   const h2 = el("div", "abs hero", root, 'watch it <span class="sg">evolve.</span>');
   h2.style.fontSize = "112px"; h2.style.transformOrigin = "0% 50%";
-  const h3 = el("div", "abs hero", root, '19 forms. <span class="am">15 sealed.</span>');
+  const h3 = el("div", "abs hero", root, '<span class="num">19</span> forms. <span class="am"><span class="num">15</span> sealed.</span>');
   h3.style.fontSize = "108px"; h3.style.transformOrigin = "0% 50%";
 
   // ---------- Phase E1 (17.50 - 21.00): Live Split-Flap Evolution Stage ----------
@@ -1435,12 +1439,12 @@ crtLine.id = "crt-line";
 
   const LADDER_COLS = [
     { kind: "pub", stage: "00", name: "Egg", at: "0", blurb: "Waiting for its first token.", img: "/site/public/tokemon/stage-00.webp", cls: "", t0: 21.00 },
-    { kind: "vault", range: "01–07 SEALED", th: "10 → 10M", sils: [["01", "10"], ["04", "10K"], ["07", "10M"]], t0: 21.12 },
-    { kind: "pub", stage: "08", name: "Context Dragon", at: "100M", blurb: "Ten to the eighth tokens in.", img: "/site/public/tokemon/stage-08.webp", cls: "hl-sg", tag: "UNLOCKED", t0: 21.25 },
-    { kind: "vault", range: "09–12 SEALED", th: "1B → 10B", sils: [["09", "1B"], ["11", "5B"]], t0: 21.38 },
-    { kind: "pub", stage: "13", name: "Inference Leviathan", at: "20B", blurb: "Deep in the 1–2–5 checkpoints.", img: "/site/public/tokemon/stage-13.webp", cls: "", t0: 21.50 },
-    { kind: "vault", range: "14–17 SEALED", th: "50B → 500B", sils: [["14", "50B"], ["17", "500B"]], t0: 21.62 },
-    { kind: "pub", stage: "18", name: "The Singularity", at: "1T", blurb: "The final form. One trillion tokens.", img: "/site/public/tokemon/stage-18.webp", cls: "hl-am", tag: "FINAL FORM", t0: 21.75 },
+    { kind: "vault", range: "01–07 SEALED", th: "10 → 10M", sils: [["01", "10"], ["04", "10K"], ["07", "10M"]], t0: 21.09 },
+    { kind: "pub", stage: "08", name: "Context Dragon", at: "100M", blurb: "Ten to the eighth tokens in.", img: "/site/public/tokemon/stage-08.webp", cls: "hl-sg", tag: "UNLOCKED", t0: 21.18 },
+    { kind: "vault", range: "09–12 SEALED", th: "1B → 10B", sils: [["09", "1B"], ["11", "5B"]], t0: 21.27 },
+    { kind: "pub", stage: "13", name: "Inference Leviathan", at: "20B", blurb: "Deep in the 1–2–5 checkpoints.", img: "/site/public/tokemon/stage-13.webp", cls: "", t0: 21.36 },
+    { kind: "vault", range: "14–17 SEALED", th: "50B → 500B", sils: [["14", "50B"], ["17", "500B"]], t0: 21.45 },
+    { kind: "pub", stage: "18", name: "The Singularity", at: "1T", blurb: "The final form. One trillion tokens.", img: "/site/public/tokemon/stage-18.webp", cls: "hl-am", tag: "FINAL FORM", t0: 21.54 },
   ];
 
   const colEls = LADDER_COLS.map((C) => {
@@ -1475,24 +1479,18 @@ crtLine.id = "crt-line";
   });
 
   const archiveNote = el("div", "abs", e2,
-    `<span style="padding:5px 12px;border:2px solid var(--line-b);border-radius:5px;color:var(--sage);margin-right:16px">4 / 19 PUBLIC</span>` +
-    `FIFTEEN FORMS STAY SEALED UNTIL YOU REACH THEM`
+    `<span style="display:inline-block;padding:6px 14px;background:var(--surface);border:2px solid var(--line-b);border-radius:5px;color:var(--sage);margin-right:18px">4 / 19 PUBLIC</span>` +
+    `<span style="color:var(--cream)">FIFTEEN FORMS STAY SEALED UNTIL YOU REACH THEM</span>`
   );
-  archiveNote.style.cssText = "font-family:Silkscreen;font-size:18px;letter-spacing:0.1em;color:var(--muted);";
-  put(archiveNote, { x: 80, y: 978 });
+  archiveNote.style.cssText = "font-family:Silkscreen;font-size:19px;letter-spacing:0.1em;color:var(--cream);display:flex;align-items:center;";
+  put(archiveNote, { x: 80, y: 974 });
 
-  // Shot E SFX: rapid mechanical split-flap ticks 17.65..18.95, evolve + slam at 19.00, ladder cards 21.0..21.75
+  // Shot E SFX: rapid mechanical split-flap ticks 17.65..18.95, evolve + slam at 19.00, ladder cards 21.00..21.54
   const FLAP_TIMES = [17.65, 17.77, 17.88, 17.99, 18.09, 18.19, 18.28, 18.37, 18.46, 18.54, 18.62, 18.70, 18.78, 18.86, 18.93];
   FLAP_TIMES.forEach((ft, i) => sfx(ft, "flap", { n: i }));
   sfx(19.00, "evolve", {});
   sfx(19.00, "slam", { g: -2 });
-  sfx(21.00, "card", { n: 0 });
-  sfx(21.12, "pop", { n: 0 });
-  sfx(21.25, "card", { n: 1 });
-  sfx(21.38, "pop", { n: 1 });
-  sfx(21.50, "card", { n: 2 });
-  sfx(21.62, "pop", { n: 2 });
-  sfx(21.75, "card", { n: 3 });
+  LADDER_COLS.forEach((C, i) => sfx(C.t0, C.kind === "pub" ? "card" : "pop", { n: Math.floor(i / 2) }));
 
   let lastOdoStr = "";
   sc.render = (t) => {
@@ -1587,11 +1585,11 @@ crtLine.id = "crt-line";
       }
     } else {
       colEls.forEach((C) => {
-        const u = spring(t - C.t0, 0.5, 22);
-        C.el.style.transform = `translateY(${((1 - u) * 32).toFixed(2)}px) scale(${(0.92 + 0.08 * u).toFixed(4)})`;
-        C.el.style.opacity = t < C.t0 ? "0" : clamp((t - C.t0) * 30).toFixed(3);
+        const u = spring(t - C.t0, 0.58, 26);
+        C.el.style.transform = `translateY(${((1 - u) * 28).toFixed(2)}px) scale(${(0.93 + 0.07 * u).toFixed(4)})`;
+        C.el.style.opacity = t < C.t0 ? "0" : clamp((t - C.t0) * 35).toFixed(3);
       });
-      archiveNote.style.opacity = clamp((t - 21.85) * 4).toFixed(3);
+      archiveNote.style.opacity = E.quintOut(prog(t, 21.25, 21.50)).toFixed(3);
     }
   };
 }
@@ -1617,7 +1615,7 @@ crtLine.id = "crt-line";
     { k: "CACHE HIT", v: "91.7%", cls: "sg", icon: "/web/static/tokemon/icons/cache-hit.png", t0: 23.10 },
     { k: "5H QUOTA", v: "42%", cls: "sg", icon: "/web/static/tokemon/icons/threads.png", t0: 23.30 },
     { k: "7D QUOTA", v: "68%", cls: "am", icon: "/web/static/tokemon/icons/active-days.png", t0: 23.50 },
-    { k: "COST / TASK", v: "$0.04", cls: "am", icon: "/web/static/tokemon/icons/api-cost.png", t0: 23.70 },
+    { k: "EFF. / TASK", v: "$0.16", cls: "am", icon: "/web/static/tokemon/icons/api-cost.png", t0: 23.70 },
   ];
   const kpiEls = KPIS.map((K) => {
     const c = el("div", "kpi-card", kpiRow);
@@ -1712,16 +1710,16 @@ crtLine.id = "crt-line";
     })
   );
 
-  // Row 3: Work Value / Model Economics strip (enters 25.10)
+  // Row 3: Work Value / Model Economics strip (enters 25.10; 1 wk Claude Max $23.08/wk @ 91.7% cache hit)
   const econ = el("div", "econ-strip", frame,
     `<div style="font-family:Silkscreen;font-size:15px;letter-spacing:0.12em;color:var(--amber);padding:8px 14px;border:2px solid var(--amber);border-radius:6px;background:var(--bg-deep)">WORK VALUE</div>` +
     `<div class="econ-item"><div class="econ-v">142</div><div class="econ-k">TASKS</div></div>` +
     `<div class="econ-div"></div>` +
     `<div class="econ-item"><div class="econ-v">38.1M</div><div class="econ-k">TOKENS</div></div>` +
     `<div class="econ-div"></div>` +
-    `<div class="econ-item"><div class="econ-v">$5.68</div><div class="econ-k">API EQ.</div></div>` +
+    `<div class="econ-item"><div class="econ-v">$110.80</div><div class="econ-k">API EQ.</div></div>` +
     `<div class="econ-div"></div>` +
-    `<div class="econ-item"><div class="econ-v am">$0.04</div><div class="econ-k">PER TASK</div></div>` +
+    `<div class="econ-item"><div class="econ-v am">$0.16</div><div class="econ-k">EFF. / TASK</div></div>` +
     `<div class="econ-div"></div>` +
     `<div class="econ-item"><div class="econ-v sg">4.8x</div><div class="econ-k">PLAN MULTIPLIER</div></div>`
   );
@@ -1772,9 +1770,9 @@ crtLine.id = "crt-line";
     econ.style.transform = `translateY(${((1 - eu) * 26).toFixed(2)}px)`;
     econ.style.opacity = t < 25.10 ? "0" : clamp((t - 25.10) * 30).toFixed(3);
 
-    // Hard CRT power-cut collapse (27.00 - 27.25, 15 frames)
+    // Hard CRT power-cut collapse (27.00 - 27.14s collapse, 27.14 - 27.25s crisp solid #0b0c0a blackout)
     if (t >= 27.00) {
-      const cu = prog(t, 27.00, 27.25);
+      const cu = prog(t, 27.00, 27.14);
       crtMask.style.display = "block";
       if (cu < 0.50) {
         const sy = lerp(1.0, 0.014, E.expoIn(cu / 0.50));
@@ -1782,8 +1780,8 @@ crtLine.id = "crt-line";
         crtMask.style.background = "transparent";
         crtLine.style.opacity = (cu / 0.50).toFixed(3);
         crtLine.style.transform = "scale(1, 1)";
-      } else if (cu < 0.85) {
-        const sx = lerp(1.0, 0.008, E.expoOut((cu - 0.50) / 0.35));
+      } else if (cu < 1.00) {
+        const sx = lerp(1.0, 0.008, E.expoOut((cu - 0.50) / 0.50));
         root.style.transform = "scale(0, 0)";
         crtMask.style.background = "var(--bg-deep)";
         crtLine.style.opacity = "1";
@@ -1838,7 +1836,7 @@ crtLine.id = "crt-line";
     { t: 28.52, html: '<span class="mu">Lifetime:</span> <span style="font-weight:700">412,906,318</span> <span class="mu">(412.9M)</span>' },
     { t: 28.60, html: '<span class="mu">Today:   </span> 4,820,410 <span class="mu">(4.8M, 19 events)</span>' },
     { t: 28.68, html: '<span class="mu">Week:    </span> 38,140,900 <span class="mu">(38.1M, 142 events)</span>' },
-    { t: 28.76, html: '<span class="mu">Data:    </span> <span class="sg" style="font-weight:700">fresh</span> <span class="mu">· 12s ago</span>' },
+    { t: 28.76, html: '<span class="mu">Data:    </span> <span class="sg" style="font-weight:700">Fresh</span> <span class="mu">· 12.0s ago</span>' },
     { t: 28.84, html: '<span class="mu">Machines:</span> <span class="sg" style="font-weight:700">4 connected</span>, 0 stale, 0 offline' },
   ];
 
@@ -1895,23 +1893,41 @@ crtLine.id = "crt-line";
   const sc = scene(30.0, TOTAL + 1.0, "cream");
   const root = sc.root;
 
-  const logo = img("/site/public/tokemon/token-dex.png", "abs pix", root, 240, 240);
-  const dragon = img("/site/public/tokemon/stage-08.webp", "abs pix", root, 250, 250);
+  const logo = img("/site/public/tokemon/token-dex.png", "abs pix", root, 230, 230);
+
+  // Right-side balanced dark flat specimen frame (x: 1350..1740, y: 175..840 — 100% safe for 1280x640 crop)
+  const specCard = el("div", "abs", root);
+  specCard.style.cssText =
+    "width:390px;height:665px;background:var(--bg);border:4px solid var(--bg);border-radius:14px;" +
+    "box-shadow:0 12px 0 #cfc8b8;padding:22px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;";
+  el("div", "", specCard,
+    `<span class="sg">TOKEDEX</span><span class="am">100M TOK</span>`
+  ).style.cssText = "width:100%;display:flex;justify-content:space-between;align-items:center;font-family:Silkscreen;font-size:15px;letter-spacing:0.1em;";
+  const specBay = el("div", "", specCard);
+  specBay.style.cssText = "width:100%;height:400px;background:var(--surface);border:2px solid var(--line-b);border-radius:10px;display:flex;align-items:center;justify-content:center;padding:12px;";
+  img("/site/public/tokemon/stage-08.webp", "pix", specBay, 304, 304);
+  const specFoot = el("div", "", specCard);
+  specFoot.style.cssText = "width:100%;display:flex;flex-direction:column;align-items:center;gap:12px;";
+  el("div", "", specFoot, "Context Dragon").style.cssText = 'font:700 38px/1 "Pixelify Sans",sans-serif;color:var(--cream);';
+  el("div", "", specFoot, "FORM 08 · CONTEXT DRAGON").style.cssText =
+    "padding:7px 14px;background:var(--surface);border:2px solid var(--line-b);border-radius:6px;" +
+    "font-family:Silkscreen;font-size:13px;letter-spacing:0.08em;color:var(--sage);white-space:nowrap;";
 
   const word = el("div", "abs", root, "TOKEMON");
-  word.style.cssText = 'font:700 190px/1 "Pixelify Sans",sans-serif;letter-spacing:-0.01em;color:var(--bg);text-shadow:0 9px 0 #d4cdbe;white-space:nowrap;';
+  word.style.cssText = 'font:700 186px/1 "Pixelify Sans",sans-serif;letter-spacing:-0.01em;color:var(--bg);text-shadow:0 9px 0 #d4cdbe;white-space:nowrap;';
 
   const tag = el("div", "abs", root, 'your coding tokens are <span style="color:var(--saged);font-weight:700">evolving</span>.');
   tag.style.cssText = 'font:500 48px/1.2 "Fredoka",sans-serif;color:var(--mutec);white-space:nowrap;';
 
   const pill = el("div", "abs cmd-pill", root, '<span style="color:var(--sage);margin-right:16px">$</span>go run ./cmd/tokemon serve --dev-loopback');
+  pill.style.fontSize = "34px";
 
   const links = el("div", "abs", root,
     `<span style="color:var(--saged)">${esc(SITE)}</span>` +
     `<span style="color:var(--mutec)">  ·  </span>` +
-    `github.com/carteakey/tokemon`
+    `<span style="color:var(--bg)">github.com/carteakey/tokemon</span>`
   );
-  links.style.cssText = 'font:700 46px/1.1 "Pixelify Sans",sans-serif;color:var(--bg);white-space:nowrap;';
+  links.style.cssText = 'font:700 38px/1.15 "JetBrains Mono",monospace;letter-spacing:-0.02em;color:var(--bg);white-space:nowrap;';
 
   sfx(30.00, "slam", {});
   sfx(30.02, "shimmer", { len: 3.6 });
@@ -1919,22 +1935,22 @@ crtLine.id = "crt-line";
 
   sc.render = (t) => {
     const lu = spring(t - 30.00, 0.5, 22);
-    put(logo, { x: 180, y: 215 + (1 - lu) * 34, s: 0.8 + 0.2 * lu, o: clamp((t - 30.00) * 35) });
+    put(logo, { x: 170, y: 215 + (1 - lu) * 34, s: 0.8 + 0.2 * lu, o: clamp((t - 30.00) * 35) });
 
     const du = spring(t - 30.15, 0.5, 22);
-    put(dragon, { x: 1470, y: 205 + (1 - du) * 34, s: 0.8 + 0.2 * du, o: t < 30.15 ? 0 : clamp((t - 30.15) * 35) });
+    put(specCard, { x: 1350, y: 175 + (1 - du) * 34, s: 0.92 + 0.08 * du, o: t < 30.15 ? 0 : clamp((t - 30.15) * 35) });
 
-    put(word, { x: 470, y: 205, o: t >= 30.05 ? 1 : 0 });
+    put(word, { x: 448, y: 205, o: t >= 30.05 ? 1 : 0 });
     wipe(word, t, 30.05, 0.40);
 
-    put(tag, { x: 476, y: 425, o: t >= 30.30 ? 1 : 0 });
+    put(tag, { x: 454, y: 425, o: t >= 30.30 ? 1 : 0 });
     wipe(tag, t, 30.30, 0.45);
 
     const pu = E.quintOut(prog(t, 30.55, 30.90));
-    put(pill, { x: 180, y: 605 + (1 - pu) * 24, o: pu });
+    put(pill, { x: 170, y: 605 + (1 - pu) * 24, o: pu });
 
     const ku = E.quintOut(prog(t, 30.80, 31.10));
-    put(links, { x: 184, y: 805 + (1 - ku) * 16, o: ku });
+    put(links, { x: 174, y: 795 + (1 - ku) * 16, o: ku });
   };
 }
 

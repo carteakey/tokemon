@@ -4,7 +4,7 @@ apply the 27.0-28.0s tape-stop blackout and 30.0s final chord reverb tail, synth
 SFX types from build/sfx.json, sidechain-duck hero SFX, and master to -14.0 LUFS.
 
 usage:
-  python3 tools/mix.py [--music music/eleven-tokemon.flac] [--trim 2.0] [--sfx build/sfx.json]
+  python3 tools/mix.py [--music music/eleven-tokemon.flac] [--trim SEC] [--sfx build/sfx.json]
                        [--out build/mix.wav] [--stems] [--procedural]
 """
 import argparse
@@ -642,7 +642,7 @@ def load_music(path, use_procedural, default_music):
             print(f"score   {path} not found -> synthesizing procedural 120 BPM bed")
         else:
             print("score   synthesizing procedural 120 BPM bed")
-        return synthesize_procedural_bed()
+        return synthesize_procedural_bed(), True
     music, sr = sf.read(path, always_2d=True)
     if music.shape[1] == 1:
         music = np.repeat(music, 2, axis=1)
@@ -651,7 +651,16 @@ def load_music(path, use_procedural, default_music):
     if sr != SR:
         g = math.gcd(SR, sr)
         music = resample_poly(music, SR // g, sr // g, axis=0)
-    return music.astype(np.float64)
+    return music.astype(np.float64), False
+
+
+def resolve_trim(is_procedural, trim_arg, music_path):
+    """Never trim the built-in procedural bed; default to 2.0 s for eleven-tokemon.flac."""
+    if is_procedural:
+        return 0.0
+    if trim_arg is not None:
+        return float(trim_arg)
+    return 2.0 if os.path.basename(music_path) == "eleven-tokemon.flac" else 0.0
 
 
 def main():
@@ -661,22 +670,30 @@ def main():
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--music", default=default_music)
-    ap.add_argument("--trim", type=float, default=2.0, help="seconds to trim from music start before beat alignment")
+    ap.add_argument(
+        "--trim",
+        type=float,
+        default=None,
+        help="seconds to trim from external music start before beat alignment (default 2.0 for eleven-tokemon.flac; ignored for --procedural)",
+    )
     ap.add_argument("--sfx", default=default_sfx)
     ap.add_argument("--out", default=default_out)
     ap.add_argument("--stems", action="store_true")
     ap.add_argument("--procedural", action="store_true", help="synthesize built-in 120 BPM electronic bed")
     a = ap.parse_args()
 
-    music = load_music(a.music, a.procedural, default_music)
+    music, is_procedural = load_music(a.music, a.procedural, default_music)
+    trim_s = resolve_trim(is_procedural, a.trim, a.music)
 
-    # Apply manual trim before beat-phase alignment
-    if a.trim > 0:
-        cut = int(round(a.trim * SR))
+    # Apply manual trim before beat-phase alignment (never on procedural bed)
+    if trim_s > 0:
+        cut = int(round(trim_s * SR))
         music = music[cut:] if cut < len(music) else np.zeros((SR, 2))
-    elif a.trim < 0:
-        pad_n = int(round(-a.trim * SR))
+        print(f"score   trimmed {trim_s:+.2f} s from start before beat alignment")
+    elif trim_s < 0:
+        pad_n = int(round(-trim_s * SR))
         music = np.concatenate([np.zeros((pad_n, 2)), music], axis=0)
+        print(f"score   trimmed {trim_s:+.2f} s from start before beat alignment")
 
     # Spectral-flux 120 BPM beat-phase alignment between DROP and FINAL (5 ms hops)
     m = music.mean(1)
