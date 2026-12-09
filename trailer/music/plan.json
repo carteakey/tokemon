@@ -32,32 +32,32 @@
     {
       "at": 0,
       "dur": 6000,
-      "text": "[Intro] {instrumental: A minor, tense ticking hi-hats, busy staccato warm retro-hardware synth arpeggio, slightly cluttered and restless, tight snare roll and rising filter sweep in the last second leading into the drop}"
+      "text": "[Intro] {instrumental: A minor, nervous ticking hi-hats and busy staccato warm hardware synth arpeggio, snare roll and riser in the last second}"
     },
     {
       "at": 6,
       "dur": 8000,
-      "text": "[Drop] {instrumental: bright C major resolution, full groove hits hard on beat 1, bouncy warm plucky synth bass, catchy bright crisp arpeggiated synth lead hook, punchy four-on-the-floor live kick with crisp claps on beats 2 and 4}"
+      "text": "[Drop] {instrumental: bright C major hit on beat 1, bouncy plucky synth bass, catchy bright arpeggiated lead hook, punchy four-on-the-floor kick with claps on 2 and 4}"
     },
     {
       "at": 14,
       "dur": 8000,
-      "text": "[Groove] {instrumental: slightly lighter and sparser C major groove, steady tactile drums and bouncy plucky bass leaving crisp mid-high headroom for mechanical sound effects, subtle sparkling synth plucks building excitement into a bright peak}"
+      "text": "[Groove] {instrumental: lighter sparser C major groove, steady tactile drums and plucky bass with headroom for sound effects, sparkling plucks building to a peak}"
     },
     {
       "at": 22,
       "dur": 6000,
-      "text": "[Lift] {instrumental: rising warm indie-electronic synth chords and bright returning arpeggiated lead hook, full punchy drums and claps on 2 and 4 driving forward with momentum toward a sudden break}"
+      "text": "[Lift] {instrumental: rising warm indie electronic synth chords and bright returning lead hook, punchy drums and claps driving into a sudden break}"
     },
     {
       "at": 28,
       "dur": 4000,
-      "text": "[Break] {instrumental: sudden strip-back to a single warm tactile synth pad holding on beat 1 with airy breathing space, followed by a quick crisp percussive rebuild in the final second}"
+      "text": "[Break] {instrumental: sudden strip-back to a single warm synth pad holding on beat 1, quick percussive rebuild in the last second}"
     },
     {
       "at": 32,
       "dur": 5000,
-      "text": "[Ending] {instrumental: triumphant bright C major final chord hit on beat 1 with warm punch, followed by a sparkly crystalline arpeggio tail ringing cleanly out to complete silence}"
+      "text": "[Ending] {instrumental: triumphant bright C major chord hit on beat 1 with warm punch, sparkly crystalline arpeggio tail ringing out to silence}"
     }
   ]
 }

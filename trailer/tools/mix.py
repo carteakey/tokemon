@@ -4,7 +4,7 @@ apply the 27.0-28.0s tape-stop blackout and 30.0s final chord reverb tail, synth
 SFX types from build/sfx.json, sidechain-duck hero SFX, and master to -14.0 LUFS.
 
 usage:
-  python3 tools/mix.py [--music music/eleven-tokemon.flac] [--trim 0.0] [--sfx build/sfx.json]
+  python3 tools/mix.py [--music music/eleven-tokemon.flac] [--trim 2.0] [--sfx build/sfx.json]
                        [--out build/mix.wav] [--stems] [--procedural]
 """
 import argparse
@@ -661,7 +661,7 @@ def main():
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--music", default=default_music)
-    ap.add_argument("--trim", type=float, default=0.0, help="seconds to trim from music start before beat alignment")
+    ap.add_argument("--trim", type=float, default=2.0, help="seconds to trim from music start before beat alignment")
     ap.add_argument("--sfx", default=default_sfx)
     ap.add_argument("--out", default=default_out)
     ap.add_argument("--stems", action="store_true")
