@@ -140,9 +140,10 @@ type overviewCacheEntry struct {
 	// has not run or failed. Keeping it on the entry means a reader served this
 	// overview is also served exactly the page built from it: the two can never
 	// be stitched from different entries.
-	html       []byte
-	etag       string
-	fromWarmup bool
+	html         []byte
+	etag         string
+	quotaFetched time.Time
+	fromWarmup   bool
 }
 
 // analyticsCacheEntry caches one filter combination's full Analytics result.
@@ -200,12 +201,23 @@ func (s *Server) pageChrome(title, activeNav string, showRefresh bool) PageChrom
 type dashboardPage struct {
 	PageChrome
 	database.Overview
-	ModelAliases   map[string]string
-	MachineAliases map[string]string
-	Machines       []database.MachineInfo
-	Sessions       []database.SessionRecord
-	Freshness      dataFreshness
-	Quotas         []quotaView
+	Analytics         database.Analytics
+	ModelAliases      map[string]string
+	MachineAliases    map[string]string
+	Machines          []database.MachineInfo
+	Sessions          []database.SessionRecord
+	Freshness         dataFreshness
+	Quotas            []quotaView
+	ExportURL         string
+	CSVURL            string
+	PeakPoint         database.AnalyticsPoint
+	AverageThread     int64
+	AxisMax           int64
+	AxisTicks         []analyticsAxisTick
+	AnalyticsInsights []analyticsInsight
+	ActiveFilters     []activeFilterPill
+	ActiveFilterCount int
+	Forensics         *database.InsightsForensics
 }
 
 // dataFreshness describes how recent the newest persisted event is, using the
@@ -3178,6 +3190,7 @@ func (s *Server) ingestRateLimits(w http.ResponseWriter, r *http.Request) {
 	}
 	if result.Accepted > 0 {
 		s.dropInsightsCache()
+		s.invalidateOverviewCache()
 	}
 	writeJSON(w, http.StatusOK, result)
 }
@@ -3894,9 +3907,10 @@ func (s *Server) startOverviewRefreshLocked() {
 
 		var html []byte
 		var etag string
+		var quotaFetched time.Time
 		if err == nil {
 			var buildErr error
-			if html, buildErr = s.renderDashboardHTML(ctx, result); buildErr != nil {
+			if html, quotaFetched, buildErr = s.renderDashboardHTML(ctx, result); buildErr != nil {
 				// Publish the entry without a page: the next reader falls back
 				// to a request-path build instead of serving stale bytes.
 				html = nil
@@ -3912,7 +3926,7 @@ func (s *Server) startOverviewRefreshLocked() {
 		var fetched time.Time
 		if s.overviewGeneration == generation && !clientGone(err) {
 			fetched = time.Now()
-			s.overviewCache = &overviewCacheEntry{result: result, err: err, fetched: fetched, html: html, etag: etag}
+			s.overviewCache = &overviewCacheEntry{result: result, err: err, fetched: fetched, html: html, etag: etag, quotaFetched: quotaFetched}
 		}
 		s.overviewReady = nil
 		s.overviewMu.Unlock()
@@ -4186,6 +4200,10 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
+	if r.URL.RawQuery != "" {
+		s.analyticsPage(w, r)
+		return
+	}
 	started := time.Now()
 	entry := s.cachedOverviewEntry(r.Context())
 	s.metrics.observeDB(started)
@@ -4204,7 +4222,8 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	// session, and alias queries plus the full template render.
 	html := entry.html
 	etag := entry.etag
-	if len(html) == 0 {
+	quotaFetched := s.store.QuotaCacheFetched()
+	if len(html) == 0 || !entry.quotaFetched.Equal(quotaFetched) {
 		var err error
 		html, err = s.buildDashboardHTML(r.Context(), entry.result, entry.fetched)
 		if err != nil {
@@ -4231,7 +4250,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 // from an entry that a refresh has since replaced is served but not cached: the
 // replacement carries its own page.
 func (s *Server) buildDashboardHTML(ctx context.Context, result database.Overview, overviewFetched time.Time) ([]byte, error) {
-	html, err := s.renderDashboardHTML(ctx, result)
+	html, quotaFetched, err := s.renderDashboardHTML(ctx, result)
 	if err != nil {
 		return nil, err
 	}
@@ -4241,39 +4260,77 @@ func (s *Server) buildDashboardHTML(ctx context.Context, result database.Overvie
 	// already replacing it, and the refresh pre-renders the successor anyway.
 	if !overviewFetched.IsZero() {
 		s.overviewMu.Lock()
-		if cached := s.overviewCache; cached != nil && cached.fetched.Equal(overviewFetched) && len(cached.html) == 0 {
+		if cached := s.overviewCache; cached != nil && cached.fetched.Equal(overviewFetched) && (len(cached.html) == 0 || !cached.quotaFetched.Equal(quotaFetched)) {
 			cached.html = html
 			cached.etag = etag
+			cached.quotaFetched = quotaFetched
 		}
 		s.overviewMu.Unlock()
 	}
 	return html, nil
 }
 
+func (s *Server) buildDashboardPage(overview database.Overview, analytics database.Analytics, forensics *database.InsightsForensics, sessions []database.SessionRecord, modelAliases, machineAliases map[string]string, quotas []quotaView) dashboardPage {
+	axisMax := analyticsNiceMax(analytics.MaxTokens)
+	activeFilters := analyticsActiveFilters(analytics.Filter, modelAliases, machineAliases)
+	now := time.Now()
+	return dashboardPage{
+		PageChrome:        s.pageChrome("Tokemon · Overview", "overview", true),
+		Overview:          overview,
+		Analytics:         analytics,
+		ModelAliases:      modelAliases,
+		MachineAliases:    machineAliases,
+		Machines:          overview.Machines,
+		Sessions:          sessions,
+		Freshness:         dataFreshnessFor(overview.NewestEvent, now),
+		Quotas:            quotas,
+		ExportURL:         analyticsExportURL(analytics.Filter, "json"),
+		CSVURL:            analyticsExportURL(analytics.Filter, "csv"),
+		PeakPoint:         analyticsPeakPoint(analytics.Points),
+		AverageThread:     analyticsAverageThread(analytics.Summary),
+		AxisMax:           axisMax,
+		AxisTicks:         analyticsAxisTicks(axisMax),
+		AnalyticsInsights: analyticsInsightsWithTokedex(analytics, now, modelAliases, machineAliases, s.config.EnableTokedex),
+		ActiveFilters:     activeFilters,
+		ActiveFilterCount: len(activeFilters),
+		Forensics:         forensics,
+	}
+}
+
 // renderDashboardHTML assembles the dashboard page from a computed overview. It
 // deliberately does not publish the bytes: the caller owns the entry they
 // belong to, which is what keeps the page and its overview from diverging.
-func (s *Server) renderDashboardHTML(ctx context.Context, result database.Overview) ([]byte, error) {
+func (s *Server) renderDashboardHTML(ctx context.Context, result database.Overview) ([]byte, time.Time, error) {
 	aliases, err := s.store.DisplayAliases(ctx)
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	modelAliases, machineAliases := aliasMaps(aliases)
-	sessions, err := s.store.SessionsWithLimit(ctx, database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: time.Now().UTC()}, "when", "desc", 8)
+	defaultQuery := database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: time.Now().UTC()}
+	sessions, err := s.store.SessionsWithLimit(ctx, defaultQuery, "when", "desc", 5)
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
+	}
+	analyticsResult, err := s.store.Analytics(ctx, defaultQuery)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	var forensics *database.InsightsForensics
+	if ins, err := s.store.Insights(ctx, defaultQuery); err == nil {
+		forensics = ins.Forensics
 	}
 	quotas := quotaViews(s.store.QuotaStatus(ctx, time.Now()))
+	quotaFetched := s.store.QuotaCacheFetched()
 	// The pre-rendered page is served to every authenticated user, so the
 	// logout affordance keys on the password account being configured, not
 	// on the per-request auth method. POST /logout is a no-op redirect for
 	// credentials-authenticated users.
-	page := dashboardPage{PageChrome: s.pageChrome("Tokemon · Overview", "overview", true), Overview: result, ModelAliases: modelAliases, MachineAliases: machineAliases, Machines: result.Machines, Sessions: sessions, Freshness: dataFreshnessFor(result.NewestEvent, time.Now()), Quotas: quotas}
+	page := s.buildDashboardPage(result, analyticsResult, forensics, sessions, modelAliases, machineAliases, quotas)
 	var buffer bytes.Buffer
 	if err := s.template.ExecuteTemplate(&buffer, "dashboard", page); err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
-	return buffer.Bytes(), nil
+	return buffer.Bytes(), quotaFetched, nil
 }
 
 func formatSubDollarCost(amount float64) string {
@@ -4416,7 +4473,19 @@ func sessionSortStates(r *http.Request, activeSort, activeDir string) map[string
 	return states
 }
 func (s *Server) analyticsPage(w http.ResponseWriter, r *http.Request) {
+	if r.URL.RawQuery == "" && r.URL.Path != "/" {
+		s.dashboard(w, r)
+		return
+	}
 	query := analyticsQueryFromRequest(r)
+	overviewEntry := s.cachedOverviewEntry(r.Context())
+	if overviewEntry.err != nil {
+		if clientGone(overviewEntry.err) {
+			return
+		}
+		http.Error(w, overviewEntry.err.Error(), http.StatusInternalServerError)
+		return
+	}
 	started := time.Now()
 	result, err := s.cachedAnalytics(r.Context(), query)
 	s.metrics.observeDB(started)
@@ -4437,26 +4506,24 @@ func (s *Server) analyticsPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	modelAliases, machineAliases := aliasMaps(aliases)
-	axisMax := analyticsNiceMax(result.MaxTokens)
-	activeFilters := analyticsActiveFilters(result.Filter, modelAliases, machineAliases)
-	page := analyticsPageData{
-		PageChrome:        s.pageChrome("Tokemon · Analytics", "analytics", false),
-		Analytics:         result,
-		ModelAliases:      modelAliases,
-		MachineAliases:    machineAliases,
-		ExportURL:         analyticsExportURL(result.Filter, "json"),
-		CSVURL:            analyticsExportURL(result.Filter, "csv"),
-		PeakPoint:         analyticsPeakPoint(result.Points),
-		AverageThread:     analyticsAverageThread(result.Summary),
-		AxisMax:           axisMax,
-		AxisTicks:         analyticsAxisTicks(axisMax),
-		Insights:          analyticsInsightsWithTokedex(result, time.Now(), modelAliases, machineAliases, s.config.EnableTokedex),
-		Quotas:            quotaViews(s.store.QuotaStatus(r.Context(), time.Now())),
-		ActiveFilters:     activeFilters,
-		ActiveFilterCount: len(activeFilters),
+	sessionsRes, err := s.cachedSessionsPage(r.Context(), query, "when", "desc", 1, 5)
+	if err != nil {
+		if clientGone(err) {
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	if err := s.template.ExecuteTemplate(w, "analytics", page); err != nil {
+	insightsQuery := query
+	insightsQuery.Dimension = "projects"
+	var forensics *database.InsightsForensics
+	if ins, err := s.cachedInsights(r.Context(), insightsQuery); err == nil {
+		forensics = ins.Forensics
+	}
+	modelAliases, machineAliases := aliasMaps(aliases)
+	quotas := quotaViews(s.store.QuotaStatus(r.Context(), time.Now()))
+	page := s.buildDashboardPage(overviewEntry.result, result, forensics, sessionsRes.Rows, modelAliases, machineAliases, quotas)
+	if err := s.template.ExecuteTemplate(w, "dashboard", page); err != nil {
 		return
 	}
 }

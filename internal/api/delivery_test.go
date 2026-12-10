@@ -572,7 +572,7 @@ func TestAllSevenTemplatesServeVersionedStaticURLsFontPreloadLCPAndContentVisibi
 	dashboardBody := renderAccessiblePage(t, server, "/")
 	for _, want := range []string{
 		`width: auto; max-width: min(100%, 278px); height: auto; max-height: 252px; object-fit: contain;`,
-		`.health-panel, .sessions-panel { padding: 12px 16px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }`,
+		`.sessions-panel { margin-top: 8px; padding: 12px 16px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }`,
 		`fetchpriority="high"`,
 	} {
 		if !strings.Contains(dashboardBody, want) {
@@ -583,7 +583,7 @@ func TestAllSevenTemplatesServeVersionedStaticURLsFontPreloadLCPAndContentVisibi
 	analyticsBody := renderAccessiblePage(t, server, "/analytics")
 	for _, want := range []string{
 		`.share-panel { position: relative; min-width: 0; margin-top: 10px; overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }`,
-		`.sessions-panel { margin-top: 10px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }`,
+		`.sessions-panel { margin-top: 8px; padding: 12px 16px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }`,
 	} {
 		if !strings.Contains(analyticsBody, want) {
 			t.Fatalf("/analytics missing content-visibility contract %q", want)

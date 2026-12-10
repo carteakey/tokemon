@@ -60,8 +60,8 @@ func TestAnalyticsMobile390BrowserRegression(t *testing.T) {
 		`@media (max-width: 820px)`, `@media (max-width: 700px)`, `@media (max-width: 430px)`,
 		`main:not(.login-card) { width: min(100% - 20px, 620px);`,
 		`main:not(.login-card) { width: min(100% - 12px, 420px);`,
-		`.filter-form, .stats { grid-template-columns: 1fr; }`,
-		`.analytics-grid { grid-template-columns: minmax(0, 1fr); }`,
+		`.stat-grid, .period-summary, .filter-form { grid-template-columns: 1fr; }`,
+		`.breakdown-scroll { max-height: 360px; overflow-y: auto;`,
 		`.trend-chart { position: relative;`, `overflow-x: auto;`,
 		`.share-scroll { margin-left: 58px; overflow-x: auto; }`,
 		`.table-scroll { overflow-x: auto;`,
@@ -160,15 +160,15 @@ func TestOverviewWideTablesKeepTheirOwnLayout(t *testing.T) {
 	css := string(fetchLinkedCSS(t, server, response.Body.Bytes()))
 	combined := body + "\n" + css
 	for _, want := range []string{
-		`.health-table, .sessions-table { table-layout: auto; }`,
-		`.health-table :is(th, td):first-child, .sessions-table :is(th, td):first-child { width: 100%;`,
+		`.sessions-table { min-width: 1060px; table-layout: auto;`,
+		`.sessions-table :is(th, td):first-child { width: 100%; padding-left: 0;`,
 	} {
 		if !strings.Contains(combined, want) {
 			t.Errorf("overview missing wide-table CSS contract %q", want)
 		}
 	}
 	for _, want := range []string{
-		`<td data-label="Last seen">`, `<td data-label="Lifetime">`, `class="sync-error">1 source error<span class="table-muted">of 3 sources</span>`,
+		`<table class="sessions-table" aria-label="Recent sessions">`,
 		`<a class="settings-link" href="/settings"`,
 	} {
 		if !strings.Contains(body, want) {
