@@ -859,3 +859,99 @@ func TestSubscriptionUtilizationIdleSlidingResetsNotOvercounted(t *testing.T) {
 		t.Fatalf("WeeklyUsedPct = %.2f, want 28.0", got.Weeks[0].WeeklyUsedPct)
 	}
 }
+
+func TestSubscriptionUtilizationShowsEveryQuotaPoolAndHeadlinesBindingOne(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	sub, err := store.UpsertSubscription(ctx, Subscription{
+		Label:        "Google AI Pro",
+		Provider:     "google",
+		AccountLabel: "google-a5e9dbc3",
+		BillingMode:  BillingModeSubscription,
+		MonthlyUSD:   20,
+		StartDate:    "2026-12-01",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 9, 18, 0, 0, 0, time.UTC)
+	gemObs := now.Add(-10 * time.Minute)
+	// The untouched pool is re-emitted later (heartbeat), so it is the most
+	// recent sample; it must still not hide the busy Gemini pool.
+	idleObs := now.Add(-1 * time.Minute)
+	gem5, gem7 := 35.0, 82.0
+	gem5Reset, gem7Reset := now.Add(2*time.Hour).Unix(), now.Add(3*24*time.Hour).Unix()
+	zero, ext5 := 0.0, 10.0
+	sample := func(limitID string, obs time.Time, p *float64, pReset *int64, s *float64, sReset *int64) usage.RateLimitSample {
+		return usage.RateLimitSample{
+			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-a5e9dbc3", limitID, obs.Format(time.RFC3339Nano), "x"),
+			ObservedAt:             obs,
+			MachineID:              "m1",
+			Provider:               "google",
+			AccountKey:             "google-a5e9dbc3",
+			Tool:                   "antigravity",
+			LimitID:                limitID,
+			PrimaryWindowMinutes:   300,
+			PrimaryUsedPercent:     p,
+			PrimaryResetsAt:        pReset,
+			SecondaryWindowMinutes: 10080,
+			SecondaryUsedPercent:   s,
+			SecondaryResetsAt:      sReset,
+			Source:                 "antigravity-cli",
+		}
+	}
+	samples := []usage.RateLimitSample{
+		sample("gemini", gemObs, &gem5, &gem5Reset, &gem7, &gem7Reset),
+		sample("antigravity-third-party", idleObs, &zero, nil, &zero, nil),
+		sample("antigravity-external-agents", idleObs, &ext5, nil, &zero, nil),
+	}
+	if _, err := store.IngestRateLimits(ctx, samples); err != nil {
+		t.Fatal(err)
+	}
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *SubscriptionUtilization
+	for i := range ins.Forensics.SubscriptionUtilization {
+		if ins.Forensics.SubscriptionUtilization[i].SubscriptionID == sub.ID {
+			got = &ins.Forensics.SubscriptionUtilization[i]
+		}
+	}
+	if got == nil {
+		t.Fatalf("subscription missing: %+v", ins.Forensics.SubscriptionUtilization)
+	}
+	if got.Live7d == nil || !almostEqualUtil(got.Live7d.UsedPct, 82, 0.01) {
+		t.Fatalf("headline 7d = %+v, want the binding Gemini pool at 82%%", got.Live7d)
+	}
+	if got.Live5h == nil || !almostEqualUtil(got.Live5h.UsedPct, 35, 0.01) {
+		t.Fatalf("headline 5h = %+v, want the binding Gemini pool at 35%%", got.Live5h)
+	}
+	if len(got.LimitGroups) != 3 {
+		t.Fatalf("limit groups = %+v, want 3 pools", got.LimitGroups)
+	}
+	wantLabels := []string{"Gemini models", "Claude & GPT models", "External agents"}
+	for i, g := range got.LimitGroups {
+		if g.Label != wantLabels[i] {
+			t.Fatalf("group %d label = %q, want %q", i, g.Label, wantLabels[i])
+		}
+		if g.W5h == nil || g.W7d == nil {
+			t.Fatalf("group %q missing windows: %+v", g.Label, g)
+		}
+		if g.W5h.UsedTokens != 0 || g.W5h.HasUsedAPIUSD {
+			t.Fatalf("group %q must not attribute usage to a pool: %+v", g.Label, g.W5h)
+		}
+	}
+	if !almostEqualUtil(got.LimitGroups[2].W5h.UsedPct, 10, 0.01) || got.LimitGroups[2].W5h.ResetsAt != 0 {
+		t.Fatalf("external agents 5h = %+v", got.LimitGroups[2].W5h)
+	}
+	if !almostEqualUtil(got.LimitGroups[1].W7d.AvailablePct, 100, 0.01) {
+		t.Fatalf("unused pool weekly = %+v, want 100%% available", got.LimitGroups[1].W7d)
+	}
+}

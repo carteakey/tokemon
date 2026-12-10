@@ -101,6 +101,13 @@
     .util-gauge-fill.high { background: linear-gradient(90deg, #9a7449, var(--warm)); }
     .util-gauge-fill.extreme { background: linear-gradient(90deg, #a66257, #d88b7e); }
     .util-gauge-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; color: var(--faint); font: 10px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+    .util-groups { display: grid; gap: 4px; margin-top: 8px; }
+    .util-group { display: grid; grid-template-columns: minmax(96px, 0.8fr) repeat(2, minmax(0, 1fr)); align-items: center; gap: 4px 10px; color: var(--faint); font: 10px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+    .util-group-name { color: var(--text); font-weight: 600; }
+    .util-group-win { display: grid; grid-template-columns: 30px minmax(40px, 1fr) auto auto; align-items: center; gap: 6px; }
+    .util-group-track { display: block; height: 6px; }
+    .util-group-track .util-gauge-fill { display: block; height: 100%; }
+    @media (max-width: 640px) { .util-group { grid-template-columns: 1fr; } }
     .util-pace-note { color: var(--accent); font: 10px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
 
     .util-lenses { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
@@ -454,6 +461,24 @@
                 {{end}}
               </div>
             </div>
+
+            {{if $u.LimitGroups}}
+            <div class="util-groups" aria-label="Quota pools">
+              {{range $g := $u.LimitGroups}}
+              <div class="util-group">
+                <span class="util-group-name">{{$g.Label}}</span>
+                {{range $w := $g.Windows}}{{if and $w $w.HasPct}}
+                <span class="util-group-win">
+                  <span class="util-group-win-label">{{if eq $w.WindowMinutes 300}}5h{{else}}Week{{end}}</span>
+                  <span class="util-gauge-track util-group-track" role="img" aria-label="{{$g.Label}} {{if eq $w.WindowMinutes 300}}5-hour{{else}}weekly{{end}} quota {{printf "%.0f" $w.UsedPct}} percent used"><span class="util-gauge-fill{{if ge $w.UsedPct 95.0}} extreme{{else if ge $w.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $w.UsedPct)}}%"></span></span>
+                  <span class="util-group-pct">{{printf "%.0f%%" $w.AvailablePct}} left</span>
+                  <span class="util-group-reset">{{if gt $w.ResetsAt 0}}{{formatResetCountdown $w.ResetsAt $w.ResetPassed}}{{else}}unused{{end}}</span>
+                </span>
+                {{end}}{{end}}
+              </div>
+              {{end}}
+            </div>
+            {{end}}
 
             <div class="util-lenses">
               <div class="util-lens">

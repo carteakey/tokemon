@@ -42,6 +42,17 @@ type LiveQuotaWindow struct {
 	HasPace             bool    `json:"has_pace,omitempty"`
 }
 
+// LimitGroupWindows is one provider-reported quota pool (for example
+// Antigravity's "Gemini", "Claude and GPT" and "External agents" groups) with
+// its own 5-hour and weekly percentages. It is only populated when an account
+// reports more than one pool; Live5h/Live7d then show the most-used pool.
+type LimitGroupWindows struct {
+	LimitID string           `json:"limit_id"`
+	Label   string           `json:"label"`
+	W5h     *LiveQuotaWindow `json:"live_5h,omitempty"`
+	W7d     *LiveQuotaWindow `json:"live_7d,omitempty"`
+}
+
 // HourlyUsagePoint captures one local hour in the trailing 24-hour usage series.
 type HourlyUsagePoint struct {
 	StartUnix int64   `json:"start_unix"`
@@ -164,6 +175,7 @@ type SubscriptionUtilization struct {
 	Harnesses           []string                `json:"harnesses,omitempty"`
 	Live5h              *LiveQuotaWindow        `json:"live_5h,omitempty"`
 	Live7d              *LiveQuotaWindow        `json:"live_7d,omitempty"`
+	LimitGroups         []LimitGroupWindows     `json:"limit_groups,omitempty"`
 	Hourly24h           []HourlyUsagePoint      `json:"hourly_24h,omitempty"`
 	Weeks               []SubscriptionWeekRow   `json:"weeks,omitempty"`
 	Summary             SubscriptionUtilSummary `json:"summary"`
@@ -241,7 +253,7 @@ func (s *Store) computeSubscriptionUtilization(
 		sort.Slice(b.windowSamples, func(i, j int) bool { return b.windowSamples[i].observedAt.Before(b.windowSamples[j].observedAt) })
 
 		cal := s.calibrateUtilizationBucket(ctx, b, query, start, loc)
-		live5h, live7d := s.buildLiveQuotaWindows(ctx, b, query, start, nowLocal, loc, cal)
+		live5h, live7d, limitGroups := s.buildLiveQuotaWindows(ctx, b, query, start, nowLocal, loc, cal)
 		hourly24h := buildHourly24h(b.events, nowLocal, loc)
 		weeks, summary := computeSubscriptionWeeks(b, nowLocal, loc, cal)
 		completion, tokenQuota := s.computeCompletionAndTokenQuota(ctx, b, query, start, nowLocal, loc, cal, weeks, summary)
@@ -283,6 +295,7 @@ func (s *Store) computeSubscriptionUtilization(
 			Harnesses:           sortedStringSet(b.harnesses),
 			Live5h:              live5h,
 			Live7d:              live7d,
+			LimitGroups:         limitGroups,
 			Hourly24h:           hourly24h,
 			Weeks:               weeks,
 			Summary:             summary,
@@ -1107,7 +1120,7 @@ func (s *Store) buildLiveQuotaWindows(
 	start, nowLocal time.Time,
 	loc *time.Location,
 	cal bucketCalibration,
-) (*LiveQuotaWindow, *LiveQuotaWindow) {
+) (*LiveQuotaWindow, *LiveQuotaWindow, []LimitGroupWindows) {
 	nowUTC := nowLocal.UTC()
 	nowUnix := nowLocal.Unix()
 
@@ -1201,7 +1214,8 @@ func (s *Store) buildLiveQuotaWindows(
 				}
 				continue
 			}
-			if !c.resetPass && c.usedPct != best.usedPct && math.Abs(c.row.observedAt.Sub(best.row.observedAt).Seconds()) <= 120 {
+			sameAccount := strings.EqualFold(c.row.accountKey, best.row.accountKey) && c.row.limitID != best.row.limitID
+			if !c.resetPass && c.usedPct != best.usedPct && (sameAccount || math.Abs(c.row.observedAt.Sub(best.row.observedAt).Seconds()) <= 120) {
 				if c.usedPct > best.usedPct {
 					best = c
 				}
@@ -1371,7 +1385,106 @@ func (s *Store) buildLiveQuotaWindows(
 	populateLiveWindowPace(live5h, nowUnix)
 	populateLiveWindowPace(live7d, nowUnix)
 
-	return live5h, live7d
+	return live5h, live7d, buildLimitGroups(best5hByLimit, best7dByLimit, func(c cand) *LiveQuotaWindow {
+		return groupWindow(c.row, c.winMins, c.usedPct, c.resetsAt, c.resetPass, nowUnix)
+	})
+}
+
+// buildLimitGroups returns per-pool windows when one account reports several
+// quota pools. Token and dollar totals are deliberately omitted: usage events
+// carry no pool ID, so attributing them to one pool would be invented data.
+func buildLimitGroups[C any](by5h, by7d map[string]C, build func(C) *LiveQuotaWindow) []LimitGroupWindows {
+	groups := make(map[string]*LimitGroupWindows)
+	order := []string{}
+	get := func(key string) *LimitGroupWindows {
+		if g, ok := groups[key]; ok {
+			return g
+		}
+		limitID := key
+		if i := strings.LastIndex(key, "\x1f"); i >= 0 {
+			limitID = key[i+1:]
+		}
+		g := &LimitGroupWindows{LimitID: limitID, Label: limitGroupLabel(limitID)}
+		groups[key] = g
+		order = append(order, key)
+		return g
+	}
+	for key, c := range by5h {
+		get(key).W5h = build(c)
+	}
+	for key, c := range by7d {
+		get(key).W7d = build(c)
+	}
+	if len(groups) < 2 {
+		return nil
+	}
+	sort.Strings(order)
+	out := make([]LimitGroupWindows, 0, len(order))
+	for _, key := range order {
+		out = append(out, *groups[key])
+	}
+	sort.SliceStable(out, func(i, j int) bool { return limitGroupRank(out[i].LimitID) < limitGroupRank(out[j].LimitID) })
+	return out
+}
+
+// Windows lists the pool's known windows, 5-hour first, for templates.
+func (g LimitGroupWindows) Windows() []*LiveQuotaWindow {
+	out := make([]*LiveQuotaWindow, 0, 2)
+	if g.W5h != nil {
+		out = append(out, g.W5h)
+	}
+	if g.W7d != nil {
+		out = append(out, g.W7d)
+	}
+	return out
+}
+
+func groupWindow(row rateLimitRow, winMins int, usedPct float64, resetsAt int64, resetPass bool, nowUnix int64) *LiveQuotaWindow {
+	if resetPass {
+		usedPct = 0
+	}
+	win := &LiveQuotaWindow{
+		WindowMinutes: winMins,
+		ObservedAt:    row.observedAt.UTC().Format(time.RFC3339),
+		ResetsAt:      resetsAt,
+		ResetPassed:   resetPass,
+		UsedPct:       usedPct,
+		AvailablePct:  clampUtilPct(100.0 - usedPct),
+		HasPct:        true,
+		Basis:         "reported",
+	}
+	populateLiveWindowPace(win, nowUnix)
+	return win
+}
+
+func limitGroupLabel(limitID string) string {
+	switch limitID {
+	case "", "gemini":
+		return "Gemini models"
+	case "antigravity-third-party":
+		return "Claude & GPT models"
+	case "antigravity-external-agents":
+		return "External agents"
+	}
+	words := strings.FieldsFunc(limitID, func(r rune) bool { return r == '-' || r == '_' })
+	for i, w := range words {
+		if w != "" {
+			words[i] = strings.ToUpper(w[:1]) + w[1:]
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+func limitGroupRank(limitID string) int {
+	switch limitID {
+	case "", "gemini":
+		return 0
+	case "antigravity-third-party":
+		return 1
+	case "antigravity-external-agents":
+		return 2
+	}
+	return 3
 }
 
 func populateLiveWindowPace(win *LiveQuotaWindow, nowUnix int64) {
