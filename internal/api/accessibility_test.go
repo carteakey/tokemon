@@ -206,7 +206,7 @@ func assertAccessibleDocument(t *testing.T, path, body, css string) {
 		}
 	}
 	if path == "/plans" {
-		for _, required := range []string{`aria-label="Plans filters"`, `aria-label="Time window"`, `role="region"`, `type="button"`} {
+		for _, required := range []string{`aria-label="Insights filters"`, `aria-label="Time window"`, `role="region"`, `type="button"`} {
 			if !strings.Contains(body, required) {
 				t.Errorf("plans missing %q", required)
 			}

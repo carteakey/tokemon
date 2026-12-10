@@ -2656,9 +2656,19 @@ func TestInsightsPageAndAPIRespectAnalyticsFilters(t *testing.T) {
 		t.Fatalf("insights page status = %d, want %d: %s", pageResponse.Code, http.StatusOK, pageResponse.Body.String())
 	}
 	body := pageResponse.Body.String()
-	for _, want := range []string{"<title>Tokemon · Insights</title>", "Overview", "Analytics", "Insights", "Privacy boundary", "prompts", "responses", "source paths", "24-hour rhythm", "Weekday distribution", "Why this?", "Evidence", "Basis", "Open this slice in Analytics", "AI recap", "Recap disabled / unconfigured", "unknown token totals", "@media (max-width: 700px)", "name=\"dimension\"", "name=\"machine\"", "name=\"provider\"", "name=\"model\"", "name=\"tool\""} {
+	for _, want := range []string{"<title>Tokemon · Insights</title>", "Overview", "Analytics", "Insights", "Privacy boundary", "prompts", "responses", "source paths", "24-hour rhythm", "Weekday distribution", "How this is calculated", "Evidence", "Basis", "Open this slice in Analytics", "unknown token totals", "@media (max-width: 700px)", "name=\"dimension\"", "name=\"machine\"", "name=\"provider\"", "name=\"model\"", "name=\"tool\""} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("insights page does not contain %q: %s", want, body)
+		}
+	}
+	reportsResponse := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(reportsResponse, httptest.NewRequest(http.MethodGet, "/insights?tab=reports&period=7d&dimension=models&machine=insights-machine", nil))
+	if reportsResponse.Code != http.StatusOK {
+		t.Fatalf("insights reports tab status = %d, want %d", reportsResponse.Code, http.StatusOK)
+	}
+	for _, want := range []string{"AI recap", "Recap disabled / unconfigured"} {
+		if !strings.Contains(reportsResponse.Body.String(), want) {
+			t.Fatalf("insights reports tab does not contain %q", want)
 		}
 	}
 	if strings.Contains(body, "private-session-id") || strings.Contains(body, "session_id") {
@@ -2727,9 +2737,17 @@ func TestInsightsRecapStatusesAndEmptyState(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("empty insights status = %d, want %d", response.Code, http.StatusOK)
 	}
-	for _, want := range []string{"No strong signals in this window.", "No token metadata matches these filters yet.", "Generated recap", "A generated aggregate recap."} {
-		if !strings.Contains(response.Body.String(), want) {
-			t.Fatalf("empty insights does not contain %q: %s", want, response.Body.String())
+	if !strings.Contains(response.Body.String(), "No usage patterns recorded in this window yet.") {
+		t.Fatalf("empty insights missing compact empty state: %s", response.Body.String())
+	}
+	reportsResp := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(reportsResp, httptest.NewRequest(http.MethodGet, "/insights?tab=reports", nil))
+	if reportsResp.Code != http.StatusOK {
+		t.Fatalf("empty insights reports tab status = %d, want %d", reportsResp.Code, http.StatusOK)
+	}
+	for _, want := range []string{"Generated recap", "A generated aggregate recap.", "No reports published yet"} {
+		if !strings.Contains(reportsResp.Body.String(), want) {
+			t.Fatalf("empty insights reports tab does not contain %q: %s", want, reportsResp.Body.String())
 		}
 	}
 	allWindow := httptest.NewRecorder()
@@ -2748,7 +2766,7 @@ func TestInsightsRecapStatusesAndEmptyState(t *testing.T) {
 		t.Fatal(err)
 	}
 	response = httptest.NewRecorder()
-	testHandler(unavailable).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/insights", nil))
+	testHandler(unavailable).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/insights?tab=reports", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Recap temporarily unavailable") {
 		t.Fatalf("unavailable recap page = %d %s", response.Code, response.Body.String())
 	}

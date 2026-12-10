@@ -242,12 +242,12 @@ func (s *Server) insightsReportDeletePage(w http.ResponseWriter, r *http.Request
 	if period == "" {
 		period = "30d"
 	}
-	http.Redirect(w, r, "/insights?view=reports&period="+url.QueryEscape(period), http.StatusSeeOther)
+	http.Redirect(w, r, "/insights?tab=reports&period="+url.QueryEscape(period), http.StatusSeeOther)
 }
 
 func insightsReportRedirectURL(filter database.AnalyticsQuery, reportID string) string {
 	v := url.Values{}
-	v.Set("view", "reports")
+	v.Set("tab", "reports")
 	if filter.Period != "" {
 		v.Set("period", filter.Period)
 	}
