@@ -80,6 +80,7 @@ type Server struct {
 	insightsCache      map[string]*insightsCacheEntry
 	insightsGeneration uint64
 	insightsRefreshes  atomic.Int64
+	dailySummary       dailySummaryCache
 	alerts             *quotaAlertState
 
 	bgMu      sync.Mutex
@@ -2909,6 +2910,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /insights/views", dashboard(http.HandlerFunc(s.insightsSaveViewPage)))
 	mux.Handle("POST /insights/views/{id}/delete", dashboard(http.HandlerFunc(s.insightsDeleteViewPage)))
 	mux.Handle("GET /api/v1/insights", dashboard(http.HandlerFunc(s.insightsAPI)))
+	mux.Handle("GET /api/v1/summary/daily", dashboard(http.HandlerFunc(s.dailySummaryAPI)))
 	mux.Handle("GET /api/v1/insights/brief", dashboard(http.HandlerFunc(s.insightsBriefAPI)))
 	mux.Handle("GET /api/v1/insights/reports", dashboard(http.HandlerFunc(s.insightsReportsListAPI)))
 	mux.Handle("POST /api/v1/insights/reports", dashboard(http.HandlerFunc(s.insightsReportCreateAPI)))
