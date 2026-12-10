@@ -2878,9 +2878,9 @@ const plansSmokeInvariantJS = `(() => {
 	if (!h1 || !h1.textContent.includes('Plans')) {
 		problems.push('missing Plans heading');
 	}
-	const navLink = document.querySelector('nav a[href^="/plans"][aria-current="page"]');
+	const navLink = document.querySelector('nav a[href="/insights"][aria-current="page"]');
 	if (!navLink) {
-		problems.push('topbar /plans link missing aria-current="page"');
+		problems.push('topbar /insights link missing aria-current="page" on /plans');
 	}
 	const cards = Array.from(document.querySelectorAll('.util-card'));
 	if (cards.length < 1) {

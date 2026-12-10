@@ -257,7 +257,7 @@ func TestPlansPageAPITrendsTokenQuotaAndInsightsDeclutter(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		`<h1>Plans &amp; quotas</h1>`,
-		`href="/plans"`,
+		`<a class="nav-link active" href="/insights" aria-current="page">Insights</a>`,
 		`Avg Weekly Completion`,
 		`Weekly Cap Hits`,
 		`Median 5h Fill`,

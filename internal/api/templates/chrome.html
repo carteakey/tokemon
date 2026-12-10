@@ -15,12 +15,10 @@
       <span class="brand-name">TOKEMON</span>
     </a>
     <nav class="nav" aria-label="Primary navigation">
-      <a class="nav-link{{if eq .ActiveNav "overview"}} active{{end}}" href="/"{{if eq .ActiveNav "overview"}} aria-current="page"{{end}}>Overview</a>
-      <a class="nav-link{{if eq .ActiveNav "analytics"}} active{{end}}" href="/analytics"{{if eq .ActiveNav "analytics"}} aria-current="page"{{end}}>Analytics</a>
-      <a class="nav-link{{if eq .ActiveNav "plans"}} active{{end}}" href="/plans"{{if eq .ActiveNav "plans"}} aria-current="page"{{end}}>Plans</a>
-      <a class="nav-link{{if eq .ActiveNav "insights"}} active{{end}}" href="/insights"{{if eq .ActiveNav "insights"}} aria-current="page"{{end}}>Insights</a>
-      {{if tokedexEnabled}}<a class="nav-link{{if eq .ActiveNav "tokedex"}} active{{end}}" href="/tokedex"{{if eq .ActiveNav "tokedex"}} aria-current="page"{{end}}>Tokedex</a>{{end}}
+      <a class="nav-link{{if or (eq .ActiveNav "overview") (eq .ActiveNav "analytics")}} active{{end}}" href="/"{{if or (eq .ActiveNav "overview") (eq .ActiveNav "analytics")}} aria-current="page"{{end}}>Overview</a>
+      <a class="nav-link{{if or (eq .ActiveNav "insights") (eq .ActiveNav "plans")}} active{{end}}" href="/insights"{{if or (eq .ActiveNav "insights") (eq .ActiveNav "plans")}} aria-current="page"{{end}}>Insights</a>
       <a class="nav-link{{if eq .ActiveNav "sessions"}} active{{end}}" href="/sessions"{{if eq .ActiveNav "sessions"}} aria-current="page"{{end}}>Sessions</a>
+      {{if tokedexEnabled}}<a class="nav-link{{if eq .ActiveNav "tokedex"}} active{{end}}" href="/tokedex"{{if eq .ActiveNav "tokedex"}} aria-current="page"{{end}}>Tokedex</a>{{end}}
     </nav>
     <div class="topbar-actions">
       {{if .ShowRefresh}}<div class="refresh-control">

@@ -397,6 +397,7 @@ type settingsPage struct {
 	PageChrome
 	Models                  []aliasRow
 	Machines                []aliasRow
+	MachineHealth           []database.MachineInfo
 	Accounts                []aliasRow
 	MachineAliases          map[string]string
 	Quotas                  []settingsQuotaRow
@@ -5230,6 +5231,7 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 		PageChrome:              s.pageChrome("Tokemon · Settings", "settings", false),
 		Models:                  modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex),
 		Machines:                machineAliasRows(result.ByMachine, result.Machines, machineAliases),
+		MachineHealth:           result.Machines,
 		Accounts:                accountAliasRows(observedAccounts, accountAliases),
 		MachineAliases:          machineAliases,
 		Quotas:                  settingsQuotaRows(configuredQuotas, statuses),
