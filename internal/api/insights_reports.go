@@ -1888,6 +1888,10 @@ func renderHourlySparklineHTML(points []database.HourlyUsagePoint) template.HTML
 		}
 	}
 
+	if maxTokens == 0 && totalTasks == 0 {
+		return template.HTML(`<div class="util-spark util-spark-empty"><div class="util-spark-head"><span class="util-spark-title">24h hourly activity</span><span class="util-spark-meta">No 24h activity</span></div></div>`)
+	}
+
 	const (
 		width  = 360.0
 		height = 52.0

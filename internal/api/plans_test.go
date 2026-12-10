@@ -577,3 +577,171 @@ func TestPlansFormattersAndCompletionSVGRenderers(t *testing.T) {
 		}
 	}
 }
+
+func TestValueTabCompactSummarySortingAndIdleCollapse(t *testing.T) {
+	items := []database.SubscriptionUtilization{
+		{
+			Key:     "sub:idle-1",
+			Label:   "Idle Plan",
+			Tracked: true,
+			Summary: database.SubscriptionUtilSummary{TotalTokens: 0, TotalTasks: 0, TotalSessions: 0},
+		},
+		{
+			Key:     "acct:low",
+			Label:   "Low Account",
+			Tracked: false,
+			Summary: database.SubscriptionUtilSummary{TotalTokens: 100_000, TotalTasks: 2, TotalSessions: 1, TotalAPIUSD: 1.0, HasCost: true},
+		},
+		{
+			Key:     "sub:high",
+			Label:   "High Plan",
+			Tracked: true,
+			Summary: database.SubscriptionUtilSummary{TotalTokens: 5_000_000, TotalTasks: 20, TotalSessions: 4, TotalAPIUSD: 50.0, HasCost: true},
+		},
+	}
+	groups := partitionPlanValue(items)
+	if len(groups.Active) != 2 || groups.Active[0].Key != "sub:high" || groups.Active[1].Key != "acct:low" {
+		t.Fatalf("unexpected Active ordering: %+v", groups.Active)
+	}
+	if len(groups.Idle) != 1 || groups.Idle[0].Key != "sub:idle-1" {
+		t.Fatalf("unexpected Idle grouping: %+v", groups.Idle)
+	}
+
+	// Render the Value tab with an idle subscription + an active account and verify compact table + idle disclosure.
+	store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if _, err := store.UpsertSubscription(ctx, database.Subscription{
+		ID:          "sub-idle",
+		Label:       "Idle Configured Plan",
+		Provider:    "openai",
+		BillingMode: database.BillingModeSubscription,
+		MonthlyUSD:  20,
+		StartDate:   now.Add(-10 * 24 * time.Hour).Format("2006-01-02"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Ingest(ctx, []usage.Event{{
+		SchemaVersion: usage.SchemaVersion,
+		EventID:       "val-active-1",
+		Timestamp:     now.Add(-1 * time.Hour),
+		MachineID:     "m1",
+		Provider:      "anthropic",
+		Model:         "claude-sonnet-4-5",
+		Tool:          "claude-code",
+		SessionID:     "s1",
+		InputTokens:   usage.Int64(100_000),
+		OutputTokens:  usage.Int64(10_000),
+		TotalTokens:   usage.Int64(110_000),
+		Cost:          usage.Float64(1.2),
+		TokenAccuracy: usage.AccuracyReported,
+		Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	server, err := newTestServer(store, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	rec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/insights?tab=value&period=30d", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /insights?tab=value = %d: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`class="util-table-head"`,
+		`class="util-card util-row"`,
+		`data-util-idle-group`,
+		`1 idle account (zero activity in window)`,
+		`Idle Configured Plan`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/insights?tab=value missing %q", want)
+		}
+	}
+}
+
+func TestInsightsTabScopingAndCacheIsolation(t *testing.T) {
+	store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if _, err := store.UpsertSubscription(ctx, database.Subscription{
+		ID:          "sub-scope-test",
+		Label:       "Scoped Plan",
+		Provider:    "anthropic",
+		BillingMode: database.BillingModeSubscription,
+		MonthlyUSD:  20,
+		StartDate:   now.Add(-10 * 24 * time.Hour).Format("2006-01-02"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Ingest(ctx, []usage.Event{{
+		SchemaVersion: usage.SchemaVersion,
+		EventID:       "scope-ev-1",
+		Timestamp:     now.Add(-2 * time.Hour),
+		MachineID:     "m1",
+		Provider:      "anthropic",
+		Model:         "claude-sonnet-4-5",
+		Tool:          "claude-code",
+		SessionID:     "sess-scope-1",
+		InputTokens:   usage.Int64(50_000),
+		OutputTokens:  usage.Int64(5_000),
+		TotalTokens:   usage.Int64(55_000),
+		Cost:          usage.Float64(0.8),
+		TokenAccuracy: usage.AccuracyReported,
+		Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	server, err := newTestServer(store, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	query := database.AnalyticsQuery{Period: "30d", Dimension: "projects"}
+	patternsRes, err := server.cachedInsightsForScope(ctx, query, "patterns")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(patternsRes.Hourly) == 0 || patternsRes.Forensics == nil || len(patternsRes.Forensics.SessionArchetypes) == 0 {
+		t.Fatalf("patterns scope missing expected rhythm/archetypes: %+v", patternsRes)
+	}
+	if len(patternsRes.Forensics.SubscriptionUtilization) != 0 || len(patternsRes.Forensics.ModelEconomics) != 0 {
+		t.Fatalf("patterns scope computed value/efficiency data unnecessarily: %+v", patternsRes.Forensics)
+	}
+
+	reportsRes, err := server.cachedInsightsForScope(ctx, query, "reports")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reportsRes.DataQuality.KnownEvents != 1 || reportsRes.Forensics != nil {
+		t.Fatalf("reports scope unexpected result: quality=%+v forensics=%+v", reportsRes.DataQuality, reportsRes.Forensics)
+	}
+
+	valueRes, err := server.cachedInsightsForScope(ctx, query, "value")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if valueRes.Forensics == nil || len(valueRes.Forensics.SubscriptionUtilization) == 0 {
+		t.Fatalf("value scope missing SubscriptionUtilization: %+v", valueRes.Forensics)
+	}
+	if len(valueRes.Forensics.SessionArchetypes) != 0 || len(valueRes.Forensics.ModelEconomics) != 0 {
+		t.Fatalf("value scope computed patterns/efficiency data unnecessarily: %+v", valueRes.Forensics)
+	}
+}

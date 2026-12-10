@@ -451,16 +451,40 @@ func (s *Store) forensicRatesForModel(modelID string) forensicCacheRates {
 }
 
 func (s *Store) insightsForensics(ctx context.Context, where string, args []any, query AnalyticsQuery, start, end time.Time) (*InsightsForensics, error) {
-	subs, _ := s.ListSubscriptions(ctx)
-	aliases, _ := s.DisplayAliases(ctx)
-	acctAliases := accountAliasLookup(aliases)
-	detectedList, _ := s.ListDetectedAccounts(ctx)
-	detectedByProvKey := make(map[string]DetectedAccountSummary, len(detectedList))
-	detectedByProv := make(map[string][]DetectedAccountSummary)
-	for _, det := range detectedList {
-		normProv := normalizeForensicProvider(det.Provider)
-		detectedByProvKey[normProv+"\x1f"+strings.ToLower(strings.TrimSpace(det.AccountKey))] = det
-		detectedByProv[normProv] = append(detectedByProv[normProv], det)
+	return s.insightsForensicsWithOptions(ctx, where, args, query, start, end, InsightsOptions{
+		IncludeArchetypes: true,
+		IncludeEfficiency: true,
+		IncludeValue:      true,
+	})
+}
+
+func (s *Store) insightsForensicsWithOptions(ctx context.Context, where string, args []any, query AnalyticsQuery, start, end time.Time, opts InsightsOptions) (*InsightsForensics, error) {
+	needSubsAndAcct := opts.IncludeValue
+	needSessions := opts.IncludeArchetypes || opts.IncludeEfficiency || opts.IncludeValue
+	needRates := opts.IncludeEfficiency || opts.IncludeValue
+	needUsageByProv := opts.IncludeEfficiency || opts.IncludeValue || opts.IncludeRateLimitsOnly
+	needUtilEvents := opts.IncludeValue
+	fullForensics := opts.IncludeArchetypes && opts.IncludeEfficiency && opts.IncludeValue
+
+	var (
+		subs              []Subscription
+		acctAliases       map[string]string
+		detectedList      []DetectedAccountSummary
+		detectedByProvKey map[string]DetectedAccountSummary
+		detectedByProv    map[string][]DetectedAccountSummary
+	)
+	if needSubsAndAcct {
+		subs, _ = s.ListSubscriptions(ctx)
+		aliases, _ := s.DisplayAliases(ctx)
+		acctAliases = accountAliasLookup(aliases)
+		detectedList, _ = s.ListDetectedAccounts(ctx)
+		detectedByProvKey = make(map[string]DetectedAccountSummary, len(detectedList))
+		detectedByProv = make(map[string][]DetectedAccountSummary)
+		for _, det := range detectedList {
+			normProv := normalizeForensicProvider(det.Provider)
+			detectedByProvKey[normProv+"\x1f"+strings.ToLower(strings.TrimSpace(det.AccountKey))] = det
+			detectedByProv[normProv] = append(detectedByProv[normProv], det)
+		}
 	}
 	loc := s.reportingLocation()
 	nowLocal := query.Now
@@ -487,23 +511,30 @@ func (s *Store) insightsForensics(ctx context.Context, where string, args []any,
 		activeNow      bool
 		harnesses      map[string]struct{}
 	}
-	subAccums := make([]subAccum, len(subs))
-	for i, sub := range subs {
-		active := sub.StartDate <= todayDate && (sub.EndDate == "" || todayDate <= sub.EndDate)
-		cs, ce := "", ""
-		if active && (sub.BillingMode == BillingModeSubscription || (sub.BillingMode == BillingModeTrial && sub.MonthlyUSD > 0)) {
-			cs, ce = currentBillingCycleDates(sub.BillingDay, nowLocal)
-		}
-		subAccums[i] = subAccum{
-			sub:        sub,
-			cycleStart: cs,
-			cycleEnd:   ce,
-			activeNow:  active,
-			harnesses:  make(map[string]struct{}),
+	var subAccums []subAccum
+	if needSubsAndAcct {
+		subAccums = make([]subAccum, len(subs))
+		for i, sub := range subs {
+			active := sub.StartDate <= todayDate && (sub.EndDate == "" || todayDate <= sub.EndDate)
+			cs, ce := "", ""
+			if active && (sub.BillingMode == BillingModeSubscription || (sub.BillingMode == BillingModeTrial && sub.MonthlyUSD > 0)) {
+				cs, ce = currentBillingCycleDates(sub.BillingDay, nowLocal)
+			}
+			subAccums[i] = subAccum{
+				sub:        sub,
+				cycleStart: cs,
+				cycleEnd:   ce,
+				activeNow:  active,
+				harnesses:  make(map[string]struct{}),
+			}
 		}
 	}
 	var unattributedAPICost float64
 
+	orderClause := ""
+	if needSessions {
+		orderClause = "\nORDER BY machine_id, tool, session_id, timestamp, event_id"
+	}
 	rows, err := s.readHandle().QueryContext(ctx, `SELECT
 timestamp, machine_id, tool, provider, COALESCE(account_key, ''),
 COALESCE(NULLIF(canonical_model, ''), raw_model),
@@ -511,8 +542,7 @@ COALESCE(session_id, ''),
 input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens, cost,
 COALESCE(user_turns, 0), COALESCE(tool_calls, 0), duration_ms
 FROM usage_events
-WHERE `+where+`
-ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
+WHERE `+where+orderClause, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -763,7 +793,7 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		}
 
 		parsedAt, parseErr := timeParse(tsRaw)
-		if parseErr == nil {
+		if parseErr == nil && needUsageByProv {
 			if minObserved.IsZero() || parsedAt.Before(minObserved) {
 				minObserved = parsedAt
 			}
@@ -786,6 +816,17 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 					hasCost:          cost.Valid,
 				})
 			}
+		} else if parseErr == nil {
+			if minObserved.IsZero() || parsedAt.Before(minObserved) {
+				minObserved = parsedAt
+			}
+			if maxObserved.IsZero() || parsedAt.After(maxObserved) {
+				maxObserved = parsedAt
+			}
+		}
+
+		if !needSessions {
+			continue
 		}
 
 		// Manage session boundary when sessionID is present.
@@ -813,7 +854,7 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			evTokens = total.Int64
 			totalWindowTokens += evTokens
 		}
-		if parseErr == nil {
+		if parseErr == nil && needUtilEvents {
 			utilEvents = append(utilEvents, utilUsageEvent{
 				ts:               parsedAt.UTC(),
 				provider:         provider,
@@ -840,211 +881,229 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		promptTokens := inVal + crVal + cwVal
 		cacheEligible := input.Valid && cacheRead.Valid && promptTokens > 0
 
-		rates := getRates(model)
+		var rates forensicCacheRates
 		var cacheSavings float64
 		hasSavings := false
-		if rates.valid && cacheRead.Valid && crVal > 0 && rates.inputRate > rates.cacheReadRate {
-			cacheSavings = float64(crVal) * (rates.inputRate - rates.cacheReadRate) / 1_000_000
-			hasSavings = true
+		if needRates {
+			rates = getRates(model)
+			if rates.valid && cacheRead.Valid && crVal > 0 && rates.inputRate > rates.cacheReadRate {
+				cacheSavings = float64(crVal) * (rates.inputRate - rates.cacheReadRate) / 1_000_000
+				hasSavings = true
+			}
 		}
 
 		// Provider economics (normalized provider key)
-		pe := provEcons[normProv]
-		if pe == nil {
-			pe = &provEconAccum{provider: normProv}
-			provEcons[normProv] = pe
-		}
-		pe.events++
-		if total.Valid {
-			pe.tokens += evTokens
-			if cost.Valid {
-				pe.pricedTokens += evTokens
-			} else {
-				pe.unpricedTokens += evTokens
+		if fullForensics {
+			pe := provEcons[normProv]
+			if pe == nil {
+				pe = &provEconAccum{provider: normProv}
+				provEcons[normProv] = pe
 			}
-		}
-		if cost.Valid {
-			pe.costUSD += cost.Float64
-			pe.hasCost = true
-		}
-		if cacheEligible {
-			pe.cachedSum += crVal
-			pe.cachePromptSum += promptTokens
-		}
-		if hasSavings {
-			pe.cacheSavings += cacheSavings
-			pe.hasSavings = true
-		}
-
-		// Account-basis economics (rolls up all harnesses under each provider/account)
-		trimmedAcct := strings.TrimSpace(accountKey)
-		acctKeyField := normProv
-		acctMapKey := normProv
-		acctLabel := resolveAccountDisplayLabel(normProv, "", acctAliases)
-		if trimmedAcct != "" {
-			acctLower := strings.ToLower(trimmedAcct)
-			acctKeyField = strings.TrimPrefix(acctLower, "acct:")
-			acctMapKey = normProv + "\x1f" + acctKeyField
-			acctLabel = resolveAccountDisplayLabel(normProv, trimmedAcct, acctAliases)
-		}
-		ae := acctEcons[acctMapKey]
-		if ae == nil {
-			ae = &acctEconAccum{
-				accountKey:    acctKeyField,
-				rawAccountKey: trimmedAcct,
-				label:         acctLabel,
-				provider:      normProv,
-				harnesses:     make(map[string]struct{}, 2),
-				machines:      make(map[string]struct{}, 2),
-			}
-			acctEcons[acctMapKey] = ae
-		}
-		ae.events++
-		if toolNorm != "" {
-			ae.harnesses[toolNorm] = struct{}{}
-		}
-		if mach := strings.TrimSpace(machine); mach != "" {
-			ae.machines[mach] = struct{}{}
-		}
-		if total.Valid {
-			ae.tokens += evTokens
-			if cost.Valid {
-				ae.pricedTokens += evTokens
-			} else {
-				ae.unpricedTokens += evTokens
-			}
-		}
-		if cost.Valid {
-			ae.costUSD += cost.Float64
-			ae.hasCost = true
-		}
-		if hasSavings {
-			ae.cacheSavings += cacheSavings
-			ae.hasSavings = true
-		}
-
-		// Harness-basis economics (keyed by provider + tool)
-		harnessTool := toolNorm
-		if harnessTool == "" {
-			harnessTool = "unknown"
-		}
-		harnessKey := normProv + ":" + harnessTool
-		he := harnessEcons[harnessKey]
-		if he == nil {
-			he = &harnessEconAccum{
-				key:      harnessKey,
-				provider: normProv,
-				tool:     harnessTool,
-			}
-			harnessEcons[harnessKey] = he
-		}
-		he.events++
-		if total.Valid {
-			he.tokens += evTokens
-			if cost.Valid {
-				he.pricedTokens += evTokens
-			} else {
-				he.unpricedTokens += evTokens
-			}
-		}
-		if cost.Valid {
-			he.costUSD += cost.Float64
-			he.hasCost = true
-		}
-		if hasSavings {
-			he.cacheSavings += cacheSavings
-			he.hasSavings = true
-		}
-
-		// Date-bounded subscription attribution
-		if len(subs) > 0 && parseErr == nil {
-			localDate := parsedAt.In(loc).Format("2006-01-02")
-			if sIdx := matchSubscriptionWithAliases(subs, localDate, provider, tool, machine, accountKey, acctAliases); sIdx >= 0 {
-				ae.coveredEvents++
-				sa := &subAccums[sIdx]
-				sa.matchedEvents++
-				if toolNorm != "" {
-					sa.harnesses[toolNorm] = struct{}{}
-				}
-				if total.Valid {
-					sa.matchedTokens += evTokens
-					if cost.Valid {
-						sa.pricedTokens += evTokens
-					} else {
-						sa.unpricedTokens += evTokens
-					}
-				}
+			pe.events++
+			if total.Valid {
+				pe.tokens += evTokens
 				if cost.Valid {
-					sa.costUSD += cost.Float64
-					sa.hasCost = true
+					pe.pricedTokens += evTokens
+				} else {
+					pe.unpricedTokens += evTokens
 				}
-				if hasSavings {
-					sa.cacheSavings += cacheSavings
-					sa.hasSavings = true
-				}
-				if sa.cycleStart != "" && localDate >= sa.cycleStart && localDate <= sa.cycleEnd {
-					if total.Valid {
-						sa.cycleTokens += evTokens
-					}
-					if cost.Valid {
-						sa.cycleCostUSD += cost.Float64
-					}
-				}
-			} else if cost.Valid {
-				unattributedAPICost += cost.Float64
+			}
+			if cost.Valid {
+				pe.costUSD += cost.Float64
+				pe.hasCost = true
+			}
+			if cacheEligible {
+				pe.cachedSum += crVal
+				pe.cachePromptSum += promptTokens
+			}
+			if hasSavings {
+				pe.cacheSavings += cacheSavings
+				pe.hasSavings = true
+			}
+			if reasoning.Valid && output.Valid && outVal > 0 {
+				pe.reasonSum += reasonVal
+				pe.reasonOutSum += outVal
+				pe.hasReasoning = true
 			}
 		}
-		if reasoning.Valid && output.Valid && outVal > 0 {
-			pe.reasonSum += reasonVal
-			pe.reasonOutSum += outVal
-			pe.hasReasoning = true
+
+		var acctMapKey string
+		var harnessKey string
+		if needSubsAndAcct {
+			// Account-basis economics (rolls up all harnesses under each provider/account)
+			trimmedAcct := strings.TrimSpace(accountKey)
+			acctKeyField := normProv
+			acctMapKey = normProv
+			acctLabel := resolveAccountDisplayLabel(normProv, "", acctAliases)
+			if trimmedAcct != "" {
+				acctLower := strings.ToLower(trimmedAcct)
+				acctKeyField = strings.TrimPrefix(acctLower, "acct:")
+				acctMapKey = normProv + "\x1f" + acctKeyField
+				acctLabel = resolveAccountDisplayLabel(normProv, trimmedAcct, acctAliases)
+			}
+			ae := acctEcons[acctMapKey]
+			if ae == nil {
+				ae = &acctEconAccum{
+					accountKey:    acctKeyField,
+					rawAccountKey: trimmedAcct,
+					label:         acctLabel,
+					provider:      normProv,
+					harnesses:     make(map[string]struct{}, 2),
+					machines:      make(map[string]struct{}, 2),
+				}
+				acctEcons[acctMapKey] = ae
+			}
+			ae.events++
+			if toolNorm != "" {
+				ae.harnesses[toolNorm] = struct{}{}
+			}
+			if mach := strings.TrimSpace(machine); mach != "" {
+				ae.machines[mach] = struct{}{}
+			}
+			if total.Valid {
+				ae.tokens += evTokens
+				if cost.Valid {
+					ae.pricedTokens += evTokens
+				} else {
+					ae.unpricedTokens += evTokens
+				}
+			}
+			if cost.Valid {
+				ae.costUSD += cost.Float64
+				ae.hasCost = true
+			}
+			if hasSavings {
+				ae.cacheSavings += cacheSavings
+				ae.hasSavings = true
+			}
+
+			// Harness-basis economics (keyed by provider + tool)
+			harnessTool := toolNorm
+			if harnessTool == "" {
+				harnessTool = "unknown"
+			}
+			harnessKey = normProv + ":" + harnessTool
+			he := harnessEcons[harnessKey]
+			if he == nil {
+				he = &harnessEconAccum{
+					key:      harnessKey,
+					provider: normProv,
+					tool:     harnessTool,
+				}
+				harnessEcons[harnessKey] = he
+			}
+			he.events++
+			if total.Valid {
+				he.tokens += evTokens
+				if cost.Valid {
+					he.pricedTokens += evTokens
+				} else {
+					he.unpricedTokens += evTokens
+				}
+			}
+			if cost.Valid {
+				he.costUSD += cost.Float64
+				he.hasCost = true
+			}
+			if hasSavings {
+				he.cacheSavings += cacheSavings
+				he.hasSavings = true
+			}
+
+			// Date-bounded subscription attribution
+			if len(subs) > 0 && parseErr == nil {
+				localDate := parsedAt.In(loc).Format("2006-01-02")
+				if sIdx := matchSubscriptionWithAliases(subs, localDate, provider, tool, machine, accountKey, acctAliases); sIdx >= 0 {
+					ae.coveredEvents++
+					sa := &subAccums[sIdx]
+					sa.matchedEvents++
+					if toolNorm != "" {
+						sa.harnesses[toolNorm] = struct{}{}
+					}
+					if total.Valid {
+						sa.matchedTokens += evTokens
+						if cost.Valid {
+							sa.pricedTokens += evTokens
+						} else {
+							sa.unpricedTokens += evTokens
+						}
+					}
+					if cost.Valid {
+						sa.costUSD += cost.Float64
+						sa.hasCost = true
+					}
+					if hasSavings {
+						sa.cacheSavings += cacheSavings
+						sa.hasSavings = true
+					}
+					if sa.cycleStart != "" && localDate >= sa.cycleStart && localDate <= sa.cycleEnd {
+						if total.Valid {
+							sa.cycleTokens += evTokens
+						}
+						if cost.Valid {
+							sa.cycleCostUSD += cost.Float64
+						}
+					}
+				} else if cost.Valid {
+					unattributedAPICost += cost.Float64
+				}
+			}
 		}
 
 		// Model economics
-		modelKey := normProv + "\x1f" + model
-		me := modelEcons[modelKey]
-		if me == nil {
-			me = &modelEconAccum{model: model, provider: normProv}
-			modelEcons[modelKey] = me
-		}
-		me.events++
-		if total.Valid {
-			me.tokens += evTokens
-			if cost.Valid {
-				me.pricedTokens += evTokens
+		var modelKey string
+		if opts.IncludeEfficiency {
+			modelKey = normProv + "\x1f" + model
+			me := modelEcons[modelKey]
+			if me == nil {
+				me = &modelEconAccum{model: model, provider: normProv}
+				modelEcons[modelKey] = me
 			}
-		}
-		if cost.Valid {
-			me.costUSD += cost.Float64
-			me.hasCost = true
-		}
-		if cacheEligible {
-			me.cachedSum += crVal
-			me.cachePromptSum += promptTokens
-		}
-		if hasSavings {
-			me.cacheSavings += cacheSavings
-			me.hasSavings = true
-		}
-		if reasoning.Valid && output.Valid && outVal > 0 {
-			me.reasonSum += reasonVal
-			me.reasonOutSum += outVal
-			me.hasReasoning = true
-		}
-		if input.Valid && output.Valid {
-			me.inputSum += inVal + crVal + cwVal
-			me.outputSum += outVal
-			me.ioEvents++
+			me.events++
+			if total.Valid {
+				me.tokens += evTokens
+				if cost.Valid {
+					me.pricedTokens += evTokens
+				}
+			}
+			if cost.Valid {
+				me.costUSD += cost.Float64
+				me.hasCost = true
+			}
+			if cacheEligible {
+				me.cachedSum += crVal
+				me.cachePromptSum += promptTokens
+			}
+			if hasSavings {
+				me.cacheSavings += cacheSavings
+				me.hasSavings = true
+			}
+			if reasoning.Valid && output.Valid && outVal > 0 {
+				me.reasonSum += reasonVal
+				me.reasonOutSum += outVal
+				me.hasReasoning = true
+			}
+			if input.Valid && output.Valid {
+				me.inputSum += inVal + crVal + cwVal
+				me.outputSum += outVal
+				me.ioEvents++
+			}
 		}
 
 		// Session-scoped forensics: gap survival, depth bloat, model switches, archetypes.
 		if hasSession {
 			curSession.turns++
 			curSession.tokens += evTokens
-			curSession.seenProviders[normProv] = struct{}{}
-			curSession.seenAccounts[acctMapKey] = struct{}{}
-			curSession.seenHarnesses[harnessKey] = struct{}{}
-			curSession.seenModels[modelKey] = struct{}{}
+			if fullForensics {
+				curSession.seenProviders[normProv] = struct{}{}
+			}
+			if needSubsAndAcct {
+				curSession.seenAccounts[acctMapKey] = struct{}{}
+				curSession.seenHarnesses[harnessKey] = struct{}{}
+			}
+			if opts.IncludeEfficiency {
+				curSession.seenModels[modelKey] = struct{}{}
+			}
 			if cacheEligible {
 				curSession.cachedSum += crVal
 				curSession.cachePromptSum += promptTokens
@@ -1063,106 +1122,111 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 				}
 			}
 
-			isModelSwitch := !isFirstTurn && curSession.lastModel != "" && curSession.lastModel != model
-			if isModelSwitch {
-				totalSwitches++
-				curSession.hasSwitch = true
-			}
-
-			if cacheEligible {
+			if opts.IncludeArchetypes {
+				isModelSwitch := !isFirstTurn && curSession.lastModel != "" && curSession.lastModel != model
 				if isModelSwitch {
-					switchCached += crVal
-					switchPrompt += promptTokens
-				} else if !isFirstTurn {
-					steadyCached += crVal
-					steadyPrompt += promptTokens
+					totalSwitches++
+					curSession.hasSwitch = true
 				}
+				if cacheEligible {
+					if isModelSwitch {
+						switchCached += crVal
+						switchPrompt += promptTokens
+					} else if !isFirstTurn {
+						steadyCached += crVal
+						steadyPrompt += promptTokens
+					}
+				}
+			}
 
-				gapIdx := cacheGapBucketIndex(gapSeconds, isFirstTurn || !curSession.hasLastTime)
+			if opts.IncludeEfficiency {
+				if cacheEligible {
+					gapIdx := cacheGapBucketIndex(gapSeconds, isFirstTurn || !curSession.hasLastTime)
 
-				// Cold miss detection on follow-up turns (gapIdx > 0):
-				// - Implicit caching (Google/OpenAI): cache_read == 0 on a >=10K prompt
-				// - Explicit cache-write (Anthropic): cache_write >= 10K dominating prompt
-				isColdMiss := false
-				var coldTok int64
-				var penalty float64
-				if gapIdx > 0 {
-					if cwVal >= 10_000 && cwVal > crVal {
-						isColdMiss = true
-						coldTok = cwVal
-						if rates.valid && rates.cacheWriteRate > rates.cacheReadRate {
-							penalty = float64(cwVal) * (rates.cacheWriteRate - rates.cacheReadRate) / 1_000_000
+					// Cold miss detection on follow-up turns (gapIdx > 0):
+					// - Implicit caching (Google/OpenAI): cache_read == 0 on a >=10K prompt
+					// - Explicit cache-write (Anthropic): cache_write >= 10K dominating prompt
+					isColdMiss := false
+					var coldTok int64
+					var penalty float64
+					if gapIdx > 0 {
+						if cwVal >= 10_000 && cwVal > crVal {
+							isColdMiss = true
+							coldTok = cwVal
+							if rates.valid && rates.cacheWriteRate > rates.cacheReadRate {
+								penalty = float64(cwVal) * (rates.cacheWriteRate - rates.cacheReadRate) / 1_000_000
+							}
+						} else if crVal == 0 && inVal >= 10_000 {
+							isColdMiss = true
+							coldTok = inVal
+							if rates.valid && rates.inputRate > rates.cacheReadRate {
+								penalty = float64(inVal) * (rates.inputRate - rates.cacheReadRate) / 1_000_000
+							}
 						}
-					} else if crVal == 0 && inVal >= 10_000 {
-						isColdMiss = true
-						coldTok = inVal
-						if rates.valid && rates.inputRate > rates.cacheReadRate {
-							penalty = float64(inVal) * (rates.inputRate - rates.cacheReadRate) / 1_000_000
+					}
+
+					og := &overallGaps[gapIdx]
+					og.turns++
+					og.cached += crVal
+					og.prompt += promptTokens
+					if isColdMiss {
+						og.coldMisses++
+						og.coldMissTokens += coldTok
+						og.penaltyUSD += penalty
+						totalColdMisses++
+						if gapIdx <= 3 { // <2m gap cold miss
+							shortGapColdMisses++
+						}
+						coldMissTokens += coldTok
+						if penalty > 0 {
+							coldMissPenaltyUSD += penalty
+							hasPenalty = true
 						}
 					}
-				}
 
-				og := &overallGaps[gapIdx]
-				og.turns++
-				og.cached += crVal
-				og.prompt += promptTokens
-				if isColdMiss {
-					og.coldMisses++
-					og.coldMissTokens += coldTok
-					og.penaltyUSD += penalty
-					totalColdMisses++
-					if gapIdx <= 3 { // <2m gap cold miss
-						shortGapColdMisses++
+					pg := providerGaps[normProv]
+					if pg == nil {
+						pg = &providerGapAccum{provider: normProv}
+						providerGaps[normProv] = pg
 					}
-					coldMissTokens += coldTok
-					if penalty > 0 {
-						coldMissPenaltyUSD += penalty
-						hasPenalty = true
+					pg.turns++
+					pg.cached += crVal
+					pg.prompt += promptTokens
+					pb := &pg.buckets[gapIdx]
+					pb.turns++
+					pb.cached += crVal
+					pb.prompt += promptTokens
+					if isColdMiss {
+						pg.coldMisses++
+						pg.coldMissTokens += coldTok
+						pg.penaltyUSD += penalty
+						pb.coldMisses++
+						pb.coldMissTokens += coldTok
+						pb.penaltyUSD += penalty
 					}
 				}
 
-				pg := providerGaps[normProv]
-				if pg == nil {
-					pg = &providerGapAccum{provider: normProv}
-					providerGaps[normProv] = pg
+				// Context depth bucket
+				dIdx := contextDepthIndex(curSession.turns)
+				db := &depthBuckets[dIdx]
+				db.turns++
+				db.tokens += evTokens
+				if promptTokens > 0 {
+					db.promptSum += promptTokens
+					db.promptEvents++
 				}
-				pg.turns++
-				pg.cached += crVal
-				pg.prompt += promptTokens
-				pb := &pg.buckets[gapIdx]
-				pb.turns++
-				pb.cached += crVal
-				pb.prompt += promptTokens
-				if isColdMiss {
-					pg.coldMisses++
-					pg.coldMissTokens += coldTok
-					pg.penaltyUSD += penalty
-					pb.coldMisses++
-					pb.coldMissTokens += coldTok
-					pb.penaltyUSD += penalty
+				if output.Valid {
+					db.outputSum += outVal
+					db.outputEvents++
 				}
-			}
-
-			// Context depth bucket
-			dIdx := contextDepthIndex(curSession.turns)
-			db := &depthBuckets[dIdx]
-			db.turns++
-			db.tokens += evTokens
-			if promptTokens > 0 {
-				db.promptSum += promptTokens
-				db.promptEvents++
-			}
-			if output.Valid {
-				db.outputSum += outVal
-				db.outputEvents++
-			}
-			if reasoning.Valid {
-				db.reasonSum += reasonVal
-				db.reasonEvents++
-			}
-			if cacheEligible {
-				db.cachedSum += crVal
-				db.cachePromptSum += promptTokens
+				if reasoning.Valid {
+					db.reasonSum += reasonVal
+					db.reasonEvents++
+				}
+				if cacheEligible {
+					db.cachedSum += crVal
+					db.cachePromptSum += promptTokens
+				}
 			}
 
 			if parseErr == nil {
@@ -1175,7 +1239,9 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	flushSession()
+	if needSessions {
+		flushSession()
+	}
 
 	// Determine effective window length in days for 30d run-rate normalization.
 	windowDays := float64(0)
@@ -1187,390 +1253,406 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		windowDays = 1
 	}
 
-	// Build CacheSurvivalReport
-	survival := CacheSurvivalReport{
-		Buckets:            append([]string(nil), cacheGapBucketLabels...),
-		TotalColdMisses:    totalColdMisses,
-		ShortGapColdMisses: shortGapColdMisses,
-		ColdMissTokens:     coldMissTokens,
-		ColdMissPenaltyUSD: coldMissPenaltyUSD,
-		HasPenalty:         hasPenalty,
-	}
-	hasAnySurvival := false
-	overallPts := make([]CacheGapPoint, len(cacheGapBucketLabels))
-	for i, label := range cacheGapBucketLabels {
-		g := overallGaps[i]
-		pt := CacheGapPoint{
-			Bucket:         label,
-			Turns:          g.turns,
-			ColdMisses:     g.coldMisses,
-			ColdMissTokens: g.coldMissTokens,
-			PenaltyUSD:     g.penaltyUSD,
+	var survival CacheSurvivalReport
+	var contextGrowth []ContextDepthBucket
+	if opts.IncludeEfficiency {
+		// Build CacheSurvivalReport
+		survival = CacheSurvivalReport{
+			Buckets:            append([]string(nil), cacheGapBucketLabels...),
+			TotalColdMisses:    totalColdMisses,
+			ShortGapColdMisses: shortGapColdMisses,
+			ColdMissTokens:     coldMissTokens,
+			ColdMissPenaltyUSD: coldMissPenaltyUSD,
+			HasPenalty:         hasPenalty,
 		}
-		if g.prompt > 0 {
-			pt.HitRate = float64(g.cached) / float64(g.prompt)
-			pt.HasData = true
-			hasAnySurvival = true
-		}
-		overallPts[i] = pt
-	}
-	if hasAnySurvival {
-		survival.Overall = overallPts
-	}
-
-	type provSeriesCandidate struct {
-		pg            *providerGapAccum
-		defaultHidden bool
-	}
-	provSeriesList := make([]provSeriesCandidate, 0, len(providerGaps))
-	for _, pg := range providerGaps {
-		if pg.turns >= 5 && pg.prompt > 0 {
-			bucketsWithData := 0
-			for i := range pg.buckets {
-				if pg.buckets[i].prompt > 0 {
-					bucketsWithData++
-				}
-			}
-			defaultHidden := pg.provider == "zai" || bucketsWithData <= 2
-			provSeriesList = append(provSeriesList, provSeriesCandidate{
-				pg:            pg,
-				defaultHidden: defaultHidden,
-			})
-		}
-	}
-	sort.Slice(provSeriesList, func(i, j int) bool {
-		if provSeriesList[i].defaultHidden != provSeriesList[j].defaultHidden {
-			return !provSeriesList[i].defaultHidden
-		}
-		if provSeriesList[i].pg.turns != provSeriesList[j].pg.turns {
-			return provSeriesList[i].pg.turns > provSeriesList[j].pg.turns
-		}
-		return provSeriesList[i].pg.provider < provSeriesList[j].pg.provider
-	})
-	if len(provSeriesList) > 8 {
-		provSeriesList = provSeriesList[:8]
-	}
-	for _, cand := range provSeriesList {
-		pg := cand.pg
-		pts := make([]CacheGapPoint, len(cacheGapBucketLabels))
+		hasAnySurvival := false
+		overallPts := make([]CacheGapPoint, len(cacheGapBucketLabels))
 		for i, label := range cacheGapBucketLabels {
-			b := pg.buckets[i]
+			g := overallGaps[i]
 			pt := CacheGapPoint{
 				Bucket:         label,
-				Turns:          b.turns,
-				ColdMisses:     b.coldMisses,
-				ColdMissTokens: b.coldMissTokens,
-				PenaltyUSD:     b.penaltyUSD,
+				Turns:          g.turns,
+				ColdMisses:     g.coldMisses,
+				ColdMissTokens: g.coldMissTokens,
+				PenaltyUSD:     g.penaltyUSD,
 			}
-			if b.prompt > 0 {
-				pt.HitRate = float64(b.cached) / float64(b.prompt)
+			if g.prompt > 0 {
+				pt.HitRate = float64(g.cached) / float64(g.prompt)
 				pt.HasData = true
+				hasAnySurvival = true
 			}
-			pts[i] = pt
+			overallPts[i] = pt
 		}
-		overallRate := float64(0)
-		if pg.prompt > 0 {
-			overallRate = float64(pg.cached) / float64(pg.prompt)
+		if hasAnySurvival {
+			survival.Overall = overallPts
 		}
-		survival.ByProvider = append(survival.ByProvider, CacheSurvivalSeries{
-			Provider:           pg.provider,
-			Turns:              pg.turns,
-			OverallHitRate:     overallRate,
-			ColdMisses:         pg.coldMisses,
-			ColdMissPenaltyUSD: pg.penaltyUSD,
-			DefaultHidden:      cand.defaultHidden,
-			Points:             pts,
+
+		type provSeriesCandidate struct {
+			pg            *providerGapAccum
+			defaultHidden bool
+		}
+		provSeriesList := make([]provSeriesCandidate, 0, len(providerGaps))
+		for _, pg := range providerGaps {
+			if pg.turns >= 5 && pg.prompt > 0 {
+				bucketsWithData := 0
+				for i := range pg.buckets {
+					if pg.buckets[i].prompt > 0 {
+						bucketsWithData++
+					}
+				}
+				defaultHidden := pg.provider == "zai" || bucketsWithData <= 2
+				provSeriesList = append(provSeriesList, provSeriesCandidate{
+					pg:            pg,
+					defaultHidden: defaultHidden,
+				})
+			}
+		}
+		sort.Slice(provSeriesList, func(i, j int) bool {
+			if provSeriesList[i].defaultHidden != provSeriesList[j].defaultHidden {
+				return !provSeriesList[i].defaultHidden
+			}
+			if provSeriesList[i].pg.turns != provSeriesList[j].pg.turns {
+				return provSeriesList[i].pg.turns > provSeriesList[j].pg.turns
+			}
+			return provSeriesList[i].pg.provider < provSeriesList[j].pg.provider
 		})
-	}
-
-	// Build ContextGrowth
-	var contextGrowth []ContextDepthBucket
-	for i, label := range contextDepthLabels {
-		b := depthBuckets[i]
-		if b.turns == 0 {
-			continue
+		if len(provSeriesList) > 8 {
+			provSeriesList = provSeriesList[:8]
 		}
-		row := ContextDepthBucket{
-			Label:  label,
-			Turns:  b.turns,
-			Tokens: b.tokens,
-		}
-		if totalWindowTokens > 0 {
-			row.TokenShare = float64(b.tokens) / float64(totalWindowTokens)
-		}
-		if b.promptEvents > 0 {
-			row.AvgPromptTokens = b.promptSum / b.promptEvents
-		}
-		if b.outputEvents > 0 {
-			row.AvgOutputTokens = b.outputSum / b.outputEvents
-		}
-		if b.reasonEvents > 0 {
-			row.AvgReasoningTokens = b.reasonSum / b.reasonEvents
-			row.HasReasoning = true
-		}
-		if b.cachePromptSum > 0 {
-			row.CacheHitRate = float64(b.cachedSum) / float64(b.cachePromptSum)
-			row.HasCacheRate = true
-		}
-		contextGrowth = append(contextGrowth, row)
-	}
-
-	// Build AccountEconomics
-	runRateScale := 0.0
-	if windowDays > 0 {
-		runRateScale = 30.0 / windowDays
-		if query.Period == "30d" && math.Abs(windowDays-30) < 1.5 {
-			runRateScale = 1.0
-		}
-	}
-	acctList := make([]AccountEconomicRow, 0, len(acctEcons))
-	for _, ae := range acctEcons {
-		suggestedUSD := suggestedMonthlyPlanUSD(ae.provider)
-		var det DetectedAccountSummary
-		hasDet := false
-		if cand, ok := detectedByProvKey[ae.provider+"\x1f"+strings.ToLower(ae.accountKey)]; ok {
-			det = cand
-			hasDet = true
-		} else if ae.rawAccountKey == "" && len(detectedByProv[ae.provider]) == 1 {
-			det = detectedByProv[ae.provider][0]
-			hasDet = true
-		}
-		if hasDet && det.SuggestedUSD > 0 {
-			suggestedUSD = det.SuggestedUSD
-		}
-		covered := ae.coveredEvents > 0
-		if !covered && len(subs) > 0 {
-			acctHint := ae.rawAccountKey
-			if acctHint == "" && hasDet {
-				acctHint = det.AccountKey
+		for _, cand := range provSeriesList {
+			pg := cand.pg
+			pts := make([]CacheGapPoint, len(cacheGapBucketLabels))
+			for i, label := range cacheGapBucketLabels {
+				b := pg.buckets[i]
+				pt := CacheGapPoint{
+					Bucket:         label,
+					Turns:          b.turns,
+					ColdMisses:     b.coldMisses,
+					ColdMissTokens: b.coldMissTokens,
+					PenaltyUSD:     b.penaltyUSD,
+				}
+				if b.prompt > 0 {
+					pt.HitRate = float64(b.cached) / float64(b.prompt)
+					pt.HasData = true
+				}
+				pts[i] = pt
 			}
-			if matchSubscriptionWithAliases(subs, todayDate, ae.provider, "", "", acctHint, acctAliases) >= 0 {
-				covered = true
+			overallRate := float64(0)
+			if pg.prompt > 0 {
+				overallRate = float64(pg.cached) / float64(pg.prompt)
+			}
+			survival.ByProvider = append(survival.ByProvider, CacheSurvivalSeries{
+				Provider:           pg.provider,
+				Turns:              pg.turns,
+				OverallHitRate:     overallRate,
+				ColdMisses:         pg.coldMisses,
+				ColdMissPenaltyUSD: pg.penaltyUSD,
+				DefaultHidden:      cand.defaultHidden,
+				Points:             pts,
+			})
+		}
+
+		// Build ContextGrowth
+		for i, label := range contextDepthLabels {
+			b := depthBuckets[i]
+			if b.turns == 0 {
+				continue
+			}
+			row := ContextDepthBucket{
+				Label:  label,
+				Turns:  b.turns,
+				Tokens: b.tokens,
+			}
+			if totalWindowTokens > 0 {
+				row.TokenShare = float64(b.tokens) / float64(totalWindowTokens)
+			}
+			if b.promptEvents > 0 {
+				row.AvgPromptTokens = b.promptSum / b.promptEvents
+			}
+			if b.outputEvents > 0 {
+				row.AvgOutputTokens = b.outputSum / b.outputEvents
+			}
+			if b.reasonEvents > 0 {
+				row.AvgReasoningTokens = b.reasonSum / b.reasonEvents
+				row.HasReasoning = true
+			}
+			if b.cachePromptSum > 0 {
+				row.CacheHitRate = float64(b.cachedSum) / float64(b.cachePromptSum)
+				row.HasCacheRate = true
+			}
+			contextGrowth = append(contextGrowth, row)
+		}
+	} // end if opts.IncludeEfficiency
+
+	// Build AccountEconomics & HarnessEconomics
+	var acctList []AccountEconomicRow
+	var harnessList []HarnessEconomicRow
+	if opts.IncludeValue {
+		runRateScale := 0.0
+		if windowDays > 0 {
+			runRateScale = 30.0 / windowDays
+			if query.Period == "30d" && math.Abs(windowDays-30) < 1.5 {
+				runRateScale = 1.0
 			}
 		}
-		row := AccountEconomicRow{
-			AccountKey:            ae.accountKey,
-			Label:                 ae.label,
-			Provider:              ae.provider,
-			Harnesses:             sortedStringSet(ae.harnesses),
-			Machines:              sortedStringSet(ae.machines),
-			Tokens:                ae.tokens,
-			Events:                ae.events,
-			Sessions:              ae.sessions,
-			PricedTokens:          ae.pricedTokens,
-			UnpricedTokens:        ae.unpricedTokens,
-			APICostUSD:            ae.costUSD,
-			HasCost:               ae.hasCost,
-			CacheSavingsUSD:       ae.cacheSavings,
-			HasCacheSavings:       ae.hasSavings,
-			SuggestedPlanUSD:      suggestedUSD,
-			DefaultExcluded:       ae.provider == "zai",
-			CoveredBySubscription: covered,
+		acctList = make([]AccountEconomicRow, 0, len(acctEcons))
+		for _, ae := range acctEcons {
+			suggestedUSD := suggestedMonthlyPlanUSD(ae.provider)
+			var det DetectedAccountSummary
+			hasDet := false
+			if cand, ok := detectedByProvKey[ae.provider+"\x1f"+strings.ToLower(ae.accountKey)]; ok {
+				det = cand
+				hasDet = true
+			} else if ae.rawAccountKey == "" && len(detectedByProv[ae.provider]) == 1 {
+				det = detectedByProv[ae.provider][0]
+				hasDet = true
+			}
+			if hasDet && det.SuggestedUSD > 0 {
+				suggestedUSD = det.SuggestedUSD
+			}
+			covered := ae.coveredEvents > 0
+			if !covered && len(subs) > 0 {
+				acctHint := ae.rawAccountKey
+				if acctHint == "" && hasDet {
+					acctHint = det.AccountKey
+				}
+				if matchSubscriptionWithAliases(subs, todayDate, ae.provider, "", "", acctHint, acctAliases) >= 0 {
+					covered = true
+				}
+			}
+			row := AccountEconomicRow{
+				AccountKey:            ae.accountKey,
+				Label:                 ae.label,
+				Provider:              ae.provider,
+				Harnesses:             sortedStringSet(ae.harnesses),
+				Machines:              sortedStringSet(ae.machines),
+				Tokens:                ae.tokens,
+				Events:                ae.events,
+				Sessions:              ae.sessions,
+				PricedTokens:          ae.pricedTokens,
+				UnpricedTokens:        ae.unpricedTokens,
+				APICostUSD:            ae.costUSD,
+				HasCost:               ae.hasCost,
+				CacheSavingsUSD:       ae.cacheSavings,
+				HasCacheSavings:       ae.hasSavings,
+				SuggestedPlanUSD:      suggestedUSD,
+				DefaultExcluded:       ae.provider == "zai",
+				CoveredBySubscription: covered,
+			}
+			if hasDet {
+				row.DetectedPlanName = det.PlanName
+				row.DetectedBillingMode = det.BillingMode
+				row.DetectedActiveStart = det.ActiveStart
+				row.DetectedActiveUntil = det.ActiveUntil
+				row.DetectedSuggestedUSD = det.SuggestedUSD
+			}
+			if ae.hasCost && runRateScale > 0 {
+				row.MonthlyRunRateUSD = ae.costUSD * runRateScale
+				row.HasMonthlyRunRate = true
+			}
+			acctList = append(acctList, row)
 		}
-		if hasDet {
-			row.DetectedPlanName = det.PlanName
-			row.DetectedBillingMode = det.BillingMode
-			row.DetectedActiveStart = det.ActiveStart
-			row.DetectedActiveUntil = det.ActiveUntil
-			row.DetectedSuggestedUSD = det.SuggestedUSD
+		sort.Slice(acctList, func(i, j int) bool {
+			if acctList[i].APICostUSD != acctList[j].APICostUSD {
+				return acctList[i].APICostUSD > acctList[j].APICostUSD
+			}
+			if acctList[i].Tokens != acctList[j].Tokens {
+				return acctList[i].Tokens > acctList[j].Tokens
+			}
+			return acctList[i].AccountKey < acctList[j].AccountKey
+		})
+		if len(acctList) > 12 {
+			acctList = acctList[:12]
 		}
-		if ae.hasCost && runRateScale > 0 {
-			row.MonthlyRunRateUSD = ae.costUSD * runRateScale
-			row.HasMonthlyRunRate = true
-		}
-		acctList = append(acctList, row)
-	}
-	sort.Slice(acctList, func(i, j int) bool {
-		if acctList[i].APICostUSD != acctList[j].APICostUSD {
-			return acctList[i].APICostUSD > acctList[j].APICostUSD
-		}
-		if acctList[i].Tokens != acctList[j].Tokens {
-			return acctList[i].Tokens > acctList[j].Tokens
-		}
-		return acctList[i].AccountKey < acctList[j].AccountKey
-	})
-	if len(acctList) > 12 {
-		acctList = acctList[:12]
-	}
 
-	// Build HarnessEconomics
-	harnessList := make([]HarnessEconomicRow, 0, len(harnessEcons))
-	for _, he := range harnessEcons {
-		row := HarnessEconomicRow{
-			Key:              he.key,
-			Provider:         he.provider,
-			Tool:             he.tool,
-			Tokens:           he.tokens,
-			Events:           he.events,
-			Sessions:         he.sessions,
-			PricedTokens:     he.pricedTokens,
-			UnpricedTokens:   he.unpricedTokens,
-			APICostUSD:       he.costUSD,
-			HasCost:          he.hasCost,
-			CacheSavingsUSD:  he.cacheSavings,
-			HasCacheSavings:  he.hasSavings,
-			SuggestedPlanUSD: suggestedMonthlyPlanUSD(he.provider),
-			DefaultExcluded:  he.provider == "zai",
+		// Build HarnessEconomics
+		harnessList = make([]HarnessEconomicRow, 0, len(harnessEcons))
+		for _, he := range harnessEcons {
+			row := HarnessEconomicRow{
+				Key:              he.key,
+				Provider:         he.provider,
+				Tool:             he.tool,
+				Tokens:           he.tokens,
+				Events:           he.events,
+				Sessions:         he.sessions,
+				PricedTokens:     he.pricedTokens,
+				UnpricedTokens:   he.unpricedTokens,
+				APICostUSD:       he.costUSD,
+				HasCost:          he.hasCost,
+				CacheSavingsUSD:  he.cacheSavings,
+				HasCacheSavings:  he.hasSavings,
+				SuggestedPlanUSD: suggestedMonthlyPlanUSD(he.provider),
+				DefaultExcluded:  he.provider == "zai",
+			}
+			if he.hasCost && runRateScale > 0 {
+				row.MonthlyRunRateUSD = he.costUSD * runRateScale
+				row.HasMonthlyRunRate = true
+			}
+			harnessList = append(harnessList, row)
 		}
-		if he.hasCost && runRateScale > 0 {
-			row.MonthlyRunRateUSD = he.costUSD * runRateScale
-			row.HasMonthlyRunRate = true
+		sort.Slice(harnessList, func(i, j int) bool {
+			if harnessList[i].APICostUSD != harnessList[j].APICostUSD {
+				return harnessList[i].APICostUSD > harnessList[j].APICostUSD
+			}
+			if harnessList[i].Tokens != harnessList[j].Tokens {
+				return harnessList[i].Tokens > harnessList[j].Tokens
+			}
+			return harnessList[i].Key < harnessList[j].Key
+		})
+		if len(harnessList) > 16 {
+			harnessList = harnessList[:16]
 		}
-		harnessList = append(harnessList, row)
-	}
-	sort.Slice(harnessList, func(i, j int) bool {
-		if harnessList[i].APICostUSD != harnessList[j].APICostUSD {
-			return harnessList[i].APICostUSD > harnessList[j].APICostUSD
-		}
-		if harnessList[i].Tokens != harnessList[j].Tokens {
-			return harnessList[i].Tokens > harnessList[j].Tokens
-		}
-		return harnessList[i].Key < harnessList[j].Key
-	})
-	if len(harnessList) > 16 {
-		harnessList = harnessList[:16]
-	}
+	} // end if opts.IncludeValue
 
 	// Build ProviderEconomics
-	provList := make([]ProviderEconomicRow, 0, len(provEcons))
-	for _, pe := range provEcons {
-		row := ProviderEconomicRow{
-			Provider:         pe.provider,
-			Tokens:           pe.tokens,
-			Events:           pe.events,
-			Sessions:         pe.sessions,
-			PricedTokens:     pe.pricedTokens,
-			UnpricedTokens:   pe.unpricedTokens,
-			APICostUSD:       pe.costUSD,
-			HasCost:          pe.hasCost,
-			CacheSavingsUSD:  pe.cacheSavings,
-			HasCacheSavings:  pe.hasSavings,
-			SuggestedPlanUSD: suggestedMonthlyPlanUSD(pe.provider),
-		}
-		if pe.hasCost && windowDays > 0 {
-			scale := 30.0 / windowDays
-			if query.Period == "30d" && math.Abs(windowDays-30) < 1.5 {
-				scale = 1.0
+	var provList []ProviderEconomicRow
+	if fullForensics {
+		provList = make([]ProviderEconomicRow, 0, len(provEcons))
+		for _, pe := range provEcons {
+			row := ProviderEconomicRow{
+				Provider:         pe.provider,
+				Tokens:           pe.tokens,
+				Events:           pe.events,
+				Sessions:         pe.sessions,
+				PricedTokens:     pe.pricedTokens,
+				UnpricedTokens:   pe.unpricedTokens,
+				APICostUSD:       pe.costUSD,
+				HasCost:          pe.hasCost,
+				CacheSavingsUSD:  pe.cacheSavings,
+				HasCacheSavings:  pe.hasSavings,
+				SuggestedPlanUSD: suggestedMonthlyPlanUSD(pe.provider),
 			}
-			row.MonthlyRunRateUSD = pe.costUSD * scale
-			row.HasMonthlyRunRate = true
+			if pe.hasCost && windowDays > 0 {
+				scale := 30.0 / windowDays
+				if query.Period == "30d" && math.Abs(windowDays-30) < 1.5 {
+					scale = 1.0
+				}
+				row.MonthlyRunRateUSD = pe.costUSD * scale
+				row.HasMonthlyRunRate = true
+			}
+			if pe.cachePromptSum > 0 {
+				row.CacheHitRate = float64(pe.cachedSum) / float64(pe.cachePromptSum)
+				row.HasCacheRate = true
+			}
+			if pe.hasReasoning && pe.reasonOutSum > 0 {
+				row.ReasoningShare = float64(pe.reasonSum) / float64(pe.reasonOutSum)
+				row.HasReasoning = true
+			}
+			provList = append(provList, row)
 		}
-		if pe.cachePromptSum > 0 {
-			row.CacheHitRate = float64(pe.cachedSum) / float64(pe.cachePromptSum)
-			row.HasCacheRate = true
+		sort.Slice(provList, func(i, j int) bool {
+			if provList[i].APICostUSD != provList[j].APICostUSD {
+				return provList[i].APICostUSD > provList[j].APICostUSD
+			}
+			if provList[i].Tokens != provList[j].Tokens {
+				return provList[i].Tokens > provList[j].Tokens
+			}
+			return provList[i].Provider < provList[j].Provider
+		})
+		if len(provList) > 8 {
+			provList = provList[:8]
 		}
-		if pe.hasReasoning && pe.reasonOutSum > 0 {
-			row.ReasoningShare = float64(pe.reasonSum) / float64(pe.reasonOutSum)
-			row.HasReasoning = true
-		}
-		provList = append(provList, row)
-	}
-	sort.Slice(provList, func(i, j int) bool {
-		if provList[i].APICostUSD != provList[j].APICostUSD {
-			return provList[i].APICostUSD > provList[j].APICostUSD
-		}
-		if provList[i].Tokens != provList[j].Tokens {
-			return provList[i].Tokens > provList[j].Tokens
-		}
-		return provList[i].Provider < provList[j].Provider
-	})
-	if len(provList) > 8 {
-		provList = provList[:8]
-	}
+	} // end if fullForensics
 
 	// Build ModelEconomics
-	modelList := make([]ModelEconomicRow, 0, len(modelEcons))
-	for _, me := range modelEcons {
-		row := ModelEconomicRow{
-			Model:           me.model,
-			Provider:        me.provider,
-			Tokens:          me.tokens,
-			Events:          me.events,
-			Sessions:        me.sessions,
-			APICostUSD:      me.costUSD,
-			HasCost:         me.hasCost,
-			CacheSavingsUSD: me.cacheSavings,
-			HasCacheSavings: me.hasSavings,
+	var modelList []ModelEconomicRow
+	if opts.IncludeEfficiency {
+		modelList = make([]ModelEconomicRow, 0, len(modelEcons))
+		for _, me := range modelEcons {
+			row := ModelEconomicRow{
+				Model:           me.model,
+				Provider:        me.provider,
+				Tokens:          me.tokens,
+				Events:          me.events,
+				Sessions:        me.sessions,
+				APICostUSD:      me.costUSD,
+				HasCost:         me.hasCost,
+				CacheSavingsUSD: me.cacheSavings,
+				HasCacheSavings: me.hasSavings,
+			}
+			if me.sessions > 0 {
+				row.AvgTurnsPerSession = float64(me.events) / float64(me.sessions)
+			}
+			if me.hasCost && me.pricedTokens > 0 {
+				row.EffectiveCostPerMillion = me.costUSD * 1_000_000 / float64(me.pricedTokens)
+				row.HasEffectiveCost = true
+			}
+			if me.cachePromptSum > 0 {
+				row.CacheHitRate = float64(me.cachedSum) / float64(me.cachePromptSum)
+				row.HasCacheRate = true
+			}
+			if me.hasReasoning && me.reasonOutSum > 0 {
+				row.ReasoningShare = float64(me.reasonSum) / float64(me.reasonOutSum)
+				row.HasReasoning = true
+			}
+			if me.ioEvents > 0 && me.inputSum > 0 {
+				row.OutputInputRatio = float64(me.outputSum) / float64(me.inputSum)
+				row.HasOutputInputRatio = true
+			}
+			modelList = append(modelList, row)
 		}
-		if me.sessions > 0 {
-			row.AvgTurnsPerSession = float64(me.events) / float64(me.sessions)
+		sort.Slice(modelList, func(i, j int) bool {
+			if modelList[i].Tokens != modelList[j].Tokens {
+				return modelList[i].Tokens > modelList[j].Tokens
+			}
+			return modelList[i].Model < modelList[j].Model
+		})
+		if len(modelList) > 10 {
+			modelList = modelList[:10]
 		}
-		if me.hasCost && me.pricedTokens > 0 {
-			row.EffectiveCostPerMillion = me.costUSD * 1_000_000 / float64(me.pricedTokens)
-			row.HasEffectiveCost = true
-		}
-		if me.cachePromptSum > 0 {
-			row.CacheHitRate = float64(me.cachedSum) / float64(me.cachePromptSum)
-			row.HasCacheRate = true
-		}
-		if me.hasReasoning && me.reasonOutSum > 0 {
-			row.ReasoningShare = float64(me.reasonSum) / float64(me.reasonOutSum)
-			row.HasReasoning = true
-		}
-		if me.ioEvents > 0 && me.inputSum > 0 {
-			row.OutputInputRatio = float64(me.outputSum) / float64(me.inputSum)
-			row.HasOutputInputRatio = true
-		}
-		modelList = append(modelList, row)
-	}
-	sort.Slice(modelList, func(i, j int) bool {
-		if modelList[i].Tokens != modelList[j].Tokens {
-			return modelList[i].Tokens > modelList[j].Tokens
-		}
-		return modelList[i].Model < modelList[j].Model
-	})
-	if len(modelList) > 10 {
-		modelList = modelList[:10]
-	}
+	} // end if opts.IncludeEfficiency
 
 	// Build SessionArchetypes
 	var archetypeRows []SessionArchetypeRow
-	if totalSessions > 0 {
-		var archTokens int64
-		for _, a := range archetypes {
-			archTokens += a.tokens
+	var switches ModelSwitchSummary
+	if opts.IncludeArchetypes {
+		if totalSessions > 0 {
+			var archTokens int64
+			for _, a := range archetypes {
+				archTokens += a.tokens
+			}
+			for i, label := range archetypeLabels {
+				a := archetypes[i]
+				row := SessionArchetypeRow{
+					Label:    label,
+					Sessions: a.sessions,
+					Tokens:   a.tokens,
+					CostUSD:  a.costUSD,
+					HasCost:  a.hasCost,
+				}
+				row.SessionShare = float64(a.sessions) / float64(totalSessions)
+				if archTokens > 0 {
+					row.TokenShare = float64(a.tokens) / float64(archTokens)
+				}
+				if a.sessions > 0 {
+					row.AvgTokens = a.tokens / a.sessions
+				}
+				if a.cachePromptSum > 0 {
+					row.CacheHitRate = float64(a.cachedSum) / float64(a.cachePromptSum)
+					row.HasCacheRate = true
+				}
+				archetypeRows = append(archetypeRows, row)
+			}
 		}
-		for i, label := range archetypeLabels {
-			a := archetypes[i]
-			row := SessionArchetypeRow{
-				Label:    label,
-				Sessions: a.sessions,
-				Tokens:   a.tokens,
-				CostUSD:  a.costUSD,
-				HasCost:  a.hasCost,
-			}
-			row.SessionShare = float64(a.sessions) / float64(totalSessions)
-			if archTokens > 0 {
-				row.TokenShare = float64(a.tokens) / float64(archTokens)
-			}
-			if a.sessions > 0 {
-				row.AvgTokens = a.tokens / a.sessions
-			}
-			if a.cachePromptSum > 0 {
-				row.CacheHitRate = float64(a.cachedSum) / float64(a.cachePromptSum)
-				row.HasCacheRate = true
-			}
-			archetypeRows = append(archetypeRows, row)
-		}
-	}
 
-	switches := ModelSwitchSummary{
-		TotalSwitches:        totalSwitches,
-		SessionsWithSwitches: sessionsWithSwitch,
-		TotalSessions:        totalSessions,
-	}
-	if switchPrompt > 0 {
-		switches.SwitchTurnHitRate = float64(switchCached) / float64(switchPrompt)
-		switches.HasSwitchHitRate = true
-	}
-	if steadyPrompt > 0 {
-		switches.SteadyTurnHitRate = float64(steadyCached) / float64(steadyPrompt)
-		switches.HasSteadyHitRate = true
-	}
+		switches = ModelSwitchSummary{
+			TotalSwitches:        totalSwitches,
+			SessionsWithSwitches: sessionsWithSwitch,
+			TotalSessions:        totalSessions,
+		}
+		if switchPrompt > 0 {
+			switches.SwitchTurnHitRate = float64(switchCached) / float64(switchPrompt)
+			switches.HasSwitchHitRate = true
+		}
+		if steadyPrompt > 0 {
+			switches.SteadyTurnHitRate = float64(steadyCached) / float64(steadyPrompt)
+			switches.HasSteadyHitRate = true
+		}
+	} // end if opts.IncludeArchetypes
 
 	// Build date-bounded SubscriptionROI rows
 	var subROIRows []SubscriptionROI
-	if len(subAccums) > 0 {
+	if opts.IncludeValue && len(subAccums) > 0 {
 		winStartDate := ""
 		winEndDate := ""
 		if !start.IsZero() && !end.IsZero() && end.After(start) {
@@ -1663,8 +1745,14 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		})
 	}
 
-	rateLimits := s.computeRateLimitForensics(ctx, query, start, end, loc, usageByProv)
-	subUtil := s.computeSubscriptionUtilization(ctx, query, start, end, nowLocal, loc, utilEvents, subs, detectedList, acctAliases, rateLimits)
+	var rateLimits *RateLimitForensics
+	if needUsageByProv {
+		rateLimits = s.computeRateLimitForensics(ctx, query, start, end, loc, usageByProv)
+	}
+	var subUtil []SubscriptionUtilization
+	if opts.IncludeValue {
+		subUtil = s.computeSubscriptionUtilization(ctx, query, start, end, nowLocal, loc, utilEvents, subs, detectedList, acctAliases, rateLimits)
+	}
 
 	// Ensure unused import guard stays clean if catalog evolves.
 	var _ = catalog.SchemaVersion

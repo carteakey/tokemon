@@ -171,6 +171,86 @@ func plansAPIURL(query database.AnalyticsQuery) string {
 	return "/api/v1/plans?" + plansQueryParams(query).Encode()
 }
 
+// PlanValueGroups partitions SubscriptionUtilization entries into active accounts
+// sorted by usage descending and idle accounts with zero activity in the window.
+type PlanValueGroups struct {
+	Active []database.SubscriptionUtilization
+	Idle   []database.SubscriptionUtilization
+}
+
+func isIdleSubscriptionUtilization(u database.SubscriptionUtilization) bool {
+	if u.Summary.TotalTokens > 0 || u.Summary.TotalTasks > 0 || u.Summary.TotalSessions > 0 {
+		return false
+	}
+	if u.Summary.HasCost && u.Summary.TotalAPIUSD > 0 {
+		return false
+	}
+	if u.Live5h != nil && (u.Live5h.HasPct || u.Live5h.UsedTokens > 0 || (u.Live5h.HasUsedAPIUSD && u.Live5h.UsedAPIUSD > 0)) {
+		return false
+	}
+	if u.Live7d != nil && (u.Live7d.HasPct || u.Live7d.UsedTokens > 0 || (u.Live7d.HasUsedAPIUSD && u.Live7d.UsedAPIUSD > 0)) {
+		return false
+	}
+	return true
+}
+
+func sortPlanValueByUsage(items []database.SubscriptionUtilization) {
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Summary.TotalTokens != items[j].Summary.TotalTokens {
+			return items[i].Summary.TotalTokens > items[j].Summary.TotalTokens
+		}
+		if items[i].Summary.TotalAPIUSD != items[j].Summary.TotalAPIUSD {
+			return items[i].Summary.TotalAPIUSD > items[j].Summary.TotalAPIUSD
+		}
+		if items[i].Summary.TotalTasks != items[j].Summary.TotalTasks {
+			return items[i].Summary.TotalTasks > items[j].Summary.TotalTasks
+		}
+		if items[i].Tracked != items[j].Tracked {
+			return items[i].Tracked
+		}
+		if items[i].Label != items[j].Label {
+			return items[i].Label < items[j].Label
+		}
+		return items[i].Key < items[j].Key
+	})
+}
+
+func partitionPlanValue(items []database.SubscriptionUtilization) PlanValueGroups {
+	var groups PlanValueGroups
+	for _, u := range items {
+		if isIdleSubscriptionUtilization(u) {
+			groups.Idle = append(groups.Idle, u)
+		} else {
+			groups.Active = append(groups.Active, u)
+		}
+	}
+	sortPlanValueByUsage(groups.Active)
+	sortPlanValueByUsage(groups.Idle)
+	return groups
+}
+
+type utilRowData struct {
+	Item       database.SubscriptionUtilization
+	Account    *database.AccountEconomicRow
+	Index      int
+	CSRFToken  string
+	CurrentURL string
+	TodayDate  string
+	Timezone   string
+}
+
+func makeUtilRowData(page insightsPageData, u database.SubscriptionUtilization, idx int) utilRowData {
+	return utilRowData{
+		Item:       u,
+		Account:    accountEconomicsForUtil(page.Forensics, u),
+		Index:      idx,
+		CSRFToken:  page.CSRFToken,
+		CurrentURL: page.CurrentURL,
+		TodayDate:  page.TodayDate,
+		Timezone:   page.Timezone,
+	}
+}
+
 func accountEconomicsForUtil(f *database.InsightsForensics, u database.SubscriptionUtilization) *database.AccountEconomicRow {
 	if f == nil || u.Tracked {
 		return nil
@@ -201,7 +281,7 @@ func (s *Server) plansPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) plansAPI(w http.ResponseWriter, r *http.Request) {
-	result, err := s.cachedInsights(r.Context(), analyticsQueryFromRequest(r))
+	result, err := s.cachedInsightsForScope(r.Context(), analyticsQueryFromRequest(r), "value")
 	if err != nil {
 		if clientGone(err) {
 			return

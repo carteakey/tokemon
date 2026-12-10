@@ -41,6 +41,10 @@ type Store struct {
 	aliasesCache  []DisplayAlias
 	aliasesCached bool
 
+	aiSettingsMu     sync.Mutex
+	aiSettingsCache  InsightsAISettings
+	aiSettingsCached bool
+
 	quotaMu           sync.Mutex
 	quotaConfigLoaded bool
 	mergedConfigCache []ConfiguredQuota
@@ -2403,39 +2407,101 @@ type insightAggregate struct {
 	accuracy        map[usage.Accuracy]int64
 }
 
+// InsightsOptions controls which sections Store.InsightsWithOptions computes.
+type InsightsOptions struct {
+	// Analytics optionally supplies a pre-computed (e.g. cached) Analytics result
+	// for the same query to avoid re-scanning usage_events when cards are needed.
+	Analytics             *Analytics
+	IncludeCards          bool
+	IncludeArchetypes     bool
+	IncludeEfficiency     bool
+	IncludeValue          bool
+	IncludeRateLimitsOnly bool
+}
+
 // Insights computes deterministic, privacy-safe cards over the same window
 // and filters used by Analytics. It intentionally does not use an all-time
 // prior for the "all" period: without an equal prior window, growth is not a
 // defensible conclusion.
 func (s *Store) Insights(ctx context.Context, query AnalyticsQuery) (Insights, error) {
-	analytics, err := s.Analytics(ctx, query)
-	if err != nil {
-		return Insights{}, err
-	}
+	return s.InsightsWithOptions(ctx, query, InsightsOptions{
+		IncludeCards:      true,
+		IncludeArchetypes: true,
+		IncludeEfficiency: true,
+		IncludeValue:      true,
+	})
+}
+
+// InsightsWithOptions computes only the requested Insights sections for query.
+func (s *Store) InsightsWithOptions(ctx context.Context, query AnalyticsQuery, opts InsightsOptions) (Insights, error) {
 	canonical, start, end := s.normalizeAnalyticsQuery(query)
 	where, args := analyticsWhere(canonical, start, end)
-	aggregate, err := s.insightsAggregate(ctx, where, args)
-	if err != nil {
-		return Insights{}, err
-	}
-	forensicsQuery := canonical
-	forensicsQuery.Now = query.Now
-	forensics, err := s.insightsForensics(ctx, where, args, forensicsQuery, start, end)
-	if err != nil {
-		return Insights{}, err
+
+	var (
+		analytics Analytics
+		aggregate insightAggregate
+		quality   InsightDataQuality
+		startDate string
+		endDate   string
+		err       error
+	)
+
+	if opts.IncludeCards {
+		if opts.Analytics != nil {
+			analytics = *opts.Analytics
+		} else {
+			analytics, err = s.Analytics(ctx, query)
+			if err != nil {
+				return Insights{}, err
+			}
+		}
+		aggregate, err = s.insightsAggregate(ctx, where, args)
+		if err != nil {
+			return Insights{}, err
+		}
+		quality = insightQuality(analytics.Summary.Events, analytics.Summary.Tokens, aggregate.unknownEvents, aggregate.accuracy)
+		startDate = analytics.StartDate
+		endDate = analytics.EndDate
+	} else {
+		if !opts.IncludeRateLimitsOnly || opts.IncludeEfficiency || opts.IncludeValue {
+			quality, err = s.insightsDataQuality(ctx, where, args)
+			if err != nil {
+				return Insights{}, err
+			}
+		}
+		if !canonical.invalidRange {
+			endDate = s.dateOnly(end.Add(-time.Nanosecond)).Format("2006-01-02")
+			startDate = endDate
+			if !start.IsZero() {
+				startDate = start.In(s.reportingLocation()).Format("2006-01-02")
+			}
+		}
 	}
 
-	quality := insightQuality(analytics.Summary.Events, analytics.Summary.Tokens, aggregate.unknownEvents, aggregate.accuracy)
+	var forensics *InsightsForensics
+	if opts.IncludeArchetypes || opts.IncludeEfficiency || opts.IncludeValue || opts.IncludeRateLimitsOnly {
+		forensicsQuery := canonical
+		forensicsQuery.Now = query.Now
+		forensics, err = s.insightsForensicsWithOptions(ctx, where, args, forensicsQuery, start, end, opts)
+		if err != nil {
+			return Insights{}, err
+		}
+	}
+
 	result := Insights{
 		Period:      canonical.Period,
 		Timezone:    s.Timezone(),
 		Scope:       canonical,
 		Filter:      canonical,
-		StartDate:   analytics.StartDate,
-		EndDate:     analytics.EndDate,
+		StartDate:   startDate,
+		EndDate:     endDate,
 		DataQuality: quality,
 		Forensics:   forensics,
 	}
+	if !opts.IncludeCards {
+		return result, nil
+	}
+
 	result.Qualifiers = insightQualifiers(quality, aggregate, analytics.Summary)
 	result.Hourly, result.PeakHour = insightHourly(aggregate, aggregate.knownTokens, s.reportingLocation())
 	result.Weekdays, result.PeakWeekday = insightWeekdays(aggregate, aggregate.knownTokens)
@@ -2474,6 +2540,34 @@ func (s *Store) Insights(ctx context.Context, query AnalyticsQuery) (Insights, e
 		result.Cards[index] = candidate.card
 	}
 	return result, nil
+}
+
+func (s *Store) insightsDataQuality(ctx context.Context, where string, args []any) (InsightDataQuality, error) {
+	accuracy := make(map[usage.Accuracy]int64)
+	rows, err := s.readHandle().QueryContext(ctx, `SELECT token_accuracy, COUNT(*),
+COALESCE(SUM(CASE WHEN total_tokens IS NOT NULL THEN total_tokens ELSE 0 END), 0),
+COALESCE(SUM(CASE WHEN total_tokens IS NULL THEN 1 ELSE 0 END), 0)
+FROM usage_events WHERE `+where+` GROUP BY token_accuracy`, args...)
+	if err != nil {
+		return InsightDataQuality{}, err
+	}
+	defer rows.Close()
+	var totalEvents, totalTokens, unknownEvents int64
+	for rows.Next() {
+		var acc string
+		var cnt, tok, unk int64
+		if err := rows.Scan(&acc, &cnt, &tok, &unk); err != nil {
+			return InsightDataQuality{}, err
+		}
+		accuracy[usage.Accuracy(acc)] += cnt
+		totalEvents += cnt
+		totalTokens += tok
+		unknownEvents += unk
+	}
+	if err := rows.Err(); err != nil {
+		return InsightDataQuality{}, err
+	}
+	return insightQuality(totalEvents, totalTokens, unknownEvents, accuracy), nil
 }
 
 func (s *Store) insightsAggregate(ctx context.Context, where string, args []any) (insightAggregate, error) {
