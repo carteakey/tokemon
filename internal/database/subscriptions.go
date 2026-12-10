@@ -427,6 +427,7 @@ type ObservedAccount struct {
 	Tokens        int64    `json:"tokens"`
 	Events        int64    `json:"events"`
 	UnknownEvents int64    `json:"unknown_events,omitempty"`
+	LastUsedAt    string   `json:"last_used_at,omitempty"`
 }
 
 // UpsertDetectedAccounts validates and persists locally detected accounts
@@ -608,6 +609,316 @@ ORDER BY last_seen_at DESC, provider ASC, account_key ASC, machine_id ASC`)
 	return out, nil
 }
 
+const sourceActivityCacheTTL = 5 * time.Minute
+
+type observedUsageKey struct {
+	accountKey string
+	provider   string
+	machineID  string
+}
+
+type observedUsageAgg struct {
+	tokens        int64
+	events        int64
+	unknownEvents int64
+	lastUsedAt    string
+}
+
+type observedUsageDelta struct {
+	accountKey string
+	provider   string
+	machineID  string
+	tokens     *int64
+	timestamp  string
+}
+
+type recentDimDelta struct {
+	model     string
+	machineID string
+	timestamp time.Time
+}
+
+// RecentActiveDimensions holds the distinct models and machines that recorded
+// usage at or after the requested cutoff timestamp.
+type RecentActiveDimensions struct {
+	Models   map[string]struct{}
+	Machines map[string]struct{}
+}
+
+func cloneStringSet(src map[string]struct{}) map[string]struct{} {
+	if len(src) == 0 {
+		return make(map[string]struct{})
+	}
+	dst := make(map[string]struct{}, len(src))
+	for k := range src {
+		dst[k] = struct{}{}
+	}
+	return dst
+}
+
+func cloneObservedUsageMap(src map[observedUsageKey]observedUsageAgg) map[observedUsageKey]observedUsageAgg {
+	dst := make(map[observedUsageKey]observedUsageAgg, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
+}
+
+func newerTimestamp(a, b string) string {
+	if a == "" {
+		return b
+	}
+	if b == "" {
+		return a
+	}
+	ta, errA := time.Parse(time.RFC3339Nano, a)
+	tb, errB := time.Parse(time.RFC3339Nano, b)
+	if errA == nil && errB == nil {
+		if tb.After(ta) {
+			return b
+		}
+		return a
+	}
+	if b > a {
+		return b
+	}
+	return a
+}
+
+func (s *Store) currentObservedGeneration() uint64 {
+	s.observedMu.RLock()
+	gen := s.observedGeneration
+	s.observedMu.RUnlock()
+	return gen
+}
+
+func (s *Store) invalidateObservedCache() {
+	s.observedMu.Lock()
+	s.observedCache = nil
+	s.observedFromWarmup = false
+	s.observedGeneration++
+	s.observedMu.Unlock()
+}
+
+func (s *Store) mergeObservedCache(expectedGen uint64, deltas []observedUsageDelta) {
+	if len(deltas) == 0 {
+		return
+	}
+	s.observedMu.Lock()
+	defer s.observedMu.Unlock()
+	if s.observedGeneration != expectedGen {
+		if s.observedCache != nil {
+			s.observedCache = nil
+			s.observedFromWarmup = false
+			s.observedGeneration++
+		}
+		return
+	}
+	if s.observedCache == nil {
+		return
+	}
+	if s.observedFromWarmup || time.Since(s.observedFetched) >= sourceActivityCacheTTL {
+		s.observedCache = nil
+		s.observedFromWarmup = false
+		return
+	}
+	for _, d := range deltas {
+		key := observedUsageKey{accountKey: d.accountKey, provider: d.provider, machineID: d.machineID}
+		agg := s.observedCache[key]
+		agg.events++
+		if d.tokens != nil {
+			agg.tokens += *d.tokens
+		} else {
+			agg.unknownEvents++
+		}
+		agg.lastUsedAt = newerTimestamp(agg.lastUsedAt, d.timestamp)
+		s.observedCache[key] = agg
+	}
+}
+
+func (s *Store) observedUsageAccounts(ctx context.Context) (map[observedUsageKey]observedUsageAgg, error) {
+	s.observedMu.RLock()
+	if s.observedCache != nil && time.Since(s.observedFetched) < sourceActivityCacheTTL {
+		cloned := cloneObservedUsageMap(s.observedCache)
+		s.observedMu.RUnlock()
+		return cloned, nil
+	}
+	s.observedMu.RUnlock()
+
+	s.observedMu.Lock()
+	defer s.observedMu.Unlock()
+	if s.observedCache != nil && time.Since(s.observedFetched) < sourceActivityCacheTTL {
+		if !IsWarmupContext(ctx) {
+			s.observedFromWarmup = false
+		}
+		return cloneObservedUsageMap(s.observedCache), nil
+	}
+	gen := s.observedGeneration
+	rows, err := s.readHandle().QueryContext(ctx, `SELECT
+account_key, provider, machine_id,
+COALESCE(SUM(total_tokens), 0),
+COUNT(*),
+SUM(CASE WHEN total_tokens IS NULL THEN 1 ELSE 0 END),
+COALESCE(MAX(timestamp), '')
+FROM usage_events
+WHERE account_key <> ''
+GROUP BY account_key, provider, machine_id`)
+	if err != nil {
+		return nil, err
+	}
+	aggMap := make(map[observedUsageKey]observedUsageAgg)
+	for rows.Next() {
+		var key, provider, machineID, lastUsedAt string
+		var tokens, events, unknown int64
+		if err := rows.Scan(&key, &provider, &machineID, &tokens, &events, &unknown, &lastUsedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		k := observedUsageKey{accountKey: key, provider: provider, machineID: machineID}
+		existing := aggMap[k]
+		existing.tokens += tokens
+		existing.events += events
+		existing.unknownEvents += unknown
+		existing.lastUsedAt = newerTimestamp(existing.lastUsedAt, lastUsedAt)
+		aggMap[k] = existing
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	_ = rows.Close()
+	if s.observedGeneration == gen {
+		s.observedCache = cloneObservedUsageMap(aggMap)
+		s.observedFetched = time.Now()
+		s.observedFromWarmup = IsWarmupContext(ctx)
+	}
+	return aggMap, nil
+}
+
+func (s *Store) currentRecentGeneration() uint64 {
+	s.recentMu.RLock()
+	gen := s.recentGeneration
+	s.recentMu.RUnlock()
+	return gen
+}
+
+func (s *Store) invalidateRecentCache() {
+	s.recentMu.Lock()
+	s.recentCache = nil
+	s.recentFromWarmup = false
+	s.recentGeneration++
+	s.recentMu.Unlock()
+}
+
+func (s *Store) mergeRecentCache(expectedGen uint64, deltas []recentDimDelta) {
+	if len(deltas) == 0 {
+		return
+	}
+	s.recentMu.Lock()
+	defer s.recentMu.Unlock()
+	if s.recentGeneration != expectedGen {
+		if s.recentCache != nil {
+			s.recentCache = nil
+			s.recentFromWarmup = false
+			s.recentGeneration++
+		}
+		return
+	}
+	if s.recentCache == nil {
+		return
+	}
+	if s.recentFromWarmup || time.Since(s.recentFetched) >= sourceActivityCacheTTL {
+		s.recentCache = nil
+		s.recentFromWarmup = false
+		return
+	}
+	for _, d := range deltas {
+		if d.timestamp.Before(s.recentSince) {
+			continue
+		}
+		if d.model != "" {
+			s.recentCache.Models[d.model] = struct{}{}
+		}
+		if d.machineID != "" {
+			s.recentCache.Machines[d.machineID] = struct{}{}
+		}
+	}
+}
+
+// RecentActiveDimensions returns the models and machines that recorded at least
+// one usage event at or after since.
+func (s *Store) RecentActiveDimensions(ctx context.Context, since time.Time) (RecentActiveDimensions, error) {
+	since = since.UTC()
+	s.recentMu.RLock()
+	if s.recentCache != nil && s.recentSince.Equal(since) && time.Since(s.recentFetched) < sourceActivityCacheTTL {
+		out := RecentActiveDimensions{
+			Models:   cloneStringSet(s.recentCache.Models),
+			Machines: cloneStringSet(s.recentCache.Machines),
+		}
+		s.recentMu.RUnlock()
+		return out, nil
+	}
+	s.recentMu.RUnlock()
+
+	s.recentMu.Lock()
+	defer s.recentMu.Unlock()
+	if s.recentCache != nil && s.recentSince.Equal(since) && time.Since(s.recentFetched) < sourceActivityCacheTTL {
+		if !IsWarmupContext(ctx) {
+			s.recentFromWarmup = false
+		}
+		return RecentActiveDimensions{
+			Models:   cloneStringSet(s.recentCache.Models),
+			Machines: cloneStringSet(s.recentCache.Machines),
+		}, nil
+	}
+	gen := s.recentGeneration
+	paddedStart := since.Add(-24 * time.Hour).UTC().Format("2006-01-02T15:04:05")
+	startNoZ := since.UTC().Format("2006-01-02T15:04:05")
+	startEpoch := float64(since.UnixNano()) / 1e9
+	rows, err := s.readHandle().QueryContext(ctx, `SELECT DISTINCT
+COALESCE(NULLIF(canonical_model, ''), raw_model),
+machine_id
+FROM usage_events
+WHERE timestamp >= ?
+  AND ((substr(timestamp, -1) = 'Z' AND timestamp >= ?) OR (substr(timestamp, -1) != 'Z' AND unixepoch(timestamp, 'subsec') >= ?))`,
+		paddedStart, startNoZ, startEpoch)
+	if err != nil {
+		return RecentActiveDimensions{}, err
+	}
+	res := RecentActiveDimensions{
+		Models:   make(map[string]struct{}),
+		Machines: make(map[string]struct{}),
+	}
+	for rows.Next() {
+		var model, machineID string
+		if err := rows.Scan(&model, &machineID); err != nil {
+			rows.Close()
+			return RecentActiveDimensions{}, err
+		}
+		if model != "" {
+			res.Models[model] = struct{}{}
+		}
+		if machineID != "" {
+			res.Machines[machineID] = struct{}{}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return RecentActiveDimensions{}, err
+	}
+	_ = rows.Close()
+	if s.recentGeneration == gen {
+		s.recentCache = &RecentActiveDimensions{
+			Models:   cloneStringSet(res.Models),
+			Machines: cloneStringSet(res.Machines),
+		}
+		s.recentSince = since
+		s.recentFetched = time.Now()
+		s.recentFromWarmup = IsWarmupContext(ctx)
+	}
+	return res, nil
+}
+
 // ObservedAccounts returns all distinct non-empty account keys seen in
 // usage_events and detected_accounts together with their machines and totals.
 func (s *Store) ObservedAccounts(ctx context.Context) ([]ObservedAccount, error) {
@@ -632,37 +943,20 @@ func (s *Store) ObservedAccounts(ctx context.Context) ([]ObservedAccount, error)
 		return a
 	}
 
-	rows, err := s.readHandle().QueryContext(ctx, `SELECT
-account_key, provider, machine_id,
-COALESCE(SUM(total_tokens), 0),
-COUNT(*),
-SUM(CASE WHEN total_tokens IS NULL THEN 1 ELSE 0 END)
-FROM usage_events
-WHERE account_key <> ''
-GROUP BY account_key, provider, machine_id`)
+	usageAggs, err := s.observedUsageAccounts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var key, provider, machineID string
-		var tokens, events, unknown int64
-		if err := rows.Scan(&key, &provider, &machineID, &tokens, &events, &unknown); err != nil {
-			rows.Close()
-			return nil, err
+	for k, agg := range usageAggs {
+		a := ensure(k.accountKey, k.provider)
+		if k.machineID != "" {
+			a.machines[k.machineID] = struct{}{}
 		}
-		a := ensure(key, provider)
-		if machineID != "" {
-			a.machines[machineID] = struct{}{}
-		}
-		a.item.Tokens += tokens
-		a.item.Events += events
-		a.item.UnknownEvents += unknown
+		a.item.Tokens += agg.tokens
+		a.item.Events += agg.events
+		a.item.UnknownEvents += agg.unknownEvents
+		a.item.LastUsedAt = newerTimestamp(a.item.LastUsedAt, agg.lastUsedAt)
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	_ = rows.Close()
 
 	detRows, err := s.readHandle().QueryContext(ctx, `SELECT
 account_key, provider, machine_id, plan_name

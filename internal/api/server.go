@@ -358,11 +358,13 @@ type insightsPageData struct {
 }
 
 type aliasRow struct {
+	Index         int
 	Identity      string
 	Alias         string
 	Default       string
 	Provider      string
 	Machines      []string
+	MachineLabels []string
 	PlanName      string
 	Tokens        int64
 	Events        int64
@@ -409,9 +411,15 @@ type settingsBackupInfo struct {
 type settingsPage struct {
 	PageChrome
 	Models                  []aliasRow
+	PrimaryModels           []aliasRow
+	MoreModels              []aliasRow
 	Machines                []aliasRow
+	PrimaryMachines         []aliasRow
+	MoreMachines            []aliasRow
 	MachineHealth           []database.MachineInfo
 	Accounts                []aliasRow
+	PrimaryAccounts         []aliasRow
+	MoreAccounts            []aliasRow
 	MachineAliases          map[string]string
 	Quotas                  []settingsQuotaRow
 	Subscriptions           []settingsSubscriptionRow
@@ -2230,7 +2238,7 @@ func defaultAccountLabel(provider, identity string) string {
 	return providerDisplayLabel(trimmed)
 }
 
-func accountAliasRows(observed []database.ObservedAccount, aliases map[string]string) []aliasRow {
+func accountAliasRows(observed []database.ObservedAccount, aliases, machineAliases map[string]string) []aliasRow {
 	rows := make([]aliasRow, 0, len(observed)+len(aliases))
 	seen := make(map[string]struct{}, len(observed))
 	for _, item := range observed {
@@ -2239,12 +2247,17 @@ func accountAliasRows(observed []database.ObservedAccount, aliases map[string]st
 			continue
 		}
 		seen[normKey] = struct{}{}
+		machineLabels := make([]string, 0, len(item.Machines))
+		for _, m := range item.Machines {
+			machineLabels = append(machineLabels, machineDisplayName(machineAliases, m))
+		}
 		rows = append(rows, aliasRow{
 			Identity:      item.AccountKey,
 			Alias:         aliases[normKey],
 			Default:       defaultAccountLabel(item.Provider, item.AccountKey),
 			Provider:      item.Provider,
 			Machines:      item.Machines,
+			MachineLabels: machineLabels,
 			PlanName:      item.PlanName,
 			Tokens:        item.Tokens,
 			Events:        item.Events,
@@ -2382,6 +2395,45 @@ func machineAliasRows(values []database.MachineTotal, machines []database.Machin
 	}
 	sort.SliceStable(rows, func(left, right int) bool { return compareAliasRows(rows[left], rows[right]) })
 	return rows
+}
+
+func recentActiveSince(now time.Time) time.Time {
+	return now.UTC().AddDate(0, 0, -30).Truncate(24 * time.Hour)
+}
+
+func recentAccountSet(observed []database.ObservedAccount, since time.Time) map[string]struct{} {
+	out := make(map[string]struct{})
+	for _, acct := range observed {
+		if acct.LastUsedAt == "" {
+			continue
+		}
+		if ts, err := time.Parse(time.RFC3339Nano, acct.LastUsedAt); err == nil && !ts.Before(since) {
+			out[strings.ToLower(strings.TrimSpace(acct.AccountKey))] = struct{}{}
+		}
+	}
+	return out
+}
+
+func partitionAliasRows(rows []aliasRow, active map[string]struct{}, collapseThreshold int, lowercaseKey bool) (primary, more []aliasRow) {
+	for i := range rows {
+		rows[i].Index = i
+	}
+	if collapseThreshold > 0 && len(rows) <= collapseThreshold {
+		return rows, nil
+	}
+	for _, row := range rows {
+		key := row.Identity
+		if lowercaseKey {
+			key = strings.ToLower(strings.TrimSpace(key))
+		}
+		_, isRecent := active[key]
+		if strings.TrimSpace(row.Alias) != "" || isRecent {
+			primary = append(primary, row)
+		} else {
+			more = append(more, row)
+		}
+	}
+	return primary, more
 }
 
 func limitDashboardRows[T any](values []T) []T {
@@ -3867,20 +3919,6 @@ func (s *Server) freshOverview(ctx context.Context) (database.Overview, error) {
 	return result, nil
 }
 
-func (s *Server) overviewForSettings(ctx context.Context) (database.Overview, error) {
-	s.overviewMu.Lock()
-	cached := s.overviewCache
-	fresh := cached != nil && !cached.fetched.IsZero() && time.Since(cached.fetched) < overviewCacheTTL
-	if fresh {
-		cached.fromWarmup = false
-		result, err := cached.result, cached.err
-		s.overviewMu.Unlock()
-		return result, err
-	}
-	s.overviewMu.Unlock()
-	return s.freshOverview(ctx)
-}
-
 // startOverviewRefreshLocked starts one background overview refresh. The
 // caller holds overviewMu; readers keep serving the cached result while it
 // runs, and the generation guard drops a result that an ingest superseded.
@@ -3966,6 +4004,19 @@ func (s *Server) WarmCaches(_ context.Context) {
 	if _, err := s.cachedEvolution(computeCtx); err != nil {
 		s.logger.Debug("warmup_evolution_failed", "error", err.Error())
 	}
+	if _, err := s.store.ObservedAccounts(computeCtx); err != nil {
+		s.logger.Debug("warmup_observed_accounts_failed", "error", err.Error())
+	}
+	if _, err := s.store.RecentActiveDimensions(computeCtx, recentActiveSince(time.Now())); err != nil {
+		s.logger.Debug("warmup_recent_active_failed", "error", err.Error())
+	}
+}
+
+func (s *Server) clearOverviewCache() {
+	s.overviewMu.Lock()
+	s.overviewGeneration++
+	s.overviewCache = nil
+	s.overviewMu.Unlock()
 }
 
 func (s *Server) invalidateOverviewCache() {
@@ -5298,7 +5349,7 @@ func (s *Server) settingsBackupStatus() settingsBackupInfo {
 
 func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotice, quotaNotice, subNotice, aiNotice, errMsg string) (settingsPage, error) {
 	started := time.Now()
-	result, err := s.overviewForSettings(ctx)
+	result, _, err := s.cachedOverview(ctx)
 	s.metrics.observeDB(started)
 	if err != nil {
 		return settingsPage{}, err
@@ -5320,19 +5371,33 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	detected, _ := s.store.ListDetectedAccounts(ctx)
 	observedAccounts, _ := s.store.ObservedAccounts(ctx)
 	facets, _ := s.store.Facets(ctx)
+	since30d := recentActiveSince(time.Now())
+	recentActive, _ := s.store.RecentActiveDimensions(ctx, since30d)
 	todayDate := time.Now().In(s.store.Location()).Format("2006-01-02")
 	modelAliases, machineAliases := aliasMaps(aliases)
 	accountAliases := accountAliasMap(aliases)
+	allModels := modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex)
+	primaryModels, moreModels := partitionAliasRows(allModels, recentActive.Models, 0, false)
+	allMachines := machineAliasRows(result.ByMachine, result.Machines, machineAliases)
+	primaryMachines, moreMachines := partitionAliasRows(allMachines, recentActive.Machines, 8, false)
+	allAccounts := accountAliasRows(observedAccounts, accountAliases, machineAliases)
+	primaryAccounts, moreAccounts := partitionAliasRows(allAccounts, recentAccountSet(observedAccounts, since30d), 8, true)
 	allSubs, activeSubs, historySubs := settingsSubscriptionRows(subs, todayDate, accountAliases)
 	untrackedDetected := settingsDetectedUntrackedRows(detected, todayDate)
 	subsSummary := buildSettingsSubsSummary(activeSubs, untrackedDetected)
 	authMode, tokenSource := s.authSummary()
 	return settingsPage{
 		PageChrome:              s.pageChrome("Tokemon · Settings", "settings", false),
-		Models:                  modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex),
-		Machines:                machineAliasRows(result.ByMachine, result.Machines, machineAliases),
+		Models:                  allModels,
+		PrimaryModels:           primaryModels,
+		MoreModels:              moreModels,
+		Machines:                allMachines,
+		PrimaryMachines:         primaryMachines,
+		MoreMachines:            moreMachines,
 		MachineHealth:           result.Machines,
-		Accounts:                accountAliasRows(observedAccounts, accountAliases),
+		Accounts:                allAccounts,
+		PrimaryAccounts:         primaryAccounts,
+		MoreAccounts:            moreAccounts,
 		MachineAliases:          machineAliases,
 		Quotas:                  settingsQuotaRows(configuredQuotas, statuses),
 		Subscriptions:           allSubs,

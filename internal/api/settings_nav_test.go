@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -196,7 +197,7 @@ func TestSettingsRegroupedSectionsMachineHealthAndEmptyPanelHiding(t *testing.T)
 	if err := store.SetDisplayAlias(context.Background(), database.AliasKindMachine, "m-regroup", "Regroup Mac"); err != nil {
 		t.Fatal(err)
 	}
-	srv.invalidateOverviewCache()
+	srv.clearOverviewCache()
 
 	popRec := httptest.NewRecorder()
 	testHandler(srv).ServeHTTP(popRec, httptest.NewRequest(http.MethodGet, "/settings", nil))
@@ -223,5 +224,127 @@ func TestSettingsRegroupedSectionsMachineHealthAndEmptyPanelHiding(t *testing.T)
 		if !strings.Contains(popBody, want) {
 			t.Fatalf("populated /settings missing %q", want)
 		}
+	}
+}
+
+func TestSettingsAliasCollapsingAndThresholds(t *testing.T) {
+	store, err := database.Open(t.TempDir()+"/settings-collapse.db", catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC()
+	oldTS := now.AddDate(0, 0, -45)
+	recentTS := now.Add(-2 * time.Hour)
+
+	events := []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "col-m-recent-1", Timestamp: recentTS,
+			MachineID: "m-1", Provider: "openai", Model: "recent-high", Tool: "codex", AccountKey: "acct-1",
+			TotalTokens: usage.Int64(5000), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "1"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "col-m-recent-2", Timestamp: recentTS,
+			MachineID: "m-2", Provider: "openai", Model: "recent-low", Tool: "codex", AccountKey: "acct-2",
+			TotalTokens: usage.Int64(1000), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "1"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "col-m-old-aliased", Timestamp: oldTS,
+			MachineID: "m-3", Provider: "openai", Model: "old-aliased", Tool: "codex", AccountKey: "acct-3",
+			TotalTokens: usage.Int64(9000), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "1"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "col-m-old-unaliased", Timestamp: oldTS,
+			MachineID: "m-4", Provider: "openai", Model: "old-unaliased", Tool: "codex", AccountKey: "acct-4",
+			TotalTokens: usage.Int64(8000), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "1"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "col-m-5", Timestamp: oldTS,
+			MachineID: "m-5", Provider: "openai", Model: "recent-low", Tool: "codex", AccountKey: "acct-5",
+			TotalTokens: usage.Int64(200), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "1"},
+		},
+	}
+	// Add 5 more accounts so Accounts has 10 rows (> 8 threshold): 2 recent, 1 old aliased, 2 old unaliased.
+	for i := 6; i <= 10; i++ {
+		ts := oldTS
+		if i <= 7 {
+			ts = recentTS
+		}
+		events = append(events, usage.Event{
+			SchemaVersion: usage.SchemaVersion, EventID: fmt.Sprintf("col-acct-%d", i), Timestamp: ts,
+			MachineID: "m-1", Provider: "openai", Model: "recent-high", Tool: "codex",
+			AccountKey:  fmt.Sprintf("acct-%d", i),
+			TotalTokens: usage.Int64(int64(100 * i)), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "1"},
+		})
+	}
+	if _, err := store.Ingest(context.Background(), events); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetDisplayAlias(context.Background(), database.AliasKindModel, "old-aliased", "Favorite Old Model"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetDisplayAlias(context.Background(), database.AliasKindAccount, "acct-8", "Legacy Account"); err != nil {
+		t.Fatal(err)
+	}
+
+	srv, err := newTestServer(store, "settings-collapse-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	rec := httptest.NewRecorder()
+	testHandler(srv).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/settings", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /settings = %d", rec.Code)
+	}
+	body := rec.Body.String()
+
+	modelsBlock := body[strings.Index(body, `id="settings-form-title"`):strings.Index(body, `id="machines-title"`)]
+	machinesBlock := body[strings.Index(body, `id="machines-title"`):strings.Index(body, `id="accounts-title"`)]
+	accountsBlock := body[strings.Index(body, `id="accounts-title"`):strings.Index(body, `class="save-aliases"`)]
+
+	// Models: old-unaliased is inside <details data-alias-more="models">, while recent + old-aliased stay visible outside.
+	modelsDetailsIdx := strings.Index(modelsBlock, `data-alias-more="models"`)
+	if modelsDetailsIdx < 0 || !strings.Contains(modelsBlock, "1 more model") {
+		t.Fatalf("expected 1 more model collapsed details, got: %s", modelsBlock)
+	}
+	modelsPrimary := modelsBlock[:modelsDetailsIdx]
+	modelsCollapsed := modelsBlock[modelsDetailsIdx:]
+	for _, want := range []string{`data-identity="old-aliased"`, `data-identity="recent-high"`, `data-identity="recent-low"`} {
+		if !strings.Contains(modelsPrimary, want) {
+			t.Fatalf("models primary missing %s", want)
+		}
+	}
+	if strings.Contains(modelsPrimary, `data-identity="old-unaliased"`) || !strings.Contains(modelsCollapsed, `data-identity="old-unaliased"`) {
+		t.Fatalf("old-unaliased should be inside collapsed models details")
+	}
+
+	// Machines: 5 <= 8 rows, so nothing is collapsed even though some machines are >30d old.
+	if strings.Contains(machinesBlock, `data-alias-more="machines"`) {
+		t.Fatalf("machines <= 8 rows should not collapse")
+	}
+
+	// Accounts: 10 > 8 rows; acct-3, acct-4, acct-5, acct-9, acct-10 are >30d and unaliased (5 collapsed).
+	acctDetailsIdx := strings.Index(accountsBlock, `data-alias-more="accounts"`)
+	if acctDetailsIdx < 0 || !strings.Contains(accountsBlock, "5 more accounts") {
+		t.Fatalf("expected 5 more accounts collapsed details, got: %s", accountsBlock)
+	}
+	acctPrimary := accountsBlock[:acctDetailsIdx]
+	acctCollapsed := accountsBlock[acctDetailsIdx:]
+	for _, want := range []string{`data-identity="acct-1"`, `data-identity="acct-2"`, `data-identity="acct-6"`, `data-identity="acct-7"`, `data-identity="acct-8"`} {
+		if !strings.Contains(acctPrimary, want) {
+			t.Fatalf("accounts primary missing %s", want)
+		}
+	}
+	if !strings.Contains(acctCollapsed, `data-identity="acct-9"`) || !strings.Contains(acctCollapsed, `data-identity="acct-10"`) {
+		t.Fatalf("old unaliased accounts should be inside collapsed accounts details")
 	}
 }

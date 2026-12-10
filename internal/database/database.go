@@ -37,6 +37,19 @@ type Store struct {
 	facetsFetched    time.Time
 	facetsGeneration uint64
 
+	observedMu         sync.RWMutex
+	observedCache      map[observedUsageKey]observedUsageAgg
+	observedFetched    time.Time
+	observedGeneration uint64
+	observedFromWarmup bool
+
+	recentMu         sync.RWMutex
+	recentCache      *RecentActiveDimensions
+	recentSince      time.Time
+	recentFetched    time.Time
+	recentGeneration uint64
+	recentFromWarmup bool
+
 	aliasesMu     sync.Mutex
 	aliasesCache  []DisplayAlias
 	aliasesCached bool
@@ -1352,6 +1365,8 @@ func (s *Store) Ingest(ctx context.Context, events []usage.Event) (IngestResult,
 	}
 	result := IngestResult{PreviousTotal: before, PreviousStage: evolution.Stage(before)}
 	facetsGen := s.currentFacetsGeneration()
+	observedGen := s.currentObservedGeneration()
+	recentGen := s.currentRecentGeneration()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return result, err
@@ -1359,12 +1374,15 @@ func (s *Store) Ingest(ctx context.Context, events []usage.Event) (IngestResult,
 	defer tx.Rollback()
 
 	var (
-		facetsNeedInvalidate bool
-		addedMachines        map[string]struct{}
-		addedProviders       map[string]struct{}
-		addedModels          map[string]struct{}
-		addedTools           map[string]struct{}
-		addedProjects        map[string]struct{}
+		facetsNeedInvalidate   bool
+		observedNeedInvalidate bool
+		addedMachines          map[string]struct{}
+		addedProviders         map[string]struct{}
+		addedModels            map[string]struct{}
+		addedTools             map[string]struct{}
+		addedProjects          map[string]struct{}
+		addedObserved          []observedUsageDelta
+		addedRecent            []recentDimDelta
 	)
 	addFacet := func(dst *map[string]struct{}, val string) {
 		if val == "" {
@@ -1490,6 +1508,7 @@ adapter, adapter_version, user_turns, tool_calls
 			if facetsChanged {
 				facetsNeedInvalidate = true
 			}
+			observedNeedInvalidate = true
 			result.Duplicates++
 		} else {
 			result.Accepted++
@@ -1498,6 +1517,20 @@ adapter, adapter_version, user_turns, tool_calls
 			addFacet(&addedModels, effectiveModel)
 			addFacet(&addedTools, event.Tool)
 			addFacet(&addedProjects, event.Project)
+			addedRecent = append(addedRecent, recentDimDelta{
+				model:     effectiveModel,
+				machineID: event.MachineID,
+				timestamp: event.Timestamp.UTC(),
+			})
+			if strings.TrimSpace(event.AccountKey) != "" {
+				addedObserved = append(addedObserved, observedUsageDelta{
+					accountKey: strings.TrimSpace(event.AccountKey),
+					provider:   event.Provider,
+					machineID:  event.MachineID,
+					tokens:     event.TotalTokens,
+					timestamp:  event.Timestamp.UTC().Format(time.RFC3339Nano),
+				})
+			}
 		}
 		if event.Source.Adapter == "codex" && event.SessionID != "" && !isAggregateCodexEvent(event) {
 			changed, err := refreshCodexResidual(ctx, tx, event.MachineID, event.SessionID)
@@ -1514,8 +1547,18 @@ adapter, adapter_version, user_turns, tool_calls
 	}
 	if facetsNeedInvalidate {
 		s.invalidateFacetsCache()
-	} else if result.Accepted > 0 {
-		s.mergeFacetsCache(facetsGen, addedMachines, addedProviders, addedModels, addedTools, addedProjects)
+		s.invalidateObservedCache()
+		s.invalidateRecentCache()
+	} else {
+		if result.Accepted > 0 {
+			s.mergeFacetsCache(facetsGen, addedMachines, addedProviders, addedModels, addedTools, addedProjects)
+			s.mergeRecentCache(recentGen, addedRecent)
+		}
+		if observedNeedInvalidate {
+			s.invalidateObservedCache()
+		} else if len(addedObserved) > 0 {
+			s.mergeObservedCache(observedGen, addedObserved)
+		}
 	}
 	if result.Accepted > 0 || result.Duplicates > 0 || facetsNeedInvalidate {
 		s.invalidateQuotaCache()
@@ -3905,6 +3948,8 @@ func (s *Store) PurgeBefore(ctx context.Context, before string) (int64, error) {
 	if deleted > 0 {
 		s.invalidateFacetsCache()
 		s.invalidateQuotaCache()
+		s.invalidateObservedCache()
+		s.invalidateRecentCache()
 	}
 	return deleted, nil
 }
