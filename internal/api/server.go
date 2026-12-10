@@ -342,12 +342,13 @@ type insightsPageData struct {
 	HourlyMax            int64
 	WeekdayMax           int64
 	Recap                InsightsRecap
-	ActiveView           string // "live", "reports", "saved"
+	ActiveTab            string // "patterns", "efficiency", "value", "reports"
+	FleetSummary         PlansFleetSummary
+	PlansJSONURL         string
 	Reports              []database.InsightReportSummary
 	PinnedReports        []database.InsightReportSummary
 	SavedViews           []database.SavedInsightView
 	ActiveReport         *database.InsightReport
-	LatestReport         *database.InsightReportSummary
 	HasInsightsAPI       bool
 	ActiveFilterCount    int
 	ShowUnknownAlertBar  bool
@@ -2121,19 +2122,19 @@ func insightsViewURL(query database.AnalyticsQuery, dimension string) string {
 	return "/insights?" + analyticsQueryValues(query).Encode()
 }
 
-func insightsViewTabURL(query database.AnalyticsQuery, view string) string {
+func insightsViewTabURL(query database.AnalyticsQuery, tab string) string {
 	v := analyticsQueryValues(query)
-	if view != "" && view != "live" {
-		v.Set("view", view)
+	if tab != "" && tab != "patterns" {
+		v.Set("tab", tab)
 	}
 	return "/insights?" + v.Encode()
 }
 
-func insightsPeriodForViewURL(query database.AnalyticsQuery, view, period string) string {
+func insightsPeriodForViewURL(query database.AnalyticsQuery, tab, period string) string {
 	query.Period = period
 	v := analyticsQueryValues(query)
-	if view != "" && view != "live" {
-		v.Set("view", view)
+	if tab != "" && tab != "patterns" {
+		v.Set("tab", tab)
 	}
 	return "/insights?" + v.Encode()
 }
@@ -4559,7 +4560,36 @@ func (s *Server) insightsRecap(ctx context.Context, result database.Insights) In
 	return InsightsRecap{Status: InsightsRecapGenerated, Text: strings.TrimSpace(text)}
 }
 
+func resolveInsightsTab(r *http.Request) string {
+	tab := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tab")))
+	switch tab {
+	case "patterns", "efficiency", "value", "reports":
+		return tab
+	}
+	view := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("view")))
+	switch view {
+	case "reports", "saved":
+		return "reports"
+	case "efficiency", "value":
+		return view
+	case "live", "patterns":
+		return "patterns"
+	}
+	if strings.TrimSpace(r.URL.Query().Get("report")) != "" {
+		return "reports"
+	}
+	return "patterns"
+}
+
 func (s *Server) insightsPage(w http.ResponseWriter, r *http.Request) {
+	s.renderInsightsPage(w, r, "")
+}
+
+func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forcedTab string) {
+	activeTab := forcedTab
+	if activeTab == "" {
+		activeTab = resolveInsightsTab(r)
+	}
 	query := analyticsQueryFromRequest(r)
 	result, err := s.cachedInsights(r.Context(), query)
 	if err != nil {
@@ -4571,6 +4601,9 @@ func (s *Server) insightsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	facets, err := s.store.Facets(r.Context())
 	if err != nil {
+		if clientGone(err) {
+			return
+		}
 		http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
 		return
 	}
@@ -4583,34 +4616,32 @@ func (s *Server) insightsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	modelAliases, machineAliases := aliasMaps(aliases)
-	reports, _ := s.store.ListInsightReports(r.Context(), 50)
-	savedViews, _ := s.store.ListSavedInsightViews(r.Context())
-	var pinnedReports []database.InsightReportSummary
-	for _, rep := range reports {
-		if rep.Pinned {
-			pinnedReports = append(pinnedReports, rep)
-		}
-	}
-	var latestReport *database.InsightReportSummary
-	if len(reports) > 0 {
-		cp := reports[0]
-		latestReport = &cp
-	}
 
-	requestedReportID := strings.TrimSpace(r.URL.Query().Get("report"))
-	activeView := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("view")))
-	switch activeView {
-	case "live", "reports", "saved":
-	default:
-		if requestedReportID != "" {
-			activeView = "reports"
-		} else {
-			activeView = "live"
+	var (
+		hourlyMax     int64
+		weekdayMax    int64
+		fleetSummary  PlansFleetSummary
+		reports       []database.InsightReportSummary
+		pinnedReports []database.InsightReportSummary
+		savedViews    []database.SavedInsightView
+		activeReport  *database.InsightReport
+		recap         InsightsRecap
+	)
+	switch activeTab {
+	case "patterns":
+		hourlyMax = insightDistributionMax(result.Hourly)
+		weekdayMax = insightDistributionMax(result.Weekdays)
+	case "value":
+		fleetSummary = buildPlansFleetSummary(result.Forensics)
+	case "reports":
+		reports, _ = s.store.ListInsightReports(r.Context(), 50)
+		savedViews, _ = s.store.ListSavedInsightViews(r.Context())
+		for _, rep := range reports {
+			if rep.Pinned {
+				pinnedReports = append(pinnedReports, rep)
+			}
 		}
-	}
-
-	var activeReport *database.InsightReport
-	if activeView == "reports" {
+		requestedReportID := strings.TrimSpace(r.URL.Query().Get("report"))
 		if requestedReportID != "" {
 			if loaded, loadErr := s.store.GetInsightReport(r.Context(), requestedReportID); loadErr == nil {
 				activeReport = &loaded
@@ -4620,7 +4651,9 @@ func (s *Server) insightsPage(w http.ResponseWriter, r *http.Request) {
 				activeReport = &loaded
 			}
 		}
+		recap = s.insightsRecap(r.Context(), result)
 	}
+
 	activeFilters := 0
 	for _, v := range []string{result.Filter.Machine, result.Filter.Provider, result.Filter.Model, result.Filter.Tool} {
 		if strings.TrimSpace(v) != "" {
@@ -4641,12 +4674,11 @@ func (s *Server) insightsPage(w http.ResponseWriter, r *http.Request) {
 			showUnknownAlert = true
 		}
 	}
-	var recap InsightsRecap
-	if activeView == "live" {
-		recap = s.insightsRecap(r.Context(), result)
-	}
 	todayDate := time.Now().In(s.store.Location()).Format("2006-01-02")
-	currentURL := "/insights"
+	currentURL := r.URL.Path
+	if currentURL == "" {
+		currentURL = "/insights"
+	}
 	if r.URL.RawQuery != "" {
 		currentURL += "?" + r.URL.RawQuery
 	}
@@ -4656,15 +4688,16 @@ func (s *Server) insightsPage(w http.ResponseWriter, r *http.Request) {
 		Facets:               facets,
 		ModelAliases:         modelAliases,
 		MachineAliases:       machineAliases,
-		HourlyMax:            insightDistributionMax(result.Hourly),
-		WeekdayMax:           insightDistributionMax(result.Weekdays),
+		HourlyMax:            hourlyMax,
+		WeekdayMax:           weekdayMax,
 		Recap:                recap,
-		ActiveView:           activeView,
+		ActiveTab:            activeTab,
+		FleetSummary:         fleetSummary,
+		PlansJSONURL:         plansAPIURL(result.Filter),
 		Reports:              reports,
 		PinnedReports:        pinnedReports,
 		SavedViews:           savedViews,
 		ActiveReport:         activeReport,
-		LatestReport:         latestReport,
 		HasInsightsAPI:       s.insightsAPIConfigured(r.Context()),
 		ActiveFilterCount:    activeFilters,
 		ShowUnknownAlertBar:  showUnknownAlert,

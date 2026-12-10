@@ -1260,6 +1260,9 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		{path: "/sessions", invariants: []string{exportInvariantJS, sortInvariantJS, sessionsFilterInvariantJS}},
 		{path: "/sessions/smoke-sess-alpha", invariants: []string{sessionDetailInvariantJS}},
 		{path: "/insights", invariants: []string{insightsRovingInvariantJS}},
+		{path: "/insights?tab=efficiency", invariants: nil},
+		{path: "/insights?tab=value", invariants: []string{plansSmokeInvariantJS}},
+		{path: "/insights?tab=reports", invariants: nil},
 		{path: "/plans", invariants: []string{plansSmokeInvariantJS}},
 		{path: "/settings", invariants: []string{settingsAliasInvariantJS}},
 	}
@@ -2879,12 +2882,16 @@ func startQuotaServer(t *testing.T) string {
 const plansSmokeInvariantJS = `(() => {
 	const problems = [];
 	const h1 = document.querySelector('h1');
-	if (!h1 || !h1.textContent.includes('Plans')) {
-		problems.push('missing Plans heading');
+	if (!h1 || !h1.textContent.includes('Insights')) {
+		problems.push('missing Insights heading on /plans alias');
 	}
-	const navLink = document.querySelector('nav a[href^="/plans"][aria-current="page"]');
+	const activeTab = document.querySelector('.view-tab.active[aria-current="page"]');
+	if (!activeTab || !activeTab.textContent.includes('Value')) {
+		problems.push('/plans alias did not activate Value tab');
+	}
+	const navLink = document.querySelector('nav a[href^="/insights"][aria-current="page"]');
 	if (!navLink) {
-		problems.push('topbar /plans link missing aria-current="page"');
+		problems.push('topbar /insights link missing aria-current="page"');
 	}
 	const cards = Array.from(document.querySelectorAll('.util-card'));
 	if (cards.length < 1) {

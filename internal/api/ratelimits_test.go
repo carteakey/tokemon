@@ -207,25 +207,18 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 		t.Fatalf("duplicate ingest result = %+v, want accepted=0 duplicates=5", res)
 	}
 
-	// 4. Verify GET /plans?period=30d renders both rate-limit panels cleanly and passes the no-standalone-'known' check.
-	req = httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil)
+	// 4. Verify GET /insights?tab=efficiency&period=30d renders Quota burn cleanly,
+	// while 5-hour & weekly limit allowance is absent from Insights/Plans (moved to Overview).
+	req = httptest.NewRequest(http.MethodGet, "/insights?tab=efficiency&period=30d", nil)
 	req.Header.Set("Authorization", "Bearer "+testDashboardToken)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /plans status = %d", rec.Code)
+		t.Fatalf("GET /insights?tab=efficiency status = %d", rec.Code)
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		"5-hour &amp; weekly limit allowance",
-		"Model quota burn efficiency",
-		"Weekly quota consumed per full 5-hour exhaustion",
-		"5-Hour (5h)",
-		"Weekly (7d)",
-		`data-rl-timeline="1"`,
-		"Median 5h API equiv",
-		"1 full 5h",
-		"bursts / wk",
+		"Quota burn",
 		"In / 1% 5h",
 		"Out / 1% 5h",
 		"5.0×",
@@ -234,11 +227,29 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 		"claude-sonnet-4",
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("GET /plans missing %q", want)
+			t.Errorf("GET /insights?tab=efficiency missing %q", want)
+		}
+	}
+	for _, removed := range []string{"5-hour &amp; weekly limit allowance", `data-rl-timeline="1"`} {
+		if strings.Contains(body, removed) {
+			t.Errorf("GET /insights?tab=efficiency should not render %q", removed)
 		}
 	}
 	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(body) {
-		t.Fatalf("GET /plans must not contain standalone word 'known'")
+		t.Fatalf("GET /insights?tab=efficiency must not contain standalone word 'known'")
+	}
+
+	plansReq := httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil)
+	plansReq.Header.Set("Authorization", "Bearer "+testDashboardToken)
+	plansRec := httptest.NewRecorder()
+	handler.ServeHTTP(plansRec, plansReq)
+	if plansRec.Code != http.StatusOK {
+		t.Fatalf("GET /plans status = %d", plansRec.Code)
+	}
+	for _, removed := range []string{"5-hour &amp; weekly limit allowance", `data-rl-timeline="1"`} {
+		if strings.Contains(plansRec.Body.String(), removed) {
+			t.Errorf("GET /plans should not render %q", removed)
+		}
 	}
 
 	// 5. Verify /api/v1/plans and /api/v1/insights/brief expose rate_limits forensics JSON.
