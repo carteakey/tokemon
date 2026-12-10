@@ -192,7 +192,7 @@ func assertAccessibleDocument(t *testing.T, path, body, css string) {
 	}
 
 	if path == "/" {
-		for _, required := range []string{`role="grid"`, `role="gridcell"`, `aria-label="Project token usage"`, `aria-label="Model token usage"`} {
+		for _, required := range []string{`role="grid"`, `role="gridcell"`, `aria-label="Analytics breakdown"`, `aria-label="Usage share data table"`, `name="dimension"`, `for="project-filter"`} {
 			if !strings.Contains(body, required) {
 				t.Errorf("overview missing %q", required)
 			}

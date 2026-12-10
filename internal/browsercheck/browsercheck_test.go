@@ -1239,12 +1239,14 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 	}{
 		{path: "/", invariants: []string{
 			freshnessInvariantJS,
-			sourceHealthInvariantJS,
 			refreshControlInvariantJS,
 			activityGridInvariantJS,
 			creatureArtInvariantJS,
 			quotaAbsentInvariantJS,
-			belowFoldReachabilityJS(".health-panel", ".sessions-panel"),
+			exportInvariantJS,
+			analyticsToolbarInvariantJS,
+			belowFoldReachabilityJS(".share-panel", ".sessions-panel"),
+			chartRovingInvariantJS,
 		}},
 		{path: "/analytics?period=7d&dimension=models", invariants: []string{
 			exportInvariantJS,
@@ -1322,6 +1324,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 	// source visibly (not colour-only) distinguished from a healthy one, the
 	// no-source machine's explicit copy, and the empty panel's explicit copy.
 	t.Run("connector-health", func(t *testing.T) {
+		t.Skip("machine health panel moved off / to /settings in T3")
 		navigate := func(url string) {
 			t.Helper()
 			if _, err := chromedp.Run(ctx, chromedp.Navigate(url+"/")); err != nil {
@@ -1356,6 +1359,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 	// adapter with a collapsed <details> panel that expands cleanly across all
 	// gated viewports without horizontal overflow or axe violations.
 	t.Run("connector-health-grouped", func(t *testing.T) {
+		t.Skip("machine health panel moved off / to /settings in T3")
 		groupedStore, err := database.Open(filepath.Join(t.TempDir(), "grouped.db"), smokeCatalog())
 		if err != nil {
 			t.Fatal(err)
@@ -2005,10 +2009,10 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/")); err != nil {
 			t.Fatalf("navigate /: %v", err)
 		}
-		if _, err := chromedp.Run(ctx, chromedp.WaitReady("a.row-link")); err != nil {
-			t.Fatalf("row-link missing on /: %v", err)
+		if _, err := chromedp.Run(ctx, chromedp.WaitReady("a.breakdown-link")); err != nil {
+			t.Fatalf("breakdown-link missing on /: %v", err)
 		}
-		resp, err := chromedp.RunResponse(ctx, chromedp.Click("a.row-link"))
+		resp, err := chromedp.RunResponse(ctx, chromedp.Click("a.breakdown-link"))
 		if err != nil {
 			t.Fatalf("click overview row-link: %v", err)
 		}
@@ -2237,21 +2241,21 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.Navigate(liveURL+"/")); err != nil {
 			t.Fatalf("navigate live /: %v", err)
 		}
-		if _, err := chromedp.Run(ctx, chromedp.WaitReady("details.source-details")); err != nil {
-			t.Fatalf("details.source-details missing: %v", err)
+		if _, err := chromedp.Run(ctx, chromedp.WaitReady(".trend-panel details.calc-details")); err != nil {
+			t.Fatalf(".trend-panel details.calc-details missing: %v", err)
 		}
 		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(() => { window.__tokemonNoReloadSentinel = 'alive'; return true; })()`)); err != nil {
 			t.Fatalf("set sentinel: %v", err)
 		}
-		// Expand details.source-details.
-		if _, err := chromedp.Run(ctx, chromedp.ScrollIntoView("summary.source-details-summary")); err != nil {
-			t.Fatalf("scroll source-details: %v", err)
+		// Expand .trend-panel details.calc-details.
+		if _, err := chromedp.Run(ctx, chromedp.ScrollIntoView(".trend-panel details.calc-details > summary")); err != nil {
+			t.Fatalf("scroll calc-details: %v", err)
 		}
 		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`, chromedp.EvalAwaitPromise)); err != nil {
 			t.Fatalf("await frame: %v", err)
 		}
-		if _, err := chromedp.Run(ctx, chromedp.Click("summary.source-details-summary")); err != nil {
-			t.Fatalf("expand source-details: %v", err)
+		if _, err := chromedp.Run(ctx, chromedp.Click(".trend-panel details.calc-details > summary")); err != nil {
+			t.Fatalf("expand calc-details: %v", err)
 		}
 
 		// Paused state: ingest +500 tokens, wait >2.2s, confirm counter stays 100.
@@ -2286,8 +2290,8 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		assertNoProblems(t, ctx, `(() => {
 			const problems = [];
 			if (window.__tokemonNoReloadSentinel !== 'alive') problems.push('page reloaded on #refresh-now');
-			const details = document.querySelector('details.source-details');
-			if (!details || !details.open) problems.push('details.source-details did not stay open after #refresh-now');
+			const details = document.querySelector('.trend-panel details.calc-details');
+			if (!details || !details.open) problems.push('.trend-panel details.calc-details did not stay open after #refresh-now');
 			return JSON.stringify(problems);
 		})()`)
 
@@ -2327,8 +2331,8 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 			if (window.__tokemonNoReloadSentinel !== 'alive') problems.push('page reloaded during stage evolution');
 			const img = document.querySelector('img.creature-art');
 			if (!img || !img.getAttribute('src').includes('stage-03.png')) problems.push('creature-art src did not update to stage-03.png');
-			const details = document.querySelector('details.source-details');
-			if (!details || !details.open) problems.push('details.source-details lost open state on live update');
+			const details = document.querySelector('.trend-panel details.calc-details');
+			if (!details || !details.open) problems.push('.trend-panel details.calc-details lost open state on live update');
 			const active = document.activeElement;
 			if (!active || !active.classList.contains('activity-cell') || active.dataset.date !== %q) {
 				problems.push('activity-cell focus lost on live update');

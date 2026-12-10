@@ -297,7 +297,7 @@ func TestM3BDrillDownsHeatmapAndTrendClickThroughs(t *testing.T) {
 	defer func() { _ = server.Close() }()
 	handler := testHandler(server)
 
-	// Overview breakdown links and heatmap data-date.
+	// Overview breakdown links across tabbed dimensions and heatmap data-date.
 	dashRec := httptest.NewRecorder()
 	handler.ServeHTTP(dashRec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if dashRec.Code != http.StatusOK {
@@ -305,17 +305,35 @@ func TestM3BDrillDownsHeatmapAndTrendClickThroughs(t *testing.T) {
 	}
 	dashBody := dashRec.Body.String()
 	for _, want := range []string{
-		`href="/sessions?period=all&amp;project=a%26b"`,
-		`href="/analytics?period=all&amp;dimension=projects&amp;tool=codex"`,
-		`href="/analytics?period=all&amp;dimension=projects&amp;model=gpt-5"`,
-		`href="/analytics?period=all&amp;dimension=projects&amp;machine=box%2B1"`,
+		`href="/sessions?period=30d&amp;project=a%26b"`,
+		`href="/analytics?dimension=harnesses&amp;period=30d"`,
+		`href="/analytics?dimension=models&amp;period=30d"`,
+		`href="/analytics?dimension=machines&amp;period=30d"`,
 		`openDaySessions(cell)`,
 	} {
 		if !strings.Contains(dashBody, want) {
 			t.Fatalf("overview missing drill-down %q", want)
 		}
 	}
-	// Unknown buckets must NOT be wrapped in <a class="row-link">.
+	// Tabbed overview breakdown preserves drill-downs for harnesses, models, and machines.
+	for _, tab := range []struct {
+		dim  string
+		want string
+	}{
+		{"harnesses", `href="/analytics?dimension=projects&amp;period=30d&amp;tool=codex"`},
+		{"models", `href="/analytics?dimension=projects&amp;model=gpt-5&amp;period=30d"`},
+		{"machines", `href="/analytics?dimension=projects&amp;machine=box%2B1&amp;period=30d"`},
+	} {
+		tabRec := httptest.NewRecorder()
+		handler.ServeHTTP(tabRec, httptest.NewRequest(http.MethodGet, "/?period=30d&dimension="+tab.dim, nil))
+		if tabRec.Code != http.StatusOK {
+			t.Fatalf("GET /?dimension=%s = %d", tab.dim, tabRec.Code)
+		}
+		if !strings.Contains(tabRec.Body.String(), tab.want) {
+			t.Fatalf("overview dimension=%s missing drill-down %q", tab.dim, tab.want)
+		}
+	}
+	// Unknown buckets must NOT be wrapped in <a class="breakdown-link">.
 	if strings.Contains(dashBody, `project=Unknown`) || strings.Contains(dashBody, `model=unknown`) {
 		t.Fatalf("overview rendered clickable link for unknown bucket")
 	}

@@ -323,11 +323,22 @@ func (s *Store) QuotaStatus(ctx context.Context, now time.Time) []QuotaStatus {
 	return s.quotaStatus(ctx, now, false)
 }
 
-// QuotaStatusFresh returns quota statuses, triggering and awaiting an
-// in-flight SWR refresh when the cached bucket is stale so alert rechecks
-// evaluate the freshly computed values without arbitrary sleep timers.
+// QuotaStatusFresh returns freshly computed quota statuses, bypassing the
+// quota cache TTL and ingest coalescing window so alert rechecks and direct
+// fresh reads observe newly ingested usage immediately.
 func (s *Store) QuotaStatusFresh(ctx context.Context, now time.Time) []QuotaStatus {
 	return s.quotaStatus(ctx, now, true)
+}
+
+// QuotaCacheFetched returns the timestamp of the currently cached quota
+// snapshot (zero when uncached). It performs no SQLite queries.
+func (s *Store) QuotaCacheFetched() time.Time {
+	s.quotaMu.Lock()
+	defer s.quotaMu.Unlock()
+	if s.quotaCache == nil {
+		return time.Time{}
+	}
+	return s.quotaCache.fetched
 }
 
 // SetQuotaRefreshDelayForTest injects an artificial delay into quota cache
@@ -353,6 +364,7 @@ func (s *Store) quotaStatus(ctx context.Context, now time.Time, awaitFresh bool)
 	localDay := now.In(loc).Format("2006-01-02")
 	const maxFreshAttempts = 4
 	attempts := 0
+	needFresh := awaitFresh
 	var lastEntry *quotaCacheEntry
 
 	for {
@@ -363,16 +375,22 @@ func (s *Store) quotaStatus(ctx context.Context, now time.Time, awaitFresh bool)
 			}
 			stale := time.Since(cached.fetched) >= quotaCacheTTL ||
 				(!cached.refreshDue.IsZero() && !time.Now().Before(cached.refreshDue))
-			if stale && s.quotaReady == nil && (!awaitFresh || attempts < maxFreshAttempts) {
+			if (stale || needFresh) && s.quotaReady == nil && (!awaitFresh || attempts < maxFreshAttempts) {
 				s.startQuotaRefreshLocked(localDay, now)
 			}
 			entry := cached
 			ready := s.quotaReady
-			if awaitFresh && ready != nil && attempts < maxFreshAttempts {
+			gen := s.quotaGeneration
+			if awaitFresh && needFresh && ready != nil && attempts < maxFreshAttempts {
 				attempts++
 				s.quotaMu.Unlock()
 				select {
 				case <-ready:
+					s.quotaMu.Lock()
+					if s.quotaCache != nil && s.quotaCache != entry && s.quotaGeneration == gen && s.quotaCache.localDay == localDay {
+						needFresh = false
+					}
+					s.quotaMu.Unlock()
 					configured, err = s.effectiveQuotas(ctx)
 					if err != nil {
 						if len(s.quotas) == 0 {
