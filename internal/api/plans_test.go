@@ -259,6 +259,7 @@ func TestPlansPageAPITrendsTokenQuotaAndInsightsDeclutter(t *testing.T) {
 	for _, want := range []string{
 		`<h1>Insights</h1>`,
 		`<span>Value</span>`,
+		`<a class="nav-link active" href="/insights" aria-current="page">Insights</a>`,
 		`Avg Weekly Completion`,
 		`Weekly Cap Hits`,
 		`Median 5h Fill`,

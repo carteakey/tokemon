@@ -124,8 +124,9 @@ func TestMobileNavigation390BrowserRegression(t *testing.T) {
 		}
 		for _, want := range []string{
 			`<nav class="nav"`,
-			`href="/analytics"`,
-			`href="/plans"`,
+			`href="/"`,
+			`href="/insights"`,
+			`href="/sessions"`,
 			`<div class="topbar-actions">`,
 			`<a class="settings-link`,
 		} {
