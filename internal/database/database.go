@@ -830,8 +830,11 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   account_label TEXT NOT NULL DEFAULT '',
   billing_mode TEXT NOT NULL DEFAULT 'subscription' CHECK (billing_mode IN ('subscription', 'trial', 'api', 'free', 'local')),
   monthly_usd REAL NOT NULL DEFAULT 0 CHECK (monthly_usd >= 0),
+  five_hour_budget_usd REAL NOT NULL DEFAULT 0 CHECK (five_hour_budget_usd >= 0),
   weekly_budget_usd REAL NOT NULL DEFAULT 0 CHECK (weekly_budget_usd >= 0),
   weekly_budget_tokens INTEGER NOT NULL DEFAULT 0 CHECK (weekly_budget_tokens >= 0),
+  weekly_window TEXT NOT NULL DEFAULT 'calendar' CHECK (weekly_window IN ('calendar', 'rolling')),
+  monthly_budget_usd REAL NOT NULL DEFAULT 0 CHECK (monthly_budget_usd >= 0),
   billing_day INTEGER NOT NULL DEFAULT 1 CHECK (billing_day >= 1 AND billing_day <= 31),
   start_date TEXT NOT NULL,
   end_date TEXT NOT NULL DEFAULT '',
@@ -989,8 +992,11 @@ WHERE adapter = 'codex'
 	}{
 		{table: "usage_events", column: "user_turns", definition: "INTEGER NOT NULL DEFAULT 0"},
 		{table: "usage_events", column: "tool_calls", definition: "INTEGER NOT NULL DEFAULT 0"},
+		{table: "subscriptions", column: "five_hour_budget_usd", definition: "REAL NOT NULL DEFAULT 0"},
 		{table: "subscriptions", column: "weekly_budget_usd", definition: "REAL NOT NULL DEFAULT 0"},
 		{table: "subscriptions", column: "weekly_budget_tokens", definition: "INTEGER NOT NULL DEFAULT 0"},
+		{table: "subscriptions", column: "weekly_window", definition: "TEXT NOT NULL DEFAULT 'calendar'"},
+		{table: "subscriptions", column: "monthly_budget_usd", definition: "REAL NOT NULL DEFAULT 0"},
 	} {
 		exists, err := hasColumn(ctx, s.db, migration.table, migration.column)
 		if err != nil {

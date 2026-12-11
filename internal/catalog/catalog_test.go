@@ -223,6 +223,9 @@ func TestBundledCatalogPricingTiersAndArchiving(t *testing.T) {
 		{"muse-spark-1.2", "B", 4, "meta", 1.25, 4.25, f(0.15), nil, false, 0},
 		{"qwen3.8-27b", "B", 5, "alibaba", 0.6, 3.6, nil, nil, true, 262144},
 		{"nemotron-3.5-super-vl-120b-a12b", "B", 6, "nvidia", 0.15, 0.5, f(0.02), nil, true, 0},
+		{"mistral-large-4-0", "A", 7, "mistral", 0.7, 2.1, f(0.07), nil, true, 0},
+		{"muse-ember-1.1", "B", 7, "meta", 0.07, 0.35, f(0.002), nil, false, 1048576},
+		{"deepseek-v4-1-flash-mistral", "B", 8, "mistral", 0.3, 1.2, f(0.007), nil, true, 1000000},
 	}
 
 	activeCount := 0
@@ -297,6 +300,10 @@ func TestBundledCatalogPricingTiersAndArchiving(t *testing.T) {
 		"meta/muse-spark-1.2":          "muse-spark-1.2",
 		"qwen3-8-27b":                  "qwen3.8-27b",
 		"deepseek-v4-flash":            "deepseek-v4-1-flash",
+		"deepseek-v4.1-flash":          "deepseek-v4-1-flash",
+		"deepseek-v4-1-flash-1017":     "deepseek-v4-1-flash-mistral",
+		"mistral-large-4-0":            "mistral-large-4-0",
+		"muse-ember-1.1":               "muse-ember-1.1",
 		"anthropic/claude-fable-5-1":   "claude-fable-5-1",
 		"opencode/seaglass-alpha-free": "seaglass-alpha-free",
 	}
@@ -304,6 +311,29 @@ func TestBundledCatalogPricingTiersAndArchiving(t *testing.T) {
 		gotID, _, ok := cat.Resolve(alias)
 		if !ok || gotID != wantID {
 			t.Errorf("Resolve(%q) = %q, %v; want %q", alias, gotID, ok, wantID)
+		}
+	}
+
+	priceChecks := []struct {
+		alias      string
+		wantInput  float64
+		wantCached float64
+		wantOutput float64
+	}{
+		{"mistral-large-4-0", 0.7, 0.07, 2.1},
+		{"muse-ember-1.1", 0.07, 0.002, 0.35},
+		{"deepseek-v4-1-flash-1017", 0.3, 0.007, 1.2},
+		{"deepseek-v4.1-flash", 0.15, 0.003, 0.6},
+	}
+	for _, tc := range priceChecks {
+		_, m, ok := cat.Resolve(tc.alias)
+		if !ok || m.Pricing.InputPricePerMillion == nil || m.Pricing.CacheReadPricePerMillion == nil || m.Pricing.OutputPricePerMillion == nil {
+			t.Fatalf("Resolve(%q) missing pricing: ok=%v model=%+v", tc.alias, ok, m)
+		}
+		if *m.Pricing.InputPricePerMillion != tc.wantInput || *m.Pricing.CacheReadPricePerMillion != tc.wantCached || *m.Pricing.OutputPricePerMillion != tc.wantOutput {
+			t.Errorf("Resolve(%q) prices = (%v, %v, %v), want (%v, %v, %v)",
+				tc.alias, *m.Pricing.InputPricePerMillion, *m.Pricing.CacheReadPricePerMillion, *m.Pricing.OutputPricePerMillion,
+				tc.wantInput, tc.wantCached, tc.wantOutput)
 		}
 	}
 }

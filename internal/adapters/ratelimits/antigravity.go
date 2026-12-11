@@ -444,10 +444,10 @@ func (c *Collector) parseAgyUsageJSON(raw []byte, machineID string, now time.Tim
 			}
 		}
 
-		// Skip unused placeholder groups (e.g., 100% remaining with 1970-01-01 reset_time).
-		if pRes == nil && sRes == nil {
-			continue
-		}
+		// Keep untouched groups (100% remaining, no or 1970 reset_time) as 0%-used
+		// samples so every quota pool the account has (Gemini, Claude/GPT,
+		// external agents) is visible; idle 0% windows are already excluded
+		// from active-window utilization downstream.
 		if pPct == nil && sPct == nil {
 			continue
 		}
@@ -514,6 +514,9 @@ func normalizeAgyGroupLimitID(name string) string {
 	}
 	if strings.Contains(low, "gemini") {
 		return "gemini"
+	}
+	if strings.Contains(low, "external") || strings.Contains(low, "agent") {
+		return "antigravity-external-agents"
 	}
 	if strings.Contains(low, "claude") || strings.Contains(low, "gpt") {
 		return "antigravity-third-party"

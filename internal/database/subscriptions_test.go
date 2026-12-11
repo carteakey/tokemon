@@ -509,3 +509,79 @@ func TestSubscriptionWeeklyBudgetsValidationPersistenceAndChange(t *testing.T) {
 		t.Fatalf("unexpected subscription history after changes: %+v", byLabel)
 	}
 }
+
+func TestSubscriptionDollarWindowFieldsAndValidation(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label:             "Bad 5h",
+		Provider:          "opencode",
+		BillingMode:       BillingModeSubscription,
+		MonthlyUSD:        10,
+		FiveHourBudgetUSD: -1,
+		StartDate:         "2026-12-01",
+	}); err == nil {
+		t.Fatal("expected error for negative five_hour_budget_usd")
+	}
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label:            "Bad Monthly",
+		Provider:         "opencode",
+		BillingMode:      BillingModeSubscription,
+		MonthlyUSD:       10,
+		MonthlyBudgetUSD: -5,
+		StartDate:        "2026-12-01",
+	}); err == nil {
+		t.Fatal("expected error for negative monthly_budget_usd")
+	}
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label:        "Bad Window",
+		Provider:     "opencode",
+		BillingMode:  BillingModeSubscription,
+		MonthlyUSD:   10,
+		WeeklyWindow: "daily",
+		StartDate:    "2026-12-01",
+	}); err == nil {
+		t.Fatal("expected error for invalid weekly_window")
+	}
+
+	saved, err := store.UpsertSubscription(ctx, Subscription{
+		Label:             "OpenCode Go",
+		Provider:          "opencode",
+		BillingMode:       BillingModeSubscription,
+		MonthlyUSD:        10,
+		FiveHourBudgetUSD: 3,
+		WeeklyBudgetUSD:   7.5,
+		WeeklyWindow:      WeeklyWindowRolling,
+		MonthlyBudgetUSD:  15,
+		BillingDay:        15,
+		StartDate:         "2026-12-01",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.GetSubscription(ctx, saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.FiveHourBudgetUSD != 3 || got.WeeklyBudgetUSD != 7.5 || got.WeeklyWindow != WeeklyWindowRolling || got.MonthlyBudgetUSD != 15 {
+		t.Fatalf("GetSubscription = %+v", got)
+	}
+
+	// ChangeSubscription inherits WeeklyWindow when omitted, but not dollar caps.
+	_, next, err := store.ChangeSubscription(ctx, saved.ID, "2026-12-10", Subscription{
+		Label:       "OpenCode Go Plus",
+		BillingMode: BillingModeSubscription,
+		MonthlyUSD:  40,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.WeeklyWindow != WeeklyWindowRolling || next.FiveHourBudgetUSD != 0 || next.MonthlyBudgetUSD != 0 {
+		t.Fatalf("unexpected next after ChangeSubscription: %+v", next)
+	}
+}
