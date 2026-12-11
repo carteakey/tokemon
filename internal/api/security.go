@@ -67,8 +67,8 @@ type Config struct {
 	// endpoints. It defaults to false; enabling it requires
 	// TranscriptsDatabase to name a separate SQLite file (never the
 	// telemetry DatabasePath). See docs/transcripts-vault.md.
-	EnableTranscripts   bool
-	TranscriptsDatabase string
+	EnableTranscripts     bool
+	TranscriptsDatabase   string
 	TrustedProxyCIDRs     []string
 	Logger                *slog.Logger
 	Metrics               *Metrics
