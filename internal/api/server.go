@@ -2938,6 +2938,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/card.svg", dashboard(http.HandlerFunc(s.shareCardSVG)))
 	mux.Handle("GET /api/v1/card/field.svg", dashboard(http.HandlerFunc(s.fieldCardSVG)))
 	mux.Handle("GET /metrics", dashboard(http.HandlerFunc(s.metricsHandler)))
+	// Opt-in MCP endpoint: mcpEndpoint itself returns 404 while
+	// Config.EnableMCP is false, before any dashboard authentication.
+	mux.Handle("POST /mcp", s.withDeadline(s.config.RequestTimeout, http.HandlerFunc(s.mcpEndpoint)))
 	return s.requestLogging(securityHeaders(gzipMiddleware(mux)))
 }
 
