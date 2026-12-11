@@ -3,7 +3,7 @@
 Tokemon has one small core and several opt-in extensions. The core is a
 hub that stores usage metadata and serves the dashboard, plus native
 agents on each machine that scan local provider logs and upload
-metadata-only batches. Everything beyond that core — an MCP bridge, a
+metadata-only batches. Everything beyond that core — an MCP server, a
 transcript vault, an external Postgres database — is opt-in, off by
 default, and wired with Compose profiles in
 [`deploy/docker-compose.profiles.example.yml`](../deploy/docker-compose.profiles.example.yml).
@@ -14,15 +14,15 @@ default, and wired with Compose profiles in
 machine A ──tokemon agent (native)──┐
 machine B ──tokemon agent (native)──┼──► hub (Docker Compose) ──► dashboard
 machine C ──tokemon agent (native)──┘         │
-                                              ├─ --profile mcp ───────► MCP bridge sidecar
-                                              ├─ --profile transcripts ► transcript vault volume
-                                              └─ --profile postgres ───► Postgres service
+                                              ├─ --enable-mcp / --profile mcp ────────► POST /mcp + stdio bridge
+                                              ├─ --enable-transcripts / transcripts  ► isolated /transcripts vault
+                                              └─ --profile postgres ─────────────────► Postgres service (future)
 ```
 
 The hub is the only component that needs a reachable port, and Compose
 binds it to loopback by default. Agents are outbound-only: they poll the
-hub, never the other way around. The MCP sidecar and the database
-service publish no ports and are reachable only on the Compose network.
+hub, never the other way around. Optional services stay disabled or
+unbound on public interfaces unless explicitly enabled.
 
 ## Hub in Docker, agents on hosts
 
@@ -35,7 +35,7 @@ central hub, many lightweight agents.
   `./data/tokemon.db`. Environment passthroughs cover the dashboard
   login (`TOKEMON_DASHBOARD_USERNAME`,
   `TOKEMON_DASHBOARD_PASSWORD_HASH`), the Tokedex toggle
-  (`TOKEMON_ENABLE_TOKEDEX`), and the opt-in extension points
+  (`TOKEMON_ENABLE_TOKEDEX`), and the opt-in extensions
   (`TOKEMON_ENABLE_MCP`, `TOKEMON_ENABLE_TRANSCRIPTS`,
   `TOKEMON_TRANSCRIPTS_DATABASE`, `TOKEMON_DATABASE_URL`).
 - **Agents native.** Each enrolled machine runs the `tokemon` binary
@@ -44,9 +44,10 @@ central hub, many lightweight agents.
   (`deploy/agent-container.md`). Native agents keep their cursor state
   in a local SQLite database and upload metadata only.
 
-Onboarding follows the same pattern as Beszel: start the hub, generate
-one ingest token, and install the agent with the hub URL, token, and
-machine ID. There is no per-agent account to create.
+Onboarding follows a Beszel-style flow in Settings: create a scoped
+per-machine ingest token (stored only as a SHA-256 hash in `tokemon.db`),
+and paste the generated `install-agent.sh --token-stdin` or Compose
+snippet on the target host.
 
 ## Agent self-update
 
@@ -74,10 +75,9 @@ checksum verification and then stops before the replacement.
 
 The shipped hub uses SQLite (`--database`), and that remains the
 default. The `--profile postgres` service in the reference stack shows
-the wiring for running the database as a separate Compose service,
-selected through `TOKEMON_DATABASE_URL`. A hub build must accept that
-URL before the profile has any effect; until then the passthrough is
-inert and the hub keeps using its SQLite file.
+the Compose wiring for running Postgres alongside Tokemon via
+`TOKEMON_DATABASE_URL`, pending a future hub Postgres storage driver
+(the current binary continues using SQLite `--database`).
 
 | | SQLite (default) | Postgres (opt-in profile) |
 | --- | --- | --- |
@@ -87,51 +87,46 @@ inert and the hub keeps using its SQLite file.
 | Operations | Nothing extra to run or upgrade | Another service to patch, tune, and monitor |
 | Fit | Single-operator homelab hub (the supported default) | Larger or shared deployments that outgrow a single file |
 
-Neither choice changes what agents send or what the dashboard reads;
-they differ only in where usage metadata is stored and how it is
-backed up. Switching stores is a hub-side migration, not an agent
-change.
+## Opt-in MCP server and stdio bridge
 
-## Opt-in MCP bridge
+Enabling `--enable-mcp` (`TOKEMON_ENABLE_MCP=true`) exposes the read-only
+MCP JSON-RPC endpoint at `POST /mcp` on the hub behind dashboard auth
+(returning `404` when disabled). It exposes metadata-only tools
+(`get_daily_summary`, `get_quota_status`, `get_usage_overview`,
+`get_usage_breakdown`, `list_recent_sessions`, `list_machines`).
 
-With `--profile mcp`, a `tokemon-mcp` sidecar joins the Compose
-network next to the hub. It publishes no ports, receives the hub
-credentials through the environment, and runs with the same
-read-only, non-root, capability-dropped posture as the hub. The
-profile is the seam where an MCP server plugs in: the sidecar skeleton
-expects an MCP entrypoint in the deployed build and fails fast until
-one is paired, so enabling the profile on a build without MCP support
-cannot silently expose a half-wired service. MCP access stays
-opt-in because it widens the hub's read surface beyond the dashboard.
+With `--profile mcp`, `tokemon-mcp` runs the `tokemon mcp` stdio bridge
+against the hub (`TOKEMON_SERVER_URL=http://tokemon:8080`, `TOKEMON_MCP_TOKEN`
+or `TOKEMON_DASHBOARD_TOKEN`) using `docker compose run --rm -i tokemon-mcp`,
+or standalone via `tokemon mcp --local --database <path>`.
 
 ## Transcript vault (Cartebase boundary)
 
-`--profile transcripts` creates an isolated named volume,
-`transcripts-data`, mounted at `/transcripts`. This is the Option 1
-boundary with Cartebase:
+Both agent capture (`TOKEMON_CAPTURE_TRANSCRIPTS=true`) and hub storage
+(`--enable-transcripts` / `TOKEMON_ENABLE_TRANSCRIPTS=true` paired with
+a distinct `--transcripts-database` / `TOKEMON_TRANSCRIPTS_DATABASE` path)
+are fail-closed off by default; see
+[`docs/transcripts-vault.md`](transcripts-vault.md).
 
-- Tokemon-side writers mount the volume read-write and write
-  transcript-derived metadata to
-  `TOKEMON_TRANSCRIPTS_DATABASE` (`/transcripts/transcripts.db`).
+`--profile transcripts` demonstrates running the vault into an isolated
+named volume (`transcripts-data`, mounted at `/transcripts/transcripts.db`).
+This is the Option 1 boundary with Cartebase:
+
+- Tokemon writes redacted, project-filtered chat transcripts to
+  `/transcripts/transcripts.db` only when double-opted-in.
 - Cartebase reads the same volume **read-only** from its own stack —
   for example a Datasette or DuckDB service mounting
-  `transcripts-data:/transcripts:ro` — and no Tokemon component ever
-  serves Cartebase's queries or renders its datasets.
-- The hub's own usage database (`/data/tokemon.db`) and the transcript
-  vault are separate stores with separate lifetimes; deleting or
-  purging hub usage never touches the vault, and vice versa.
-
-Keeping the vault a volume rather than a hub feature preserves the
-privacy boundary in the other direction too: raw transcript content
-stays in Cartebase's world, while Tokemon continues to collect usage
-metadata only.
+  `transcripts-data:/transcripts:ro`.
+- The hub's telemetry database (`/data/tokemon.db`) and the transcript
+  vault stay physically separate files with separate lifetimes.
 
 ## Defaults summary
 
 | Capability | Default | Opt-in |
 | --- | --- | --- |
-| Hub database | SQLite file | `--profile postgres` + `TOKEMON_DATABASE_URL` |
-| MCP bridge | Off (`TOKEMON_ENABLE_MCP=false`) | `--profile mcp` |
-| Transcript vault | Off (`TOKEMON_ENABLE_TRANSCRIPTS=false`) | `--profile transcripts` |
-| Tokedex page | Off (`TOKEMON_ENABLE_TOKEDEX=false`) | Set the env var to `true` |
+| Per-machine ingest tokens | Enabled alongside global `TOKEMON_INGEST_TOKEN` | Create scoped tokens in Settings |
+| Hub database | SQLite file | `--profile postgres` (infra skeleton for future `TOKEMON_DATABASE_URL`) |
+| MCP server & bridge | Off (`TOKEMON_ENABLE_MCP=false`, `404`) | `--enable-mcp` + `--profile mcp` / `tokemon mcp` |
+| Transcript vault | Off (`TOKEMON_ENABLE_TRANSCRIPTS=false`, `404`) | `TOKEMON_CAPTURE_TRANSCRIPTS=true` + `--enable-transcripts --transcripts-database ...` |
+| Tokedex page | Off (`TOKEMON_ENABLE_TOKEDEX=false`) | Set env var to `true` |
 | Agent binary | Installer-managed | `tokemon agent update` |

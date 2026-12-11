@@ -1,20 +1,12 @@
-# Reference Compose stack: hub plus opt-in profiles.
+# Composable reference Compose stack showing Tokemon's opt-in profiles.
 #
-# This is a self-contained example, not the default deployment (use
-# deploy/docker-compose.yml for that). Copy it, set TOKEMON_INGEST_TOKEN, and
-# enable only the profiles you want:
-#
-#   TOKEMON_INGEST_TOKEN=dummy docker compose \
-#     -f deploy/docker-compose.profiles.example.yml \
-#     --profile mcp --profile transcripts --profile postgres config --quiet
-#
-# Profile boundary: each opt-in capability is a profile-guarded service, so a
-# plain `docker compose up` of this file runs only the hub. The hub in this
-# repository still stores usage in SQLite via --database; the postgres
-# profile and the TOKEMON_DATABASE_URL passthrough show the intended wiring
-# for a build that accepts an external database URL, and the mcp/transcripts
-# services are sidecar skeletons whose entrypoints a deployment pairs with a
-# supporting build. See docs/architecture-opt-in-stack.md.
+# By default (`docker compose -f deploy/docker-compose.profiles.example.yml up -d`),
+# only the core `tokemon` hub starts with SQLite storage and all optional
+# surfaces disabled (`TOKEMON_ENABLE_MCP=false`, `TOKEMON_ENABLE_TRANSCRIPTS=false`).
+# Combine profiles to opt in:
+#   --profile mcp          stdio bridge container calling the hub's POST /mcp endpoint
+#   --profile transcripts  isolated chat transcript vault volume for Cartebase
+#   --profile postgres     external Postgres infrastructure (for a future Postgres driver)
 services:
   tokemon:
     build:
@@ -41,7 +33,7 @@ services:
       TOKEMON_ENABLE_TOKEDEX: ${TOKEMON_ENABLE_TOKEDEX:-false}
       TOKEMON_ENABLE_MCP: ${TOKEMON_ENABLE_MCP:-false}
       TOKEMON_ENABLE_TRANSCRIPTS: ${TOKEMON_ENABLE_TRANSCRIPTS:-false}
-      TOKEMON_TRANSCRIPTS_DATABASE: ${TOKEMON_TRANSCRIPTS_DATABASE:-/transcripts/transcripts.db}
+      TOKEMON_TRANSCRIPTS_DATABASE: ${TOKEMON_TRANSCRIPTS_DATABASE:-}
       TOKEMON_DATABASE_URL: ${TOKEMON_DATABASE_URL:-}
       TOKEMON_TRUSTED_PROXY_CIDRS: ${TOKEMON_TRUSTED_PROXY_CIDRS:-}
       TOKEMON_ANALYTICS_TIMEZONE: ${TOKEMON_ANALYTICS_TIMEZONE:-UTC}
@@ -53,10 +45,11 @@ services:
     cap_drop:
       - ALL
 
-  # Opt-in MCP bridge sidecar (--profile mcp). It publishes no ports and
-  # reaches the hub only on the Compose network. Replace the command with the
-  # MCP entrypoint of the build you deploy; the current hub binary has no
-  # `mcp` subcommand, so this skeleton fails fast until one is paired.
+  # Opt-in MCP stdio bridge (--profile mcp). Set TOKEMON_ENABLE_MCP=true on the
+  # `tokemon` hub above so POST /mcp is enabled, then invoke on demand via:
+  #   docker compose -f deploy/docker-compose.profiles.example.yml --profile mcp run --rm -i tokemon-mcp
+  # `restart: "no"` and `stdin_open: true` keep this stdio bridge from
+  # crash-looping when no interactive MCP client is attached.
   tokemon-mcp:
     profiles: [mcp]
     build:
@@ -66,17 +59,17 @@ services:
         TOKEMON_COMMIT: ${TOKEMON_COMMIT:-unknown}
         TOKEMON_BUILD_DATE: ${TOKEMON_BUILD_DATE:-unknown}
     command: ["mcp"]
+    stdin_open: true
     user: "${TOKEMON_UID:-65532}:${TOKEMON_GID:-65532}"
     depends_on:
       - tokemon
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=16m
     environment:
-      TOKEMON_ENABLE_MCP: "true"
       TOKEMON_SERVER_URL: http://tokemon:8080
+      TOKEMON_MCP_TOKEN: ${TOKEMON_MCP_TOKEN:-}
       TOKEMON_DASHBOARD_TOKEN: ${TOKEMON_DASHBOARD_TOKEN:-}
-      TOKEMON_INGEST_TOKEN: ${TOKEMON_INGEST_TOKEN:?Set TOKEMON_INGEST_TOKEN before deploying}
-    restart: unless-stopped
+    restart: "no"
     init: true
     read_only: true
     security_opt:
@@ -84,11 +77,12 @@ services:
     cap_drop:
       - ALL
 
-  # Opt-in transcript vault (--profile transcripts). The vault is an isolated
-  # named volume at /transcripts: Tokemon-side writers mount it read-write,
-  # while external readers such as Cartebase (Datasette/DuckDB) mount the
-  # same volume read-only from their own Compose project. The hub never
-  # serves raw transcripts; see docs/architecture-opt-in-stack.md.
+  # Opt-in transcript vault (--profile transcripts). Runs `tokemon serve`
+  # with `--enable-transcripts --transcripts-database /transcripts/transcripts.db`
+  # writing to the isolated `transcripts-data` volume (`/transcripts`), leaving
+  # the primary hub's `/data/tokemon.db` untouched. External readers such as
+  # Cartebase (Datasette/DuckDB) mount `transcripts-data:/transcripts:ro` from
+  # their own Compose stack; see docs/transcripts-vault.md.
   transcripts-vault:
     profiles: [transcripts]
     build:
@@ -97,20 +91,28 @@ services:
         TOKEMON_VERSION: ${TOKEMON_VERSION:-dev}
         TOKEMON_COMMIT: ${TOKEMON_COMMIT:-unknown}
         TOKEMON_BUILD_DATE: ${TOKEMON_BUILD_DATE:-unknown}
-    # Replace with the vault writer entrypoint of the build you deploy; the
-    # current hub binary has no `transcripts` subcommand, so this skeleton
-    # fails fast until one is paired.
-    command: ["transcripts"]
+    command:
+      - serve
+      - --database
+      - /tmp/transcripts-vault-meta.db
+      - --catalog
+      - /config/models.yaml
+      - --enable-transcripts
+      - --transcripts-database
+      - /transcripts/transcripts.db
     user: "${TOKEMON_UID:-65532}:${TOKEMON_GID:-65532}"
+    ports:
+      - "${TOKEMON_BIND_ADDRESS:-127.0.0.1}:${TOKEMON_TRANSCRIPTS_PORT:-18788}:8080"
     volumes:
       - transcripts-data:/transcripts
       - ../catalog/models.yaml:/config/models.yaml:ro
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=16m
     environment:
+      TOKEMON_INGEST_TOKEN: ${TOKEMON_INGEST_TOKEN:?Set TOKEMON_INGEST_TOKEN before deploying}
+      TOKEMON_DASHBOARD_TOKEN: ${TOKEMON_DASHBOARD_TOKEN:-}
       TOKEMON_ENABLE_TRANSCRIPTS: "true"
       TOKEMON_TRANSCRIPTS_DATABASE: /transcripts/transcripts.db
-      TOKEMON_INGEST_TOKEN: ${TOKEMON_INGEST_TOKEN:?Set TOKEMON_INGEST_TOKEN before deploying}
     restart: unless-stopped
     init: true
     read_only: true
@@ -119,11 +121,11 @@ services:
     cap_drop:
       - ALL
 
-  # Opt-in external Postgres (--profile postgres). Point a hub build that
-  # accepts TOKEMON_DATABASE_URL at postgres://tokemon:5432/tokemon on the
-  # Compose network. Override POSTGRES_PASSWORD (and prefer Docker secrets or
-  # an env file) for any real deployment; the default exists only so this
-  # example validates with `config --quiet`.
+  # Opt-in external Postgres (--profile postgres). Infrastructure skeleton
+  # pending a future hub storage backend wired to TOKEMON_DATABASE_URL at
+  # postgres://tokemon:5432/tokemon. Override POSTGRES_PASSWORD (and prefer
+  # Docker secrets or an env file) for any real deployment; the default exists
+  # only so this example validates with `config --quiet`.
   postgres:
     profiles: [postgres]
     image: postgres:16-alpine
