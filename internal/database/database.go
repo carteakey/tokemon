@@ -170,7 +170,7 @@ type TokenComposition struct {
 const activityWeeks = 53
 
 const (
-	databaseSchemaVersion = 10
+	databaseSchemaVersion = 11
 	backupRetention       = 10
 )
 
@@ -887,6 +887,18 @@ CREATE TABLE IF NOT EXISTS app_settings (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS machine_tokens (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL DEFAULT '',
+  machine_id TEXT NOT NULL DEFAULT '',
+  token_hash TEXT NOT NULL,
+  token_prefix TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  last_used_at TEXT NOT NULL DEFAULT '',
+  revoked_at TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_machine_tokens_hash ON machine_tokens(token_hash);
+CREATE INDEX IF NOT EXISTS idx_machine_tokens_created ON machine_tokens(created_at DESC, id DESC);
 `)
 	if err != nil {
 		return err

@@ -414,6 +414,7 @@ type settingsPage struct {
 	Error                   string
 	AuthMode                string
 	TokenSource             string
+	MachineTokens           []database.MachineToken
 }
 
 type activeFilterPill struct {
@@ -2904,6 +2905,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/subscriptions", dashboard(http.HandlerFunc(s.subscriptionsListAPI)))
 	mux.Handle("POST /api/v1/subscriptions", dashboard(http.HandlerFunc(s.subscriptionUpsertAPI)))
 	mux.Handle("DELETE /api/v1/subscriptions/{id}", dashboard(http.HandlerFunc(s.subscriptionDeleteAPI)))
+	mux.Handle("GET /api/v1/machines/tokens", dashboard(http.HandlerFunc(s.listMachineTokensAPI)))
+	mux.Handle("POST /api/v1/machines/tokens", dashboard(http.HandlerFunc(s.createMachineTokenAPI)))
+	mux.Handle("POST /api/v1/machines/tokens/{id}/revoke", dashboard(http.HandlerFunc(s.revokeMachineTokenAPI)))
 	mux.Handle("GET /tokedex", dashboard(http.HandlerFunc(s.catalogPage)))
 	mux.Handle("GET /tokedex/{model...}", dashboard(http.HandlerFunc(s.tokedexDetailPage)))
 	mux.Handle("GET /catalog", dashboard(http.HandlerFunc(s.catalogPage)))
@@ -5303,6 +5307,7 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	}
 	statuses := s.store.QuotaStatus(ctx, time.Now())
 	subs, _ := s.store.ListSubscriptions(ctx)
+	machineTokens, _ := s.store.ListMachineTokens(ctx)
 	detected, _ := s.store.ListDetectedAccounts(ctx)
 	observedAccounts, _ := s.store.ObservedAccounts(ctx)
 	facets, _ := s.store.Facets(ctx)
@@ -5337,6 +5342,7 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 		Error:                   errMsg,
 		AuthMode:                authMode,
 		TokenSource:             tokenSource,
+		MachineTokens:           machineTokens,
 	}, nil
 }
 

@@ -78,6 +78,9 @@
     .sub-history-table th { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
     .sub-history-table td strong { color: var(--text); }
     .statusline-snippet { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; color: var(--accent); font: 11px/1.4 var(--font-data); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .machine-token-created { margin-top: 12px; padding: 10px 12px; border: 2px solid var(--warm); border-radius: 7px; background: var(--surface); }
+    .machine-token-snippet-label { margin: 10px 0 0; color: var(--accent); font: 700 10px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .machine-token-meta { margin-top: 3px; color: var(--muted); font: 10px/1.35 var(--font-data); overflow-wrap: anywhere; }
     @media (max-width: 720px) { .sub-grid, .ai-form, .subs-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .detected-row { grid-template-columns: 1fr; } .detected-track-form { justify-content: flex-start; } }
     @media (max-width: 440px) { .sub-grid, .ai-form, .subs-summary { grid-template-columns: 1fr; } }
     .reset-alias { flex: none; min-height: 30px; padding: 5px 9px; border: 1px solid var(--control-border); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
@@ -343,6 +346,51 @@
     <div class="health-scroll" tabindex="0" role="region" aria-label="Machine health table, scrollable"><table class="health-table" aria-label="Machine health"><caption class="sr-only">Machine health</caption><thead><tr><th scope="col">Machine</th><th scope="col">Status</th><th scope="col">Last seen</th><th scope="col">Today</th><th scope="col">Week</th><th scope="col">Lifetime</th><th scope="col">Sync context</th></tr></thead><tbody>{{range .MachineHealth}}<tr data-machine="{{.Name}}"{{if eq .Status "Offline"}} class="is-offline"{{end}}><td><span class="machine-head">{{with machineGlyph .Name}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}<span>{{machineDisplayName $.MachineAliases .Name}}</span></span><span class="table-muted"{{if .DetectedAdapters}} title="Detected adapters: {{joinAdapters .DetectedAdapters}}"{{end}}>{{.OperatingSystem}} · {{.Architecture}} · {{adapterSummary .DetectedAdapters}}</span></td><td data-label="Status"><span class="status-pill {{statusClass .Status}}">{{.Status}}</span></td><td data-label="Last seen">{{analyticsTime .LastSeenAt}}</td><td data-label="Today">{{commas .TodayTokens}}</td><td data-label="Week">{{commas .WeekTokens}}</td><td data-label="Lifetime">{{commas .LifetimeTokens}}</td><td data-label="Sync context"{{if .SourceErrorCount}} class="sync-error"{{end}}>{{.SyncContext}}{{if .SourceErrorCount}}<span class="table-muted">of {{.SourceCount}} source{{if ne .SourceCount 1}}s{{end}}</span>{{end}}{{if .Sources}}{{$summary := machineSourceGroups .Sources}}<span class="source-health">{{if and $summary.HasDetails (eq $summary.ProblemCount 0)}}<details class="source-details"><summary class="source-details-summary">{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}} · all fresh</summary><div class="source-details-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.SingleAge}}</span>{{else}}<span class="source-health-line"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.Summary}}</span>{{end}}{{end}}</div></details>{{else}}<span class="source-health-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}} · {{.SingleAge}}</span>{{else}}<span class="source-health-line"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.Summary}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}}</span>{{end}}{{end}}</span>{{if $summary.HasDetails}}<details class="source-details"><summary class="source-details-summary">{{if $summary.ProblemCount}}{{$summary.ProblemCount}} stale or errored ({{$summary.TotalSources}} total){{else}}{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}}{{end}}</summary><div class="source-details-list">{{if $summary.ProblemSources}}{{range $summary.ProblemSources}}<span class="source-detail-line" title="{{.SourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}}{{if .LastErrorClass}} · <span class="sync-error">{{.LastErrorClass}}</span>{{end}} · {{.Age}}</span>{{end}}{{if $summary.OmittedProblems}}<span class="source-detail-line">+ {{$summary.OmittedProblems}} more stale or errored sources</span>{{end}}{{else}}{{range $summary.Groups}}<span class="source-detail-line">{{.Adapter}}: {{.Summary}}</span>{{end}}{{end}}</div></details>{{end}}{{end}}</span>{{end}}</td></tr>{{end}}</tbody></table></div>
   </section>
   {{end}}
+
+  <section class="settings-section" id="add-machine" aria-labelledby="add-machine-title">
+    <h3 id="add-machine-title">Add a machine</h3>
+    <p class="intro">Per-machine ingest tokens replace the shared <code>TOKEMON_INGEST_TOKEN</code> for new agents: each token can ingest usage and send heartbeats from one machine, and can be revoked without rotating every other agent. The global token keeps working, and a machine token cannot sign in to the dashboard.</p>
+    <form id="machine-token-create-form" class="quota-add-form" aria-label="Create machine token">
+      <label for="machine-token-label">Label<input id="machine-token-label" name="label" maxlength="80" placeholder="e.g. Laptop" required></label>
+      <label for="machine-token-machine-id">Machine ID (optional)<input id="machine-token-machine-id" name="machine_id" maxlength="128" placeholder="Defaults to the agent hostname"></label>
+      <div class="quota-form-actions"><button class="save-aliases" type="submit">Create token</button></div>
+    </form>
+    <p id="machine-token-status" class="filter-status" role="status" aria-live="polite"></p>
+    <div id="machine-token-created" class="machine-token-created" hidden>
+      <div class="notice" role="status" style="margin-top:0">Copy this now — the token is shown once and cannot be retrieved again.</div>
+      <p class="machine-token-snippet-label">Machine token</p>
+      <pre class="statusline-snippet" id="machine-token-plaintext"></pre>
+      <button type="button" class="reset-alias" data-copy-target="machine-token-plaintext" style="margin-top:6px">Copy token</button>
+      <p class="machine-token-snippet-label">Install on macOS or Linux</p>
+      <pre class="statusline-snippet" id="machine-token-install-snippet"></pre>
+      <button type="button" class="reset-alias" data-copy-target="machine-token-install-snippet" style="margin-top:6px">Copy install command</button>
+      <p class="machine-token-snippet-label">Linux Docker Compose agent</p>
+      <pre class="statusline-snippet" id="machine-token-compose-snippet"></pre>
+      <button type="button" class="reset-alias" data-copy-target="machine-token-compose-snippet" style="margin-top:6px">Copy Compose snippet</button>
+    </div>
+    {{if .MachineTokens}}
+    <div class="quota-list" aria-label="Machine tokens">
+      {{range .MachineTokens}}
+      <article class="quota-card" data-machine-token="{{.ID}}">
+        <div class="quota-card-head">
+          <div class="quota-card-title">
+            <strong>{{.Label}}</strong>
+            {{if .RevokedAt}}<span class="quota-badge override">Revoked</span>{{else}}<span class="quota-badge sqlite">Active</span>{{end}}
+            <span class="quota-badge">{{.TokenPrefix}}…</span>
+          </div>
+          <span class="quota-scope">{{if .MachineID}}{{.MachineID}}{{else}}No machine ID set{{end}}</span>
+        </div>
+        <div class="machine-token-meta">Created {{analyticsTime .CreatedAt}} · Last used {{if .LastUsedAt}}{{analyticsTime .LastUsedAt}}{{else}}Never{{end}}{{if .RevokedAt}} · Revoked {{analyticsTime .RevokedAt}}{{end}}</div>
+        {{if not .RevokedAt}}
+        <div class="quota-delete-form"><button type="button" class="quota-delete" data-revoke-machine-token="{{.ID}}" aria-label="Revoke token for {{.Label}}">Revoke</button></div>
+        {{end}}
+      </article>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="empty">No machine tokens yet.</p>
+    {{end}}
+  </section>
   </section>
 
   <section class="settings-group" id="limits" aria-labelledby="limits-title">
@@ -790,6 +838,89 @@
     }
 
     filter.addEventListener('input', applyFilter);
+  })();
+</script>
+<script>
+  (() => {
+    'use strict';
+    const form = document.getElementById('machine-token-create-form');
+    if (!form) return;
+    const status = document.getElementById('machine-token-status');
+    const created = document.getElementById('machine-token-created');
+    const setText = (id, value) => {
+      const node = document.getElementById(id);
+      if (node) node.textContent = value || '';
+    };
+    const copyText = async (value) => {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(value);
+        return;
+      }
+      const field = document.createElement('textarea');
+      field.value = value;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.append(field);
+      field.select();
+      try { document.execCommand('copy'); } finally { field.remove(); }
+    };
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      status.textContent = 'Creating token…';
+      try {
+        const response = await fetch('/api/v1/machines/tokens', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            label: document.getElementById('machine-token-label').value.trim(),
+            machine_id: document.getElementById('machine-token-machine-id').value.trim(),
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          status.textContent = data.error || 'Could not create token.';
+          return;
+        }
+        setText('machine-token-plaintext', data.plaintext_token);
+        setText('machine-token-install-snippet', data.install_snippet);
+        setText('machine-token-compose-snippet', data.compose_snippet);
+        created.hidden = false;
+        status.textContent = 'Token created — copy the snippets now, then the token list below gains a row on reload.';
+      } catch {
+        status.textContent = 'Could not create token.';
+      }
+    });
+
+    document.addEventListener('click', async (event) => {
+      const copyButton = event.target instanceof Element ? event.target.closest('[data-copy-target]') : null;
+      if (copyButton) {
+        const target = document.getElementById(copyButton.getAttribute('data-copy-target'));
+        if (target) {
+          try { await copyText(target.textContent || ''); status.textContent = 'Copied.'; }
+          catch { status.textContent = 'Select the text above to copy it manually.'; }
+        }
+        return;
+      }
+      const revokeButton = event.target instanceof Element ? event.target.closest('[data-revoke-machine-token]') : null;
+      if (!revokeButton || revokeButton.disabled) return;
+      revokeButton.disabled = true;
+      status.textContent = 'Revoking token…';
+      try {
+        const response = await fetch('/api/v1/machines/tokens/' + encodeURIComponent(revokeButton.getAttribute('data-revoke-machine-token')) + '/revoke', { method: 'POST' });
+        if (response.ok) {
+          window.location.reload();
+          return;
+        }
+        const data = await response.json().catch(() => ({}));
+        status.textContent = data.error || 'Could not revoke token.';
+        revokeButton.disabled = false;
+      } catch {
+        status.textContent = 'Could not revoke token.';
+        revokeButton.disabled = false;
+      }
+    });
   })();
 </script>
 </body>

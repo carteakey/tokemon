@@ -3277,8 +3277,8 @@ func TestSchemaV10FreshAndMigrateFromV9(t *testing.T) {
 
 		ctx := context.Background()
 		ver, err := schemaVersion(ctx, store.db)
-		if err != nil || ver != 10 {
-			t.Fatalf("schemaVersion = %d (err=%v), want 10", ver, err)
+		if err != nil || ver != databaseSchemaVersion {
+			t.Fatalf("schemaVersion = %d (err=%v), want %d", ver, err, databaseSchemaVersion)
 		}
 		for _, tc := range []struct {
 			table string
@@ -3400,8 +3400,8 @@ PRAGMA user_version = 9;
 
 		ctx := context.Background()
 		ver, err := schemaVersion(ctx, store.db)
-		if err != nil || ver != 10 {
-			t.Fatalf("schemaVersion = %d (err=%v), want 10", ver, err)
+		if err != nil || ver != databaseSchemaVersion {
+			t.Fatalf("schemaVersion = %d (err=%v), want %d", ver, err, databaseSchemaVersion)
 		}
 		for _, tc := range []struct {
 			table string

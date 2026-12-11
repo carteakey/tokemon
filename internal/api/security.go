@@ -506,11 +506,49 @@ func validToken(r *http.Request, expected string) bool {
 	return false
 }
 
+// singlePresentedIngestToken collapses the two ingest credential headers
+// into the one presented token. When both headers are present they must
+// agree (matching validToken's both-must-match rule for the global token);
+// a disagreement is explicit but matches nothing.
+func singlePresentedIngestToken(r *http.Request) (string, bool) {
+	headerToken := r.Header.Get("X-Tokemon-Ingest-Token")
+	bearer, hasBearer := bearerToken(r)
+	switch {
+	case headerToken != "" && hasBearer:
+		if !constantTimeEqual(headerToken, bearer) {
+			return "", true
+		}
+		return headerToken, true
+	case headerToken != "":
+		return headerToken, true
+	case hasBearer:
+		return bearer, true
+	default:
+		return "", false
+	}
+}
+
+// ingestAuthorized accepts the configured global ingest token or an active
+// per-machine token. Per-machine tokens are scoped to ingest and heartbeat
+// only: this check is used exclusively by those handlers, never by
+// dashboardAuthorized, so a machine token can never reach admin surfaces.
 func (s *Server) ingestAuthorized(r *http.Request) bool {
+	if s.config.IngestToken != "" && validToken(r, s.config.IngestToken) {
+		return true
+	}
+	if presented, explicit := singlePresentedIngestToken(r); explicit && presented != "" && s.store != nil {
+		if _, ok, err := s.store.AuthenticateMachineToken(r.Context(), presented); err != nil {
+			if s.logger != nil {
+				s.logger.Warn("machine_token_auth_failed")
+			}
+		} else if ok {
+			return true
+		}
+	}
 	if s.config.IngestToken == "" {
 		return s.config.AllowLoopbackDev && requestIsLoopback(r)
 	}
-	return validToken(r, s.config.IngestToken)
+	return false
 }
 
 func (s *Server) dashboardAuthorized(r *http.Request) bool {
