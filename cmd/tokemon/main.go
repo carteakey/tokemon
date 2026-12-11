@@ -65,7 +65,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("command required; try: tokemon serve, agent, status, claude-statusline, import, export, inspect, discover, catalog, art, version, purge, or backup")
+		return errors.New("command required; try: tokemon serve, agent, status, claude-statusline, mcp, import, export, inspect, discover, catalog, art, version, purge, or backup")
 	}
 	switch args[0] {
 	case "serve":
@@ -92,6 +92,8 @@ func run(args []string) error {
 		return runCatalog(args[1:])
 	case "art":
 		return runArt(args[1:])
+	case "mcp":
+		return runMCP(args[1:])
 	case "insights":
 		return runInsights(args[1:])
 	case "passwd":
@@ -164,6 +166,7 @@ func runServe(args []string) error {
 	dashboardPasswordHash := flags.String("dashboard-password-hash", os.Getenv("TOKEMON_DASHBOARD_PASSWORD_HASH"), "bcrypt hash of the dashboard login password (generate with: tokemon passwd)")
 	devLoopback := flags.Bool("dev-loopback", envBool("TOKEMON_DEV_LOOPBACK"), "allow empty ingest token only on an explicit loopback listener")
 	enableTokedex := flags.Bool("enable-tokedex", envBool("TOKEMON_ENABLE_TOKEDEX"), "expose the /tokedex catalog page and its navigation link (default off; see docs/tokedex-roadmap.md)")
+	enableMCP := flags.Bool("enable-mcp", envBool("TOKEMON_ENABLE_MCP"), "expose the opt-in read-only MCP endpoint at POST /mcp (default off)")
 	trustedProxyCIDRs := flags.String("trusted-proxy-cidrs", os.Getenv("TOKEMON_TRUSTED_PROXY_CIDRS"), "comma-separated proxy CIDRs allowed to assert X-Forwarded-User")
 	readTimeout := flags.Duration("read-timeout", configDurationEnv("TOKEMON_SERVER_READ_TIMEOUT", defaultReadTimeout), "maximum duration for reading a request")
 	readHeaderTimeout := flags.Duration("read-header-timeout", configDurationEnv("TOKEMON_SERVER_READ_HEADER_TIMEOUT", defaultReadHeaderTimeout), "maximum duration for reading request headers")
@@ -196,6 +199,13 @@ func runServe(args []string) error {
 	applyServerConfig(flags, configValues, addr, databasePath, ingestToken, catalogPath, timezone, quotasPath, backupDir, backupRetention, backupInterval)
 	applyServerAlertConfig(flags, configValues, alertWebhookURL, alertNtfyURL)
 	applyServerSecurityConfig(flags, configValues, dashboardToken, devLoopback, enableTokedex, trustedProxyCIDRs, dashboardUsername, dashboardPasswordHash)
+	// TOKEMON_ENABLE_MCP may also come from the server config file; the flag
+	// default already covers the process environment.
+	if !flagWasSet(flags, "enable-mcp") && strings.TrimSpace(os.Getenv("TOKEMON_ENABLE_MCP")) == "" {
+		if parsed, err := strconv.ParseBool(strings.TrimSpace(configValues["TOKEMON_ENABLE_MCP"])); err == nil {
+			*enableMCP = parsed
+		}
+	}
 	dashboardTokenBefore := *dashboardToken
 	*dashboardToken = applyDashboardTokenFallback(*dashboardToken, *ingestToken, flags)
 	dashboardTokenFallback := dashboardTokenBefore == "" && *dashboardToken != ""
@@ -249,6 +259,7 @@ func runServe(args []string) error {
 		DashboardPasswordHash:  []byte(*dashboardPasswordHash),
 		AllowLoopbackDev:       *devLoopback,
 		EnableTokedex:          *enableTokedex,
+		EnableMCP:              *enableMCP,
 		TrustedProxyCIDRs:      splitConfiguredPaths(*trustedProxyCIDRs),
 		DatabasePath:           *databasePath,
 		BackupDir:              *backupDir,
@@ -1845,6 +1856,7 @@ Commands:
   art               validate evolution art assets and manifest
   insights          export telemetry briefs and publish agent visualization reports
   claude-statusline capture Claude Code 5h/7d rate-limit metadata from statusLine JSON
+  mcp               serve read-only MCP tools over stdio (bridge to hub, or --local --database)
   purge             delete events before a date
   backup            create, verify, or restore SQLite snapshots
 

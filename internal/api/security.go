@@ -58,7 +58,11 @@ type Config struct {
 	// EnableTokedex exposes the /tokedex catalog page and its navigation
 	// link. It defaults to false: the catalog UI is still maturing (see
 	// docs/tokedex-roadmap.md), so deployments opt in explicitly.
-	EnableTokedex         bool
+	EnableTokedex bool
+	// EnableMCP exposes the opt-in, read-only MCP endpoint at POST /mcp.
+	// It defaults to false: when disabled the route answers 404, and when
+	// enabled it requires the same dashboard authentication as /api/v1/*.
+	EnableMCP             bool
 	TrustedProxyCIDRs     []string
 	Logger                *slog.Logger
 	Metrics               *Metrics
