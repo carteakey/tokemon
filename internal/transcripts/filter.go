@@ -73,8 +73,5 @@ func matchPattern(pattern, value string) bool {
 		return false
 	}
 	trimmed := strings.TrimSuffix(pattern, "/")
-	if strings.HasPrefix(value, trimmed+"/") {
-		return true
-	}
-	return false
+	return strings.HasPrefix(value, trimmed+"/")
 }

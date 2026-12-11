@@ -58,9 +58,8 @@ func TestMCPBridgeForwardsMessagesAndSkipsNotificationAck(t *testing.T) {
 	}, "\n")
 
 	var out bytes.Buffer
-	var err error
 	// Drive the bridge through the public flag surface.
-	err = runMCPWithIO([]string{"--server", hub.URL, "--token", "bridge-secret"}, strings.NewReader(input), &out)
+	err := runMCPWithIO([]string{"--server", hub.URL, "--token", "bridge-secret"}, strings.NewReader(input), &out)
 	if err != nil {
 		t.Fatal(err)
 	}
