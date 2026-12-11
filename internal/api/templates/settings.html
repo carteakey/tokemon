@@ -111,11 +111,11 @@
     .quota-fill { height: 100%; background: var(--accent-dim); }
     .quota-fill.over { background: #d88b7e; }
     .quota-status-detail { margin-top: 4px; color: var(--faint); font: 10px/1.35 var(--font-data); }
-    .quota-edit-form, .quota-add-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 8px; margin-top: 9px; }
-    .quota-add-form { padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
-    .quota-edit-form label, .quota-add-form label { display: grid; gap: 4px; color: var(--faint); font: 700 10px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .quota-edit-form, .quota-add-form, .machine-token-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 8px; margin-top: 9px; }
+    .quota-add-form, .machine-token-form { padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
+    .quota-edit-form label, .quota-add-form label, .machine-token-form label { display: grid; gap: 4px; color: var(--faint); font: 700 10px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
     .quota-form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px; }
-    .quota-delete-form { display: flex; justify-content: flex-end; margin-top: 6px; }
+    .quota-delete-form, .machine-token-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
     .quota-save { padding: 7px 11px; border: 1px solid var(--accent); border-radius: 4px; background: transparent; color: var(--accent); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; }
     .quota-save:hover, .quota-save:focus-visible { background: rgba(155, 187, 160, .1); outline: 2px solid var(--accent); outline-offset: 2px; }
     .quota-delete { padding: 7px 11px; border: 1px solid var(--control-border); border-radius: 4px; background: transparent; color: var(--warm); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; }
@@ -167,7 +167,7 @@
     .source-detail-line .status-pill { flex: 0 0 auto; }
     .source-detail-line .sync-error { color: var(--warm); font-weight: 700; }
     @media (max-width: 720px) {
-      .quota-edit-form, .quota-add-form, .backup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .quota-edit-form, .quota-add-form, .machine-token-form, .backup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 640px) {
       .health-table { min-width: 0; }
@@ -185,7 +185,7 @@
       .alias-row { grid-template-columns: 1fr; gap: 8px; }
     }
     @media (max-width: 440px) {
-      .quota-edit-form, .quota-add-form, .backup-grid { grid-template-columns: 1fr; }
+      .quota-edit-form, .quota-add-form, .machine-token-form, .backup-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -350,7 +350,7 @@
   <section class="settings-section" id="add-machine" aria-labelledby="add-machine-title">
     <h3 id="add-machine-title">Add a machine</h3>
     <p class="intro">Per-machine ingest tokens replace the shared <code>TOKEMON_INGEST_TOKEN</code> for new agents: each token can ingest usage and send heartbeats from one machine, and can be revoked without rotating every other agent. The global token keeps working, and a machine token cannot sign in to the dashboard.</p>
-    <form id="machine-token-create-form" class="quota-add-form" aria-label="Create machine token">
+    <form id="machine-token-create-form" class="machine-token-form" aria-label="Create machine token">
       <label for="machine-token-label">Label<input id="machine-token-label" name="label" maxlength="80" placeholder="e.g. Laptop" required></label>
       <label for="machine-token-machine-id">Machine ID (optional)<input id="machine-token-machine-id" name="machine_id" maxlength="128" placeholder="Defaults to the agent hostname"></label>
       <div class="quota-form-actions"><button class="save-aliases" type="submit">Create token</button></div>
@@ -382,7 +382,7 @@
         </div>
         <div class="machine-token-meta">Created {{analyticsTime .CreatedAt}} · Last used {{if .LastUsedAt}}{{analyticsTime .LastUsedAt}}{{else}}Never{{end}}{{if .RevokedAt}} · Revoked {{analyticsTime .RevokedAt}}{{end}}</div>
         {{if not .RevokedAt}}
-        <div class="quota-delete-form"><button type="button" class="quota-delete" data-revoke-machine-token="{{.ID}}" aria-label="Revoke token for {{.Label}}">Revoke</button></div>
+        <div class="machine-token-actions"><button type="button" class="quota-delete" data-revoke-machine-token="{{.ID}}" aria-label="Revoke token for {{.Label}}">Revoke</button></div>
         {{end}}
       </article>
       {{end}}
