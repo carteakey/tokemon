@@ -164,6 +164,8 @@ func runServe(args []string) error {
 	dashboardPasswordHash := flags.String("dashboard-password-hash", os.Getenv("TOKEMON_DASHBOARD_PASSWORD_HASH"), "bcrypt hash of the dashboard login password (generate with: tokemon passwd)")
 	devLoopback := flags.Bool("dev-loopback", envBool("TOKEMON_DEV_LOOPBACK"), "allow empty ingest token only on an explicit loopback listener")
 	enableTokedex := flags.Bool("enable-tokedex", envBool("TOKEMON_ENABLE_TOKEDEX"), "expose the /tokedex catalog page and its navigation link (default off; see docs/tokedex-roadmap.md)")
+	enableTranscripts := flags.Bool("enable-transcripts", envBool("TOKEMON_ENABLE_TRANSCRIPTS"), "enable the opt-in isolated chat transcript vault endpoints (default off; see docs/transcripts-vault.md)")
+	transcriptsDatabase := flags.String("transcripts-database", os.Getenv("TOKEMON_TRANSCRIPTS_DATABASE"), "separate SQLite path for the transcript vault (required with --enable-transcripts)")
 	trustedProxyCIDRs := flags.String("trusted-proxy-cidrs", os.Getenv("TOKEMON_TRUSTED_PROXY_CIDRS"), "comma-separated proxy CIDRs allowed to assert X-Forwarded-User")
 	readTimeout := flags.Duration("read-timeout", configDurationEnv("TOKEMON_SERVER_READ_TIMEOUT", defaultReadTimeout), "maximum duration for reading a request")
 	readHeaderTimeout := flags.Duration("read-header-timeout", configDurationEnv("TOKEMON_SERVER_READ_HEADER_TIMEOUT", defaultReadHeaderTimeout), "maximum duration for reading request headers")
@@ -196,6 +198,7 @@ func runServe(args []string) error {
 	applyServerConfig(flags, configValues, addr, databasePath, ingestToken, catalogPath, timezone, quotasPath, backupDir, backupRetention, backupInterval)
 	applyServerAlertConfig(flags, configValues, alertWebhookURL, alertNtfyURL)
 	applyServerSecurityConfig(flags, configValues, dashboardToken, devLoopback, enableTokedex, trustedProxyCIDRs, dashboardUsername, dashboardPasswordHash)
+	applyServerTranscriptsConfig(flags, configValues, enableTranscripts, transcriptsDatabase)
 	dashboardTokenBefore := *dashboardToken
 	*dashboardToken = applyDashboardTokenFallback(*dashboardToken, *ingestToken, flags)
 	dashboardTokenFallback := dashboardTokenBefore == "" && *dashboardToken != ""
@@ -249,6 +252,8 @@ func runServe(args []string) error {
 		DashboardPasswordHash:  []byte(*dashboardPasswordHash),
 		AllowLoopbackDev:       *devLoopback,
 		EnableTokedex:          *enableTokedex,
+		EnableTranscripts:      *enableTranscripts,
+		TranscriptsDatabase:    *transcriptsDatabase,
 		TrustedProxyCIDRs:      splitConfiguredPaths(*trustedProxyCIDRs),
 		DatabasePath:           *databasePath,
 		BackupDir:              *backupDir,
@@ -1072,6 +1077,24 @@ func applyServerSecurityConfig(flags *flag.FlagSet, values map[string]string, da
 	if !flagWasSet(flags, "trusted-proxy-cidrs") && os.Getenv("TOKEMON_TRUSTED_PROXY_CIDRS") == "" {
 		if value := strings.TrimSpace(values["TOKEMON_TRUSTED_PROXY_CIDRS"]); value != "" {
 			*trustedProxyCIDRs = value
+		}
+	}
+}
+
+// applyServerTranscriptsConfig lets the server dotenv file supply the
+// transcript vault opt-in when neither the flag nor the environment did.
+// Both stay off/empty unless explicitly configured somewhere.
+func applyServerTranscriptsConfig(flags *flag.FlagSet, values map[string]string, enableTranscripts *bool, transcriptsDatabase *string) {
+	if !flagWasSet(flags, "enable-transcripts") && os.Getenv("TOKEMON_ENABLE_TRANSCRIPTS") == "" {
+		if value := strings.TrimSpace(values["TOKEMON_ENABLE_TRANSCRIPTS"]); value != "" {
+			if parsed, err := strconv.ParseBool(value); err == nil {
+				*enableTranscripts = parsed
+			}
+		}
+	}
+	if !flagWasSet(flags, "transcripts-database") && strings.TrimSpace(os.Getenv("TOKEMON_TRANSCRIPTS_DATABASE")) == "" {
+		if value := strings.TrimSpace(values["TOKEMON_TRANSCRIPTS_DATABASE"]); value != "" {
+			*transcriptsDatabase = value
 		}
 	}
 }

@@ -32,12 +32,14 @@ import (
 	"github.com/tokemon/tokemon/internal/evolution"
 	insightai "github.com/tokemon/tokemon/internal/insights"
 	"github.com/tokemon/tokemon/internal/quota"
+	"github.com/tokemon/tokemon/internal/transcripts"
 	"github.com/tokemon/tokemon/internal/usage"
 	"github.com/tokemon/tokemon/web"
 )
 
 type Server struct {
 	store                *database.Store
+	transcriptStore      *transcripts.Store
 	config               Config
 	logger               *slog.Logger
 	metrics              *Metrics
@@ -2416,6 +2418,11 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 	if err := config.validateAlertConfig(); err != nil {
 		return nil, err
 	}
+	if config.EnableTranscripts {
+		if err := transcripts.ValidateDistinctPaths(config.DatabasePath, config.TranscriptsDatabase); err != nil {
+			return nil, err
+		}
+	}
 	trustedProxyNetworks, err := parseTrustedProxyCIDRs(config.TrustedProxyCIDRs)
 	if err != nil {
 		return nil, err
@@ -2812,9 +2819,19 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 	if err != nil {
 		return nil, err
 	}
+	// The transcript vault is opened only on explicit opt-in; when disabled
+	// no file is created and the transcript routes answer 404.
+	var transcriptStore *transcripts.Store
+	if config.EnableTranscripts {
+		transcriptStore, err = transcripts.Open(config.TranscriptsDatabase)
+		if err != nil {
+			return nil, err
+		}
+	}
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	srv := &Server{
 		store:                store,
+		transcriptStore:      transcriptStore,
 		config:               config,
 		logger:               config.Logger,
 		metrics:              config.Metrics,
@@ -2869,6 +2886,9 @@ func (s *Server) Close() error {
 			cancel()
 		}
 		s.bgWG.Wait()
+		if s.transcriptStore != nil {
+			s.closeErr = s.transcriptStore.Close()
+		}
 	})
 	return s.closeErr
 }
@@ -2919,6 +2939,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /settings/ai", dashboard(http.HandlerFunc(s.saveInsightsAI)))
 	mux.Handle("POST /api/v1/events/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingest)))
 	mux.Handle("POST /api/v1/ratelimits/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingestRateLimits)))
+	mux.Handle("POST /api/v1/transcripts/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingestTranscripts)))
+	mux.Handle("GET /api/v1/transcripts/search", dashboard(http.HandlerFunc(s.searchTranscripts)))
+	mux.Handle("GET /api/v1/transcripts/sessions/{id}", dashboard(http.HandlerFunc(s.getTranscriptSession)))
 	mux.Handle("POST /api/v1/agents/heartbeat", s.withDeadline(s.config.HeartbeatTimeout, http.HandlerFunc(s.heartbeat)))
 	mux.Handle("GET /api/v1/machines", dashboard(http.HandlerFunc(s.machines)))
 	mux.Handle("GET /api/v1/quotas", dashboard(http.HandlerFunc(s.quotasAPI)))

@@ -58,7 +58,13 @@ type Config struct {
 	// EnableTokedex exposes the /tokedex catalog page and its navigation
 	// link. It defaults to false: the catalog UI is still maturing (see
 	// docs/tokedex-roadmap.md), so deployments opt in explicitly.
-	EnableTokedex         bool
+	EnableTokedex bool
+	// EnableTranscripts exposes the opt-in isolated transcript vault
+	// endpoints. It defaults to false; enabling it requires
+	// TranscriptsDatabase to name a separate SQLite file (never the
+	// telemetry DatabasePath). See docs/transcripts-vault.md.
+	EnableTranscripts     bool
+	TranscriptsDatabase   string
 	TrustedProxyCIDRs     []string
 	Logger                *slog.Logger
 	Metrics               *Metrics
