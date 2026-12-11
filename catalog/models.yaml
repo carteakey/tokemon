@@ -338,7 +338,7 @@ models:
   deepseek-v4-1-flash:
     provider: deepseek
     display_name: DeepSeek V4.1 Flash
-    aliases: [deepseek-v4-1-flash, deepseek-v4-1-flash-1017, deepseek-v4-flash]
+    aliases: [deepseek-v4-1-flash, deepseek-v4.1-flash, deepseek-v4-flash]
     tier: B
     rank: 2
     context_window: 1000000
@@ -347,11 +347,46 @@ models:
     pricing:
       currency: USD
       mode: standard
-      verified_at: 2026-12-02
+      verified_at: 2026-12-11
       source: https://api-docs.deepseek.com/quick_start/pricing
       input_per_million: 0.15
       cached_input_per_million: 0.003
       output_per_million: 0.6
+
+  deepseek-v4-1-flash-mistral:
+    provider: mistral
+    display_name: DeepSeek V4.1 Flash (Mistral Hosted)
+    aliases: [deepseek-v4-1-flash-1017, deepseek-v4-flash-1017, mistral/deepseek-v4-1-flash-1017]
+    tier: B
+    rank: 8
+    context_window: 1000000
+    open_weights: true
+    verdict: Mistral-hosted DeepSeek V4.1 Flash 1017 endpoint used by Vibe and Mistral API clients.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-11
+      source: https://docs.mistral.ai/models/deepseek-v4-flash-1017
+      input_per_million: 0.3
+      cached_input_per_million: 0.007
+      output_per_million: 1.2
+
+  mistral-large-4-0:
+    provider: mistral
+    display_name: Mistral Large 4
+    aliases: [mistral-large-4-0, mistral-large-4, mistral/mistral-large-4-0]
+    tier: A
+    rank: 7
+    open_weights: true
+    verdict: Mistral open-weight hybrid instruct-and-reasoning MoE with multimodal input for coding and agentic work.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-11
+      source: https://docs.mistral.ai/models/mistral-large-4-0
+      input_per_million: 0.7
+      cached_input_per_million: 0.07
+      output_per_million: 2.1
 
   claude-haiku-5-5:
     provider: anthropic
@@ -386,6 +421,24 @@ models:
       input_per_million: 1.25
       cached_input_per_million: 0.15
       output_per_million: 4.25
+
+  # Meta promotional free period runs through 2026-12-15 11:59 PM PST; list rates apply thereafter.
+  muse-ember-1.1:
+    provider: meta
+    display_name: Muse Ember 1.1
+    aliases: [muse-ember-1.1, muse-ember-1-1, meta/muse-ember-1.1]
+    tier: B
+    rank: 7
+    context_window: 1048576
+    verdict: Lightweight multimodal reasoning model built for high-volume coding subtasks and Muse Code tool loops.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-11
+      source: https://dev.meta.ai/resources/blog/build-with-muse-ember-1-1
+      input_per_million: 0.07
+      cached_input_per_million: 0.002
+      output_per_million: 0.35
 
   qwen3.8-27b:
     provider: alibaba

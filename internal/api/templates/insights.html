@@ -11,7 +11,7 @@
     .heading-cta-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .inline-form { display: inline-flex; margin: 0; }
 
-    /* Workspace view tabs (Live Telemetry | AI Reports | Saved) */
+    /* Workspace view tabs (Patterns | Efficiency | Value | Reports) */
     .workspace-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 2px; padding: 0 2px 8px; border-bottom: 1px solid var(--line); }
     .view-tabs { display: inline-flex; flex-wrap: wrap; gap: 6px; }
     .view-tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border: 1px solid var(--line-bright); border-radius: 5px; background: var(--surface); color: var(--muted); font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
@@ -34,8 +34,8 @@
     .quality-unknown-chip { color: var(--warm); font-size: 10px; }
     .filter-form { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
     .filter-form label { display: grid; gap: 4px; color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    select, .plan-input, .save-view-input { width: 100%; min-width: 0; padding: 7px 8px; border: 1px solid var(--control-border); border-radius: 4px; background: #11130f; color: var(--text); font: 12px var(--font-data); }
-    select:focus-visible, .plan-input:focus-visible, .save-view-input:focus-visible, a:focus-visible, button:focus-visible, summary:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
+    select, .save-view-input, .plan-input { width: 100%; min-width: 0; padding: 7px 8px; border: 1px solid var(--control-border); border-radius: 4px; background: #11130f; color: var(--text); font: 12px var(--font-data); }
+    select:focus-visible, .save-view-input:focus-visible, .plan-input:focus-visible, a:focus-visible, button:focus-visible, summary:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
     .filter-actions { display: flex; justify-content: end; gap: 7px; grid-column: span 5; }
     .save-view-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
     .save-view-input { max-width: 280px; padding: 6px 9px; font-size: 11px; }
@@ -55,13 +55,15 @@
     .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; padding: 9px 12px 7px; }
     .section-head-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .section-meta { color: var(--faint); font: 10px var(--font-data); }
+    .compact-empty { margin: 8px 2px 0; color: var(--muted); font: 12px/1.4 var(--font-data); }
 
-    /* Compact Latest Report Banner on Live Telemetry tab */
-    .latest-report-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-top: 8px; padding: 9px 12px; border: 1px solid rgba(155, 187, 160, .35); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--surface); }
-    .latest-report-copy { min-width: 0; flex: 1 1 320px; }
-    .latest-report-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 700 9px/1 var(--font-data); letter-spacing: .09em; text-transform: uppercase; color: var(--accent); }
-    .latest-report-title { margin-top: 4px; color: var(--text); font: 700 13px/1.2 var(--font-data); }
-    .latest-report-sub { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .calc-details { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line); }
+    .calc-details summary { display: inline-flex; align-items: center; gap: 5px; list-style: none; cursor: pointer; color: var(--accent); font: 700 10px/1.2 var(--font-data); letter-spacing: .07em; text-transform: uppercase; }
+    .calc-details summary::-webkit-details-marker { display: none; }
+    .calc-details summary::before { content: "▸"; display: inline-block; color: var(--accent); font-size: 10px; }
+    .calc-details[open] > summary::before { rotate: 90deg; }
+    .calc-details summary:hover, .calc-details summary:focus-visible { color: var(--warm); }
+    .calc-details > p { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.42; }
 
     /* Agent Visualization Report Studio */
     .report-studio { margin-top: 8px; overflow: hidden; }
@@ -119,10 +121,6 @@
     .report-rec-impact { color: var(--warm); font: 700 10px/1 var(--font-data); }
     .report-rec h4 { margin: 5px 0 0; color: var(--text); font: 700 12px/1.25 var(--font-data); }
     .report-rec p { margin: 4px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
-    .report-empty { padding: 16px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-    .report-empty-copy { max-width: 640px; }
-    .report-empty-copy h2 { color: var(--text); font: 700 17px/1.2 var(--font-display); }
-    .report-empty-copy p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
     .agent-howto { border-top: 1px solid var(--line); padding: 9px 12px; background: rgba(17, 19, 15, .55); }
     .agent-howto summary { cursor: pointer; color: var(--accent); font: 700 10px/1.3 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
     .agent-howto-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; margin-top: 8px; }
@@ -131,8 +129,8 @@
     .agent-cmd-card code { display: block; margin-top: 5px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: #11130f; color: var(--accent); font: 11px/1.35 var(--font-data); white-space: pre-wrap; overflow-wrap: anywhere; }
     .agent-cmd-card span { display: block; margin-top: 4px; color: var(--faint); font-size: 11px; }
 
-    /* Saved Views & Pinned Reports tab */
-    .saved-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    /* Saved Views & Pinned Reports */
+    .saved-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px; margin-top: 8px; }
     .saved-list { display: grid; gap: 7px; padding: 10px 12px; }
     .saved-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
     .saved-card-meta { min-width: 0; flex: 1 1 220px; }
@@ -145,14 +143,17 @@
     .viz-legend-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 6px; }
     .viz-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; color: var(--muted); font: 10px/1.1 var(--font-data); }
     .viz-legend-item { display: inline-flex; align-items: center; gap: 5px; }
-    .viz-series-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--line-bright); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 600 10px/1 var(--font-data); cursor: pointer; transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
+    .viz-legend-sep { color: var(--line-bright); }
+    .viz-legend-note { color: var(--faint); font-style: italic; }
+    .viz-series-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 600 10px/1 var(--font-data); cursor: pointer; transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
     .viz-series-toggle:hover, .viz-series-toggle:focus-visible { border-color: var(--accent); }
-    .viz-series-toggle[aria-pressed="false"] { border-style: dashed; border-color: var(--line-bright); background: #11130f; color: var(--faint); }
+    .viz-series-toggle[aria-pressed="false"] { border-style: dashed; border-color: var(--control-border); background: #11130f; color: var(--faint); }
     .viz-series-toggle[aria-pressed="false"] .viz-swatch { opacity: .32; }
     .viz-series-toggle[aria-pressed="false"] span { text-decoration: line-through; }
-    .viz-series-reset { padding: 3px 7px; border: 1px solid var(--line-bright); border-radius: 3px; background: transparent; color: var(--warm); font: 700 9px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+    .viz-series-reset { padding: 3px 7px; border: 1px solid var(--control-border); border-radius: 3px; background: transparent; color: var(--warm); font: 700 9px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
     .viz-series-reset:hover, .viz-series-reset:focus-visible { border-color: var(--warm); color: var(--text); }
     .viz-swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
+    .rl-swatch-dash { display: inline-block; width: 12px; height: 0; border-top: 1.5px dashed var(--muted); flex: none; }
     .viz-svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
     .viz-series.is-hidden { display: none; }
     .viz-hover-col { cursor: crosshair; }
@@ -181,7 +182,7 @@
     .viz-heat-table tbody th { text-align: left; color: var(--text); }
     .viz-heat-table td { color: var(--text); font-variant-numeric: tabular-nums; }
 
-    /* Live Forensic Telemetry Lab */
+    /* Forensics Grid */
     .forensics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
     .forensic-panel { min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
     .forensic-panel.wide { grid-column: 1 / -1; }
@@ -191,41 +192,6 @@
     .forensic-kpis strong { color: var(--text); }
     .forensic-kpis strong.warm { color: var(--warm); }
     .forensic-kpis strong.accent { color: var(--accent); }
-
-    /* Subscription Value Multiplier (Account | Harness toggle + chips) */
-    .mult-mode-toggle { display: inline-flex; padding: 2px; border: 1px solid var(--line-bright); border-radius: 4px; background: #11130f; gap: 2px; }
-    .mult-mode-btn { padding: 4px 8px; border: 0; border-radius: 3px; background: transparent; color: var(--muted); font: 700 9px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; cursor: pointer; }
-    .mult-mode-btn:hover { color: var(--text); }
-    .mult-mode-btn.active { background: rgba(155, 187, 160, .18); color: var(--accent); }
-    .mult-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; margin-bottom: 8px; }
-    .mult-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-    .sub-rows { display: grid; gap: 7px; }
-    .sub-row { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-raised); }
-    .sub-row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
-    .sub-row-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-    .sub-row-name { color: var(--text); font: 700 12px/1.2 var(--font-data); }
-    .harness-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-    .harness-chip { padding: 2px 6px; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; color: var(--muted); font: 600 9px/1.1 var(--font-data); }
-    .harness-chip.machine-chip { border-color: var(--line); color: var(--faint); font-weight: 500; }
-    .sub-plan-wrap { display: inline-flex; align-items: center; gap: 5px; color: var(--faint); font: 10px var(--font-data); }
-    .plan-input { width: 64px; padding: 3px 6px; font-size: 11px; text-align: right; }
-    .sub-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 8px; margin-top: 6px; }
-    .sub-track { height: 10px; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; }
-    .sub-fill { height: 100%; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); }
-    .sub-fill.high { background: linear-gradient(90deg, #9a7449, var(--warm)); }
-    .sub-mult { color: var(--warm); font: 700 13px/1 var(--font-data); text-align: right; font-variant-numeric: tabular-nums; }
-    .sub-meta { margin-top: 5px; color: var(--faint); font: 10px/1.25 var(--font-data); display: flex; flex-wrap: wrap; gap: 3px 10px; font-variant-numeric: tabular-nums; }
-    .sub-meta strong { color: var(--muted); }
-    .sub-cycle-note { margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--line); color: var(--accent); font: 10px/1.25 var(--font-data); }
-    .sub-unattributed { margin-top: 7px; color: var(--faint); font: 10px/1.3 var(--font-data); }
-    .sub-unattributed strong { color: var(--warm); }
-    .sub-section-divider { margin: 12px 0 6px; padding-top: 8px; border-top: 1px dashed var(--line-bright); color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    .sub-row-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .sub-quick-save { display: inline-flex; margin: 0; }
-    .sub-save-btn { padding: 4px 8px; border: 1px solid rgba(155, 187, 160, .6); border-radius: 4px; background: transparent; color: var(--accent); cursor: pointer; font: 700 9px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-    .sub-save-btn:hover, .sub-save-btn:focus-visible { background: rgba(155, 187, 160, .14); border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
-    .harness-chip.tier-chip { border-color: rgba(155, 187, 160, .45); color: var(--accent); }
-    .gen-badge.expiry { border-color: rgba(210, 164, 119, .55); color: var(--warm); }
 
     .forensic-table { min-width: 500px; width: 100%; border-collapse: collapse; }
     .forensic-table th, .forensic-table td { padding: 6px 0; border-bottom: 1px solid var(--line); font: 11px/1.25 var(--font-data); }
@@ -244,37 +210,9 @@
     .arch-fill-sess { display: block; height: 100%; background: var(--accent-dim); }
     .arch-fill-tok { display: block; height: 100%; background: var(--warm); }
 
-    /* Rate-Limit Allowance & Model Quota Burn Forensics */
-    .rl-provider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin-bottom: 10px; }
-    .rl-provider-card { display: grid; gap: 8px; padding: 9px 11px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
-    .rl-provider-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
-    .rl-provider-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .rl-provider-name { color: var(--text); font: 700 12px/1.1 var(--font-data); }
-    .rl-hit-meta { color: var(--muted); font: 10px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
-    .rl-hit-meta strong { color: var(--warm); }
-    .rl-metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-    .rl-metric { min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: #11130f; }
-    .rl-metric-label { color: var(--faint); font: 700 8px/1.1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
-    .rl-metric-val { margin-top: 4px; color: var(--text); font: 700 14px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
-    .rl-metric-val.accent { color: var(--accent); }
-    .rl-metric-val.warm { color: var(--warm); }
-    .rl-metric-sub { margin-top: 2px; color: var(--muted); font: 9px/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
-    .rl-basis { color: var(--faint); font: 10px/1.25 var(--font-data); }
-    .viz-legend-sep { color: var(--line-bright); }
-    .viz-legend-note { color: var(--faint); font-style: italic; }
-    .rl-swatch-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; flex: none; }
-    .rl-swatch-dot.solid { background: var(--text); }
-    .rl-swatch-dot.hollow { background: #11130f; border: 1.8px solid var(--text); }
-    .rl-swatch-dash { display: inline-block; width: 12px; height: 0; border-top: 1.5px dashed var(--muted); flex: none; }
-    .rl-swatch-band { display: inline-block; width: 12px; height: 8px; border: 1px dashed rgba(155, 187, 160, .45); background: rgba(155, 187, 160, .12); border-radius: 2px; flex: none; }
-    .rl-subchart-block { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
-    .rl-subchart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 4px; }
-    .rl-subchart-title { color: var(--text); font: 700 11px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
-    .rl-subchart-meta { color: var(--faint); font: 10px/1.2 var(--font-data); }
-    .rl-hit-dot { cursor: pointer; }
-    .rl-hit-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .rl-burn-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 132px; }
-    .rl-burn-track { display: inline-block; width: 64px; height: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: #11130f; flex: none; }
+    /* Quota burn bars */
+    .rl-burn-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 126px; }
+    .rl-burn-track { display: inline-block; width: 60px; height: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: #11130f; flex: none; }
     .rl-burn-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); }
     .rl-burn-fill.high { background: linear-gradient(90deg, #9a7449, var(--warm)); }
     .rl-burn-fill.extreme { background: linear-gradient(90deg, #a66257, #d88b7e); }
@@ -282,17 +220,138 @@
     .rl-mult-pill.high { border-color: rgba(210, 164, 119, .55); color: var(--warm); }
     .rl-mult-pill.extreme { border-color: rgba(216, 139, 126, .6); color: #d88b7e; }
 
-    /* Existing Evidence Cards, 24h Rhythm, Weekday & AI Recap */
+    /* Value Tab: Fleet Summary Strip & Unified Plan Cards */
+    .fleet-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    .fleet-kpi { min-width: 0; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); display: grid; gap: 4px; }
+    .fleet-kpi-label { color: var(--faint); font: 700 9px/1.1 var(--font-data); letter-spacing: .09em; text-transform: uppercase; }
+    .fleet-kpi-val { color: var(--text); font: 700 20px/1.15 var(--font-data); font-variant-numeric: tabular-nums; }
+    .fleet-kpi-val .accent { color: var(--accent); }
+    .fleet-kpi-val .warm { color: var(--warm); }
+    .fleet-kpi-delta { font: 700 11px/1 var(--font-data); color: var(--accent); margin-left: 4px; }
+    .fleet-kpi-delta.neg { color: var(--warm); }
+    .fleet-kpi-sub { color: var(--muted); font: 10px/1.3 var(--font-data); font-variant-numeric: tabular-nums; }
+
+    .plans-stack { display: grid; gap: 8px; margin-top: 8px; }
+    .mult-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; margin-bottom: 8px; }
+    .mult-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .util-cards { display: grid; gap: 10px; }
+    .util-card { display: grid; gap: 9px; min-width: 0; padding: 11px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface-raised); }
+    .util-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+    .util-card-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+    .util-card-right { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .sub-row-name { color: var(--text); font: 700 13px/1.2 var(--font-data); }
+    .harness-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .harness-chip { padding: 2px 6px; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; color: var(--muted); font: 600 9px/1.1 var(--font-data); }
+    .util-mult-pill { display: inline-flex; align-items: center; padding: 3px 8px; border: 1px solid rgba(210, 164, 119, .55); border-radius: 4px; background: #11130f; color: var(--warm); font: 700 12px/1 var(--font-data); font-variant-numeric: tabular-nums; }
+    .sub-row-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .sub-plan-wrap { display: inline-flex; align-items: center; gap: 5px; color: var(--faint); font: 10px var(--font-data); }
+    .plan-input { width: 64px; padding: 3px 6px; font-size: 11px; text-align: right; }
+    .sub-quick-save { display: inline-flex; margin: 0; }
+    .sub-save-btn { padding: 4px 8px; border: 1px solid rgba(155, 187, 160, .6); border-radius: 4px; background: transparent; color: var(--accent); cursor: pointer; font: 700 9px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+    .sub-save-btn:hover, .sub-save-btn:focus-visible { background: rgba(155, 187, 160, .14); border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .util-gauges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .util-gauges.has-month { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .util-groups { display: grid; gap: 4px; margin-top: 8px; }
+    .util-group { display: grid; grid-template-columns: minmax(96px, 0.8fr) repeat(2, minmax(0, 1fr)); align-items: center; gap: 4px 10px; color: var(--faint); font: 10px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+    .util-group-name { color: var(--text); font-weight: 600; }
+    .util-group-win { display: grid; grid-template-columns: 30px minmax(40px, 1fr) auto auto; align-items: center; gap: 6px; }
+    .util-group-track { display: block; height: 6px; }
+    .util-group-track .util-gauge-fill { display: block; height: 100%; }
+    @media (max-width: 640px) { .util-group { grid-template-columns: 1fr; } }
+    .util-budget-details { margin-top: 2px; }
+    .util-budget-details > summary { cursor: pointer; color: var(--muted); font: 600 10px/1.2 var(--font-data); letter-spacing: .04em; text-transform: uppercase; list-style: none; }
+    .util-budget-details > summary::-webkit-details-marker { display: none; }
+    .util-budget-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
+    .util-budget-form label { display: grid; gap: 3px; color: var(--faint); font: 700 9px/1.15 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
+    .util-budget-form input, .util-budget-form select { min-width: 78px; padding: 4px 6px; border: 1px solid var(--line-bright); border-radius: 4px; background: var(--surface); color: var(--text); font: 11px/1.2 var(--font-data); }
+    .util-gauge { display: grid; gap: 5px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
+    .util-gauge-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; font: 11px/1.2 var(--font-data); }
+    .util-gauge-title { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .util-gauge-pct { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .util-gauge-track { height: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); }
+    .util-gauge-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); }
+    .util-gauge-fill.high { background: linear-gradient(90deg, #9a7449, var(--warm)); }
+    .util-gauge-fill.extreme { background: linear-gradient(90deg, #a66257, #d88b7e); }
+    .util-gauge-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; color: var(--faint); font: 10px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+    .util-pace-note { color: var(--accent); font: 10px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+
+    .util-lenses { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .util-lens { min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; overflow-wrap: anywhere; }
+    .util-lens-label { color: var(--faint); font: 700 9px/1.15 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .util-lens-val { margin-top: 4px; color: var(--text); font: 700 13px/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
+    .util-lens-sub { margin-top: 3px; color: var(--muted); font: 10px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+
+    .tq-block { display: grid; gap: 7px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
+    .tq-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+    .tq-title { color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .tq-meta { color: var(--muted); font: 10px/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
+    .tq-table { min-width: 520px; width: 100%; border-collapse: collapse; }
+    .tq-table th, .tq-table td { padding: 5px 0; border-bottom: 1px solid var(--line); font: 11px/1.25 var(--font-data); }
+    .tq-table th { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .tq-table th:not(:first-child), .tq-table td:not(:first-child) { padding-left: 10px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .tq-table td:first-child, .tq-table tbody th { color: var(--text); font-weight: 600; text-align: left; }
+    .tq-work-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .tq-work-cell { min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); font: 11px/1.3 var(--font-data); font-variant-numeric: tabular-nums; }
+    .tq-work-label { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+    .tq-work-val { margin-top: 3px; color: var(--text); font-weight: 700; }
+    .tq-work-sub { margin-top: 2px; color: var(--muted); font-size: 10px; }
+
+    .util-spark { min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
+    .util-spark-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; margin-bottom: 4px; font: 10px/1.2 var(--font-data); }
+    .util-spark-title { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .util-spark-meta { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .util-spark-svg { display: block; width: 100%; height: auto; }
+
+    .comp-details { border-top: 1px dashed var(--line); padding-top: 7px; }
+    .comp-details summary { cursor: pointer; color: var(--accent); font: 700 10px/1.2 var(--font-data); letter-spacing: .07em; text-transform: uppercase; list-style-position: inside; }
+    .comp-details summary:hover, .comp-details summary:focus-visible { color: var(--warm); }
+    .comp-body { display: grid; gap: 10px; margin-top: 8px; }
+    .comp-kpis { display: flex; flex-wrap: wrap; gap: 5px 12px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 4px; background: #11130f; font: 10px/1.3 var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; }
+    .comp-kpis strong { color: var(--text); }
+    .comp-kpis strong.warm { color: var(--warm); }
+    .comp-kpis strong.accent { color: var(--accent); }
+    .comp-charts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .comp-chart-card { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
+    .comp-chart-title { color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
+
+    .util-ledger-details { border-top: 1px dashed var(--line); padding-top: 7px; }
+    .util-ledger-details summary { cursor: pointer; color: var(--accent); font: 700 10px/1.2 var(--font-data); letter-spacing: .07em; text-transform: uppercase; list-style-position: inside; }
+    .util-ledger-details summary:hover, .util-ledger-details summary:focus-visible { color: var(--warm); }
+    .util-ledger-table { min-width: 720px; width: 100%; border-collapse: collapse; margin-top: 6px; }
+    .util-inline-bar { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+    .util-inline-track { display: inline-block; width: 44px; height: 7px; overflow: hidden; border: 1px solid var(--line); border-radius: 2px; background: #11130f; flex: none; }
+    .util-inline-fill { display: block; height: 100%; background: var(--accent); }
+    .util-inline-fill.high { background: var(--warm); }
+    .util-inline-fill.extreme { background: #d88b7e; }
+
+    .rl-subchart-block { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+    .rl-subchart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 4px; }
+    .rl-subchart-title { color: var(--text); font: 700 11px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
+    .rl-subchart-meta { color: var(--faint); font: 10px/1.2 var(--font-data); }
+
+    .sub-rows { display: grid; gap: 7px; margin-top: 8px; }
+    .sub-row { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-raised); }
+    .sub-row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+    .sub-row-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+    .sub-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 8px; margin-top: 6px; }
+    .sub-track { height: 10px; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; }
+    .sub-fill { height: 100%; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); }
+    .sub-fill.high { background: linear-gradient(90deg, #9a7449, var(--warm)); }
+    .sub-mult { color: var(--warm); font: 700 13px/1 var(--font-data); text-align: right; font-variant-numeric: tabular-nums; }
+    .sub-meta { margin-top: 5px; color: var(--faint); font: 10px/1.25 var(--font-data); display: flex; flex-wrap: wrap; gap: 3px 10px; font-variant-numeric: tabular-nums; }
+    .sub-meta strong { color: var(--muted); }
+    .sub-unattributed { margin-top: 7px; color: var(--faint); font: 10px/1.3 var(--font-data); }
+    .sub-unattributed strong { color: var(--warm); }
+
+    /* Evidence Cards, 24h Rhythm, Weekday & AI Recap */
     .insight-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
     .insight-card { min-width: 0; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
     .insight-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .card-category { color: var(--warm); font: 700 9px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
     .insight-card h2 { margin-top: 5px; color: var(--text); font: 700 17px/1.15 var(--font-display); }
-    .narrative { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.42; }
-    .observation { margin: 8px 0 0; color: var(--text); font: 700 12px/1.3 var(--font-data); }
-    .insight-card details { margin-top: 9px; border-top: 1px solid var(--line); }
-    .insight-card summary { padding: 8px 0 2px; color: var(--accent); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .08em; list-style-position: inside; text-transform: uppercase; }
-    .evidence { display: grid; gap: 6px; padding: 5px 0 1px 16px; color: var(--muted); font-size: 12px; }
+    .observation { margin: 7px 0 0; color: var(--text); font: 700 12px/1.3 var(--font-data); }
+    .evidence { display: grid; gap: 6px; padding: 6px 0 1px 16px; color: var(--muted); font-size: 12px; }
     .evidence p { margin: 0; }
     .evidence strong { color: var(--text); font: 700 10px/1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
     .qualifiers { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0; padding: 0; list-style: none; }
@@ -300,11 +359,9 @@
     .analytics-deep-link { display: inline-block; margin-top: 2px; color: var(--accent); font: 700 10px var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
     .analytics-deep-link:hover { color: var(--warm); }
     .analytics-deep-link:focus-visible { color: var(--warm); outline: 2px solid var(--accent); outline-offset: 2px; }
-    .empty-cards { margin-top: 8px; padding: 20px 12px; text-align: center; }
-    .empty-cards strong { display: block; color: var(--text); font: 700 16px/1.2 var(--font-display); }
-    .empty-cards span { display: block; margin-top: 5px; color: var(--faint); font-size: 12px; }
     .distribution-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 8px; margin-top: 8px; }
     .distribution { min-width: 0; }
+    .distribution-body { padding: 0 12px 10px; }
     .rhythm-readout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 40px; margin: 8px 12px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); }
     .readout-kicker { color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .09em; text-transform: uppercase; }
     .readout-value { overflow: hidden; color: var(--text); font: 700 13px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
@@ -324,11 +381,11 @@
     .weekday-track { height: 9px; overflow: hidden; border: 1px solid var(--line); border-radius: 2px; background: #11130f; }
     .weekday-bar { display: block; height: 100%; min-width: 2px; background: var(--warm); }
     .weekday-value { color: var(--text); text-align: right; white-space: nowrap; }
-    .peak-note { padding: 0 12px 10px; color: var(--faint); font: 10px var(--font-data); }
+    .peak-note { padding: 0 12px 6px; color: var(--faint); font: 10px var(--font-data); }
     .peak-note strong { color: var(--warm); }
     .ai-recap { margin-top: 8px; }
     .ai-recap-body { padding: 9px 12px; color: var(--muted); font-size: 12px; }
-    .ai-recap-body p { margin: 0; }
+    .ai-recap-body > p { margin: 0; }
     .ai-status { color: var(--faint); font: 10px var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
     .ai-status.generated { color: var(--accent); }
     .ai-status.unavailable { color: var(--warm); }
@@ -336,26 +393,11 @@
     .privacy-footnote strong { color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-right: 6px; }
 
     /* Composited, reduced-motion-safe chart animations */
-    @keyframes viz-draw-line {
-      from { stroke-dashoffset: 100; }
-      to { stroke-dashoffset: 0; }
-    }
-    @keyframes viz-fade-in {
-      from { opacity: 0; }
-      to { opacity: 1; }
-    }
-    @keyframes viz-pop-dot {
-      from { opacity: 0; transform: scale(.35); }
-      to { opacity: 1; transform: scale(1); }
-    }
-    @keyframes viz-rise-y {
-      from { transform: scaleY(0); }
-      to { transform: scaleY(1); }
-    }
-    @keyframes viz-grow-x {
-      from { transform: scaleX(0); }
-      to { transform: scaleX(1); }
-    }
+    @keyframes viz-draw-line { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+    @keyframes viz-fade-in { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes viz-pop-dot { from { opacity: 0; transform: scale(.35); } to { opacity: 1; transform: scale(1); } }
+    @keyframes viz-rise-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+    @keyframes viz-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
     @media (prefers-reduced-motion: no-preference) {
       .viz-line-path {
         stroke-dasharray: 100;
@@ -363,10 +405,7 @@
         animation: viz-draw-line 700ms cubic-bezier(.22, 1, .36, 1) forwards;
         animation-delay: calc(var(--s, 0) * 90ms);
       }
-      .viz-area {
-        opacity: 0;
-        animation: viz-fade-in 450ms ease-out 200ms forwards;
-      }
+      .viz-area { opacity: 0; animation: viz-fade-in 450ms ease-out 200ms forwards; }
       .viz-dot {
         transform-box: fill-box;
         transform-origin: center;
@@ -374,22 +413,16 @@
         animation: viz-pop-dot 320ms cubic-bezier(.22, 1, .36, 1) forwards;
         animation-delay: calc(220ms + var(--i, 0) * 35ms);
       }
-      .viz-end-label, .viz-end-guide {
-        opacity: 0;
-        animation: viz-fade-in 360ms ease-out 420ms forwards;
-      }
+      .viz-end-label, .viz-end-guide { opacity: 0; animation: viz-fade-in 360ms ease-out 420ms forwards; }
       .viz-vbar-bar, .hour-bar {
         transform-origin: bottom;
         animation: viz-rise-y 520ms cubic-bezier(.22, 1, .36, 1) both;
         animation-delay: calc(var(--i, 0) * 32ms);
       }
-      .viz-hbar-fill, .viz-stacked-seg, .sub-fill, .arch-fill-sess, .arch-fill-tok, .weekday-bar, .rl-burn-fill {
+      .viz-hbar-fill, .viz-stacked-seg, .arch-fill-sess, .arch-fill-tok, .weekday-bar, .sub-fill, .rl-burn-fill {
         transform-origin: left;
         animation: viz-grow-x 540ms cubic-bezier(.22, 1, .36, 1) both;
         animation-delay: calc(var(--i, 0) * 40ms);
-      }
-      .sub-fill {
-        transition: width 240ms cubic-bezier(.22, 1, .36, 1);
       }
       .viz-scatter-dot {
         transform-box: fill-box;
@@ -403,30 +436,61 @@
         animation: viz-fade-in 320ms ease-out forwards;
         animation-delay: calc(180ms + var(--i, 0) * 45ms);
       }
-      .report-evidence-toggle summary::before {
-        transition: rotate 160ms ease-out;
-      }
+      .report-evidence-toggle summary::before,
+      .calc-details summary::before { transition: rotate 160ms ease-out; }
     }
 
-    @media (max-width: 960px) { .forensics-grid, .report-sections, .saved-grid { grid-template-columns: 1fr; } .forensic-panel.wide, .report-sec.wide { grid-column: auto; } .filter-form { grid-template-columns: repeat(3, minmax(0, 1fr)); } .filter-actions { grid-column: span 3; } .distribution-grid { grid-template-columns: 1fr; } }
-    @media (max-width: 700px) { .heading { align-items: start; flex-direction: column; padding: 10px 6px 8px; } .heading-actions { width: 100%; justify-content: start; } .window-nav { display: grid; width: 100%; grid-template-columns: repeat(5, 1fr); } .window-link { text-align: center; } .filter-panel { padding: 10px; } .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-actions { grid-column: span 2; } .filter-actions .action { flex: 1; } .insight-cards { grid-template-columns: 1fr; } .insight-card:last-child:nth-child(odd) { grid-column: auto; } .rhythm-readout { grid-template-columns: 1fr; gap: 4px; } .readout-mix { text-align: left; white-space: normal; } .rl-metric-grid { grid-template-columns: 1fr; } }
-    @media (max-width: 430px) { .filter-form { grid-template-columns: 1fr; } .filter-actions { grid-column: auto; } .histogram { padding-inline: 6px; gap: 2px; } .hour-label { font-size: 7px; } }
+    @media (max-width: 960px) {
+      .forensics-grid, .report-sections, .saved-grid { grid-template-columns: 1fr; }
+      .forensic-panel.wide, .report-sec.wide { grid-column: auto; }
+      .filter-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .filter-actions { grid-column: span 3; }
+      .distribution-grid { grid-template-columns: 1fr; }
+      .fleet-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .util-lenses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .comp-charts-grid { grid-template-columns: 1fr; }
+      .tq-work-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 700px) {
+      .heading { align-items: start; flex-direction: column; padding: 10px 6px 8px; }
+      .heading-actions { width: 100%; justify-content: start; }
+      .window-nav { display: grid; width: 100%; grid-template-columns: repeat(5, 1fr); }
+      .window-link { text-align: center; }
+      .filter-panel { padding: 10px; }
+      .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .filter-actions { grid-column: span 2; }
+      .filter-actions .action { flex: 1; }
+      .insight-cards { grid-template-columns: 1fr; }
+      .insight-card:last-child:nth-child(odd) { grid-column: auto; }
+      .rhythm-readout { grid-template-columns: 1fr; gap: 4px; }
+      .readout-mix { text-align: left; white-space: normal; }
+      .util-gauges, .util-gauges.has-month { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 480px) {
+      .fleet-summary-grid, .util-lenses { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 430px) {
+      .filter-form { grid-template-columns: 1fr; }
+      .filter-actions { grid-column: auto; }
+      .histogram { padding-inline: 6px; gap: 2px; }
+      .hour-label { font-size: 7px; }
+    }
   </style>
 </head>
 <body>{{template "topbar" .}}
 
   <section class="heading">
     <div>
-      <div class="eyebrow">Telemetry forensics &amp; reports</div>
+      <div class="eyebrow">Telemetry &amp; plan analysis</div>
       <h1>Insights</h1>
     </div>
     <div class="heading-actions">
       <nav class="window-nav" aria-label="Time window">
-        <a class="window-link{{if eq .Filter.Period "24h"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveView "24h"}}"{{if eq .Filter.Period "24h"}} aria-current="page"{{end}}>24H</a>
-        <a class="window-link{{if eq .Filter.Period "7d"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveView "7d"}}"{{if eq .Filter.Period "7d"}} aria-current="page"{{end}}>7D</a>
-        <a class="window-link{{if eq .Filter.Period "30d"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveView "30d"}}"{{if eq .Filter.Period "30d"}} aria-current="page"{{end}}>30D</a>
-        <a class="window-link{{if eq .Filter.Period "90d"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveView "90d"}}"{{if eq .Filter.Period "90d"}} aria-current="page"{{end}}>90D</a>
-        <a class="window-link{{if eq .Filter.Period "all"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveView "all"}}"{{if eq .Filter.Period "all"}} aria-current="page"{{end}}>ALL</a>
+        <a class="window-link{{if eq .Filter.Period "24h"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveTab "24h"}}"{{if eq .Filter.Period "24h"}} aria-current="page"{{end}}>24H</a>
+        <a class="window-link{{if eq .Filter.Period "7d"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveTab "7d"}}"{{if eq .Filter.Period "7d"}} aria-current="page"{{end}}>7D</a>
+        <a class="window-link{{if eq .Filter.Period "30d"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveTab "30d"}}"{{if eq .Filter.Period "30d"}} aria-current="page"{{end}}>30D</a>
+        <a class="window-link{{if eq .Filter.Period "90d"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveTab "90d"}}"{{if eq .Filter.Period "90d"}} aria-current="page"{{end}}>90D</a>
+        <a class="window-link{{if eq .Filter.Period "all"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveTab "all"}}"{{if eq .Filter.Period "all"}} aria-current="page"{{end}}>ALL</a>
       </nav>
       <div class="heading-cta-row">
         <form class="inline-form" method="post" action="/insights/reports/generate" data-generate-report-form>
@@ -445,35 +509,39 @@
   </section>
 
   <div class="workspace-bar">
-    <nav class="view-tabs" aria-label="Insights workspace sections">
-      <a class="view-tab{{if eq .ActiveView "live"}} active{{end}}" href="{{insightsViewTabURL .Filter "live"}}"{{if eq .ActiveView "live"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Live Telemetry</span></a>
-      <a class="view-tab{{if eq .ActiveView "reports"}} active{{end}}" href="{{insightsViewTabURL .Filter "reports"}}"{{if eq .ActiveView "reports"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 4 3 5-6"/></svg><span>AI Reports</span>{{if .Reports}} <span class="tab-count">{{len .Reports}}</span>{{end}}</a>
-      <a class="view-tab{{if eq .ActiveView "saved"}} active{{end}}" href="{{insightsViewTabURL .Filter "saved"}}"{{if eq .ActiveView "saved"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Saved</span>{{if or .PinnedReports .SavedViews}} <span class="tab-count">{{len .PinnedReports}}★ · {{len .SavedViews}}</span>{{end}}</a>
+    <nav class="view-tabs" aria-label="Insights sections">
+      <a class="view-tab{{if eq .ActiveTab "patterns"}} active{{end}}" href="{{insightsViewTabURL .Filter "patterns"}}"{{if eq .ActiveTab "patterns"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg><span>Patterns</span></a>
+      <a class="view-tab{{if eq .ActiveTab "efficiency"}} active{{end}}" href="{{insightsViewTabURL .Filter "efficiency"}}"{{if eq .ActiveTab "efficiency"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Efficiency</span></a>
+      <a class="view-tab{{if eq .ActiveTab "value"}} active{{end}}" href="{{insightsViewTabURL .Filter "value"}}"{{if eq .ActiveTab "value"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Value</span></a>
+      <a class="view-tab{{if eq .ActiveTab "reports"}} active{{end}}" href="{{insightsViewTabURL .Filter "reports"}}"{{if eq .ActiveTab "reports"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 4 3 5-6"/></svg><span>Reports</span>{{if .Reports}} <span class="tab-count">{{len .Reports}}</span>{{end}}</a>
     </nav>
     <div class="workspace-links">
-      <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Plans &amp; billing</a>
+      {{if eq .ActiveTab "value"}}
+      <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Manage plans &rarr;</a>
+      <a class="analytics-deep-link" style="margin-top:0" href="{{.PlansJSONURL}}">Plans JSON</a>
+      {{else if eq .ActiveTab "reports"}}
       <a class="analytics-deep-link" style="margin-top:0" href="/settings#ai-insights">AI endpoint</a>
+      {{end}}
     </div>
   </div>
 
-  {{if ne .ActiveView "saved"}}
   <section class="panel filter-panel" aria-label="Insights filters">
     <div class="filter-toolbar">
       <details class="filter-details"{{if .ActiveFilterCount}} open{{end}}>
         <summary class="filter-summary">Filters{{if .ActiveFilterCount}} <span class="filter-count">({{.ActiveFilterCount}})</span>{{end}}</summary>
         <form class="filter-form" method="get" action="/insights">
-          <input type="hidden" name="view" value="{{.ActiveView}}">
+          <input type="hidden" name="tab" value="{{.ActiveTab}}">
           <input type="hidden" name="period" value="{{.Filter.Period}}">
           <label>Breakdown<select name="dimension"><option value="projects"{{if eq .Filter.Dimension "projects"}} selected{{end}}>Projects</option><option value="harnesses"{{if eq .Filter.Dimension "harnesses"}} selected{{end}}>Harnesses</option><option value="providers"{{if eq .Filter.Dimension "providers"}} selected{{end}}>Providers</option><option value="models"{{if eq .Filter.Dimension "models"}} selected{{end}}>Models</option><option value="machines"{{if eq .Filter.Dimension "machines"}} selected{{end}}>Machines</option></select></label>
           <label>Machine<select name="machine"><option value="">All machines</option>{{if and .Filter.Machine (not (hasString .Facets.Machines .Filter.Machine))}}<option value="{{.Filter.Machine}}" selected>{{machineDisplayName $.MachineAliases .Filter.Machine}}</option>{{end}}{{range .Facets.Machines}}<option value="{{.}}"{{if eq $.Filter.Machine .}} selected{{end}}>{{machineDisplayName $.MachineAliases .}}</option>{{end}}</select></label>
           <label>Provider<select name="provider"><option value="">All providers</option>{{if and .Filter.Provider (not (hasString .Facets.Providers .Filter.Provider))}}<option value="{{.Filter.Provider}}" selected>{{providerLabel .Filter.Provider}}</option>{{end}}{{range .Facets.Providers}}<option value="{{.}}"{{if eq $.Filter.Provider .}} selected{{end}}>{{providerLabel .}}</option>{{end}}</select></label>
           <label>Model<select name="model"><option value="">All models</option>{{if and .Filter.Model (not (hasString .Facets.Models .Filter.Model))}}<option value="{{.Filter.Model}}" selected>{{modelDisplayName $.ModelAliases .Filter.Model}}</option>{{end}}{{range .Facets.Models}}<option value="{{.}}"{{if eq $.Filter.Model .}} selected{{end}}>{{modelDisplayName $.ModelAliases .}}</option>{{end}}</select></label>
           <label>Harness<select name="tool"><option value="">All harnesses</option>{{if and .Filter.Tool (not (hasString .Facets.Tools .Filter.Tool))}}<option value="{{.Filter.Tool}}" selected>{{harnessName .Filter.Tool}}</option>{{end}}{{range .Facets.Tools}}<option value="{{.}}"{{if eq $.Filter.Tool .}} selected{{end}}>{{harnessName .}}</option>{{end}}</select></label>
-          <div class="filter-actions"><button class="action apply" type="submit">Apply filters</button><a class="action" href="/insights?view={{.ActiveView}}">Reset</a></div>
+          <div class="filter-actions"><button class="action apply" type="submit">Apply filters</button><a class="action" href="/insights{{if ne .ActiveTab "patterns"}}?tab={{.ActiveTab}}{{end}}">Reset</a></div>
         </form>
         <form class="save-view-bar" method="post" action="/insights/views" aria-label="Save current view">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-          <input type="hidden" name="view_mode" value="{{.ActiveView}}">
+          <input type="hidden" name="view_mode" value="{{.ActiveTab}}">
           <input type="hidden" name="period" value="{{.Filter.Period}}">
           <input type="hidden" name="dimension" value="{{.Filter.Dimension}}">
           <input type="hidden" name="machine" value="{{.Filter.Machine}}">
@@ -494,45 +562,119 @@
       </div>
     </div>
   </section>
-  {{end}}
 
   {{if .ShowUnknownAlertBar}}<div class="state unknown" role="status">{{.UnknownEventsMessage}}. They remain unknown and are not treated as zero.</div>{{end}}
-  {{if and (eq .ActiveView "live") (eq .Filter.Period "all")}}<div class="state baseline" role="status">No comparable baseline for the all-time window; growth signals are intentionally omitted.</div>{{end}}
+  {{if and (eq .ActiveTab "patterns") (eq .Filter.Period "all")}}<div class="state baseline" role="status">No comparable baseline for the all-time window; growth signals are intentionally omitted.</div>{{end}}
 
-  {{/* ==================== TAB 1: LIVE TELEMETRY ==================== */}}
-  {{if eq .ActiveView "live"}}
+  {{/* ==================== TAB 1: PATTERNS ==================== */}}
+  {{if eq .ActiveTab "patterns"}}
 
-  {{if .LatestReport}}
-  <aside class="latest-report-banner" aria-label="Latest agent visualization report">
-    <div class="latest-report-copy">
-      <div class="latest-report-kicker">
-        <span>Latest AI Report</span>
-        <span class="gen-badge ai">{{.LatestReport.Generator}}</span>
-        {{if .LatestReport.Model}}<span>{{.LatestReport.Model}}</span>{{end}}
-        {{if .LatestReport.Pinned}}<span class="pin-star" title="Pinned report">★ Pinned</span>{{end}}
-      </div>
-      <div class="latest-report-title">{{.LatestReport.Title}}</div>
-      {{if .LatestReport.Summary}}<div class="latest-report-sub">{{.LatestReport.Summary}}</div>{{end}}
-    </div>
-    <div class="saved-card-actions">
-      <a class="action primary" href="{{insightsReportURL .Filter .LatestReport.ID}}">Open in AI Reports &rarr;</a>
-    </div>
-  </aside>
+  {{$hasPatterns := or (and (gt .DataQuality.KnownEvents 0) (or .Hourly .Weekdays)) (and .Forensics .Forensics.SessionArchetypes) .Cards}}
+  {{if $hasPatterns}}
+    {{if and (gt .DataQuality.KnownEvents 0) (or .Hourly .Weekdays)}}
+    <section class="distribution-grid" aria-label="Usage rhythm">
+      {{if .Hourly}}
+      <article class="panel distribution" aria-labelledby="rhythm-24h-title">
+        <div class="section-head"><h2 class="section-title" id="rhythm-24h-title">24-hour rhythm</h2><span class="section-meta">{{.Timezone}}</span></div>
+        {{$hourStop := -1}}{{range $index, $bucket := .Hourly}}{{if and (lt $hourStop 0) (ne $.PeakHour "") (eq $bucket.Label $.PeakHour)}}{{$hourStop = $index}}{{end}}{{end}}{{if lt $hourStop 0}}{{$hourStop = 0}}{{end}}{{$initialHour := index .Hourly $hourStop}}
+        <div class="rhythm-readout" aria-live="polite"><span class="readout-kicker" id="rhythm-readout-kicker">{{if $.PeakHour}}Peak hour{{else}}Selected hour{{end}}</span><strong class="readout-value" id="rhythm-readout-value">{{$initialHour.Label}} · {{commas $initialHour.Tokens}} tokens</strong><span class="readout-mix" id="rhythm-readout-mix">{{commas $initialHour.Events}} event{{if ne $initialHour.Events 1}}s{{end}} · {{printf "%.1f%%" (mul $initialHour.Share 100)}} of window</span></div>
+        <div class="histogram" role="region" aria-label="24-hour token rhythm">{{range $index, $bucket := .Hourly}}<button type="button" class="hour{{if and (ne $.PeakHour "") (eq .Label $.PeakHour)}} peak{{end}}{{if eq $index $hourStop}} selected{{end}}" tabindex="{{if eq $index $hourStop}}0{{else}}-1{{end}}" data-label="{{.Label}}" data-tokens="{{.Tokens}}" data-events="{{.Events}}" data-share="{{printf "%.1f" (mul .Share 100)}}" aria-label="{{.Label}} · {{commas .Tokens}} tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}"><span class="hour-track"><span class="hour-bar" style="--i:{{$index}}; height: {{insightBar .Tokens $.HourlyMax}}%"></span></span><span class="hour-label">{{.Label}}</span></button>{{end}}</div>
+        <div class="peak-note">Peak hour <strong>{{if .PeakHour}}{{.PeakHour}}{{else}}—{{end}}</strong></div>
+        <div class="distribution-body">
+          <details class="calc-details">
+            <summary>How this is calculated</summary>
+            <p>Tokens and events are bucketed by local hour of each event timestamp in {{.Timezone}}. Events without token totals are excluded from volume shares.</p>
+          </details>
+        </div>
+        <div class="sr-only" id="rhythm-data-table"><table aria-label="24-hour rhythm data table"><caption>Tokens and events by local hour</caption><thead><tr><th scope="col">Hour</th><th scope="col">Tokens</th><th scope="col">Events</th><th scope="col">Share</th></tr></thead><tbody>{{range .Hourly}}<tr><th scope="row">{{.Label}}</th><td>{{commas .Tokens}}</td><td>{{commas .Events}}</td><td>{{printf "%.1f%%" (mul .Share 100)}}</td></tr>{{end}}</tbody></table></div>
+      </article>
+      {{end}}
+
+      {{if .Weekdays}}
+      <article class="panel distribution" aria-labelledby="weekday-dist-title">
+        <div class="section-head"><h2 class="section-title" id="weekday-dist-title">Weekday distribution</h2><span class="section-meta">Tokens</span></div>
+        <div class="weekday-list">{{range $idx, $w := .Weekdays}}<div class="weekday-row"><span>{{$w.Label}}</span><span class="weekday-track"><span class="weekday-bar" style="--i:{{$idx}}; width: {{insightBar $w.Tokens $.WeekdayMax}}%"></span></span><span class="weekday-value">{{printf "%.1f%%" (mul $w.Share 100)}}</span></div>{{end}}</div>
+        <div class="peak-note">Peak weekday <strong>{{if .PeakWeekday}}{{.PeakWeekday}}{{else}}—{{end}}</strong></div>
+        <div class="distribution-body">
+          <details class="calc-details">
+            <summary>How this is calculated</summary>
+            <p>Share of window tokens grouped by local weekday in {{.Timezone}}. Ties use Sunday-first order.</p>
+          </details>
+        </div>
+      </article>
+      {{end}}
+    </section>
+    {{end}}
+
+    {{if and .Forensics .Forensics.SessionArchetypes}}
+    {{$f := .Forensics}}
+    <section class="forensics-grid" aria-label="Session patterns">
+      <article class="panel forensic-panel wide" aria-labelledby="archetypes-title">
+        <div class="section-head"><h2 class="section-title" id="archetypes-title">Session types</h2><span class="section-meta">{{commas $f.ModelSwitches.TotalSessions}} threads</span></div>
+        <div class="forensic-body">
+          <div class="forensic-kpis">
+            <span>Switches: <strong class="warm">{{commas $f.ModelSwitches.TotalSwitches}}</strong></span>
+            <span>Threads w/ switches: <strong>{{commas $f.ModelSwitches.SessionsWithSwitches}}</strong></span>
+            {{if and $f.ModelSwitches.HasSwitchHitRate $f.ModelSwitches.HasSteadyHitRate}}
+            <span>Switch hit: <strong class="warm">{{printf "%.1f%%" (mul $f.ModelSwitches.SwitchTurnHitRate 100)}}</strong> vs <strong class="accent">{{printf "%.1f%%" (mul $f.ModelSwitches.SteadyTurnHitRate 100)}}</strong></span>
+            {{end}}
+          </div>
+          <div class="arch-list">
+            {{range $idx, $a := $f.SessionArchetypes}}
+            <div class="arch-row">
+              <div class="arch-head"><strong>{{$a.Label}}</strong><span>{{commas $a.Sessions}} threads · {{compact $a.Tokens}}{{if $a.HasCacheRate}} · {{printf "%.1f%%" (mul $a.CacheHitRate 100)}} cache{{end}}</span></div>
+              <div class="arch-bars">
+                <div class="arch-bar-line"><span>Threads</span><span class="arch-track"><span class="arch-fill-sess" style="--i:{{$idx}}; width: {{printf "%.1f" (mul $a.SessionShare 100)}}%"></span></span><span>{{printf "%.1f%%" (mul $a.SessionShare 100)}}</span></div>
+                <div class="arch-bar-line"><span>Tokens</span><span class="arch-track"><span class="arch-fill-tok" style="--i:{{$idx}}; width: {{printf "%.1f" (mul $a.TokenShare 100)}}%"></span></span><span>{{printf "%.1f%%" (mul $a.TokenShare 100)}}</span></div>
+              </div>
+            </div>
+            {{end}}
+          </div>
+          <details class="calc-details">
+            <summary>How this is calculated</summary>
+            <p>Threads are grouped into archetypes by turn depth and token footprint. Switch hit compares prompt cache hit ratio on model-change turns against steady-model turns.</p>
+          </details>
+        </div>
+      </article>
+    </section>
+    {{end}}
+
+    {{if .Cards}}
+    <section class="insight-cards" role="list" aria-label="Evidence-backed insights">
+      {{range .Cards}}
+      <article class="insight-card" role="listitem">
+        <div class="card-category">{{.Category}}</div>
+        <h2>{{.Title}}</h2>
+        {{if .Observation}}<p class="observation">{{.Observation}}</p>{{end}}
+        <details class="calc-details">
+          <summary>How this is calculated</summary>
+          <div class="evidence">
+            {{if .Narrative}}<p>{{.Narrative}}</p>{{end}}
+            <p><strong>Evidence</strong> {{.Evidence}}</p>
+            <p><strong>Basis</strong> {{.Basis}}</p>
+            {{if .Qualifiers}}<ul class="qualifiers" aria-label="Qualifiers">{{range .Qualifiers}}<li>{{.}}</li>{{end}}</ul>{{end}}
+            {{if .AnalyticsURL}}<a class="analytics-deep-link" href="{{.AnalyticsURL}}">Open this slice in Analytics →</a>{{end}}
+          </div>
+        </details>
+      </article>
+      {{end}}
+    </section>
+    {{end}}
+  {{else}}
+    <p class="compact-empty" role="status">No usage patterns recorded in this window yet.</p>
   {{end}}
 
-  <section class="panel ai-recap" aria-labelledby="ai-recap-title" data-ai-status="{{.Recap.Status}}">
-    <div class="section-head"><h2 class="section-title" id="ai-recap-title">AI recap</h2><span class="ai-status {{.Recap.Status}}">{{insightRecapLabel .Recap.Status}}</span></div>
-    <div class="ai-recap-body">{{if eq .Recap.Status "generated"}}<p class="ai-status generated">Optional AI interpretation of aggregate evidence</p><p>{{.Recap.Text}}</p>{{else if eq .Recap.Status "unavailable"}}<p>The recap service is temporarily unavailable. Deterministic Insights remain available.</p>{{else}}<p>AI recap is disabled or unconfigured. Configure an OpenAI-compatible endpoint in <a class="analytics-deep-link" style="margin-top:0" href="/settings#ai-insights">Settings</a>.</p>{{end}}</div>
-  </section>
+  {{/* ==================== TAB 2: EFFICIENCY ==================== */}}
+  {{else if eq .ActiveTab "efficiency"}}
 
-  {{if .Forensics}}
   {{$f := .Forensics}}
-  <section class="forensics-grid" aria-label="Live telemetry forensics">
+  {{if and $f (or (hasCacheSurvival $f) $f.ContextGrowth $f.ModelEconomics (and $f.RateLimits $f.RateLimits.ModelBurn))}}
+  <section class="forensics-grid" aria-label="Efficiency forensics">
     {{if hasCacheSurvival $f}}
     <article class="panel forensic-panel wide" aria-labelledby="cache-survival-title">
       <div class="section-head">
-        <h2 class="section-title" id="cache-survival-title">Prompt cache survival &amp; eviction curve</h2>
-        <span class="section-meta">cache_read / (input + cache_read + cache_write)</span>
+        <h2 class="section-title" id="cache-survival-title">Cache survival</h2>
+        <span class="section-meta">Idle gap curve</span>
       </div>
       <div class="forensic-body">
         <div class="forensic-kpis">
@@ -542,342 +684,33 @@
           {{if $f.CacheSurvival.HasPenalty}}<span>Est. penalty: <strong class="warm">{{money $f.CacheSurvival.ColdMissPenaltyUSD}}</strong></span>{{end}}
         </div>
         {{renderCacheSurvival $f.CacheSurvival}}
-      </div>
-    </article>
-    {{end}}
-
-    {{if hasRateLimits $f}}
-    {{$rl := $f.RateLimits}}
-    {{if $rl.Providers}}
-    <article class="panel forensic-panel wide" aria-labelledby="rate-limit-allowance-title" data-rl-panel>
-      <div class="section-head">
-        <h2 class="section-title" id="rate-limit-allowance-title">5-hour &amp; weekly limit allowance</h2>
-        <div class="section-head-controls">
-          {{if and $rl.Windows $rl.WeeklyWindows}}
-          <div class="mult-mode-toggle" role="group" aria-label="Allowance timeline window">
-            <button type="button" class="mult-mode-btn active" data-rl-mode="5h" aria-pressed="true">5-Hour (5h)</button>
-            <button type="button" class="mult-mode-btn" data-rl-mode="weekly" aria-pressed="false">Weekly (7d)</button>
-          </div>
-          {{end}}
-          <span class="section-meta">API-equiv allowance &amp; weekly share per 5h exhaustion</span>
-        </div>
-      </div>
-      <div class="forensic-body">
-        <div class="rl-provider-grid">
-          {{range $rl.Providers}}
-          <div class="rl-provider-card">
-            <div class="rl-provider-head">
-              <div class="rl-provider-id">
-                {{providerIcon .Provider "" 16}}
-                <span class="rl-provider-name">{{providerLabel .Provider}}</span>
-                {{if .PlanType}}<span class="harness-chip tier-chip">{{.PlanType}}</span>{{end}}
-              </div>
-              <span class="rl-hit-meta"><strong>{{.Hits5h}}</strong> 5h hit{{if ne .Hits5h 1}}s{{end}}{{if .HitsWeekly}} · <strong>{{.HitsWeekly}}</strong> weekly{{end}} · {{.ObservedWindows}} 5h{{if .ObservedWeeklyWindows}} / {{.ObservedWeeklyWindows}} 7d{{end}}</span>
-            </div>
-            <div class="rl-metric-grid">
-              <div class="rl-metric">
-                <div class="rl-metric-label">Median 5h API equiv</div>
-                <div class="rl-metric-val accent">{{if .Has5hAPIUSD}}{{money .Median5hAPIUSD}}{{else if gt .Median5hTokens 0}}{{compact .Median5hTokens}}{{else}}—{{end}}</div>
-                <div class="rl-metric-sub">{{if and .Has5hAPIUSD (gt .Median5hTokens 0)}}{{compact .Median5hTokens}} tok / 5h{{else}}per 100% 5h limit{{end}}</div>
-              </div>
-              <div class="rl-metric">
-                <div class="rl-metric-label">1 full 5h &rarr; weekly</div>
-                <div class="rl-metric-val warm">{{if .HasWeeklyShare}}{{printf "%.1f%%" .WeeklySharePer5hPct}}{{else}}—{{end}}</div>
-                <div class="rl-metric-sub">{{if and .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}~{{printf "%.1f" .BurstsPerWeek}} bursts / wk{{else}}Needs 5h + weekly signal{{end}}</div>
-              </div>
-              <div class="rl-metric">
-                <div class="rl-metric-label">{{if .HasWeeklyAPIUSD}}Median 7d API equiv{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}Implied 7d ceiling{{else}}Observed 5h windows{{end}}</div>
-                <div class="rl-metric-val">{{if .HasWeeklyAPIUSD}}{{money .MedianWeeklyAPIUSD}}{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}~{{money (mul .Median5hAPIUSD .BurstsPerWeek)}}{{else}}{{.ObservedWindows}}{{end}}</div>
-                <div class="rl-metric-sub">{{if .HasWeeklyAPIUSD}}measured 7d window{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}at median 5h rate{{else}}quota windows{{end}}</div>
-              </div>
-            </div>
-            <div class="rl-basis">{{.Basis}}</div>
-          </div>
-          {{end}}
-        </div>
-
-        {{if $rl.Windows}}
-        <div class="rl-timeline-view" data-rl-view="5h">
-          <div class="rl-subchart-head">
-            <span class="rl-subchart-title">5-hour API-equivalent allowance over time</span>
-            <span class="rl-subchart-meta">{{if $rl.WeeklyOnlySpans}}Shaded band = weekly-only quota (switch to Weekly 7d above to view){{else}}Implied full 5h API-$ per observed window{{end}}</span>
-          </div>
-          {{renderRateLimitTimeline $rl}}
-        </div>
-        {{end}}
-
-        {{if $rl.WeeklyWindows}}
-        <div class="rl-timeline-view" data-rl-view="weekly"{{if $rl.Windows}} hidden{{end}}>
-          <div class="rl-subchart-head">
-            <span class="rl-subchart-title">Weekly (7-day) API-equivalent allowance over time</span>
-            <span class="rl-subchart-meta">Includes both 5h+7d secondary windows and weekly-only quota periods</span>
-          </div>
-          {{renderRateLimitWeeklyTimeline $rl}}
-        </div>
-        {{end}}
-
-        {{if hasRateLimitWeeklyShare $rl}}
-        <div class="rl-subchart-block">
-          <div class="rl-subchart-head">
-            <span class="rl-subchart-title">Weekly quota consumed per full 5-hour exhaustion</span>
-            <span class="rl-subchart-meta">% of 7-day limit burned by 1 full 5h window (&Delta;7d / &Delta;5h) · lower = more bursts/wk</span>
-          </div>
-          {{renderRateLimitWeeklyShare $rl}}
-        </div>
-        {{end}}
-      </div>
-    </article>
-    {{end}}
-
-    {{if $rl.ModelBurn}}
-    {{$maxBurn := maxModelBurnPct $rl.ModelBurn}}
-    <article class="panel forensic-panel wide" aria-labelledby="model-quota-burn-title">
-      <div class="section-head">
-        <h2 class="section-title" id="model-quota-burn-title">Model quota burn efficiency</h2>
-        <span class="section-meta">% of 5h limit consumed per 1M tokens &amp; per $1 API</span>
-      </div>
-      <div class="forensic-body">
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Model quota burn efficiency table, scrollable">
-          <table class="forensic-table" aria-label="Model quota burn efficiency">
-            <thead>
-              <tr>
-                <th scope="col">Model</th>
-                <th scope="col">% of 5h / 1M tok</th>
-                <th scope="col">Burn &times;</th>
-                <th scope="col">Tokens / full 5h</th>
-                <th scope="col">% / $1 API</th>
-                <th scope="col">API-$ / full 5h</th>
-                <th scope="col">Sample</th>
-              </tr>
-            </thead>
-            <tbody>
-              {{range $idx, $m := $rl.ModelBurn}}
-              <tr>
-                <td><span class="model-cell">{{providerIcon $m.Provider $m.Model 16}}<a class="analytics-deep-link" style="margin-top:0;text-transform:none;font-size:11px" href="/analytics?period={{$.Filter.Period}}&amp;model={{urlquery $m.Model}}">{{modelDisplayName $.ModelAliases $m.Model}}</a></span></td>
-                <td>
-                  <span class="rl-burn-cell">
-                    <span>{{printf "%.2f%%" $m.PctPerMillionTokens}}</span>
-                    <span class="rl-burn-track" aria-hidden="true"><span class="rl-burn-fill{{if ge $m.RelativeBurn 5.0}} extreme{{else if ge $m.RelativeBurn 2.5}} high{{end}}" style="--i:{{$idx}}; width: {{printf "%.1f" (rateLimitBurnBarWidth $m.PctPerMillionTokens $maxBurn)}}%"></span></span>
-                  </span>
-                </td>
-                <td><span class="rl-mult-pill{{if ge $m.RelativeBurn 5.0}} extreme{{else if ge $m.RelativeBurn 2.5}} high{{end}}">{{printf "%.1f×" $m.RelativeBurn}}</span></td>
-                <td>{{compact $m.TokensPerFull5h}}</td>
-                <td>{{if $m.HasAPIUSD}}{{printf "%.2f%%" $m.PctPerAPIUSD}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
-                <td>{{if $m.HasAPIUSD}}{{money $m.APIUSDPerFull5h}}{{else}}<span class="unknown-value">Unknown</span>{{end}}</td>
-                <td title="{{$m.Basis}}">{{$m.WindowCount}} win · {{printf "%.0f%%" $m.ObservedDeltaPct}}&Delta;</td>
-              </tr>
-              {{end}}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </article>
-    {{end}}
-    {{end}}
-
-    {{if or (hasSubscriptions $f) (hasPricedProviders $f)}}
-    <article class="panel forensic-panel" aria-labelledby="sub-value-title" data-mult-panel>
-      <div class="section-head">
-        <h2 class="section-title" id="sub-value-title">Subscription value multiplier</h2>
-        <div class="section-head-controls">
-          <div class="mult-mode-toggle" role="group" aria-label="Multiplier basis">
-            <button type="button" class="mult-mode-btn active" data-mult-mode="account" aria-pressed="true">Account</button>
-            <button type="button" class="mult-mode-btn" data-mult-mode="harness" aria-pressed="false">Harness</button>
-          </div>
-          <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Plans &rarr;</a>
-        </div>
-      </div>
-      <div class="forensic-body">
-        <div class="mult-view" data-mult-view="account">
-          <div class="mult-filter-bar" data-mult-filter-bar="account">
-            <div class="mult-filter-chips" role="group" aria-label="Toggle plans and accounts">
-              {{range $f.Subscriptions}}
-              <button type="button" class="viz-series-toggle" data-mult-item-toggle="sub:{{.SubscriptionID}}" data-default-excluded="false" aria-pressed="true">{{providerIcon .Provider "" 14}}<span>{{.Label}}</span></button>
-              {{end}}
-              {{range untrackedAccounts $f}}
-              <button type="button" class="viz-series-toggle" data-mult-item-toggle="acct:{{.AccountKey}}" data-default-excluded="{{.DefaultExcluded}}" aria-pressed="{{if .DefaultExcluded}}false{{else}}true{{end}}">{{providerIcon .Provider "" 14}}<span>{{.Label}}</span></button>
-              {{end}}
-            </div>
-            <button type="button" class="viz-series-reset" data-mult-reset="account" hidden>Reset</button>
-          </div>
-          {{if hasSubscriptions $f}}
-          <div class="sub-rows">
-            {{range $idx, $sub := $f.Subscriptions}}
-            <div class="sub-row" data-mult-item-key="sub:{{$sub.SubscriptionID}}" data-default-excluded="false">
-              <div class="sub-row-head">
-                <div class="sub-row-id">
-                  {{providerIcon $sub.Provider "" 16}}
-                  <span class="sub-row-name">{{$sub.Label}}</span>
-                  <span class="gen-badge{{if $sub.ActiveNow}} ai{{end}}">{{if $sub.ActiveNow}}Active{{else}}Ended{{end}}</span>
-                  {{if eq $sub.BillingMode "trial"}}<span class="gen-badge">Trial</span>{{else if eq $sub.BillingMode "api"}}<span class="gen-badge">API</span>{{else if eq $sub.BillingMode "free"}}<span class="gen-badge">Free</span>{{else if eq $sub.BillingMode "local"}}<span class="gen-badge">Local</span>{{end}}
-                  {{if $sub.HasExpiry}}<span class="gen-badge expiry">{{expiryPill $sub.DaysRemaining}}</span>{{end}}
-                </div>
-                <div class="harness-chips">
-                  {{range $sub.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}
-                  {{if $sub.AccountDisplayLabel}}<span class="harness-chip">{{$sub.AccountDisplayLabel}}</span>{{else if $sub.AccountLabel}}<span class="harness-chip">{{$sub.AccountLabel}}</span>{{end}}
-                </div>
-              </div>
-              {{if or (eq $sub.BillingMode "subscription") (and (eq $sub.BillingMode "trial") (gt $sub.ProratedPlanUSD 0.0))}}
-              <div class="sub-bar-row">
-                <div class="sub-track" role="img" aria-label="API value multiplier for {{$sub.Label}}"><div class="sub-fill{{if ge $sub.ValueMultiplier 5.0}} high{{end}}" style="--i:{{$idx}}; width: {{printf "%.1f" (subBarWidth $sub.ValueMultiplier)}}%"></div></div>
-                <span class="sub-mult">{{if $sub.HasMultiplier}}{{printf "%.1f×" $sub.ValueMultiplier}}{{else}}—{{end}}</span>
-              </div>
-              {{end}}
-              <div class="sub-meta">
-                <span>{{$sub.StartDate}} &rarr; {{if $sub.EndDate}}{{$sub.EndDate}}{{else}}Present{{end}} ({{printf "%.0f" $sub.OverlapDays}}d)</span>
-                {{if or (eq $sub.BillingMode "subscription") (and (eq $sub.BillingMode "trial") (gt $sub.ProratedPlanUSD 0.0))}}<span>Plan: <strong>{{money $sub.ProratedPlanUSD}}</strong></span>{{end}}
-                <span>Cost (Est.): <strong>{{if $sub.HasCost}}{{money $sub.APICostUSD}}{{else}}Unknown{{end}}</strong></span>
-                {{if and $sub.HasMultiplier (gt $sub.NetSavingsUSD 0.0)}}<span>Net: <strong style="color:var(--accent)">+{{money $sub.NetSavingsUSD}}</strong></span>{{end}}
-                {{if $sub.HasCacheSavings}}<span>Cache: <strong>{{money $sub.CacheSavingsUSD}}</strong></span>{{end}}
-              </div>
-              {{if $sub.HasCycleData}}
-              <div class="sub-cycle-note">Cycle {{$sub.CycleStartDate}} &rarr; {{$sub.CycleEndDate}}: {{compact $sub.CycleTokens}} · {{money $sub.CycleAPICostUSD}}</div>
-              {{end}}
-            </div>
-            {{end}}
-          </div>
-          {{end}}
-
-          {{if hasUntrackedAccounts $f}}
-          {{if hasSubscriptions $f}}<div class="sub-section-divider">Untracked accounts</div>{{end}}
-          <div class="sub-rows" id="sub-multiplier-list" data-mult-estimator="account">
-            {{range $idx, $acct := untrackedAccounts $f}}
-            <div class="sub-row" data-mult-item-key="acct:{{$acct.AccountKey}}" data-provider="{{$acct.AccountKey}}" data-runrate="{{printf "%.2f" $acct.MonthlyRunRateUSD}}" data-default-plan="{{printf "%.0f" $acct.SuggestedPlanUSD}}" data-default-excluded="{{$acct.DefaultExcluded}}"{{if $acct.DefaultExcluded}} hidden{{end}}>
-              <div class="sub-row-head">
-                <div class="sub-row-id">
-                  {{providerIcon $acct.Provider "" 16}}
-                  <span class="sub-row-name">{{$acct.Label}}</span>
-                  {{if $acct.DetectedPlanName}}<span class="harness-chip tier-chip">{{$acct.DetectedPlanName}}</span>{{end}}
-                  {{if or $acct.Harnesses $acct.Machines}}
-                  <span class="harness-chips">{{range $acct.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}{{if ne $acct.AccountKey $acct.Provider}}{{range $acct.Machines}}<span class="harness-chip machine-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}{{end}}</span>
-                  {{end}}
-                </div>
-                <div class="sub-row-controls">
-                  <label class="sub-plan-wrap">$/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" $acct.SuggestedPlanUSD}}" aria-label="Monthly plan cost in USD for {{$acct.Label}}"></label>
-                  <form class="sub-quick-save" action="/settings/subscriptions" method="post" aria-label="Save plan for {{$acct.Label}}">
-                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                    <input type="hidden" name="action" value="create">
-                    <input type="hidden" name="redirect" value="{{$.CurrentURL}}">
-                    <input type="hidden" name="label" value="{{accountPlanLabel $acct}}">
-                    <input type="hidden" name="provider" value="{{$acct.Provider}}">
-                    {{if ne $acct.AccountKey $acct.Provider}}<input type="hidden" name="account_label" value="{{$acct.AccountKey}}">{{end}}
-                    <input type="hidden" name="billing_mode" value="{{if eq (accountBillingMode $acct) "trial"}}trial{{else}}subscription{{end}}">
-                    <input type="hidden" name="monthly_usd" value="{{printf "%.0f" $acct.SuggestedPlanUSD}}" data-quick-save-usd>
-                    <input type="hidden" name="start_date" value="{{if $acct.DetectedActiveStart}}{{$acct.DetectedActiveStart}}{{else}}{{$.TodayDate}}{{end}}">
-                    {{if $acct.DetectedActiveUntil}}<input type="hidden" name="end_date" value="{{$acct.DetectedActiveUntil}}">{{end}}
-                    <button class="sub-save-btn" type="submit">Save plan</button>
-                  </form>
-                </div>
-              </div>
-              <div class="sub-bar-row">
-                <div class="sub-track" role="img" aria-label="API value multiplier bar for {{$acct.Label}}"><div class="sub-fill" style="--i:{{$idx}}; width: 10%"></div></div>
-                <span class="sub-mult">{{printf "%.1f×" (divFloat $acct.MonthlyRunRateUSD $acct.SuggestedPlanUSD)}}</span>
-              </div>
-              <div class="sub-meta">
-                <span>Window: <strong>{{money $acct.APICostUSD}}</strong></span>
-                <span>30d rate: <strong>{{money $acct.MonthlyRunRateUSD}}/mo</strong></span>
-                {{if $acct.HasCacheSavings}}<span>Cache: <strong>{{money $acct.CacheSavingsUSD}}</strong></span>{{end}}
-                {{if $acct.UnpricedTokens}}<span>Unpriced: {{compact $acct.UnpricedTokens}}</span>{{end}}
-              </div>
-            </div>
-            {{end}}
-          </div>
-          {{end}}
-
-          {{if and (hasSubscriptions $f) (gt $f.UnattributedAPICostUSD 0.01)}}
-          <div class="sub-unattributed">Outside configured plans: <strong>{{money $f.UnattributedAPICostUSD}}</strong></div>
-          {{end}}
-        </div>
-
-        <div class="mult-view" data-mult-view="harness" hidden>
-          {{$hasHarnessRows := false}}
-          {{range $f.HarnessEconomics}}{{if and .HasCost (gt .APICostUSD 0.0)}}{{$hasHarnessRows = true}}{{end}}{{end}}
-          {{if $hasHarnessRows}}
-          <div class="mult-filter-bar" data-mult-filter-bar="harness">
-            <div class="mult-filter-chips" role="group" aria-label="Toggle harnesses">
-              {{range $f.HarnessEconomics}}
-                {{if and .HasCost (gt .APICostUSD 0.0)}}
-                <button type="button" class="viz-series-toggle" data-mult-item-toggle="harness:{{.Key}}" data-default-excluded="{{.DefaultExcluded}}" aria-pressed="{{if .DefaultExcluded}}false{{else}}true{{end}}">{{providerIcon .Provider "" 14}}<span>{{harnessName .Tool}} · {{providerLabel .Provider}}</span></button>
-                {{end}}
-              {{end}}
-            </div>
-            <button type="button" class="viz-series-reset" data-mult-reset="harness" hidden>Reset</button>
-          </div>
-          <div class="sub-rows" data-mult-estimator="harness">
-            {{range $idx, $h := $f.HarnessEconomics}}
-              {{if and $h.HasCost (gt $h.APICostUSD 0.0)}}
-              <div class="sub-row" data-mult-item-key="harness:{{$h.Key}}" data-provider="{{$h.Key}}" data-runrate="{{printf "%.2f" $h.MonthlyRunRateUSD}}" data-default-plan="{{printf "%.0f" $h.SuggestedPlanUSD}}" data-default-excluded="{{$h.DefaultExcluded}}"{{if $h.DefaultExcluded}} hidden{{end}}>
-                <div class="sub-row-head">
-                  <div class="sub-row-id">
-                    {{providerIcon $h.Provider "" 16}}
-                    <span class="sub-row-name">{{harnessName $h.Tool}}</span>
-                    <span class="harness-chip">{{providerLabel $h.Provider}}</span>
-                  </div>
-                  <label class="sub-plan-wrap">$/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" $h.SuggestedPlanUSD}}" aria-label="Monthly plan cost in USD for {{harnessName $h.Tool}} on {{providerLabel $h.Provider}}"></label>
-                </div>
-                <div class="sub-bar-row">
-                  <div class="sub-track" role="img" aria-label="API value multiplier bar for {{harnessName $h.Tool}}"><div class="sub-fill" style="--i:{{$idx}}; width: 10%"></div></div>
-                  <span class="sub-mult">{{printf "%.1f×" (divFloat $h.MonthlyRunRateUSD $h.SuggestedPlanUSD)}}</span>
-                </div>
-                <div class="sub-meta">
-                  <span>Window: <strong>{{money $h.APICostUSD}}</strong></span>
-                  <span>30d rate: <strong>{{money $h.MonthlyRunRateUSD}}/mo</strong></span>
-                  {{if $h.HasCacheSavings}}<span>Cache: <strong>{{money $h.CacheSavingsUSD}}</strong></span>{{end}}
-                  {{if $h.UnpricedTokens}}<span>Unpriced: {{compact $h.UnpricedTokens}}</span>{{end}}
-                </div>
-              </div>
-              {{end}}
-            {{end}}
-          </div>
-          {{else}}
-          <p class="forensic-sub">No priced harness activity in this window.</p>
-          {{end}}
-        </div>
+        <details class="calc-details">
+          <summary>How this is calculated</summary>
+          <p>Cache hit rate is <code>cache_read / (input + cache_read + cache_write)</code> grouped by idle time since the prior turn in the same session. Cold misses count follow-up turns with &ge;10K uncached input tokens.</p>
+        </details>
       </div>
     </article>
     {{end}}
 
     {{if $f.ContextGrowth}}
-    <article class="panel forensic-panel" aria-labelledby="context-depth-title">
-      <div class="section-head"><h2 class="section-title" id="context-depth-title">Context depth &amp; prompt bloat</h2><span class="section-meta">Avg prompt K / turn</span></div>
+    <article class="panel forensic-panel{{if not $f.ModelEconomics}} wide{{end}}" aria-labelledby="context-depth-title">
+      <div class="section-head"><h2 class="section-title" id="context-depth-title">Context bloat</h2><span class="section-meta">Avg prompt K / turn</span></div>
       <div class="forensic-body">
         {{renderContextGrowth $f.ContextGrowth}}
-      </div>
-    </article>
-    {{end}}
-
-    {{if $f.SessionArchetypes}}
-    <article class="panel forensic-panel" aria-labelledby="archetypes-title">
-      <div class="section-head"><h2 class="section-title" id="archetypes-title">Session archetypes &amp; model switches</h2><span class="section-meta">{{commas $f.ModelSwitches.TotalSessions}} threads</span></div>
-      <div class="forensic-body">
-        <div class="forensic-kpis">
-          <span>Switches: <strong class="warm">{{commas $f.ModelSwitches.TotalSwitches}}</strong></span>
-          <span>Threads w/ switches: <strong>{{commas $f.ModelSwitches.SessionsWithSwitches}}</strong></span>
-          {{if and $f.ModelSwitches.HasSwitchHitRate $f.ModelSwitches.HasSteadyHitRate}}
-          <span>Switch hit: <strong class="warm">{{printf "%.1f%%" (mul $f.ModelSwitches.SwitchTurnHitRate 100)}}</strong> vs <strong class="accent">{{printf "%.1f%%" (mul $f.ModelSwitches.SteadyTurnHitRate 100)}}</strong></span>
-          {{end}}
-        </div>
-        <div class="arch-list">
-          {{range $idx, $a := $f.SessionArchetypes}}
-          <div class="arch-row">
-            <div class="arch-head"><strong>{{$a.Label}}</strong><span>{{commas $a.Sessions}} threads · {{compact $a.Tokens}}{{if $a.HasCacheRate}} · {{printf "%.1f%%" (mul $a.CacheHitRate 100)}} cache{{end}}</span></div>
-            <div class="arch-bars">
-              <div class="arch-bar-line"><span>Threads</span><span class="arch-track"><span class="arch-fill-sess" style="--i:{{$idx}}; width: {{printf "%.1f" (mul $a.SessionShare 100)}}%"></span></span><span>{{printf "%.1f%%" (mul $a.SessionShare 100)}}</span></div>
-              <div class="arch-bar-line"><span>Tokens</span><span class="arch-track"><span class="arch-fill-tok" style="--i:{{$idx}}; width: {{printf "%.1f" (mul $a.TokenShare 100)}}%"></span></span><span>{{printf "%.1f%%" (mul $a.TokenShare 100)}}</span></div>
-            </div>
-          </div>
-          {{end}}
-        </div>
+        <details class="calc-details">
+          <summary>How this is calculated</summary>
+          <p>Average prompt weight (input + cache read/write in K tokens) across turns bucketed by conversation turn depth within each session.</p>
+        </details>
       </div>
     </article>
     {{end}}
 
     {{if $f.ModelEconomics}}
-    <article class="panel forensic-panel{{if not $f.SessionArchetypes}} wide{{end}}" aria-labelledby="model-econ-title">
-      <div class="section-head"><h2 class="section-title" id="model-econ-title">Model &amp; reasoning economics</h2><span class="section-meta">Top observed models</span></div>
+    <article class="panel forensic-panel{{if not $f.ContextGrowth}} wide{{end}}" aria-labelledby="model-econ-title">
+      <div class="section-head"><h2 class="section-title" id="model-econ-title">Reasoning cost</h2><span class="section-meta">Top models</span></div>
       <div class="forensic-body">
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Model economics table, scrollable">
-          <table class="forensic-table" aria-label="Model economics">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Reasoning cost table, scrollable">
+          <table class="forensic-table" aria-label="Reasoning cost">
             <thead><tr><th scope="col">Model</th><th scope="col">Tokens</th><th scope="col">Cache</th><th scope="col">Reasoning</th><th scope="col">Eff. $/1M</th><th scope="col">Cost (Est.)</th></tr></thead>
             <tbody>
               {{range $f.ModelEconomics}}
@@ -893,33 +726,575 @@
             </tbody>
           </table>
         </div>
+        <details class="calc-details">
+          <summary>How this is calculated</summary>
+          <p>Aggregates reported token totals, cache hit ratio, reasoning token share, effective cost per 1M tokens, and estimated API cost from catalog pricing. Models without published rates remain Unknown.</p>
+        </details>
+      </div>
+    </article>
+    {{end}}
+
+    {{if and $f.RateLimits $f.RateLimits.ModelBurn}}
+    {{$maxBurn := maxModelBurnPct $f.RateLimits.ModelBurn}}
+    <article class="panel forensic-panel wide" aria-labelledby="model-quota-burn-title">
+      <div class="section-head">
+        <h2 class="section-title" id="model-quota-burn-title">Quota burn</h2>
+        <span class="section-meta">% of 5h / 1M tok</span>
+      </div>
+      <div class="forensic-body">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Quota burn table, scrollable">
+          <table class="forensic-table" aria-label="Quota burn">
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">% of 5h / 1M tok</th>
+                <th scope="col">Burn &times;</th>
+                <th scope="col">In / 1% 5h</th>
+                <th scope="col">Out / 1% 5h</th>
+                <th scope="col">Tokens / full 5h</th>
+                <th scope="col">API-$ / full 5h</th>
+                <th scope="col">Sample</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range $idx, $m := $f.RateLimits.ModelBurn}}
+              <tr>
+                <td><span class="model-cell">{{providerIcon $m.Provider $m.Model 16}}<a class="analytics-deep-link" style="margin-top:0;text-transform:none;font-size:11px" href="/analytics?period={{$.Filter.Period}}&amp;model={{urlquery $m.Model}}">{{modelDisplayName $.ModelAliases $m.Model}}</a></span></td>
+                <td>
+                  <span class="rl-burn-cell">
+                    <span>{{printf "%.2f%%" $m.PctPerMillionTokens}}</span>
+                    <span class="rl-burn-track" aria-hidden="true"><span class="rl-burn-fill{{if ge $m.RelativeBurn 5.0}} extreme{{else if ge $m.RelativeBurn 2.5}} high{{end}}" style="--i:{{$idx}}; width: {{printf "%.1f" (rateLimitBurnBarWidth $m.PctPerMillionTokens $maxBurn)}}%"></span></span>
+                  </span>
+                </td>
+                <td><span class="rl-mult-pill{{if ge $m.RelativeBurn 5.0}} extreme{{else if ge $m.RelativeBurn 2.5}} high{{end}}">{{printf "%.1f×" $m.RelativeBurn}}</span></td>
+                <td>{{if gt $m.InputPer1Pct5h 0}}{{compact $m.InputPer1Pct5h}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                <td>{{if gt $m.OutputPer1Pct5h 0}}{{compact $m.OutputPer1Pct5h}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                <td title="{{if or (gt $m.InputPerFull5h 0) (gt $m.OutputPerFull5h 0)}}{{compact $m.InputPerFull5h}} in · {{compact $m.OutputPerFull5h}} out{{if gt $m.CacheReadPerFull5h 0}} · {{compact $m.CacheReadPerFull5h}} cache{{end}}{{end}}">{{compact $m.TokensPerFull5h}}</td>
+                <td>{{if $m.HasAPIUSD}}{{money $m.APIUSDPerFull5h}}{{else}}<span class="unknown-value">Unknown</span>{{end}}</td>
+                <td title="{{$m.Basis}}">{{$m.WindowCount}} win · {{printf "%.0f%%" $m.ObservedDeltaPct}}&Delta;</td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+        <details class="calc-details">
+          <summary>How this is calculated</summary>
+          <p>Measures 5-hour quota percentage consumed per 1M tokens and implied input/output allowance per 1% and full 5h window from observed rate-limit deltas matched with concurrent model usage.</p>
+        </details>
       </div>
     </article>
     {{end}}
   </section>
-  {{end}}
-
-  {{if .Cards}}
-  <section class="insight-cards" role="list" aria-label="Evidence-backed insights">
-    {{range .Cards}}
-    <article class="insight-card" role="listitem"><div class="card-category">{{.Category}}</div><h2>{{.Title}}</h2><p class="narrative">{{.Narrative}}</p>{{if .Observation}}<p class="observation">{{.Observation}}</p>{{end}}<details><summary>Why this?</summary><div class="evidence"><p><strong>Evidence</strong> {{.Evidence}}</p><p><strong>Basis</strong> {{.Basis}}</p>{{if .Qualifiers}}<ul class="qualifiers" aria-label="Qualifiers">{{range .Qualifiers}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if .AnalyticsURL}}<a class="analytics-deep-link" href="{{.AnalyticsURL}}">Open this slice in Analytics →</a>{{end}}</div></details></article>
-    {{end}}
-  </section>
   {{else}}
-  <section class="panel empty-cards" role="status"><strong>No strong signals in this window.</strong><span>{{if .DataQuality.KnownEvents}}Not enough metadata to form a deterministic card yet. Try a wider window or different filters.{{else}}No token metadata matches these filters yet. Insights will appear after usage is recorded.{{end}}</span></section>
+    <p class="compact-empty" role="status">No efficiency telemetry in this window yet.</p>
   {{end}}
 
-  <section class="distribution-grid" aria-label="Usage rhythm">
-    <article class="panel distribution"><div class="section-head"><h2 class="section-title">24-hour rhythm</h2><span class="section-meta">{{.Timezone}}</span></div>{{if .Hourly}}{{$hourStop := -1}}{{range $index, $bucket := .Hourly}}{{if and (lt $hourStop 0) (ne $.PeakHour "") (eq $bucket.Label $.PeakHour)}}{{$hourStop = $index}}{{end}}{{end}}{{if lt $hourStop 0}}{{$hourStop = 0}}{{end}}{{$initialHour := index .Hourly $hourStop}}<div class="rhythm-readout" aria-live="polite"><span class="readout-kicker" id="rhythm-readout-kicker">{{if $.PeakHour}}Peak hour{{else}}Selected hour{{end}}</span><strong class="readout-value" id="rhythm-readout-value">{{$initialHour.Label}} · {{commas $initialHour.Tokens}} tokens</strong><span class="readout-mix" id="rhythm-readout-mix">{{commas $initialHour.Events}} event{{if ne $initialHour.Events 1}}s{{end}} · {{printf "%.1f%%" (mul $initialHour.Share 100)}} of window</span></div><div class="histogram" role="region" aria-label="24-hour token rhythm">{{range $index, $bucket := .Hourly}}<button type="button" class="hour{{if and (ne $.PeakHour "") (eq .Label $.PeakHour)}} peak{{end}}{{if eq $index $hourStop}} selected{{end}}" tabindex="{{if eq $index $hourStop}}0{{else}}-1{{end}}" data-label="{{.Label}}" data-tokens="{{.Tokens}}" data-events="{{.Events}}" data-share="{{printf "%.1f" (mul .Share 100)}}" aria-label="{{.Label}} · {{commas .Tokens}} tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}"><span class="hour-track"><span class="hour-bar" style="--i:{{$index}}; height: {{insightBar .Tokens $.HourlyMax}}%"></span></span><span class="hour-label">{{.Label}}</span></button>{{end}}</div><div class="peak-note">Peak hour <strong>{{if .PeakHour}}{{.PeakHour}}{{else}}—{{end}}</strong></div><div class="sr-only" id="rhythm-data-table"><table aria-label="24-hour rhythm data table"><caption>Tokens and events by local hour</caption><thead><tr><th scope="col">Hour</th><th scope="col">Tokens</th><th scope="col">Events</th><th scope="col">Share</th></tr></thead><tbody>{{range .Hourly}}<tr><th scope="row">{{.Label}}</th><td>{{commas .Tokens}}</td><td>{{commas .Events}}</td><td>{{printf "%.1f%%" (mul .Share 100)}}</td></tr>{{end}}</tbody></table></div>{{else}}<div class="empty-cards">No hourly rhythm to show yet.</div>{{end}}</article>
-    <article class="panel distribution"><div class="section-head"><h2 class="section-title">Weekday distribution</h2><span class="section-meta">Tokens</span></div>{{if .Weekdays}}<div class="weekday-list">{{range $idx, $w := .Weekdays}}<div class="weekday-row"><span>{{$w.Label}}</span><span class="weekday-track"><span class="weekday-bar" style="--i:{{$idx}}; width: {{insightBar $w.Tokens $.WeekdayMax}}%"></span></span><span class="weekday-value">{{printf "%.1f%%" (mul $w.Share 100)}}</span></div>{{end}}</div><div class="peak-note">Peak weekday <strong>{{if .PeakWeekday}}{{.PeakWeekday}}{{else}}—{{end}}</strong></div>{{else}}<div class="empty-cards">No weekday distribution to show yet.</div>{{end}}</article>
-  </section>
+  {{/* ==================== TAB 3: VALUE ==================== */}}
+  {{else if eq .ActiveTab "value"}}
 
-  {{/* ==================== TAB 2: AI REPORTS STUDIO ==================== */}}
-  {{else if eq .ActiveView "reports"}}
+  {{$f := .Forensics}}
+  {{$fs := .FleetSummary}}
+  {{if and $f (or (hasSubscriptionUtilization $f) (hasHarnessEconomicsRows $f))}}
+    {{if hasSubscriptionUtilization $f}}
+    <section class="fleet-summary-grid" aria-label="Fleet completion and value summary">
+      <article class="fleet-kpi">
+        <div class="fleet-kpi-label">Avg Weekly Completion</div>
+        <div class="fleet-kpi-val">
+          {{if $fs.HasAvgWeeklyCompletion}}<span class="accent">{{printf "%.0f%%" $fs.AvgWeeklyCompletionPct}}</span>{{else}}<span class="unknown-value">—</span>{{end}}
+          {{if $fs.HasWeeklyTrend}}<span class="fleet-kpi-delta{{if lt $fs.AvgWeeklyTrendDeltaPts 0.0}} neg{{end}}">{{formatTrendDelta $fs.AvgWeeklyTrendDeltaPts}}</span>{{end}}
+        </div>
+        <div class="fleet-kpi-sub">{{if gt $fs.WeeklyCompletedCycles 0}}{{$fs.WeeklyCompletedCycles}} completed reset cycle{{if ne $fs.WeeklyCompletedCycles 1}}s{{end}}{{else}}{{$fs.PlanCount}} plan{{if ne $fs.PlanCount 1}}s{{end}} · {{$fs.TrackedCount}} tracked{{end}}</div>
+      </article>
+
+      <article class="fleet-kpi">
+        <div class="fleet-kpi-label">Weekly Cap Hits</div>
+        <div class="fleet-kpi-val"><span class="warm">{{$fs.WeeklyCapHits}}</span>{{if gt $fs.WeeklyCompletedCycles 0}} / {{$fs.WeeklyCompletedCycles}}{{end}}</div>
+        <div class="fleet-kpi-sub">{{$fs.WeeklyUnderUtilCount}} under-utilized (&lt;50%)</div>
+      </article>
+
+      <article class="fleet-kpi">
+        <div class="fleet-kpi-label">Median 5h Fill</div>
+        <div class="fleet-kpi-val">{{if $fs.HasMedian5hCompletion}}<span class="accent">{{printf "%.0f%%" $fs.Median5hCompletionPct}}</span>{{else}}<span class="unknown-value">—</span>{{end}}</div>
+        <div class="fleet-kpi-sub">{{if gt $fs.FiveHourTotalCount 0}}{{$fs.FiveHourExhaustedCount}} / {{$fs.FiveHourTotalCount}} exhausted (&ge;95%){{else}}No 5h windows recorded{{end}}</div>
+      </article>
+
+      <article class="fleet-kpi">
+        <div class="fleet-kpi-label">Work Value</div>
+        <div class="fleet-kpi-val">{{if $fs.HasBlendedMultiplier}}<span class="warm">{{printf "%.1f×" $fs.BlendedMultiplier}}</span>{{else if gt $fs.TotalAPIUSD 0.0}}{{money $fs.TotalAPIUSD}}{{else}}—{{end}}</div>
+        <div class="fleet-kpi-sub">{{commas $fs.TotalTasks}} tasks · {{commas $fs.TotalSessions}} chats{{if gt $fs.TotalAPIUSD 0.0}} · {{money $fs.TotalAPIUSD}} API{{end}}{{if gt $fs.TotalPlanUSD 0.0}} / {{money $fs.TotalPlanUSD}}{{end}}</div>
+      </article>
+    </section>
+    {{end}}
+
+    <section class="plans-stack" aria-label="Plan value and harness ROI">
+      {{if hasSubscriptionUtilization $f}}
+      <article class="panel forensic-panel" aria-labelledby="sub-util-title" data-sub-util-panel>
+        <div class="section-head">
+          <h2 class="section-title" id="sub-util-title">Plan value</h2>
+          <div class="section-head-controls">
+            <span class="section-meta">{{len $f.SubscriptionUtilization}} plan{{if ne (len $f.SubscriptionUtilization) 1}}s{{end}}</span>
+          </div>
+        </div>
+        <div class="forensic-body">
+          <div class="mult-filter-bar">
+            <div class="mult-filter-chips" role="group" aria-label="Toggle plans">
+              {{range $f.SubscriptionUtilization}}
+              <button type="button" class="viz-series-toggle" data-util-item-toggle="{{.Key}}" aria-pressed="true">{{providerIcon .Provider "" 14}}<span>{{.Label}}</span></button>
+              {{end}}
+            </div>
+            <button type="button" class="viz-series-reset" data-util-reset hidden>Reset</button>
+          </div>
+
+          <div class="util-cards">
+            {{range $idx, $u := $f.SubscriptionUtilization}}
+            {{$acct := accountEconomicsForUtil $f $u}}
+            <section class="util-card" data-util-card="{{$u.Key}}"{{if not $u.Tracked}} data-provider="{{$u.AccountKey}}" data-runrate="{{if $acct}}{{printf "%.2f" $acct.MonthlyRunRateUSD}}{{else}}0{{end}}" data-default-plan="{{if and $acct (gt $acct.SuggestedPlanUSD 0.0)}}{{printf "%.0f" $acct.SuggestedPlanUSD}}{{else}}20{{end}}"{{end}} aria-label="{{$u.Label}} utilization">
+              <div class="util-card-head">
+                <div class="util-card-id">
+                  {{providerIcon $u.Provider "" 16}}
+                  <span class="sub-row-name">{{$u.Label}}</span>
+                  {{if not $u.Tracked}}<span class="gen-badge">Untracked</span>{{else if $u.ActiveNow}}<span class="gen-badge ai">Active</span>{{else}}<span class="gen-badge">Ended</span>{{end}}
+                  {{if eq $u.BillingMode "trial"}}<span class="gen-badge">Trial</span>{{else if eq $u.BillingMode "api"}}<span class="gen-badge">API</span>{{else if eq $u.BillingMode "free"}}<span class="gen-badge">Free</span>{{else if eq $u.BillingMode "local"}}<span class="gen-badge">Local</span>{{end}}
+                  <span class="gen-badge">{{quotaBasisLabel $u.QuotaBasis}}</span>
+                </div>
+                <div class="util-card-right">
+                  {{if $u.Harnesses}}<div class="harness-chips">{{range $u.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}</div>{{end}}
+                  {{if and $u.AccountDisplayLabel (ne $u.AccountDisplayLabel $u.Label)}}<span class="harness-chip">{{$u.AccountDisplayLabel}}</span>{{end}}
+                  {{if $u.Summary.HasMultiplier}}
+                  <span class="util-mult-pill">{{printf "%.1f×" $u.Summary.ValueMultiplier}}</span>
+                  {{else if and (not $u.Tracked) $acct (gt $acct.MonthlyRunRateUSD 0.0) (gt $acct.SuggestedPlanUSD 0.0)}}
+                  <span class="util-mult-pill" data-plan-preview-mult>{{printf "%.1f×" (divFloat $acct.MonthlyRunRateUSD $acct.SuggestedPlanUSD)}}</span>
+                  {{end}}
+                  {{if not $u.Tracked}}
+                  <div class="sub-row-controls">
+                    {{$defUSD := 20.0}}
+                    {{if and $acct (gt $acct.SuggestedPlanUSD 0.0)}}{{$defUSD = $acct.SuggestedPlanUSD}}{{end}}
+                    <label class="sub-plan-wrap">$/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" $defUSD}}" aria-label="Monthly plan cost in USD for {{$u.Label}}"></label>
+                    <form class="sub-quick-save" action="/settings/subscriptions" method="post" aria-label="Save plan for {{$u.Label}}">
+                      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                      <input type="hidden" name="action" value="create">
+                      <input type="hidden" name="redirect" value="{{$.CurrentURL}}">
+                      <input type="hidden" name="label" value="{{if and $acct $acct.DetectedPlanName}}{{$acct.DetectedPlanName}}{{else}}{{$u.Label}}{{end}}">
+                      <input type="hidden" name="provider" value="{{$u.Provider}}">
+                      {{if and $u.AccountKey (ne $u.AccountKey $u.Provider)}}<input type="hidden" name="account_label" value="{{$u.AccountKey}}">{{end}}
+                      <input type="hidden" name="billing_mode" value="{{if and $acct (eq (accountBillingMode $acct) "trial")}}trial{{else}}subscription{{end}}">
+                      <input type="hidden" name="monthly_usd" value="{{printf "%.0f" $defUSD}}" data-quick-save-usd>
+                      <input type="hidden" name="start_date" value="{{if and $acct $acct.DetectedActiveStart}}{{$acct.DetectedActiveStart}}{{else}}{{$.TodayDate}}{{end}}">
+                      {{if and $acct $acct.DetectedActiveUntil}}<input type="hidden" name="end_date" value="{{$acct.DetectedActiveUntil}}">{{end}}
+                      <button class="sub-save-btn" type="submit">Save plan</button>
+                    </form>
+                  </div>
+                  {{end}}
+                </div>
+              </div>
+
+              <div class="util-gauges{{if $u.LiveMonth}} has-month{{end}}">
+                <div class="util-gauge">
+                  <div class="util-gauge-head">
+                    <span class="util-gauge-title">5h window{{if and $u.Live5h (eq $u.Live5h.Basis "configured")}} <span class="gen-badge">Estimated</span>{{end}}</span>
+                    {{if and $u.Live5h $u.Live5h.HasPct}}
+                    <span class="util-gauge-pct">{{printf "%.0f%%" $u.Live5h.UsedPct}} used · {{printf "%.0f%%" $u.Live5h.AvailablePct}} avail</span>
+                    {{else}}
+                    <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
+                    {{end}}
+                  </div>
+                  {{if and $u.Live5h $u.Live5h.HasPct}}
+                  <div class="util-gauge-track" role="img" aria-label="5-hour quota {{printf "%.0f" $u.Live5h.UsedPct}} percent used, {{printf "%.0f" $u.Live5h.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.Live5h.UsedPct 95.0}} extreme{{else if ge $u.Live5h.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live5h.UsedPct)}}%"></span></div>
+                  <div class="util-gauge-meta">
+                    <span>{{if gt $u.Live5h.ResetsAt 0}}{{formatResetCountdown $u.Live5h.ResetsAt $u.Live5h.ResetPassed}}{{else if eq $u.Live5h.Basis "configured"}}Rolling 5h window{{end}}</span>
+                    <span>{{if eq $u.Live5h.Basis "configured"}}{{money $u.Live5h.UsedAPIUSD}} used · {{money $u.Live5h.ImpliedCapUSD}} cap{{else if $u.Live5h.HasCapUSD}}{{money $u.Live5h.UsedAPIUSD}} used · ~{{money $u.Live5h.ImpliedAvailableUSD}} avail{{else if $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}} used{{else if gt $u.Live5h.UsedTokens 0}}{{compact $u.Live5h.UsedTokens}} tok{{end}}</span>
+                  </div>
+                  {{$pace5h := formatPaceProjection $u.Live5h $.Timezone}}
+                  {{if $pace5h}}<div class="util-pace-note">{{$pace5h}}</div>{{end}}
+                  {{else}}
+                  <div class="util-gauge-meta">
+                    <span>Used: {{if and $u.Live5h $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}}{{else if and $u.Live5h (gt $u.Live5h.UsedTokens 0)}}{{compact $u.Live5h.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · {{if gt $u.FiveHourBudgetUSD 0.0}}Cap: {{money $u.FiveHourBudgetUSD}}/5h{{else}}Cap: <span class="unknown-value">Unknown</span>{{end}}</span>
+                  </div>
+                  {{end}}
+                </div>
+
+                <div class="util-gauge">
+                  <div class="util-gauge-head">
+                    <span class="util-gauge-title">Weekly window{{if and $u.Live7d (eq $u.Live7d.Basis "configured")}} <span class="gen-badge">Estimated</span>{{end}}</span>
+                    {{if and $u.Live7d $u.Live7d.HasPct}}
+                    <span class="util-gauge-pct">{{printf "%.0f%%" $u.Live7d.UsedPct}} used · {{printf "%.0f%%" $u.Live7d.AvailablePct}} avail</span>
+                    {{else}}
+                    <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
+                    {{end}}
+                  </div>
+                  {{if and $u.Live7d $u.Live7d.HasPct}}
+                  <div class="util-gauge-track" role="img" aria-label="Weekly quota {{printf "%.0f" $u.Live7d.UsedPct}} percent used, {{printf "%.0f" $u.Live7d.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.Live7d.UsedPct 95.0}} extreme{{else if ge $u.Live7d.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live7d.UsedPct)}}%"></span></div>
+                  <div class="util-gauge-meta">
+                    <span>{{if gt $u.Live7d.ResetsAt 0}}{{formatResetCountdown $u.Live7d.ResetsAt $u.Live7d.ResetPassed}}{{else if eq $u.Live7d.Basis "configured"}}Rolling 7d window{{end}}</span>
+                    <span>{{if and (eq $u.Live7d.Basis "configured") $u.Live7d.HasCapUSD}}{{money $u.Live7d.UsedAPIUSD}} used · {{money $u.Live7d.ImpliedCapUSD}} cap{{else if $u.Live7d.HasCapUSD}}{{money $u.Live7d.UsedAPIUSD}} used · ~{{money $u.Live7d.ImpliedAvailableUSD}} avail{{else if gt $u.WeeklyBudgetTokens 0}}Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{else if $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}} used{{end}}{{if and (gt $u.WeeklyBudgetUSD 0.0) (not $u.Live7d.HasCapUSD)}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{end}}</span>
+                  </div>
+                  {{$pace7d := formatPaceProjection $u.Live7d $.Timezone}}
+                  {{if $pace7d}}<div class="util-pace-note">{{$pace7d}}</div>{{end}}
+                  {{else}}
+                  <div class="util-gauge-meta">
+                    <span>Used: {{if and $u.Live7d $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}}{{else if and $u.Live7d (gt $u.Live7d.UsedTokens 0)}}{{compact $u.Live7d.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · Cap: <span class="unknown-value">Unknown</span>{{if gt $u.WeeklyBudgetUSD 0.0}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{else if gt $u.WeeklyBudgetTokens 0}} · Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{end}}</span>
+                  </div>
+                  {{end}}
+                </div>
+
+                {{if $u.LiveMonth}}
+                <div class="util-gauge">
+                  <div class="util-gauge-head">
+                    <span class="util-gauge-title">Monthly Cycle Window{{if eq $u.LiveMonth.Basis "configured"}} <span class="gen-badge">Estimated</span>{{end}}</span>
+                    {{if $u.LiveMonth.HasPct}}
+                    <span class="util-gauge-pct">{{printf "%.0f%%" $u.LiveMonth.UsedPct}} used · {{printf "%.0f%%" $u.LiveMonth.AvailablePct}} avail</span>
+                    {{else}}
+                    <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
+                    {{end}}
+                  </div>
+                  {{if $u.LiveMonth.HasPct}}
+                  <div class="util-gauge-track" role="img" aria-label="Monthly quota {{printf "%.0f" $u.LiveMonth.UsedPct}} percent used, {{printf "%.0f" $u.LiveMonth.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.LiveMonth.UsedPct 95.0}} extreme{{else if ge $u.LiveMonth.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.LiveMonth.UsedPct)}}%"></span></div>
+                  <div class="util-gauge-meta">
+                    <span>{{formatResetCountdown $u.LiveMonth.ResetsAt $u.LiveMonth.ResetPassed}}</span>
+                    <span>{{if $u.LiveMonth.HasCapUSD}}{{money $u.LiveMonth.UsedAPIUSD}} used · {{money $u.LiveMonth.ImpliedCapUSD}} cap{{else if $u.LiveMonth.HasUsedAPIUSD}}{{money $u.LiveMonth.UsedAPIUSD}} used{{end}}</span>
+                  </div>
+                  {{$paceMonth := formatPaceProjection $u.LiveMonth $.Timezone}}
+                  {{if $paceMonth}}<div class="util-pace-note">{{$paceMonth}}</div>{{end}}
+                  {{else}}
+                  <div class="util-gauge-meta">
+                    <span>Used: {{if $u.LiveMonth.HasUsedAPIUSD}}{{money $u.LiveMonth.UsedAPIUSD}}{{else if gt $u.LiveMonth.UsedTokens 0}}{{compact $u.LiveMonth.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · Cap: {{money $u.MonthlyBudgetUSD}}/mo</span>
+                  </div>
+                  {{end}}
+                </div>
+                {{end}}
+              </div>
+
+              {{if $u.LimitGroups}}
+              <div class="util-groups" aria-label="Quota pools">
+                {{range $g := $u.LimitGroups}}
+                <div class="util-group">
+                  <span class="util-group-name">{{$g.Label}}</span>
+                  {{range $w := $g.Windows}}{{if and $w $w.HasPct}}
+                  <span class="util-group-win">
+                    <span class="util-group-win-label">{{if eq $w.WindowMinutes 300}}5h{{else}}Week{{end}}</span>
+                    <span class="util-gauge-track util-group-track" role="img" aria-label="{{$g.Label}} {{if eq $w.WindowMinutes 300}}5-hour{{else}}weekly{{end}} quota {{printf "%.0f" $w.UsedPct}} percent used"><span class="util-gauge-fill{{if ge $w.UsedPct 95.0}} extreme{{else if ge $w.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $w.UsedPct)}}%"></span></span>
+                    <span class="util-group-pct">{{printf "%.0f%%" $w.AvailablePct}} left</span>
+                    <span class="util-group-reset">{{if gt $w.ResetsAt 0}}{{formatResetCountdown $w.ResetsAt $w.ResetPassed}}{{else}}unused{{end}}</span>
+                  </span>
+                  {{end}}{{end}}
+                </div>
+                {{end}}
+              </div>
+              {{end}}
+
+              {{if and $u.Tracked $u.SubscriptionID}}
+              <details class="util-budget-details">
+                <summary>Dollar quota budgets</summary>
+                <form class="util-budget-form" action="/settings/subscriptions" method="post" aria-label="Edit dollar quota budgets for {{$u.Label}}">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <input type="hidden" name="action" value="budgets">
+                  <input type="hidden" name="id" value="{{$u.SubscriptionID}}">
+                  <input type="hidden" name="redirect" value="{{$.CurrentURL}}">
+                  <label for="plans-5h-usd-{{$idx}}">5h ($)<input id="plans-5h-usd-{{$idx}}" name="five_hour_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $u.FiveHourBudgetUSD}}{{end}}" placeholder="Optional"></label>
+                  <label for="plans-weekly-usd-{{$idx}}">Weekly ($)<input id="plans-weekly-usd-{{$idx}}" name="weekly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $u.WeeklyBudgetUSD}}{{end}}" placeholder="Optional"></label>
+                  <label for="plans-weekly-window-{{$idx}}">Weekly window
+                    <select id="plans-weekly-window-{{$idx}}" name="weekly_window">
+                      <option value="calendar"{{if ne $u.WeeklyWindow "rolling"}} selected{{end}}>Calendar</option>
+                      <option value="rolling"{{if eq $u.WeeklyWindow "rolling"}} selected{{end}}>Rolling 7d</option>
+                    </select>
+                  </label>
+                  <label for="plans-monthly-usd-{{$idx}}">Monthly ($)<input id="plans-monthly-usd-{{$idx}}" name="monthly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $u.MonthlyBudgetUSD}}{{end}}" placeholder="Optional"></label>
+                  <button class="sub-save-btn" type="submit">Save budgets</button>
+                </form>
+              </details>
+              {{end}}
+
+              <div class="util-lenses">
+                <div class="util-lens">
+                  <div class="util-lens-label">Weekly completion</div>
+                  <div class="util-lens-val">{{if and $u.Completion $u.Completion.HasWeeklyAvg}}{{printf "%.0f%%" $u.Completion.WeeklyAvgCompletedPct}}{{if $u.Completion.HasWeeklyTrend}} · {{formatTrendDelta $u.Completion.WeeklyTrendDeltaPts}}{{end}}{{else if $u.Summary.HasAvgWeeklyPct}}{{printf "%.0f%%" $u.Summary.AvgWeeklyUsedPct}} used{{else}}<span class="unknown-value">—</span>{{end}}</div>
+                  <div class="util-lens-sub">{{if $u.Summary.HasAvgWeeklyPct}}{{printf "%.0f%%" $u.Summary.AvgWeeklyAvailablePct}} left unused{{if $u.Summary.HasTotalUnusedCap}} · ~{{money $u.Summary.TotalUnusedCapUSD}} headroom{{end}}{{else}}No weekly cap{{end}}</div>
+                </div>
+                <div class="util-lens">
+                  <div class="util-lens-label">Cost per task</div>
+                  <div class="util-lens-val">{{commas $u.Summary.TotalTasks}} task{{if ne $u.Summary.TotalTasks 1}}s{{end}}{{if $u.Summary.HasCostPerTask}} · {{money $u.Summary.CostPerTask}} / task{{end}}</div>
+                  <div class="util-lens-sub">{{$u.Summary.LightTasks}}L · {{$u.Summary.StandardTasks}}M · {{$u.Summary.HeavyTasks}}H · {{taskBasisLabel $u.Summary.TaskBasis}}{{if $u.Summary.HasCostPerHeavyTask}} · {{money $u.Summary.CostPerHeavyTask}}/heavy{{end}}</div>
+                </div>
+                <div class="util-lens">
+                  <div class="util-lens-label">Cost per chat</div>
+                  <div class="util-lens-val">{{commas $u.Summary.TotalSessions}} chat{{if ne $u.Summary.TotalSessions 1}}s{{end}}{{if $u.Summary.HasCostPerSession}} · {{money $u.Summary.CostPerSession}} / chat{{end}}</div>
+                  <div class="util-lens-sub">{{printf "%.1f" $u.Summary.TasksPerSession}} tasks/chat · {{printf "%.1f" $u.Summary.StepsPerTask}} steps/task</div>
+                </div>
+                <div class="util-lens">
+                  <div class="util-lens-label">Agent throughput</div>
+                  <div class="util-lens-val">{{if $u.Summary.HasTasksPerFull5h}}~{{printf "%.0f" $u.Summary.TasksPerFull5h}} tasks / 5h{{else if $u.Summary.HasTasksPerWeeklyCap}}~{{printf "%.0f" $u.Summary.TasksPerWeeklyCap}} tasks / wk{{else}}—{{end}}</div>
+                  <div class="util-lens-sub">{{if and $u.Summary.HasTasksPerFull5h $u.Summary.HasTasksPerWeeklyCap}}~{{printf "%.0f" $u.Summary.TasksPerWeeklyCap}} tasks/wk · {{end}}{{printf "%.1f" $u.Summary.ActiveAgentHours}} agent-hrs{{if $u.Summary.HasCostPerAgentHour}} · {{money $u.Summary.CostPerAgentHour}}/hr{{end}}</div>
+                </div>
+              </div>
+
+              {{if $u.TokenQuota}}
+              {{$tq := $u.TokenQuota}}
+              <div class="tq-block" aria-label="Token budget per quota unit for {{$u.Label}}">
+                <div class="tq-head">
+                  <span class="tq-title">Tokens per quota</span>
+                  <span class="tq-meta">{{quotaBasisLabel $tq.Basis}}{{if gt $tq.OutputInputRatio 0.0}} · Out/In {{printf "%.2f×" $tq.OutputInputRatio}}{{end}}{{if gt $tq.CacheReadShare 0.0}} · {{printf "%.1f%%" (mul $tq.CacheReadShare 100)}} cache read{{end}}</span>
+                </div>
+                {{if or $tq.Has5h $tq.HasWeekly}}
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Token budget per quota unit table for {{$u.Label}}">
+                  <table class="tq-table" aria-label="Tokens per 1% and full quota window for {{$u.Label}}">
+                    <thead>
+                      <tr>
+                        <th scope="col">Quota unit</th>
+                        <th scope="col">Input</th>
+                        <th scope="col">Output</th>
+                        <th scope="col">Cache Read</th>
+                        <th scope="col">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {{if $tq.Has5h}}
+                      <tr>
+                        <th scope="row">Per 1% of 5h</th>
+                        <td>{{compact $tq.Per1Pct5h.InputTokens}}</td>
+                        <td>{{compact $tq.Per1Pct5h.OutputTokens}}{{if gt $tq.Per1Pct5h.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.Per1Pct5h.ReasoningTokens}} rsn)</span>{{end}}</td>
+                        <td>{{compact $tq.Per1Pct5h.CacheReadTokens}}</td>
+                        <td><strong>{{compact $tq.Per1Pct5h.TotalTokens}}</strong></td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Full 5h cap</th>
+                        <td>{{compact $tq.PerFull5h.InputTokens}}</td>
+                        <td>{{compact $tq.PerFull5h.OutputTokens}}{{if gt $tq.PerFull5h.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.PerFull5h.ReasoningTokens}} rsn)</span>{{end}}</td>
+                        <td>{{compact $tq.PerFull5h.CacheReadTokens}}</td>
+                        <td><strong>{{compact $tq.PerFull5h.TotalTokens}}</strong></td>
+                      </tr>
+                      {{end}}
+                      {{if $tq.HasWeekly}}
+                      <tr>
+                        <th scope="row">Per 1% of Weekly</th>
+                        <td>{{compact $tq.Per1PctWeekly.InputTokens}}</td>
+                        <td>{{compact $tq.Per1PctWeekly.OutputTokens}}{{if gt $tq.Per1PctWeekly.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.Per1PctWeekly.ReasoningTokens}} rsn)</span>{{end}}</td>
+                        <td>{{compact $tq.Per1PctWeekly.CacheReadTokens}}</td>
+                        <td><strong>{{compact $tq.Per1PctWeekly.TotalTokens}}</strong></td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Full 7d cap</th>
+                        <td>{{compact $tq.PerFullWeekly.InputTokens}}</td>
+                        <td>{{compact $tq.PerFullWeekly.OutputTokens}}{{if gt $tq.PerFullWeekly.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.PerFullWeekly.ReasoningTokens}} rsn)</span>{{end}}</td>
+                        <td>{{compact $tq.PerFullWeekly.CacheReadTokens}}</td>
+                        <td><strong>{{compact $tq.PerFullWeekly.TotalTokens}}</strong></td>
+                      </tr>
+                      {{end}}
+                    </tbody>
+                  </table>
+                </div>
+                {{end}}
+                {{if or $tq.PerTask $tq.PerSession}}
+                <div class="tq-work-grid">
+                  {{if $tq.PerTask}}
+                  <div class="tq-work-cell">
+                    <div class="tq-work-label">Per task</div>
+                    <div class="tq-work-val">{{formatTokenMixShort $tq.PerTask}}</div>
+                    <div class="tq-work-sub">{{if $tq.HasTask5hQuotaPct}}{{printf "%.2f%%" $tq.Task5hQuotaPct}} of 5h{{end}}{{if and $tq.HasTask5hQuotaPct $tq.HasTaskWeeklyQuotaPct}} · {{end}}{{if $tq.HasTaskWeeklyQuotaPct}}{{printf "%.2f%%" $tq.TaskWeeklyQuotaPct}} of weekly{{end}}{{if and (not $tq.HasTask5hQuotaPct) (not $tq.HasTaskWeeklyQuotaPct)}}Window avg{{end}}</div>
+                  </div>
+                  {{end}}
+                  {{if $tq.PerSession}}
+                  <div class="tq-work-cell">
+                    <div class="tq-work-label">Per chat</div>
+                    <div class="tq-work-val">{{formatTokenMixShort $tq.PerSession}}</div>
+                    <div class="tq-work-sub">{{if $tq.HasSession5hQuotaPct}}{{printf "%.2f%%" $tq.Session5hQuotaPct}} of 5h{{end}}{{if and $tq.HasSession5hQuotaPct $tq.HasSessionWeeklyQuotaPct}} · {{end}}{{if $tq.HasSessionWeeklyQuotaPct}}{{printf "%.2f%%" $tq.SessionWeeklyQuotaPct}} of weekly{{end}}{{if and (not $tq.HasSession5hQuotaPct) (not $tq.HasSessionWeeklyQuotaPct)}}Window avg{{end}}</div>
+                  </div>
+                  {{end}}
+                </div>
+                {{end}}
+              </div>
+              {{end}}
+
+              {{renderHourlySparkline $u.Hourly24h}}
+
+              {{if $u.Completion}}
+              {{$c := $u.Completion}}
+              <details class="comp-details"{{if eq $idx 0}} open{{end}}>
+                <summary>Completion trends{{if $c.WeeklyCycles}} · {{len $c.WeeklyCycles}} weekly{{end}}{{if $c.FiveHourCount}} · {{$c.FiveHourCount}} 5h{{end}}</summary>
+                <div class="comp-body">
+                  {{if $c.WeeklyCycles}}
+                  <div class="comp-kpis" aria-label="Weekly reset-cycle completion KPIs">
+                    <span>Avg: <strong class="accent">{{if $c.HasWeeklyAvg}}{{printf "%.0f%%" $c.WeeklyAvgCompletedPct}}{{else}}—{{end}}</strong></span>
+                    {{if $c.HasWeeklyTrend}}<span>Trend: <strong class="{{if ge $c.WeeklyTrendDeltaPts 0.0}}accent{{else}}warm{{end}}">{{formatTrendDelta $c.WeeklyTrendDeltaPts}}</strong></span>{{end}}
+                    <span>Cap hits: <strong class="warm">{{$c.WeeklyCapHitCount}} / {{$c.WeeklyCompletedCycles}}</strong></span>
+                    <span>Under 50%: <strong>{{$c.WeeklyUnderUtilCount}}</strong></span>
+                    {{if $c.HasWeeklyDaysToCap}}<span>Median days to cap: <strong>{{printf "%.1fd" $c.WeeklyMedianDaysToCap}}</strong></span>{{end}}
+                    {{if $c.HasWeeklyUnusedUSD}}<span>Unused: <strong>{{money $c.WeeklyTotalUnusedUSD}}</strong></span>{{end}}
+                  </div>
+                  <div class="comp-charts-grid">
+                    <div class="comp-chart-card">
+                      <div class="comp-chart-title">Weekly cycles</div>
+                      {{renderWeeklyCycleCompletion $c $u.Label}}
+                    </div>
+                    {{if $c.WeeklyPaceCurves}}
+                    <div class="comp-chart-card">
+                      <div class="comp-chart-title">Pace overlay</div>
+                      {{renderWeeklyPaceCurve $c $u.Label}}
+                    </div>
+                    {{end}}
+                  </div>
+                  {{end}}
+
+                  {{if $c.FiveHourWindows}}
+                  <div class="comp-kpis" aria-label="5-hour window completion KPIs">
+                    <span>Active 5h: <strong>{{$c.FiveHourCount}}</strong></span>
+                    <span>Median fill %: <strong class="accent">{{if $c.HasFiveHourMedian}}{{printf "%.0f%%" $c.FiveHourMedianPct}}{{else}}—{{end}}</strong></span>
+                    <span>Exhausted &ge;95%: <strong class="warm">{{$c.FiveHourExhaustedCount}} ({{printf "%.0f%%" $c.FiveHourExhaustedRate}})</strong></span>
+                    {{if $c.HasFiveHourMinsToCap}}<span>Median time to cap: <strong>{{formatDurationMinutes $c.FiveHourMedianMinsToCap}}</strong></span>{{end}}
+                  </div>
+                  <div class="comp-chart-card">
+                    <div class="comp-chart-title">5h history</div>
+                    {{renderFiveHourCompletion $c $u.Label}}
+                  </div>
+                  {{end}}
+                </div>
+              </details>
+              {{end}}
+
+              {{if $u.Weeks}}
+              <details class="util-ledger-details"{{if and (eq $idx 0) (not $u.Completion)}} open{{end}}>
+                <summary>Weekly ledger ({{len $u.Weeks}} wk{{if ne (len $u.Weeks) 1}}s{{end}})</summary>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Weekly utilization and task ledger for {{$u.Label}}">
+                  <table class="forensic-table util-ledger-table" aria-label="Weekly utilization and task ledger for {{$u.Label}}">
+                    <thead>
+                      <tr>
+                        <th scope="col">Week</th>
+                        <th scope="col">Used</th>
+                        <th scope="col">API &times;</th>
+                        <th scope="col">Weekly Used / Avail</th>
+                        <th scope="col">5h Bursts</th>
+                        <th scope="col">Tasks (L/M/H)</th>
+                        <th scope="col">Chats</th>
+                        <th scope="col">$/Task</th>
+                        <th scope="col">$/Chat</th>
+                        <th scope="col">Basis</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {{range $w := $u.Weeks}}
+                      <tr>
+                        <td>{{$w.WeekLabel}}{{if $w.IsCurrentWeek}} <span class="gen-badge ai">Now</span>{{end}}</td>
+                        <td>{{compact $w.Tokens}}{{if $w.HasCost}} · {{money $w.APIUSD}}{{end}}</td>
+                        <td>{{if $w.HasMultiplier}}{{printf "%.1f×" $w.ValueMultiplier}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                        <td>
+                          {{if $w.HasWeeklyPct}}
+                          <span class="util-inline-bar">
+                            <span class="util-inline-track" aria-hidden="true"><span class="util-inline-fill{{if ge $w.WeeklyUsedPct 95.0}} extreme{{else if ge $w.WeeklyUsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $w.WeeklyUsedPct)}}%"></span></span>
+                            <span>{{printf "%.0f%%" $w.WeeklyUsedPct}} / {{printf "%.0f%%" $w.WeeklyAvailablePct}}{{if $w.HasCapUSD}} · ~{{money $w.ImpliedAvailableUSD}}{{end}}</span>
+                          </span>
+                          {{else}}
+                          <span class="unknown-value">Unknown</span>
+                          {{end}}
+                        </td>
+                        <td>{{$w.Active5hWindows}}{{if $w.Hits5h}} <span class="gen-badge expiry">{{$w.Hits5h}} hit{{if ne $w.Hits5h 1}}s{{end}}</span>{{end}}</td>
+                        <td title="{{taskBasisLabel $w.TaskBasis}}">{{commas $w.Tasks}} ({{$w.LightTasks}}/{{$w.StandardTasks}}/{{$w.HeavyTasks}})</td>
+                        <td>{{commas $w.Sessions}}</td>
+                        <td>{{if $w.HasCostPerTask}}{{money $w.CostPerTask}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                        <td>{{if $w.HasCostPerSession}}{{money $w.CostPerSession}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                        <td>{{quotaBasisShortLabel $w.QuotaBasis}}</td>
+                      </tr>
+                      {{end}}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+              {{end}}
+            </section>
+            {{end}}
+          </div>
+
+          {{if and (hasSubscriptions $f) (gt $f.UnattributedAPICostUSD 0.01)}}
+          <div class="sub-unattributed">Outside configured plans: <strong>{{money $f.UnattributedAPICostUSD}}</strong></div>
+          {{end}}
+
+          {{if hasAnyWeeklyPctUtilization $f.SubscriptionUtilization}}
+          {{renderWeeklyUtilizationChart $f.SubscriptionUtilization}}
+          {{end}}
+
+          <details class="calc-details">
+            <summary>How this is calculated</summary>
+            <p>Live pace projections compare elapsed window time against quota used. Value multipliers divide prorated 30-day API-equivalent spend by plan price. Token budgets and $/task or $/chat combine quota deltas with structural session/task counters.</p>
+          </details>
+        </div>
+      </article>
+      {{end}}
+
+      {{if hasHarnessEconomicsRows $f}}
+      <article class="panel forensic-panel" aria-labelledby="harness-roi-title" data-mult-panel>
+        <div class="section-head">
+          <h2 class="section-title" id="harness-roi-title">Harness ROI</h2>
+          <span class="section-meta">Monthly estimator</span>
+        </div>
+        <div class="forensic-body">
+          <details class="comp-details" style="border-top:0;padding-top:0">
+            <summary>Show per-harness API multiplier analysis</summary>
+            <div class="mult-view" data-mult-view="harness" style="margin-top:8px">
+              <div class="mult-filter-bar" data-mult-filter-bar="harness">
+                <div class="mult-filter-chips" role="group" aria-label="Toggle harnesses">
+                  {{range $f.HarnessEconomics}}
+                    {{if and .HasCost (gt .APICostUSD 0.0)}}
+                    <button type="button" class="viz-series-toggle" data-mult-item-toggle="harness:{{.Key}}" data-default-excluded="{{.DefaultExcluded}}" aria-pressed="{{if .DefaultExcluded}}false{{else}}true{{end}}">{{providerIcon .Provider "" 14}}<span>{{harnessName .Tool}} · {{providerLabel .Provider}}</span></button>
+                    {{end}}
+                  {{end}}
+                </div>
+                <button type="button" class="viz-series-reset" data-mult-reset="harness" hidden>Reset</button>
+              </div>
+              <div class="sub-rows" data-mult-estimator="harness">
+                {{range $idx, $h := $f.HarnessEconomics}}
+                  {{if and $h.HasCost (gt $h.APICostUSD 0.0)}}
+                  <div class="sub-row" data-mult-item-key="harness:{{$h.Key}}" data-provider="{{$h.Key}}" data-runrate="{{printf "%.2f" $h.MonthlyRunRateUSD}}" data-default-plan="{{printf "%.0f" $h.SuggestedPlanUSD}}" data-default-excluded="{{$h.DefaultExcluded}}"{{if $h.DefaultExcluded}} hidden{{end}}>
+                    <div class="sub-row-head">
+                      <div class="sub-row-id">
+                        {{providerIcon $h.Provider "" 16}}
+                        <span class="sub-row-name">{{harnessName $h.Tool}}</span>
+                        <span class="harness-chip">{{providerLabel $h.Provider}}</span>
+                      </div>
+                      <label class="sub-plan-wrap">$/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" $h.SuggestedPlanUSD}}" aria-label="Monthly plan cost in USD for {{harnessName $h.Tool}} on {{providerLabel $h.Provider}}"></label>
+                    </div>
+                    <div class="sub-bar-row">
+                      <div class="sub-track" role="img" aria-label="API value multiplier bar for {{harnessName $h.Tool}}"><div class="sub-fill" style="--i:{{$idx}}; width: 10%"></div></div>
+                      <span class="sub-mult">{{printf "%.1f×" (divFloat $h.MonthlyRunRateUSD $h.SuggestedPlanUSD)}}</span>
+                    </div>
+                    <div class="sub-meta">
+                      <span>Window: <strong>{{money $h.APICostUSD}}</strong></span>
+                      <span>30d rate: <strong>{{money $h.MonthlyRunRateUSD}}/mo</strong></span>
+                      {{if $h.HasCacheSavings}}<span>Cache: <strong>{{money $h.CacheSavingsUSD}}</strong></span>{{end}}
+                      {{if $h.UnpricedTokens}}<span>Unpriced: {{compact $h.UnpricedTokens}}</span>{{end}}
+                    </div>
+                  </div>
+                  {{end}}
+                {{end}}
+              </div>
+            </div>
+          </details>
+          <details class="calc-details">
+            <summary>How this is calculated</summary>
+            <p>Compares each harness and provider's 30-day annualized API-equivalent spend against an editable monthly plan cost to estimate value multiplier and cache savings.</p>
+          </details>
+        </div>
+      </article>
+      {{end}}
+    </section>
+  {{else}}
+    <p class="compact-empty" role="status">No subscription plans or quota telemetry in this window. <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Configure plans in Settings &rarr;</a></p>
+  {{end}}
+
+  {{/* ==================== TAB 4: REPORTS ==================== */}}
+  {{else if eq .ActiveTab "reports"}}
+
+  <section class="panel ai-recap" aria-labelledby="ai-recap-title" data-ai-status="{{.Recap.Status}}">
+    <div class="section-head"><h2 class="section-title" id="ai-recap-title">AI recap</h2><span class="ai-status {{.Recap.Status}}">{{insightRecapLabel .Recap.Status}}</span></div>
+    <div class="ai-recap-body">
+      {{if eq .Recap.Status "generated"}}<p class="ai-status generated">Optional AI interpretation of aggregate evidence</p><p>{{.Recap.Text}}</p>{{else if eq .Recap.Status "unavailable"}}<p>The recap service is temporarily unavailable. Deterministic Insights remain available.</p>{{else}}<p>AI recap is disabled or unconfigured. Configure an OpenAI-compatible endpoint in <a class="analytics-deep-link" style="margin-top:0" href="/settings#ai-insights">Settings</a>.</p>{{end}}
+      <details class="calc-details">
+        <summary>How this is calculated</summary>
+        <p>Synthesized strictly from redacted aggregate evidence cards without prompts, responses, source code, or session identifiers.</p>
+      </details>
+    </div>
+  </section>
 
   <section class="panel report-studio" aria-labelledby="report-studio-title">
     <div class="report-topbar">
-      <div class="section-title" id="report-studio-title">AI Report Studio</div>
+      <h2 class="section-title" id="report-studio-title">Generated reports</h2>
       <div class="heading-cta-row">
         <form class="inline-form" method="post" action="/insights/reports/generate">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -1035,12 +1410,7 @@
     </details>
     {{end}}
     {{else}}
-    <div class="report-empty">
-      <div class="report-empty-copy">
-        <h2>No visual report published yet</h2>
-        <p>Click <strong>{{if .HasInsightsAPI}}Generate AI report{{else}}Snapshot report{{end}}</strong> above or run <code>tokemon insights generate</code>.</p>
-      </div>
-    </div>
+    <p class="compact-empty" style="padding: 10px 12px;" role="status">No reports published yet — use <strong>{{if .HasInsightsAPI}}Generate AI report{{else}}Snapshot report{{end}}</strong> above or run <code>tokemon insights generate</code>.</p>
     {{end}}
 
     <details class="agent-howto">
@@ -1065,14 +1435,12 @@
     </details>
   </section>
 
-  {{/* ==================== TAB 3: SAVED VIEWS & PINNED REPORTS ==================== */}}
-  {{else if eq .ActiveView "saved"}}
-
+  {{if or .PinnedReports .SavedViews}}
   <section class="saved-grid" aria-label="Pinned reports and saved views">
+    {{if .PinnedReports}}
     <article class="panel">
-      <div class="section-head"><h2 class="section-title">★ Pinned reports</h2><span class="section-meta">Preserved analyses</span></div>
+      <div class="section-head"><h2 class="section-title">Pinned reports</h2><span class="section-meta">{{len .PinnedReports}}</span></div>
       <div class="saved-list">
-        {{if .PinnedReports}}
         {{range .PinnedReports}}
         <div class="saved-card">
           <div class="saved-card-meta">
@@ -1091,16 +1459,14 @@
           </div>
         </div>
         {{end}}
-        {{else}}
-        <p class="forensic-sub">No pinned reports yet. Open any report in <a class="analytics-deep-link" style="margin-top:0" href="{{insightsViewTabURL .Filter "reports"}}">AI Reports</a> and click <strong>Pin report</strong>.</p>
-        {{end}}
       </div>
     </article>
+    {{end}}
 
+    {{if .SavedViews}}
     <article class="panel">
-      <div class="section-head"><h2 class="section-title">Saved filter views</h2><span class="section-meta">Bookmarked lenses</span></div>
+      <div class="section-head"><h2 class="section-title">Saved views</h2><span class="section-meta">{{len .SavedViews}}</span></div>
       <div class="saved-list">
-        {{if .SavedViews}}
         {{range .SavedViews}}
         <div class="saved-card">
           <div class="saved-card-meta">
@@ -1117,12 +1483,11 @@
           </div>
         </div>
         {{end}}
-        {{else}}
-        <p class="forensic-sub">No saved views yet. Expand <strong>Filters</strong> and click <strong>Save view</strong>.</p>
-        {{end}}
       </div>
     </article>
+    {{end}}
   </section>
+  {{end}}
 
   {{end}}
 
@@ -1146,6 +1511,7 @@
       try { localStorage.removeItem(key); } catch (_) {}
     };
 
+    {{if or (eq .ActiveTab "efficiency") (eq .ActiveTab "reports")}}
     // 1. Interactive SVG line charts: selective series toggle, localStorage persistence,
     // end-of-line label collision layout, hover crosshair & live readout strip.
     document.querySelectorAll('[data-viz-line]').forEach((chartEl) => {
@@ -1200,9 +1566,9 @@
         });
         if (visibleLabels.length === 0) return;
         visibleLabels.sort((a, b) => a.rawY - b.rawY);
-        const minGap = Number(chart.dataset.labelGap || 12);
-        const topLimit = Number(chart.dataset.labelTop || 22);
-        const botLimit = Number(chart.dataset.labelBot || 192);
+        const minGap = Number(chartEl.dataset.labelGap || 12);
+        const topLimit = Number(chartEl.dataset.labelTop || 22);
+        const botLimit = Number(chartEl.dataset.labelBot || 192);
         if (visibleLabels[0].y < topLimit) visibleLabels[0].y = topLimit;
         for (let i = 1; i < visibleLabels.length; i++) {
           if (visibleLabels[i].y < visibleLabels[i - 1].y + minGap) {
@@ -1323,73 +1689,9 @@
       }
       syncChart();
     });
+    {{end}}
 
-    // 1b. Rate-limit allowance 5h / 7d view toggle & interactive timeline readouts
-    const rlPanel = document.querySelector('[data-rl-panel]');
-    if (rlPanel) {
-      const rlBtns = Array.from(rlPanel.querySelectorAll('[data-rl-mode]'));
-      const rlViews = Array.from(rlPanel.querySelectorAll('[data-rl-view]'));
-      if (rlBtns.length > 0 && rlViews.length > 0) {
-        const setRlMode = (mode) => {
-          const target = mode === 'weekly' ? 'weekly' : '5h';
-          rlBtns.forEach((btn) => {
-            const on = btn.dataset.rlMode === target;
-            btn.classList.toggle('active', on);
-            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-          });
-          rlViews.forEach((v) => {
-            v.hidden = v.dataset.rlView !== target;
-          });
-        };
-        rlBtns.forEach((btn) => {
-          btn.addEventListener('click', () => setRlMode(btn.dataset.rlMode || '5h'));
-        });
-      }
-    }
-    document.querySelectorAll('[data-rl-timeline]').forEach((wrap) => {
-      const svg = wrap.querySelector('.viz-svg');
-      const crosshair = wrap.querySelector('.viz-crosshair');
-      const readout = wrap.querySelector('[data-rl-readout]');
-      const dots = Array.from(wrap.querySelectorAll('.rl-hit-dot'));
-      const defaultHint = wrap.dataset.rlHint || 'Hover or focus any window dot to inspect details';
-      const showDetail = (dot) => {
-        if (crosshair) {
-          const x = dot.dataset.x || '0';
-          crosshair.setAttribute('x1', x);
-          crosshair.setAttribute('x2', x);
-          crosshair.setAttribute('visibility', 'visible');
-        }
-        if (readout) {
-          readout.textContent = '';
-          const span = document.createElement('span');
-          span.className = 'viz-readout-bucket';
-          span.textContent = dot.dataset.detail || '';
-          readout.appendChild(span);
-        }
-      };
-      const clearDetail = () => {
-        if (crosshair) crosshair.setAttribute('visibility', 'hidden');
-        if (readout) {
-          readout.textContent = '';
-          const hint = document.createElement('span');
-          hint.className = 'viz-readout-hint';
-          hint.textContent = defaultHint;
-          readout.appendChild(hint);
-        }
-      };
-      dots.forEach((dot) => {
-        dot.addEventListener('mouseenter', () => showDetail(dot));
-        dot.addEventListener('focus', () => showDetail(dot));
-        dot.addEventListener('click', () => showDetail(dot));
-      });
-      if (svg) {
-        svg.addEventListener('mouseleave', clearDetail);
-        svg.addEventListener('focusout', (ev) => {
-          if (!svg.contains(ev.relatedTarget)) clearDetail();
-        });
-      }
-    });
-
+    {{if eq .ActiveTab "patterns"}}
     // 2. 24-hour rhythm interactive histogram
     const number = new Intl.NumberFormat('en-US');
     const kicker = document.getElementById('rhythm-readout-kicker');
@@ -1426,100 +1728,135 @@
         });
       });
     }
+    {{end}}
 
-    // 3. Subscription Value Multiplier: Account | Harness toggle, selective hide/show chips,
-    // and inline $/mo plan estimator persisted in localStorage.
-    const multPanel = document.querySelector('[data-mult-panel]');
-    if (multPanel) {
-      const MODE_KEY = 'tokemon-mult-mode-v1';
-      const HIDDEN_KEY = 'tokemon-mult-hidden-v1';
+    {{if eq .ActiveTab "value"}}
+    // 3. Value tab: Unified Plan Cards filter chips + inline $/mo sync for untracked quick-save
+    const subUtilPanel = document.querySelector('[data-sub-util-panel]');
+    if (subUtilPanel) {
+      const UTIL_HIDDEN_KEY = 'tokemon-sub-util-hidden-v1';
       const PLANS_KEY = 'tokemon-sub-plans-v1';
-
-      const modeBtns = Array.from(multPanel.querySelectorAll('[data-mult-mode]'));
-      const views = Array.from(multPanel.querySelectorAll('[data-mult-view]'));
+      const savedUtilHidden = readJSON(UTIL_HIDDEN_KEY, {});
       const savedPlans = readJSON(PLANS_KEY, {});
-      const savedHidden = readJSON(HIDDEN_KEY, {});
+      const chips = Array.from(subUtilPanel.querySelectorAll('[data-util-item-toggle]'));
+      const resetBtn = subUtilPanel.querySelector('[data-util-reset]');
 
-      const setMode = (mode) => {
-        const target = mode === 'harness' ? 'harness' : 'account';
-        modeBtns.forEach((btn) => {
-          const on = btn.dataset.multMode === target;
-          btn.classList.toggle('active', on);
-          btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      const syncUtilFilters = () => {
+        let customized = false;
+        chips.forEach((chip) => {
+          const itemKey = chip.dataset.utilItemToggle || '';
+          const excluded = Boolean(savedUtilHidden[itemKey]);
+          if (excluded) customized = true;
+          chip.setAttribute('aria-pressed', excluded ? 'false' : 'true');
+          const card = subUtilPanel.querySelector('[data-util-card="' + CSS.escape(itemKey) + '"]');
+          if (card) card.hidden = excluded;
         });
-        views.forEach((v) => {
-          v.hidden = v.dataset.multView !== target;
-        });
+        if (resetBtn) resetBtn.hidden = !customized;
       };
 
-      const savedMode = readJSON(MODE_KEY, 'account');
-      setMode(savedMode);
-      modeBtns.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const next = btn.dataset.multMode || 'account';
-          writeJSON(MODE_KEY, next);
-          setMode(next);
-          recomputeAllEstimators();
+      chips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const itemKey = chip.dataset.utilItemToggle || '';
+          savedUtilHidden[itemKey] = !savedUtilHidden[itemKey];
+          writeJSON(UTIL_HIDDEN_KEY, savedUtilHidden);
+          syncUtilFilters();
         });
       });
 
-      const recomputeEstimator = (listEl) => {
-        const rows = Array.from(listEl.querySelectorAll('.sub-row'));
-        if (rows.length === 0) return;
-        const computed = rows.map((row) => {
-          const runRate = Number(row.dataset.runrate || 0);
-          const input = row.querySelector('.plan-input');
-          const plan = Math.max(1, Number(input ? input.value : row.dataset.defaultPlan) || 20);
-          return { row, mult: runRate / plan, visible: !row.hidden };
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          chips.forEach((chip) => {
+            delete savedUtilHidden[chip.dataset.utilItemToggle || ''];
+          });
+          writeJSON(UTIL_HIDDEN_KEY, savedUtilHidden);
+          syncUtilFilters();
         });
-        const visibleMults = computed.filter((item) => item.visible).map((item) => item.mult);
-        const maxMult = Math.max(5, ...(visibleMults.length > 0 ? visibleMults : computed.map((i) => i.mult)));
-        computed.forEach(({ row, mult }) => {
-          const fill = row.querySelector('.sub-fill');
-          const label = row.querySelector('.sub-mult');
-          if (label) label.textContent = mult.toFixed(1) + '×';
-          if (fill) {
-            fill.style.width = Math.max(2, Math.min(100, (mult / maxMult) * 100)).toFixed(1) + '%';
-            fill.classList.toggle('high', mult >= 5);
+      }
+      syncUtilFilters();
+
+      subUtilPanel.querySelectorAll('.util-card').forEach((card) => {
+        const key = card.dataset.provider || '';
+        const input = card.querySelector('.plan-input');
+        const saveUSD = card.querySelector('[data-quick-save-usd]');
+        const preview = card.querySelector('[data-plan-preview-mult]');
+        const runRate = Number(card.dataset.runrate || 0);
+        if (!input) return;
+        if (key && savedPlans[key] && Number(savedPlans[key]) > 0) {
+          input.value = String(savedPlans[key]);
+        }
+        const syncCardUSD = () => {
+          const val = Math.max(1, Number(input.value) || Number(card.dataset.defaultPlan || 20));
+          if (saveUSD && Number(input.value) > 0) {
+            saveUSD.value = String(input.value);
           }
+          if (preview && runRate > 0) {
+            preview.textContent = (runRate / val).toFixed(1) + '×';
+          }
+        };
+        syncCardUSD();
+        input.addEventListener('input', () => {
+          const val = Number(input.value);
+          if (key && val > 0) {
+            savedPlans[key] = val;
+            writeJSON(PLANS_KEY, savedPlans);
+          }
+          syncCardUSD();
         });
-      };
+      });
+    }
 
-      const estimators = Array.from(multPanel.querySelectorAll('[data-mult-estimator]'));
-      const recomputeAllEstimators = () => estimators.forEach(recomputeEstimator);
+    // 4. Value tab: Harness ROI Breakdown estimator & filter chips
+    const multPanel = document.querySelector('[data-mult-panel]');
+    if (multPanel) {
+      const HIDDEN_KEY = 'tokemon-mult-hidden-v1';
+      const PLANS_KEY = 'tokemon-sub-plans-v1';
+      const savedPlans = readJSON(PLANS_KEY, {});
+      const savedHidden = readJSON(HIDDEN_KEY, {});
+      const viewEl = multPanel.querySelector('[data-mult-view="harness"]');
+      const listEl = multPanel.querySelector('[data-mult-estimator="harness"]');
+      if (viewEl && listEl) {
+        const recompute = () => {
+          const rows = Array.from(listEl.querySelectorAll('.sub-row'));
+          if (rows.length === 0) return;
+          const computed = rows.map((row) => {
+            const runRate = Number(row.dataset.runrate || 0);
+            const input = row.querySelector('.plan-input');
+            const plan = Math.max(1, Number(input ? input.value : row.dataset.defaultPlan) || 20);
+            return { row, mult: runRate / plan, visible: !row.hidden };
+          });
+          const visibleMults = computed.filter((item) => item.visible).map((item) => item.mult);
+          const maxMult = Math.max(5, ...(visibleMults.length > 0 ? visibleMults : computed.map((i) => i.mult)));
+          computed.forEach(({ row, mult }) => {
+            const fill = row.querySelector('.sub-fill');
+            const label = row.querySelector('.sub-mult');
+            if (label) label.textContent = mult.toFixed(1) + '×';
+            if (fill) {
+              fill.style.width = Math.max(2, Math.min(100, (mult / maxMult) * 100)).toFixed(1) + '%';
+              fill.classList.toggle('high', mult >= 5);
+            }
+          });
+        };
 
-      estimators.forEach((listEl) => {
         listEl.querySelectorAll('.sub-row').forEach((row) => {
           const key = row.dataset.provider || '';
           const input = row.querySelector('.plan-input');
-          const saveUSD = row.querySelector('[data-quick-save-usd]');
           if (!input) return;
           if (savedPlans[key] && Number(savedPlans[key]) > 0) {
             input.value = String(savedPlans[key]);
           }
-          const syncQuickSave = () => {
-            if (saveUSD && Number(input.value) > 0) {
-              saveUSD.value = String(input.value);
-            }
-          };
-          syncQuickSave();
           input.addEventListener('input', () => {
             const val = Number(input.value);
             if (val > 0) {
               savedPlans[key] = val;
               writeJSON(PLANS_KEY, savedPlans);
             }
-            syncQuickSave();
-            recomputeEstimator(listEl);
+            recompute();
           });
         });
-      });
 
-      views.forEach((viewEl) => {
-        const viewName = viewEl.dataset.multView || '';
         const chips = Array.from(viewEl.querySelectorAll('[data-mult-item-toggle]'));
-        const resetBtn = viewEl.querySelector('[data-mult-reset="' + viewName + '"]');
-        const syncViewFilters = () => {
+        const resetBtn = viewEl.querySelector('[data-mult-reset="harness"]');
+        const syncFilters = () => {
           let customized = false;
           chips.forEach((chip) => {
             const itemKey = chip.dataset.multItemToggle || '';
@@ -1531,7 +1868,7 @@
             if (row) row.hidden = excluded;
           });
           if (resetBtn) resetBtn.hidden = !customized;
-          recomputeAllEstimators();
+          recompute();
         };
         chips.forEach((chip) => {
           chip.addEventListener('click', () => {
@@ -1540,22 +1877,20 @@
             const wasExcluded = typeof savedHidden[itemKey] === 'boolean' ? savedHidden[itemKey] : defaultExcluded;
             savedHidden[itemKey] = !wasExcluded;
             writeJSON(HIDDEN_KEY, savedHidden);
-            syncViewFilters();
+            syncFilters();
           });
         });
         if (resetBtn) {
           resetBtn.addEventListener('click', () => {
-            chips.forEach((chip) => {
-              delete savedHidden[chip.dataset.multItemToggle || ''];
-            });
+            chips.forEach((chip) => { delete savedHidden[chip.dataset.multItemToggle || '']; });
             writeJSON(HIDDEN_KEY, savedHidden);
-            syncViewFilters();
+            syncFilters();
           });
         }
-        syncViewFilters();
-      });
-      recomputeAllEstimators();
+        syncFilters();
+      }
     }
+    {{end}}
 
     const genForm = document.querySelector('[data-generate-report-form]');
     if (genForm) {

@@ -1402,3 +1402,97 @@ func encodeZstdBytes(t *testing.T, content string) []byte {
 	}
 	return []byte(buf.String())
 }
+
+func TestParseStructuralUserTurnsAndToolCalls(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, ".codex", "sessions", "2026", "12", "01")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Minimal fixture with only token_count leaves Metadata == nil.
+	minimalPath := filepath.Join(root, "minimal.jsonl")
+	minimalLog := strings.Join([]string{
+		`{"timestamp":"2026-12-01T10:00:00Z","type":"session_meta","payload":{"id":"session-minimal","model_provider":"openai"}}`,
+		`{"timestamp":"2026-12-01T10:00:01Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":100,"output_tokens":20,"total_tokens":120}}}}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(minimalPath, []byte(minimalLog), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Rich rollout with task_started + user_message (no double count), function_call, custom_tool_call, and non-tool response_item.
+	richPath := filepath.Join(root, "rich.jsonl")
+	poll1 := strings.Join([]string{
+		`{"timestamp":"2026-12-01T11:00:00Z","type":"session_meta","payload":{"id":"session-rich","model_provider":"openai"}}`,
+		`{"timestamp":"2026-12-01T11:00:01Z","type":"event_msg","payload":{"type":"task_started"}}`,
+		`{"timestamp":"2026-12-01T11:00:01Z","type":"event_msg","payload":{"type":"user_message","message":"secret prompt text"}}`,
+		`{"timestamp":"2026-12-01T11:00:02Z","type":"response_item","payload":{"type":"reasoning","summary":"secret reasoning"}}`,
+		`{"timestamp":"2026-12-01T11:00:03Z","type":"response_item","payload":{"type":"function_call","name":"secret_tool","arguments":"{\"cmd\":\"rm\"}"}}`,
+		`{"timestamp":"2026-12-01T11:00:04Z","type":"response_item","payload":{"type":"custom_tool_call","name":"secret_custom","input":"secret arg"}}`,
+		`{"timestamp":"2026-12-01T11:00:05Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":200,"output_tokens":40,"total_tokens":240}}}}`,
+		// Start a second turn and tool call before poll 1 ends, prior to the next token_count.
+		`{"timestamp":"2026-12-01T11:00:06Z","type":"event_msg","payload":{"type":"task_started"}}`,
+		`{"timestamp":"2026-12-01T11:00:07Z","type":"response_item","payload":{"type":"function_call","name":"secret_tool_2","arguments":"{}"}}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(richPath, []byte(poll1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	adapter := New(home)
+	minRes, err := adapter.Parse(context.Background(), adapters.Source{Path: minimalPath}, adapters.ParseRequest{MachineID: "machine"})
+	if err != nil || len(minRes.Events) != 1 {
+		t.Fatalf("minimal parse = %+v, err %v", minRes, err)
+	}
+	if minRes.Events[0].Metadata != nil {
+		t.Fatalf("minimal event metadata = %+v, want nil", minRes.Events[0].Metadata)
+	}
+
+	first, err := adapter.Parse(context.Background(), adapters.Source{Path: richPath}, adapters.ParseRequest{MachineID: "machine"})
+	if err != nil || len(first.Events) != 1 {
+		t.Fatalf("rich first parse = %+v, err %v", first, err)
+	}
+	ev1 := first.Events[0]
+	if ev1.Metadata == nil || ev1.Metadata["tokemon_user_turns"] != 1 || ev1.Metadata["tokemon_tool_calls"] != 2 {
+		t.Fatalf("ev1 metadata = %+v, want tokemon_user_turns=1 tokemon_tool_calls=2", ev1.Metadata)
+	}
+	if err := ev1.Validate(); err != nil {
+		t.Fatalf("ev1 Validate: %v", err)
+	}
+	if err := usage.ValidateOutbound(ev1); err != nil {
+		t.Fatalf("ev1 ValidateOutbound: %v", err)
+	}
+	encoded, err := json.Marshal(ev1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"secret prompt", "secret reasoning", "secret_tool", "secret_custom", "secret arg"} {
+		if strings.Contains(string(encoded), forbidden) {
+			t.Fatalf("ev1 leaked %q: %s", forbidden, encoded)
+		}
+	}
+
+	// Poll 2 appends user_message (must NOT double-count because sawTaskStarted persisted),
+	// one more custom_tool_call, and the second token_count.
+	poll2 := poll1 + strings.Join([]string{
+		`{"timestamp":"2026-12-01T11:00:08Z","type":"event_msg","payload":{"type":"user_message","message":"second turn secret"}}`,
+		`{"timestamp":"2026-12-01T11:00:09Z","type":"response_item","payload":{"type":"custom_tool_call","name":"secret_custom_2"}}`,
+		`{"timestamp":"2026-12-01T11:00:10Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":350,"output_tokens":70,"total_tokens":420}}}}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(richPath, []byte(poll2), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	second, err := adapter.Parse(context.Background(), adapters.Source{Path: richPath}, adapters.ParseRequest{MachineID: "machine", Cursor: first.Cursor})
+	if err != nil || len(second.Events) != 1 {
+		t.Fatalf("rich second parse = %+v, err %v", second, err)
+	}
+	ev2 := second.Events[0]
+	if ev2.Metadata == nil || ev2.Metadata["tokemon_user_turns"] != 1 || ev2.Metadata["tokemon_tool_calls"] != 2 {
+		t.Fatalf("ev2 metadata = %+v, want tokemon_user_turns=1 tokemon_tool_calls=2", ev2.Metadata)
+	}
+	if err := ev2.Validate(); err != nil {
+		t.Fatalf("ev2 Validate: %v", err)
+	}
+	if err := usage.ValidateOutbound(ev2); err != nil {
+		t.Fatalf("ev2 ValidateOutbound: %v", err)
+	}
+}

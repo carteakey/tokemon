@@ -4,7 +4,7 @@
   {{template "head" .}}
   <style>
     .hero { display: grid; grid-template-columns: minmax(280px, .82fr) minmax(0, 1.45fr); gap: 8px; padding: 8px 0; }
-    .hero > .panel, .content-grid > .panel { min-width: 0; }
+    .hero > .panel { min-width: 0; }
     .creature-panel { position: relative; min-height: 320px; overflow: hidden; padding: 11px 14px; background: radial-gradient(circle at 50% 40%, rgba(155, 187, 160, .11), transparent 48%), var(--surface); }
     .creature-art-wrap { display: grid; min-height: 236px; place-items: center; padding: 2px 14px 0; }
     .creature-art { width: auto; max-width: min(100%, 278px); height: auto; max-height: 252px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 20px 24px rgba(0, 0, 0, .22)); transition: transform .35s ease, filter .35s ease; }
@@ -56,31 +56,171 @@
     .progress-value strong:last-child { color: var(--accent); }
     .progress { height: 18px; margin: 6px 0 0; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 4px; background: #11130f; }
     .progress span { display: block; width: {{percent .Evolution.Progress}}%; height: 100%; border-radius: 2px; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); box-shadow: 0 0 18px rgba(155, 187, 160, .2); }
-    .stat-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 0 0 8px; }
-    .stat { display: grid; min-width: 0; min-height: 62px; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 9px; padding: 9px 11px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .02); transition: border-color 150ms ease-out, background-color 150ms ease-out; }
+
+    /* Unified top stat row: Today, This week, Lifetime summary */
+    .stat-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 0 0 8px; }
+    .stat { display: grid; min-width: 0; min-height: 64px; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 9px; padding: 9px 11px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .02); transition: border-color 150ms ease-out, background-color 150ms ease-out; }
+    .stat.stat-period { grid-template-columns: minmax(0, 1fr); align-content: center; }
     .stat:hover { border-color: rgba(155, 187, 160, .42); background: var(--surface-raised); }
-    .stat-icon { display: block; width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; }
+    .stat-icon { display: block; width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; }
     .stat-copy { min-width: 0; }
+    .stat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 6px; }
     .stat-label { color: var(--accent); font: 700 10px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    .stat-value { margin-top: 5px; overflow: hidden; color: var(--text); font: 700 19px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .stat-value { margin-top: 5px; overflow: hidden; color: var(--text); font: 700 18px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
     .stat-value.muted { color: var(--muted); font-size: 13px; font-weight: 500; }
     .stat-detail { display: block; margin-top: 2px; overflow: hidden; color: var(--faint); font: 9px/1.2 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Limits panel (Quotas + 5h/weekly allowance) */
+    .quota-pace-panel { margin-bottom: 8px; padding: 10px 13px; }
+    .section-head-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .quota-pace-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 10px; }
+    .quota-pace-item { min-width: 0; padding: 10px 12px; border: 1px dashed var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
+    .quota-pace-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 10px; }
+    .quota-pace-head strong { min-width: 0; color: var(--text); font: 700 12px/1.25 var(--font-data); overflow-wrap: break-word; }
+    .quota-pace-figures { color: var(--muted); font: 10px/1.25 var(--font-data); }
+    .quota-track { margin-top: 7px; height: 8px; overflow: hidden; background: var(--line); border-radius: 999px; }
+    .quota-fill { height: 100%; background: var(--accent-dim); transition: width 300ms cubic-bezier(.2, .75, .25, 1); }
+    .quota-fill.over { background: #d88b7e; }
+    .quota-pace-detail { margin-top: 6px; color: var(--faint); font: 10px/1.35 var(--font-data); overflow-wrap: anywhere; }
+    .rl-subblock { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .rl-subblock:first-child { margin-top: 8px; padding-top: 0; border-top: 0; }
+    .mult-mode-toggle { display: inline-flex; padding: 2px; border: 1px solid var(--line-bright); border-radius: 4px; background: #11130f; gap: 2px; }
+    .mult-mode-btn { padding: 4px 8px; border: 0; border-radius: 3px; background: transparent; color: var(--muted); font: 700 9px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; cursor: pointer; }
+    .mult-mode-btn:hover { color: var(--text); }
+    .mult-mode-btn.active { background: rgba(155, 187, 160, .18); color: var(--accent); }
+    .rl-provider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .rl-provider-card { display: grid; gap: 8px; padding: 9px 11px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
+    .rl-provider-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+    .rl-provider-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .rl-provider-name { color: var(--text); font: 700 12px/1.1 var(--font-data); }
+    .harness-chip { padding: 2px 6px; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; color: var(--muted); font: 600 9px/1.1 var(--font-data); }
+    .harness-chip.tier-chip { border-color: rgba(155, 187, 160, .45); color: var(--accent); }
+    .rl-hit-meta { color: var(--muted); font: 10px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+    .rl-hit-meta strong { color: var(--warm); }
+    .rl-metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .rl-metric { min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: #11130f; }
+    .rl-metric-label { color: var(--faint); font: 700 8px/1.1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .rl-metric-val { margin-top: 4px; color: var(--text); font: 700 14px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+    .rl-metric-val.accent { color: var(--accent); }
+    .rl-metric-val.warm { color: var(--warm); }
+    .rl-metric-sub { margin-top: 2px; color: var(--muted); font: 9px/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
+    .rl-basis { color: var(--faint); font: 10px/1.25 var(--font-data); }
+    .rl-swatch-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; flex: none; }
+    .rl-swatch-dot.solid { background: var(--text); }
+    .rl-swatch-dot.hollow { background: #11130f; border: 1.8px solid var(--text); }
+    .rl-swatch-dash { display: inline-block; width: 12px; height: 0; border-top: 1.5px dashed var(--muted); flex: none; }
+    .rl-swatch-band { display: inline-block; width: 12px; height: 8px; border: 1px dashed rgba(155, 187, 160, .45); background: rgba(155, 187, 160, .12); border-radius: 2px; flex: none; }
+    .rl-subchart-block { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+    .rl-subchart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 4px; }
+    .rl-subchart-title { color: var(--text); font: 700 11px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
+    .rl-subchart-meta { color: var(--faint); font: 10px/1.2 var(--font-data); }
+    .rl-hit-dot { cursor: pointer; }
+    .rl-hit-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .viz-chart { margin-top: 6px; }
+    .viz-legend-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 5px; }
+    .viz-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; color: var(--muted); font: 10px/1.1 var(--font-data); }
+    .viz-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .viz-swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
+    .viz-svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
+    .viz-hover-col { cursor: crosshair; }
+    .viz-readout { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 26px; margin-top: 5px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-raised); font: 10px/1.25 var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; }
+    .viz-readout-bucket { color: var(--text); font-weight: 700; }
+    .viz-readout-hint { color: var(--faint); }
+    .viz-legend-sep { color: var(--line-bright); }
+    .viz-legend-note { color: var(--faint); font-style: italic; }
+
+    /* Analytics filter toolbar + window summary */
+    .filter-panel { margin-bottom: 8px; padding: 9px 12px; }
+    .filter-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .filter-toolbar-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+    .filter-details { flex: 1 1 auto; min-width: 0; }
+    .filter-summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 10px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; list-style: none; }
+    .filter-summary::-webkit-details-marker { display: none; }
+    .filter-summary:hover, .filter-summary:focus-visible { border-color: var(--accent); color: var(--accent); }
+    .filter-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .filter-count { color: var(--warm); }
+    .filter-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 8px; }
+    .filter-details[open] .filter-form { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+    label { display: grid; gap: 5px; color: var(--faint); font: 700 10px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
+    select, input[type="date"] { width: 100%; min-width: 0; min-height: 32px; padding: 6px 9px; border: 1px solid var(--control-border); border-radius: 4px; background: #11130f; color: var(--text); font: 12px var(--font-data); }
+    select:focus-visible, input[type="date"]:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
+    .filter-actions { display: flex; align-items: end; gap: 8px; }
+    .filter-actions .action { min-height: 32px; padding: 7px 10px; border-color: var(--control-border); color: var(--muted); }
+    .filter-actions .apply { border-color: var(--accent); color: var(--accent); }
+    .export-menu { position: relative; }
+    .export-summary { list-style: none; gap: 6px; min-height: 32px; padding: 6px 10px; }
+    .export-summary::-webkit-details-marker { display: none; }
+    .export-menu-list { display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; gap: 6px; min-width: 220px; padding: 6px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
+    .export-menu[open] .export-menu-list { display: grid; }
+    .export-item { width: 100%; justify-content: flex-start; }
+
+    .period-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-raised); }
+    .period-kpi { min-width: 0; }
+    .period-kpi-val { margin-top: 4px; overflow: hidden; color: var(--text); font: 700 16px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .period-kpi-val.muted { color: var(--muted); font-size: 14px; }
+    .stat-meta { margin-top: 3px; overflow: hidden; color: var(--faint); font: 10px/1.15 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .comparison { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+    .comparison strong { color: var(--text); font-weight: 700; }
+    .comparison.up strong { color: var(--accent); }
+    .comparison.down strong { color: var(--warm); }
+    .note { margin-bottom: 8px; padding: 8px 11px; border: 1px solid rgba(210, 164, 119, .45); border-radius: 6px; color: var(--warm); font: 11px/1.3 var(--font-data); }
+    .insights-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; margin-bottom: 8px; }
+    .insight { min-width: 0; padding: 9px 12px; border: 1px dashed var(--line-bright); border-radius: 7px; background: transparent; }
+    .insight-value { margin-top: 6px; display: flex; align-items: center; gap: 8px; overflow: hidden; color: var(--text); font: 700 17px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .insight-detail { margin-top: 4px; color: var(--muted); font: 11px/1.35 var(--font-data); }
+    .insight-action { margin-top: 5px; font: 700 10px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
+    .insight-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+    .insight-link:hover, .insight-link:focus-visible { color: var(--text); }
+
+    /* Token trend chart */
+    .trend-panel { min-width: 0; margin-bottom: 8px; padding: 10px 12px; overflow: hidden; }
+    .trend-panel .section-head { padding: 0 0 7px; }
+    .section-meta { color: var(--faint); font: 10px/1.2 var(--font-data); text-align: right; }
+    .trend-legend { display: flex; flex-wrap: wrap; gap: 10px; margin: 9px 0 0; color: var(--muted); font: 10px/1 var(--font-data); }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-swatch { width: 9px; height: 9px; border-radius: 2px; background: var(--accent-dim); }
+    .legend-swatch.cached { background: var(--accent); }
+    .legend-swatch.output { background: var(--warm); }
+    .legend-swatch.unknown { border: 1px solid var(--warm); background: transparent; }
+    .trend-readout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; margin: 9px 0 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); }
+    .readout-kicker { color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .09em; text-transform: uppercase; }
+    .readout-value { overflow: hidden; color: var(--text); font: 700 15px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .readout-mix { overflow: hidden; color: var(--muted); font: 10px/1.2 var(--font-data); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+    .trend-visual { position: relative; border-bottom: 1px solid var(--line); }
+    .trend-y-axis { position: absolute; z-index: 2; top: 18px; bottom: 31px; left: 0; width: 44px; pointer-events: none; }
+    .trend-axis-unit { position: absolute; top: -13px; right: 0; color: var(--faint); font: 700 8px/1 var(--font-data); letter-spacing: .08em; }
+    .trend-y-tick { position: absolute; right: 0; color: var(--faint); font: 9px/1 var(--font-data); transform: translateY(50%); white-space: nowrap; }
+    .trend-plot { position: relative; min-width: 0; margin-left: 52px; }
+    .trend-grid { position: absolute; z-index: 0; inset: 18px 8px 31px 0; pointer-events: none; }
+    .trend-grid i { position: absolute; right: 0; left: 0; border-top: 1px solid rgba(72, 80, 68, .44); }
+    .trend-chart { position: relative; z-index: 1; display: flex; min-height: 252px; align-items: end; gap: 4px; margin-top: 8px; padding: 12px 8px 16px 0; overflow-x: auto; }
+    .trend-column { position: relative; display: flex; min-width: 12px; flex: 1 0 12px; flex-direction: column; justify-content: end; min-height: 220px; padding: 0 0 18px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+    .trend-column:hover .trend-bar { border-color: var(--accent); }
+    .trend-column:focus-visible { border-radius: 3px; outline: 2px solid var(--accent); outline-offset: 2px; }
+    .trend-column.selected .trend-bar { border-color: var(--text); box-shadow: 0 0 0 1px rgba(240, 237, 229, .16); }
+    .trend-column.unknown::after { position: absolute; right: 0; bottom: 19px; left: 0; height: 3px; border: 1px solid var(--warm); background: transparent; content: ""; }
+    .trend-track { position: relative; display: flex; height: 190px; align-items: end; }
+    .trend-bar { display: flex; width: 100%; min-height: 2px; flex-direction: column-reverse; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 2px 2px 0 0; background: #20251e; transform-origin: bottom; animation: chart-rise 460ms cubic-bezier(.2, .75, .25, 1) both; animation-delay: calc(var(--index) * 6ms); }
+    .trend-column.unknown .trend-bar { border-color: var(--warm); }
+    .trend-part { display: block; min-height: 0; }
+    .trend-part.input { background: var(--accent-dim); }
+    .trend-part.cached { background: var(--accent); }
+    .trend-part.output { background: var(--warm); }
+    .trend-label { position: absolute; bottom: 1px; left: 50%; width: max-content; color: var(--muted); font: 10px/1 var(--font-data); opacity: 0; transform: translateX(-50%); white-space: nowrap; }
+    .trend-column.tick .trend-label { opacity: 1; }
+    .trend-column.tick-start .trend-label { left: 0; transform: none; }
+    .trend-column.tick-end .trend-label { right: 0; left: auto; transform: none; }
+    .trend-annotation { position: absolute; z-index: 3; top: 0; left: 50%; display: grid; min-width: 58px; gap: 2px; padding: 3px 5px; border: 1px solid var(--warm); border-radius: 3px; background: var(--surface); color: var(--warm); font: 700 8px/1 var(--font-data); letter-spacing: .06em; text-align: center; transform: translateX(-50%); white-space: nowrap; }
+    .trend-annotation strong { color: var(--text); font-size: 9px; letter-spacing: 0; }
+    .empty-chart { display: grid; min-height: 180px; place-items: center; color: var(--faint); font: 12px var(--font-data); }
+
+    /* 53-week Token activity heatmap */
     .activity-panel { margin-bottom: 8px; padding: 10px 13px; border-radius: 7px; }
     .activity-panel .section-head { flex-wrap: wrap; align-items: center; gap: 8px 14px; }
     .activity-header-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-left: auto; }
     .activity-streaks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font: 10px/1.2 var(--font-data); }
     .activity-streaks strong { color: var(--text); font-weight: 700; }
     .activity-streaks strong.unknown-value { color: var(--warm); }
-    .quota-pace-panel { margin-top: 8px; margin-bottom: 8px; padding: 10px 13px; }
-    .quota-pace-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 10px; }
-    .quota-pace-item { min-width: 0; padding: 10px 12px; border: 1px dashed var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
-    .quota-pace-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-    .quota-pace-head strong { color: var(--text); font: 700 12px/1.2 var(--font-data); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .quota-pace-figures { color: var(--muted); font: 10px/1.2 var(--font-data); white-space: nowrap; }
-    .quota-track { margin-top: 7px; height: 8px; overflow: hidden; background: var(--line); border-radius: 999px; }
-    .quota-fill { height: 100%; background: var(--accent-dim); transition: width 300ms cubic-bezier(.2, .75, .25, 1); }
-    .quota-fill.over { background: #d88b7e; }
-    .quota-pace-detail { margin-top: 6px; color: var(--faint); font: 10px/1.35 var(--font-data); overflow-wrap: anywhere; }
     .activity-shell { display: flex; gap: 8px; margin-top: 7px; min-width: 0; }
     .activity-weekday-labels { display: grid; flex: 0 0 26px; grid-template-rows: 12px repeat(7, 12px); gap: 2px; color: var(--faint); font: 8px/12px var(--font-data); text-align: right; }
     .activity-weekday-labels span { height: 12px; }
@@ -110,39 +250,29 @@
     .activity-tooltip-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0 4px; border-bottom: 1px dotted var(--line); font: 12px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace; }
     .activity-tooltip-row span:first-child { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
     .activity-tooltip-row span:last-child { flex: 0 0 auto; color: var(--accent); white-space: nowrap; }
-    .content-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-    .context-grid, .health-panel, .sessions-panel { margin-top: 8px; }
-    .context-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .context-card { padding: 9px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .02); transition: border-color 150ms ease-out; }
-    .context-card:hover { border-color: rgba(155, 187, 160, .38); }
-    .context-card h2 { margin: 0; color: var(--accent); font: 700 11px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    .context-value { margin-top: 6px; color: var(--text); font: 700 21px/1 var(--font-data); }
-    .context-detail { margin-top: 4px; color: var(--muted); font: 10px/1.3 var(--font-data); }
-    .health-panel, .sessions-panel { padding: 12px 16px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }
-    .health-table, .sessions-table { min-width: 700px; overflow-wrap: anywhere; }
-    .health-scroll, .sessions-scroll { overflow-x: auto; }
-    .table-muted { display: block; margin-top: 2px; color: var(--faint); font-size: 10px; font-weight: 400; }
-    .data-panel { min-height: 0; padding: 8px 11px; }
-    .section-head { gap: 14px; }
-    .section-title { font-size: 11px; letter-spacing: .08em; }
-    table { table-layout: fixed; margin-top: 2px; }
-    th, td { padding: 5px 0; }
-    th { color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    td { color: var(--muted); font: 12px/1.25 var(--font-data); }
-    th:first-child, td:first-child { width: 60%; }
-    th:nth-child(2), td:nth-child(2) { width: 18%; }
-    th:last-child, td:last-child { width: 22%; }
-    td:first-child { min-width: 0; color: var(--text); font-weight: 600; }
-    .row-name { display: flex; min-width: 0; align-items: center; gap: 7px; overflow: hidden; }
-    .row-name > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .data-panel tbody tr:has(.row-link):hover { background: rgba(155, 187, 160, .035); }
-    .row-link { display: block; min-width: 0; border-radius: 3px; color: inherit; }
-    .row-link:hover { color: var(--accent); }
-    .row-link:hover .row-name > span:last-child { text-decoration: underline; text-underline-offset: 2px; }
-    .row-link:focus-visible { color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
-    .session-link { border-radius: 3px; color: var(--text); }
-    .session-link:hover, .session-link:focus-visible { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
-    .row-icon { display: block; flex: 0 0 17px; width: 17px; height: 17px; object-fit: contain; image-rendering: pixelated; }
+    /* Tabbed Breakdown card + Usage Share */
+    .breakdown-panel { min-width: 0; overflow: hidden; padding: 10px 12px; }
+    .breakdown-panel .section-head { padding: 0 0 7px; }
+    .dimension-nav { display: flex; gap: 6px; padding: 9px 0 4px; overflow-x: auto; }
+    .dimension-link { padding: 6px 9px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font: 10px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
+    .dimension-link:hover { border-color: var(--line-bright); color: var(--text); }
+    .dimension-link.active { border-color: var(--accent); color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    .breakdown-scroll { max-height: 360px; overflow-y: auto; scrollbar-color: var(--line-bright) transparent; }
+    .breakdown-panel table { min-width: 640px; table-layout: auto; margin-top: 2px; }
+    .breakdown-panel th, .breakdown-panel td { padding: 6px 0; }
+    .breakdown-panel th { color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
+    .breakdown-scroll th { position: sticky; z-index: 2; top: 0; background: var(--surface); }
+    .breakdown-panel td { color: var(--muted); font: 12px/1.25 var(--font-data); }
+    .breakdown-panel th:first-child, .breakdown-panel td:first-child { width: auto; min-width: 150px; max-width: 240px; color: var(--text); font-weight: 600; }
+    .breakdown-panel th:not(:first-child), .breakdown-panel td:not(:first-child) { padding-left: 9px; text-align: right; white-space: nowrap; }
+    .breakdown-panel tbody tr:hover { background: rgba(155, 187, 160, .035); }
+    .breakdown-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .breakdown-link { display: block; min-width: 0; max-width: 100%; border-radius: 3px; color: inherit; }
+    .breakdown-link:hover { color: var(--accent); }
+    .breakdown-link:hover .breakdown-name { text-decoration: underline; text-underline-offset: 2px; }
+    .breakdown-link:focus-visible { color: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px; }
+    .breakdown-meter { display: block; height: 2px; margin-top: 5px; overflow: hidden; background: var(--line); }
+    .breakdown-meter span { display: block; width: var(--share); height: 100%; background: var(--accent-dim); animation: meter-grow 680ms cubic-bezier(.2, .75, .25, 1) both; }
     .pixel-glyph { display: grid; flex: 0 0 17px; width: 17px; height: 17px; grid-template: repeat(5, 2px) / repeat(5, 2px); place-content: center; gap: 1px; border: 1px solid var(--glyph-edge); border-radius: 3px; background: #11130f; image-rendering: pixelated; }
     .pixel-glyph i { display: block; width: 2px; height: 2px; background: transparent; }
     .pixel-glyph i.dim { background: var(--glyph-dim); }
@@ -153,104 +283,171 @@
     .pixel-glyph.palette-3 { --glyph: #d2a477; --glyph-dim: #493724; --glyph-edge: #795c3c; }
     .project-glyph, .machine-glyph { border-color: transparent; border-radius: 0; background: transparent; }
     .project-glyph i.dim, .machine-glyph i.dim { background: var(--glyph-edge); }
-    th:not(:first-child), td:not(:first-child) { padding-left: 6px; text-align: right; white-space: nowrap; }
-    td:nth-child(2), td:last-child { overflow: hidden; text-overflow: ellipsis; }
-    td:last-child { color: var(--warm); font-weight: 700; }
-    .empty-row td { padding: 26px 0 8px; color: var(--faint); font-size: 13px; font-weight: 400; }
+
+    .share-panel { position: relative; min-width: 0; margin-top: 10px; overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }
+    .share-panel .section-head { padding: 9px 12px 7px; }
+    .share-legend { display: flex; flex-wrap: wrap; gap: 7px 14px; margin: 8px 12px 0; color: var(--muted); font: 10px/1 var(--font-data); }
+    .share-legend .legend-item strong { color: var(--text); font-weight: 600; }
+    .share-swatch { width: 9px; height: 9px; border: 1px solid rgba(240, 237, 229, .2); border-radius: 2px; background: var(--series-color); }
+    .series-0 { --series-color: #77a57e; }
+    .series-1 { --series-color: #8fba94; }
+    .series-2 { --series-color: #bfd1ab; }
+    .series-3 { --series-color: #b19570; }
+    .series-4 { --series-color: #d1a975; }
+    .series-5 { --series-color: #5d6a63; }
+    .share-legend .legend-item.other { color: var(--faint); }
+    .share-legend .legend-item.other strong { color: var(--muted); }
+    .share-legend .legend-item.other .share-swatch { opacity: .62; }
+    .share-visual { position: relative; min-height: 226px; border-bottom: 1px solid var(--line); }
+    .share-y-axis { position: absolute; z-index: 3; top: 14px; bottom: 30px; left: 8px; width: 42px; pointer-events: none; }
+    .share-y-axis span { position: absolute; right: 0; color: var(--faint); font: 9px/1 var(--font-data); transform: translateY(50%); }
+    .share-scroll { margin-left: 58px; overflow-x: auto; }
+    .share-chart { position: relative; min-width: 620px; height: 226px; margin-right: 16px; }
+    .share-grid { position: absolute; z-index: 0; inset: 14px 0 30px; }
+    .share-grid i { position: absolute; right: 0; left: 0; border-top: 1px solid rgba(72, 80, 68, .42); }
+    .share-bars { position: absolute; z-index: 1; inset: 14px 0 30px; display: grid; grid-template-columns: repeat(var(--points), minmax(10px, 1fr)); gap: 4px; pointer-events: none; }
+    .share-column { min-width: 0; height: 100%; }
+    .share-stack { display: flex; width: calc(100% - 2px); height: 100%; flex-direction: column-reverse; margin: 0 auto; overflow: hidden; border: 1px solid rgba(240, 237, 229, .18); border-radius: 3px 3px 1px 1px; background: rgba(32, 37, 30, .76); }
+    .share-column.empty .share-stack { border-style: dashed; border-color: var(--line-bright); background: repeating-linear-gradient(135deg, rgba(240, 237, 229, .035) 0 2px, transparent 2px 6px); }
+    .share-segment { display: block; width: 100%; min-height: 0; flex: 0 0 auto; background: var(--series-color); box-shadow: inset 0 1px rgba(16, 21, 17, .34); transform-origin: bottom; animation: share-rise 420ms cubic-bezier(.2, .75, .25, 1) both; }
+    .share-segment.series-5 { opacity: .62; }
+    .share-tooltip { position: absolute; z-index: 5; top: 8px; left: 50%; display: grid; width: min(250px, calc(100% - 16px)); padding: 10px 11px; border: 1px solid var(--accent-dim); border-radius: 5px; background: var(--surface-raised); box-shadow: 0 8px 24px rgba(0, 0, 0, .28); pointer-events: none; transform: translateX(-50%); }
+    .share-tooltip::before { position: absolute; top: 100%; left: var(--share-tooltip-anchor, 50%); width: 1px; height: 14px; background: var(--accent-dim); content: ""; }
+    .share-tooltip::after { position: absolute; bottom: -4px; left: var(--share-tooltip-anchor, 50%); width: 7px; height: 7px; border-right: 1px solid var(--accent-dim); border-bottom: 1px solid var(--accent-dim); background: var(--surface-raised); content: ""; transform: translateX(-50%) rotate(45deg); }
+    .share-tooltip-date { color: var(--accent); font: 700 10px/1 var(--font-data); letter-spacing: .06em; }
+    .share-tooltip-total { margin-top: 5px; color: var(--text); font: 700 14px/1.1 var(--font-data); }
+    .share-tooltip-warning { margin-top: 5px; color: var(--warm); font: 10px/1.2 var(--font-data); }
+    .share-tooltip-series { display: grid; gap: 4px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); }
+    .share-tooltip-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: baseline; gap: 6px; color: var(--muted); font: 10px/1.2 var(--font-data); }
+    .share-tooltip-row strong { overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .share-tooltip-value { white-space: nowrap; }
+    .share-tooltip-swatch { width: 8px; height: 8px; border-radius: 2px; background: var(--series-color); }
+    .share-hit-grid { position: absolute; z-index: 2; inset: 14px 0 0; display: grid; grid-template-columns: repeat(var(--points), minmax(10px, 1fr)); }
+    .share-point { position: relative; min-width: 0; padding: 0 0 22px; border: 0; background: transparent; color: inherit; cursor: crosshair; }
+    .share-point::before { position: absolute; top: 0; bottom: 30px; left: 50%; border-left: 1px solid transparent; content: ""; }
+    .share-point:hover, .share-point:focus-visible { background: rgba(240, 237, 229, .025); }
+    .share-point:focus-visible { border-radius: 3px; outline: 2px solid var(--accent); outline-offset: -2px; }
+    .share-point:hover::before, .share-point:focus-visible::before, .share-point.active::before { border-left-color: var(--text); }
+    .share-point.unknown::after { position: absolute; right: 1px; bottom: 29px; left: 1px; height: 3px; border: 1px solid var(--warm); content: ""; }
+    .share-label { position: absolute; right: auto; bottom: 6px; left: 50%; width: max-content; color: var(--muted); font: 10px/1 var(--font-data); opacity: 0; transform: translateX(-50%); white-space: nowrap; }
+    .share-point.tick .share-label { opacity: 1; }
+    .share-point.tick-start .share-label { left: 0; transform: none; }
+    .share-point.tick-end .share-label { right: 0; left: auto; transform: none; }
+    .share-point-data { display: none; }
+
+    /* Recent sessions */
+    .sessions-panel { margin-top: 8px; padding: 12px 16px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }
+    .sessions-scroll { overflow-x: auto; }
+    .sessions-table { min-width: 1060px; table-layout: auto; margin-top: 2px; overflow-wrap: anywhere; }
+    .sessions-table :is(th, td) { width: auto; padding: 6px 0 6px 16px; vertical-align: top; }
+    .sessions-table :is(th, td):first-child { width: 100%; padding-left: 0; color: var(--text); font-weight: 600; }
+    .sessions-table th { padding-top: 5px; padding-bottom: 5px; color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; vertical-align: bottom; }
+    .sessions-table td { color: var(--muted); font: 12px/1.25 var(--font-data); }
+    .sessions-table th:not(:first-child), .sessions-table td:not(:first-child) { text-align: right; white-space: nowrap; }
+    .sessions-table td:nth-child(3) { color: var(--text); }
+    .sessions-table td:last-child { overflow: visible; color: var(--muted); font-weight: 400; }
+    .sessions-table tbody tr:hover { background: rgba(155, 187, 160, .03); }
+    .session-link { border-radius: 3px; color: var(--text); }
+    .session-link:hover, .session-link:focus-visible { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+    .table-muted { display: block; margin-top: 2px; color: var(--faint); font-size: 10px; font-weight: 400; }
+    .duration-kind { color: var(--faint); font-size: 10px; font-weight: 400; }
+    .sessions-table tbody tr .copy-id { border-color: var(--line-bright); }
+    .sessions-table tbody tr:hover .copy-id, .sessions-table tbody tr:focus-within .copy-id { border-color: var(--control-border); }
+    .empty-row td { padding: 26px 0 8px; color: var(--faint); font-size: 13px; font-weight: 400; text-align: left; }
     .section-link { color: var(--faint); font: 10px/1.2 var(--font-data); }
     .section-link:hover, .section-link:focus-visible { color: var(--accent); }
-    /* The fixed 60/24/16 split above is for the three-column breakdown cards;
-       the wide health and session tables size columns to their content. */
-    .health-table, .sessions-table { table-layout: auto; }
-    .health-table { min-width: 860px; }
-    .sessions-table { min-width: 1060px; }
-    .health-table :is(th, td), .sessions-table :is(th, td) { width: auto; padding: 6px 0 6px 16px; vertical-align: top; }
-    .health-table :is(th, td):first-child, .sessions-table :is(th, td):first-child { width: 100%; padding-left: 0; }
-    .health-table th, .sessions-table th { padding-top: 5px; padding-bottom: 5px; vertical-align: bottom; }
-    .health-table tbody tr:hover, .sessions-table tbody tr:hover { background: rgba(155, 187, 160, .03); }
-    .health-table tbody tr.is-offline td:first-child { color: var(--muted); }
-    .health-table td:nth-child(4), .health-table td:nth-child(5), .health-table td:nth-child(6) { font-variant-numeric: tabular-nums; }
-    .health-table :is(th, td):last-child { padding-left: 24px; text-align: left; min-width: 240px; }
-    .health-table td:last-child, .sessions-table td:last-child { overflow: visible; color: var(--muted); font-weight: 400; }
-    .health-table td.sync-error { color: var(--warm); font-weight: 700; }
-    .machine-head { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; }
-    .source-health { display: block; margin-top: 4px; }
-    .source-health-list { display: grid; gap: 4px; margin-top: 4px; }
-    .source-health-line { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 10px; line-height: 1.35; white-space: nowrap; }
-    .source-health-line .status-pill { flex: 0 0 auto; }
-    .source-health-line .sync-error { color: var(--warm); font-weight: 700; }
-    .source-details { margin-top: 4px; max-width: 340px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-    .source-details-summary { cursor: pointer; color: var(--accent); font: 600 10px/1.35 var(--font-data); }
-    .source-details-summary:hover, .source-details-summary:focus-visible { color: var(--text); }
-    .source-details-list { display: grid; gap: 4px; margin-top: 6px; padding-left: 10px; border-left: 1px solid var(--line-bright); }
-    .source-detail-line { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 10px; line-height: 1.35; }
-    .source-detail-line .status-pill { flex: 0 0 auto; }
-    .source-detail-line .sync-error { color: var(--warm); font-weight: 700; }
-    .sessions-table td:nth-child(3) { color: var(--text); }
-    .duration-kind { color: var(--faint); font-size: 10px; font-weight: 400; }
-    .first-run { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 16px; padding: 18px 22px; border: 1px solid rgba(155, 187, 160, .24); border-radius: 10px; background: linear-gradient(100deg, rgba(155, 187, 160, .08), rgba(155, 187, 160, .025)); }
+    .calc-details { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); color: var(--muted); font: 11px/1.4 var(--font-data); }
+    .calc-details summary { cursor: pointer; color: var(--faint); font: 700 10px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; list-style-position: inside; }
+    .calc-details summary:hover, .calc-details summary:focus-visible { color: var(--accent); }
+    .calc-details p { margin: 6px 0 0; max-width: 78ch; }
+
+    .first-run { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 12px; padding: 16px 20px; border: 1px solid rgba(155, 187, 160, .24); border-radius: 10px; background: linear-gradient(100deg, rgba(155, 187, 160, .08), rgba(155, 187, 160, .025)); }
     .first-run h2 { margin: 0 0 4px; color: var(--text); font-family: var(--font-display); font-size: 14px; font-weight: 600; letter-spacing: .01em; text-transform: none; }
     .first-run p { max-width: 560px; color: var(--muted); font-size: 13px; }
     .command { padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: #11130f; color: var(--accent); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
-    @media (max-width: 1050px) {
-      .stat-grid { grid-template-columns: repeat(3, 1fr); }
-      .content-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    @keyframes chart-rise { from { opacity: .65; transform: scaleY(.12); } to { opacity: 1; transform: scaleY(1); } }
+    @keyframes share-rise { from { opacity: .35; transform: scaleY(.1); } to { opacity: 1; transform: scaleY(1); } }
+    @keyframes meter-grow { from { width: 0; } }
+    @media (max-width: 1180px) {
+      .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .period-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .filter-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .filter-actions { grid-column: span 2; }
     }
     @media (max-width: 1240px) and (min-width: 821px) {
       .power-value { column-gap: 2px; }
       .odometer-reel { flex-basis: .8em; }
       .odometer-separator { flex-basis: .18em; }
     }
+    @media (max-width: 860px) {
+      .export-menu-list { max-width: calc(100vw - 40px); }
+    }
     @media (max-width: 820px) {
-      .hero, .content-grid { grid-template-columns: 1fr; }
+      .hero { grid-template-columns: 1fr; }
       .power-panel, .creature-panel { min-height: 0; }
       .power-panel { min-height: 350px; }
       .stat-grid { grid-template-columns: repeat(2, 1fr); }
       .stat-grid > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
-      .activity-panel { padding: 18px; }
-      .context-grid { grid-template-columns: 1fr; }
+      .activity-panel { padding: 14px; }
+    }
+    @media (min-width: 501px) and (max-width: 820px) {
+      .stat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .stat-grid > .stat { grid-column: span 2; }
+      .stat-grid > .stat:nth-child(4),
+      .stat-grid > .stat:nth-child(5) { grid-column: span 3; }
+    }
+    @media (max-width: 700px) {
+      .filter-toolbar { align-items: stretch; }
+      .filter-toolbar-actions { width: 100%; margin-left: 0; justify-content: space-between; }
+      .window-nav { display: grid; width: 100%; grid-template-columns: repeat(5, 1fr); }
+      .export-menu { width: 100%; }
+      .export-summary { width: 100%; }
+      .export-menu-list { position: static; width: 100%; min-width: 0; max-width: none; margin-top: 6px; }
+      .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .filter-actions { grid-column: span 2; }
+      .filter-actions .action { width: auto; }
+      .period-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .rl-metric-grid { grid-template-columns: 1fr; }
+      .trend-readout { grid-template-columns: 1fr; gap: 5px; }
+      .readout-mix { text-align: left; white-space: normal; }
+      .trend-y-axis { width: 39px; }
+      .trend-plot { margin-left: 46px; }
     }
     @media (max-width: 640px) {
-      /* Phones stack each health and session row into a labelled card. */
-      .health-table, .sessions-table { min-width: 0; }
-      .health-table thead, .sessions-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
-      .health-table tbody tr, .sessions-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-      .health-table td, .sessions-table td { display: block; width: auto; padding: 0; border: 0; text-align: left; white-space: normal; }
-      .health-table :is(th, td):last-child { padding-left: 0; min-width: 0; }
-      .health-table td:first-child, .sessions-table td:first-child, .empty-row td { grid-column: 1 / -1; }
+      .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sessions-table { min-width: 0; }
+      .sessions-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+      .sessions-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+      .sessions-table td { display: block; width: auto; padding: 0; border: 0; text-align: left; white-space: normal; }
+      .sessions-table td:first-child, .empty-row td { grid-column: 1 / -1; }
       .sessions-table td:nth-child(4), .sessions-table td:nth-child(5) { display: none; }
-      .health-table td[data-label]::before, .sessions-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-      .source-health-line, .source-detail-line { flex-wrap: wrap; white-space: normal; }
-      .source-details { max-width: none; margin-left: 0; }
+      .sessions-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
       .activity-header-meta { margin-left: 0; }
     }
-    .sessions-table tbody tr .copy-id { border-color: var(--line-bright); }
-    .sessions-table tbody tr:hover .copy-id, .sessions-table tbody tr:focus-within .copy-id { border-color: var(--control-border); }
     @media (max-width: 500px) {
       .hero { padding-top: 14px; }
       .creature-panel { padding: 16px; }
-      .power-panel, .data-panel { padding: 18px; }
-      .activity-panel { padding: 16px; }
-      .stat { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding: 10px; }
+      .power-panel { padding: 14px 12px; }
+      .activity-panel { padding: 12px; }
+      .stat { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding: 9px 10px; min-height: 56px; }
       .stat-icon { width: 30px; height: 30px; }
+      .stat-value { font-size: 17px; }
+      .stat-grid > .stat:last-child:nth-child(odd) { min-height: 44px; padding: 7px 11px; }
+      .stat-grid > .stat:last-child:nth-child(odd) .stat-copy { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+      .stat-grid > .stat:last-child:nth-child(odd) .stat-value { margin-top: 0; }
       .power-value { column-gap: 2px; font-size: clamp(26px, 9vw, 48px); }
       .odometer-reel { flex-basis: .8em; }
       .odometer-separator { flex-basis: .18em; }
       .first-run { align-items: start; flex-direction: column; gap: 14px; }
       .command { width: 100%; overflow: auto; }
     }
-    @media (max-width: 420px) { .composition-primary { grid-template-columns: 1fr; gap: 10px; } }
-    @media (prefers-reduced-motion: reduce) {
-      .odometer-strip { transition: none; }
-      .handheld-led,
-      .handheld-hud-dot,
-      .handheld-halo,
-      .creature-art-wrap,
-      .handheld-shadow,
-      .handheld-scan,
-      .progress span::after { animation: none !important; transition: none !important; }
-      .handheld-scan { display: none; }
+    @media (max-width: 430px) {
+      .stat-grid, .period-summary, .filter-form { grid-template-columns: 1fr; }
+      .filter-actions { grid-column: auto; }
+      .filter-actions .action { flex: 1; }
     }
+    @media (max-width: 420px) { .composition-primary { grid-template-columns: 1fr; gap: 10px; } }
     .handheld-top,
     .handheld-hud,
     .handheld-halo,
@@ -528,6 +725,17 @@
         animation: tokemon-shimmer 3.2s ease-in-out infinite;
       }
     }
+    @media (prefers-reduced-motion: reduce) {
+      .odometer-strip { transition: none; }
+      .handheld-led,
+      .handheld-hud-dot,
+      .handheld-halo,
+      .creature-art-wrap,
+      .handheld-shadow,
+      .handheld-scan,
+      .progress span::after { animation: none !important; transition: none !important; }
+      .handheld-scan { display: none; }
+    }
   </style>
 </head>
 <body>
@@ -588,32 +796,243 @@
   </section>
 
   <section class="stat-grid" aria-label="Usage summary">
-    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/top-machine.png"}}" alt="" width="36" height="36"><div class="stat-copy"><div class="stat-label">Top machine</div>{{if .ByMachine}}<div class="stat-value" title="{{(index .ByMachine 0).Machine}}">{{machineDisplayName $.MachineAliases (index .ByMachine 0).Machine}}</div>{{else}}<div class="stat-value muted">—</div>{{end}}</div></article>
-    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/api-cost.png"}}" alt="" width="36" height="36"><div class="stat-copy"><div class="stat-label">Est. API cost</div>{{if .EstimatedCost.PricedTokens}}<div class="stat-value">{{money .EstimatedCost.Amount}}</div><small class="stat-detail">{{compact .EstimatedCost.PricedTokens}} priced{{if .EstimatedCost.UnpricedTokens}} · {{compact .EstimatedCost.UnpricedTokens}} unpriced{{end}}</small>{{else}}<div class="stat-value muted">—</div>{{end}}</div></article>
-    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/cache-hit.png"}}" alt="" width="36" height="36"><div class="stat-copy"><div class="stat-label">Cache hit</div>{{if .Cache.EligibleTokens}}<div class="stat-value">{{printf "%.1f%%" (mul .Cache.HitRate 100)}}</div><small class="stat-detail">{{compact .Cache.CachedTokens}} cached · {{compact (cacheUncached .Cache)}} uncached</small>{{else}}<div class="stat-value muted">—</div>{{end}}</div></article>
-    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/threads.png"}}" alt="" width="36" height="36"><div class="stat-copy"><div class="stat-label">Threads</div><div class="stat-value">{{commas .Threads}}</div></div></article>
-    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/active-days.png"}}" alt="" width="36" height="36"><div class="stat-copy"><div class="stat-label">Active days</div><div class="stat-value">{{commas .Activity.ActiveDays}}</div></div></article>
+    <article class="stat stat-period"><div class="stat-copy"><div class="stat-head"><div class="stat-label">Today</div><span class="status-pill {{.Freshness.Class}}" title="Newest stored event: {{.Freshness.Age}}">{{.Freshness.State}} · {{.Freshness.Age}}</span></div><div class="stat-value">{{commas .Today.Tokens}}</div><small class="stat-detail">{{commas .Today.Events}} events · {{compact .Today.InputTokens}} in · {{compact .Today.OutputTokens}} out{{if .Today.UnknownTokens}} · {{commas .Today.UnknownTokens}} unknown{{end}}</small></div></article>
+    <article class="stat stat-period"><div class="stat-copy"><div class="stat-label">This week</div><div class="stat-value">{{commas .Week.Tokens}}</div><small class="stat-detail">{{commas .Week.Events}} events · {{compact .Week.InputTokens}} in · {{compact .Week.OutputTokens}} out{{if .Week.UnknownTokens}} · {{commas .Week.UnknownTokens}} unknown{{end}}</small></div></article>
+    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/top-machine.png"}}" alt="" width="32" height="32"><div class="stat-copy"><div class="stat-label">Top machine</div>{{if .ByMachine}}<div class="stat-value" title="{{(index .ByMachine 0).Machine}}">{{machineDisplayName $.MachineAliases (index .ByMachine 0).Machine}}</div>{{else}}<div class="stat-value muted">—</div>{{end}}</div></article>
+    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/api-cost.png"}}" alt="" width="32" height="32"><div class="stat-copy"><div class="stat-label">Est. API cost</div>{{if .EstimatedCost.PricedTokens}}<div class="stat-value">{{money .EstimatedCost.Amount}}</div><small class="stat-detail">{{compact .EstimatedCost.PricedTokens}} priced{{if .EstimatedCost.UnpricedTokens}} · {{compact .EstimatedCost.UnpricedTokens}} unpriced{{end}}</small>{{else}}<div class="stat-value muted">—</div>{{end}}</div></article>
+    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/cache-hit.png"}}" alt="" width="32" height="32"><div class="stat-copy"><div class="stat-label">Cache hit</div>{{if .Cache.EligibleTokens}}<div class="stat-value">{{printf "%.1f%%" (mul .Cache.HitRate 100)}}</div><small class="stat-detail">{{compact .Cache.CachedTokens}} cached · {{compact (cacheUncached .Cache)}} uncached</small>{{else}}<div class="stat-value muted">—</div>{{end}}</div></article>
+    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/threads.png"}}" alt="" width="32" height="32"><div class="stat-copy"><div class="stat-label">Threads</div><div class="stat-value">{{commas .Threads}}</div><small class="stat-detail">{{commas .Activity.ActiveDays}} active days</small></div></article>
   </section>
 
-  <section class="context-grid" aria-label="Today and week usage">
-    <article class="context-card"><h2>Today <span class="status-pill {{.Freshness.Class}}" title="Newest stored event: {{.Freshness.Age}}">{{.Freshness.State}} · {{.Freshness.Age}}</span></h2><div class="context-value">{{commas .Today.Tokens}} tokens</div><div class="context-detail">{{commas .Today.Events}} events · {{commas .Today.InputTokens}} input · {{commas .Today.OutputTokens}} output{{if .Today.UnknownTokens}} · {{commas .Today.UnknownTokens}} unknown totals{{end}}</div></article>
-    <article class="context-card"><h2>This week</h2><div class="context-value">{{commas .Week.Tokens}} tokens</div><div class="context-detail">{{commas .Week.Events}} events · {{commas .Week.InputTokens}} input · {{commas .Week.OutputTokens}} output{{if .Week.UnknownTokens}} · {{commas .Week.UnknownTokens}} unknown totals{{end}}</div></article>
-  </section>
+  {{$hasAllowance := and .Forensics .Forensics.RateLimits (gt (len .Forensics.RateLimits.Providers) 0)}}
+  {{if or .Quotas $hasAllowance}}
+  <section class="panel quota-panel quota-pace-panel" aria-labelledby="quota-title"{{if $hasAllowance}} data-rl-panel{{end}}>
+    <div class="section-head">
+      <h2 class="section-title" id="quota-title">Limits</h2>
+      <div class="section-head-controls">
+        {{if and $hasAllowance .Forensics.RateLimits.Windows .Forensics.RateLimits.WeeklyWindows}}
+        <div class="mult-mode-toggle" role="group" aria-label="Allowance timeline window">
+          <button type="button" class="mult-mode-btn active" data-rl-mode="5h" aria-pressed="true">5-Hour (5h)</button>
+          <button type="button" class="mult-mode-btn" data-rl-mode="weekly" aria-pressed="false">Weekly (7d)</button>
+        </div>
+        {{end}}
+        {{if .Quotas}}<a class="section-link" href="/settings#quotas-title">Manage quotas</a>{{end}}
+      </div>
+    </div>
 
-  {{if .Quotas}}
-  <section class="panel quota-panel quota-pace-panel" aria-labelledby="quota-title">
-    <div class="section-head"><h2 class="section-title" id="quota-title">Budget pace</h2><a class="section-link" href="/settings#quotas-title">Manage quotas</a></div>
-    <div class="quota-pace-list">
+    {{if .Quotas}}
+    <div class="quota-list quota-pace-list">
       {{range .Quotas}}
-      <div class="quota-pace-item">
-        <div class="quota-pace-head"><strong>{{.DisplayLabel}}</strong><span class="quota-pace-figures">{{.UsedLabel}} / {{.BudgetLabel}} ({{printf "%.0f" .Percent}}%)</span></div>
+      <div class="quota quota-pace-item">
+        <div class="quota-head quota-pace-head"><strong>{{.DisplayLabel}}</strong><span class="quota-figures quota-pace-figures">{{.UsedLabel}} / {{.BudgetLabel}} ({{printf "%.0f" .Percent}}%)</span></div>
         <div class="quota-track" role="img" aria-label="{{.DisplayLabel}}: {{printf "%.0f" .Percent}} percent of the quota used"><div class="quota-fill{{if .Over}} over{{end}}" style="width: {{printf "%.1f" .Fill}}%"></div></div>
-        <div class="quota-pace-detail">{{.Detail}}</div>
+        <div class="insight-detail quota-pace-detail">{{.Detail}}</div>
       </div>
       {{end}}
     </div>
+    {{end}}
+
+    {{if $hasAllowance}}
+    {{$rl := .Forensics.RateLimits}}
+    <div class="rl-subblock">
+      <div class="rl-provider-grid">
+        {{range $rl.Providers}}
+        <div class="rl-provider-card">
+          <div class="rl-provider-head">
+            <div class="rl-provider-id">
+              {{providerIcon .Provider "" 16}}
+              <span class="rl-provider-name">{{providerLabel .Provider}}</span>
+              {{if .PlanType}}<span class="harness-chip tier-chip">{{.PlanType}}</span>{{end}}
+            </div>
+            <span class="rl-hit-meta"><strong>{{.Hits5h}}</strong> 5h hit{{if ne .Hits5h 1}}s{{end}}{{if .HitsWeekly}} · <strong>{{.HitsWeekly}}</strong> weekly{{end}} · {{.ObservedWindows}} 5h{{if .ObservedWeeklyWindows}} / {{.ObservedWeeklyWindows}} 7d{{end}}</span>
+          </div>
+          <div class="rl-metric-grid">
+            <div class="rl-metric">
+              <div class="rl-metric-label">Median 5h API equiv</div>
+              <div class="rl-metric-val accent">{{if .Has5hAPIUSD}}{{money .Median5hAPIUSD}}{{else if gt .Median5hTokens 0}}{{compact .Median5hTokens}}{{else}}—{{end}}</div>
+              <div class="rl-metric-sub">{{if and .Has5hAPIUSD (gt .Median5hTokens 0)}}{{compact .Median5hTokens}} tok / 5h{{else}}per 100% 5h limit{{end}}</div>
+            </div>
+            <div class="rl-metric">
+              <div class="rl-metric-label">1 full 5h &rarr; weekly</div>
+              <div class="rl-metric-val warm">{{if .HasWeeklyShare}}{{printf "%.1f%%" .WeeklySharePer5hPct}}{{else}}—{{end}}</div>
+              <div class="rl-metric-sub">{{if and .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}~{{printf "%.1f" .BurstsPerWeek}} bursts / wk{{else}}Needs 5h + weekly signal{{end}}</div>
+            </div>
+            <div class="rl-metric">
+              <div class="rl-metric-label">{{if .HasWeeklyAPIUSD}}Median 7d API equiv{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}Implied 7d ceiling{{else}}Observed 5h windows{{end}}</div>
+              <div class="rl-metric-val">{{if .HasWeeklyAPIUSD}}{{money .MedianWeeklyAPIUSD}}{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}~{{money (mul .Median5hAPIUSD .BurstsPerWeek)}}{{else}}{{.ObservedWindows}}{{end}}</div>
+              <div class="rl-metric-sub">{{if .HasWeeklyAPIUSD}}measured 7d window{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}at median 5h rate{{else}}quota windows{{end}}</div>
+            </div>
+          </div>
+          <div class="rl-basis">{{.Basis}}</div>
+        </div>
+        {{end}}
+      </div>
+
+      {{if $rl.Windows}}
+      <div class="rl-timeline-view" data-rl-view="5h">
+        <div class="rl-subchart-head">
+          <span class="rl-subchart-title">5h allowance</span>
+          <span class="rl-subchart-meta">{{if $rl.WeeklyOnlySpans}}Shaded band = weekly-only quota (switch to Weekly 7d above to view){{else}}Implied full 5h API-$ per observed window{{end}}</span>
+        </div>
+        {{renderRateLimitTimeline $rl}}
+      </div>
+      {{end}}
+
+      {{if $rl.WeeklyWindows}}
+      <div class="rl-timeline-view" data-rl-view="weekly"{{if $rl.Windows}} hidden{{end}}>
+        <div class="rl-subchart-head">
+          <span class="rl-subchart-title">Weekly allowance</span>
+          <span class="rl-subchart-meta">Includes both 5h+7d secondary windows and weekly-only quota periods</span>
+        </div>
+        {{renderRateLimitWeeklyTimeline $rl}}
+      </div>
+      {{end}}
+
+      {{if hasRateLimitWeeklyShare $rl}}
+      <div class="rl-subchart-block">
+        <div class="rl-subchart-head">
+          <span class="rl-subchart-title">Weekly share / 5h</span>
+          <span class="rl-subchart-meta">% of 7-day limit burned by 1 full 5h window (&Delta;7d / &Delta;5h) · lower = more bursts/wk</span>
+        </div>
+        {{renderRateLimitWeeklyShare $rl}}
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+
+    <details class="calc-details">
+      <summary>How this is calculated</summary>
+      <p>Configured monthly budgets measure cumulative tokens and estimated API cost across the current reset cycle in your reporting timezone, with linear pace projections once usage spans at least one day. 5-hour and weekly limit allowances estimate implied full-window API-equivalent capacity from observed subscription rate-limit snapshots.</p>
+    </details>
   </section>
   {{end}}
+
+  <section class="panel filter-panel" aria-label="Analytics filters">
+    <div class="filter-toolbar">
+      <nav class="window-nav" aria-label="Time window">
+        {{$hasRange := or .Analytics.Filter.From .Analytics.Filter.To}}
+        <a class="window-link{{if and (not $hasRange) (eq .Analytics.Filter.Period "24h")}} active{{end}}" href="{{analyticsPeriodURL .Analytics.Filter "24h"}}"{{if and (not $hasRange) (eq .Analytics.Filter.Period "24h")}} aria-current="page"{{end}}>24H</a>
+        <a class="window-link{{if and (not $hasRange) (eq .Analytics.Filter.Period "7d")}} active{{end}}" href="{{analyticsPeriodURL .Analytics.Filter "7d"}}"{{if and (not $hasRange) (eq .Analytics.Filter.Period "7d")}} aria-current="page"{{end}}>7D</a>
+        <a class="window-link{{if and (not $hasRange) (eq .Analytics.Filter.Period "30d")}} active{{end}}" href="{{analyticsPeriodURL .Analytics.Filter "30d"}}"{{if and (not $hasRange) (eq .Analytics.Filter.Period "30d")}} aria-current="page"{{end}}>30D</a>
+        <a class="window-link{{if and (not $hasRange) (eq .Analytics.Filter.Period "90d")}} active{{end}}" href="{{analyticsPeriodURL .Analytics.Filter "90d"}}"{{if and (not $hasRange) (eq .Analytics.Filter.Period "90d")}} aria-current="page"{{end}}>90D</a>
+        <a class="window-link{{if and (not $hasRange) (eq .Analytics.Filter.Period "all")}} active{{end}}" href="{{analyticsPeriodURL .Analytics.Filter "all"}}"{{if and (not $hasRange) (eq .Analytics.Filter.Period "all")}} aria-current="page"{{end}}>ALL</a>
+      </nav>
+      <div class="filter-toolbar-actions">
+        <details class="filter-details">
+          <summary class="filter-summary">Filters{{if .ActiveFilterCount}} <span class="filter-count" aria-label="{{.ActiveFilterCount}} active">({{.ActiveFilterCount}})</span>{{end}}</summary>
+          <form class="filter-form" method="get" action="/analytics">
+            <input type="hidden" name="period" value="{{.Analytics.Filter.Period}}">
+            <input type="hidden" name="dimension" value="{{.Analytics.Filter.Dimension}}">
+            <label for="analytics-from">From
+              <input id="analytics-from" type="date" name="from" value="{{validDateInput .Analytics.Filter.From}}">
+            </label>
+            <label for="analytics-to">To
+              <input id="analytics-to" type="date" name="to" value="{{validDateInput .Analytics.Filter.To}}">
+            </label>
+            <label for="project-filter">Project
+              <select id="project-filter" name="project">
+                <option value="">All projects</option>
+                {{if and .Analytics.Filter.Project (not (hasString .Analytics.Facets.Projects .Analytics.Filter.Project))}}<option value="{{.Analytics.Filter.Project}}" selected>{{if eq .Analytics.Filter.Project unknownProjectFilter}}Unknown project{{else}}{{.Analytics.Filter.Project}}{{end}}</option>{{end}}
+                {{range .Analytics.Facets.Projects}}<option value="{{.}}"{{if eq $.Analytics.Filter.Project .}} selected{{end}}>{{.}}</option>{{end}}
+              </select>
+            </label>
+            <label for="machine-filter">Machine
+              <select id="machine-filter" name="machine">
+                <option value="">All machines</option>
+                {{if and .Analytics.Filter.Machine (not (hasString .Analytics.Facets.Machines .Analytics.Filter.Machine))}}<option value="{{.Analytics.Filter.Machine}}" selected>{{machineDisplayName $.MachineAliases .Analytics.Filter.Machine}}</option>{{end}}
+                {{range .Analytics.Facets.Machines}}<option value="{{.}}"{{if eq $.Analytics.Filter.Machine .}} selected{{end}}>{{machineDisplayName $.MachineAliases .}}</option>{{end}}
+              </select>
+            </label>
+            <label for="provider-filter">Provider
+              <select id="provider-filter" name="provider">
+                <option value="">All providers</option>
+                {{if and .Analytics.Filter.Provider (not (hasString .Analytics.Facets.Providers .Analytics.Filter.Provider))}}<option value="{{.Analytics.Filter.Provider}}" selected>{{.Analytics.Filter.Provider}}</option>{{end}}
+                {{range .Analytics.Facets.Providers}}<option value="{{.}}"{{if eq $.Analytics.Filter.Provider .}} selected{{end}}>{{.}}</option>{{end}}
+              </select>
+            </label>
+            <label for="model-filter">Model
+              <select id="model-filter" name="model">
+                <option value="">All models</option>
+                {{if and .Analytics.Filter.Model (not (hasString .Analytics.Facets.Models .Analytics.Filter.Model))}}<option value="{{.Analytics.Filter.Model}}" selected>{{modelDisplayName $.ModelAliases .Analytics.Filter.Model}}</option>{{end}}
+                {{range .Analytics.Facets.Models}}<option value="{{.}}"{{if eq $.Analytics.Filter.Model .}} selected{{end}}>{{modelDisplayName $.ModelAliases .}}</option>{{end}}
+              </select>
+            </label>
+            <label for="harness-filter">Harness
+              <select id="harness-filter" name="tool">
+                <option value="">All harnesses</option>
+                {{if and .Analytics.Filter.Tool (not (hasString .Analytics.Facets.Tools .Analytics.Filter.Tool))}}<option value="{{.Analytics.Filter.Tool}}" selected>{{harnessName .Analytics.Filter.Tool}}</option>{{end}}
+                {{range .Analytics.Facets.Tools}}<option value="{{.}}"{{if eq $.Analytics.Filter.Tool .}} selected{{end}}>{{harnessName .}}</option>{{end}}
+              </select>
+            </label>
+            <div class="filter-actions">
+              <button class="action apply" type="submit">Apply filters</button>
+              <a class="action" href="/analytics">Reset</a>
+            </div>
+          </form>
+        </details>
+        <details class="export-menu">
+          <summary class="action export-summary">Export <span aria-hidden="true">&#9662;</span></summary>
+          <div class="export-menu-list">
+            <a class="action export-item" download href="{{.ExportURL}}">Export analytics JSON</a>
+            <a class="action export-item" download href="{{.CSVURL}}">Export analytics CSV</a>
+          </div>
+        </details>
+      </div>
+    </div>
+    {{if .ActiveFilters}}
+    <div class="active-filters" aria-label="Active filters">
+      {{range .ActiveFilters}}<a class="filter-pill" href="{{.RemoveURL}}" aria-label="Remove filter {{.Label}}"><span>{{.Label}}</span><span class="filter-pill-x" aria-hidden="true">&times;</span></a>{{end}}
+      <a class="clear-filters" href="{{analyticsClearFiltersURL .Analytics.Filter}}">Clear all</a>
+    </div>
+    {{end}}
+  </section>
+
+  {{if .Analytics.Summary.UnknownEvents}}<div class="note" role="status">{{commas .Analytics.Summary.UnknownEvents}} event{{if ne .Analytics.Summary.UnknownEvents 1}}s{{end}} in this view have unavailable token totals. They remain visible as unknown.</div>{{end}}
+
+  {{if .AnalyticsInsights}}<section class="insights-strip" aria-label="Usage insights">{{range .AnalyticsInsights}}<article class="insight"><div class="stat-label">{{.Label}}</div><div class="insight-value">{{.Value}}{{if .State}}<span class="comparison {{.State}}"><strong aria-hidden="true">{{if eq .State "up"}}▲{{else if eq .State "down"}}▼{{else}}—{{end}}</strong><span class="sr-only">{{if eq .State "up"}}rising{{else if eq .State "down"}}falling{{else}}flat{{end}}</span></span>{{end}}</div><div class="insight-detail">{{.Detail}}</div>{{if .LinkURL}}<div class="insight-action"><a class="insight-link" href="{{.LinkURL}}">{{.LinkLabel}} &rarr;</a></div>{{end}}</article>{{end}}</section>{{end}}
+
+  <article class="panel trend-panel" aria-labelledby="trend-title">
+    <div class="section-head"><h2 class="section-title" id="trend-title">Token trend</h2><div class="section-meta">{{if eq .Analytics.Bucket "month"}}Monthly{{else if eq .Analytics.Bucket "hour"}}Hourly{{else}}Daily{{end}} buckets · {{commas .Analytics.Summary.Events}} events</div></div>
+    <div class="period-summary" aria-label="Window summary">
+      <div class="period-kpi"><div class="stat-label">Window tokens</div><div class="period-kpi-val" data-count="{{.Analytics.Summary.Tokens}}">{{commas .Analytics.Summary.Tokens}}</div>{{if .Analytics.Comparison}}{{if .Analytics.Comparison.TokenChangePercent}}<div class="stat-meta comparison {{analyticsChangeClass .Analytics.Comparison.TokenChangePercent}}"><strong>{{analyticsChange .Analytics.Comparison.TokenChangePercent}}</strong><span>vs previous window</span></div>{{else}}<div class="stat-meta">No earlier baseline</div>{{end}}{{else}}<div class="stat-meta">{{analyticsDateRangeLabel .Analytics.Filter .Analytics.StartDate .Analytics.EndDate}}</div>{{end}}</div>
+      <div class="period-kpi"><div class="stat-label">Active days</div><div class="period-kpi-val" data-count="{{.Analytics.Summary.ActiveDays}}">{{commas .Analytics.Summary.ActiveDays}}</div><div class="stat-meta">{{analyticsDateRangeLabel .Analytics.Filter .Analytics.StartDate .Analytics.EndDate}}</div></div>
+      <div class="period-kpi"><div class="stat-label">Average thread</div><div class="period-kpi-val" data-count="{{.AverageThread}}">{{commas .AverageThread}}</div><div class="stat-meta">Across {{commas .Analytics.Summary.Threads}} thread{{if ne .Analytics.Summary.Threads 1}}s{{end}}</div></div>
+      <div class="period-kpi"><div class="stat-label">Window cache</div>{{if .Analytics.Summary.Cache.EligibleTokens}}<div class="period-kpi-val">{{printf "%.1f%%" (percent .Analytics.Summary.Cache.HitRate)}}</div><div class="stat-meta">{{commas .Analytics.Summary.Cache.CachedTokens}} cached{{if .Analytics.Summary.HasCacheSavings}} · {{money .Analytics.Summary.CacheSavings}} saved{{end}}</div>{{else}}<div class="period-kpi-val muted">—</div><div class="stat-meta">No eligible input tokens{{if .Analytics.Summary.HasCacheSavings}} · {{money .Analytics.Summary.CacheSavings}} saved{{end}}</div>{{end}}</div>
+      <div class="period-kpi"><div class="stat-label">Window cost</div>{{if .Analytics.Summary.EstimatedCost.PricedTokens}}<div class="period-kpi-val">{{money .Analytics.Summary.EstimatedCost.Amount}}</div><div class="stat-meta">{{if .Analytics.Summary.HasEffectiveCost}}{{money .Analytics.Summary.EffectiveCostPerMillion}}/1M · {{end}}Priced: {{compact .Analytics.Summary.EstimatedCost.PricedTokens}}{{if .Analytics.Summary.EstimatedCost.UnpricedTokens}} · unpriced: {{compact .Analytics.Summary.EstimatedCost.UnpricedTokens}}{{end}}</div>{{else}}<div class="period-kpi-val muted">—</div><div class="stat-meta">No priced tokens{{if .Analytics.Summary.EstimatedCost.UnpricedTokens}} · {{compact .Analytics.Summary.EstimatedCost.UnpricedTokens}} unpriced{{end}}</div>{{end}}</div>
+    </div>
+    <div class="trend-legend" aria-label="Token trend legend"><span class="legend-item"><i class="legend-swatch"></i>Input</span><span class="legend-item"><i class="legend-swatch cached"></i>Cached</span><span class="legend-item"><i class="legend-swatch output"></i>Output</span><span class="legend-item"><i class="legend-swatch unknown"></i>Unknown total</span></div>
+    {{if .Analytics.Points}}
+    <div class="trend-readout" aria-live="polite">
+      <span class="readout-kicker" id="trend-readout-kicker">Peak bucket</span>
+      <strong class="readout-value" id="trend-readout-value">{{.PeakPoint.Label}} · {{commas .PeakPoint.Tokens}} tokens</strong>
+      <span class="readout-mix" id="trend-readout-mix">Input {{commas .PeakPoint.InputTokens}} · Cached {{commas .PeakPoint.CachedTokens}} · Output {{commas .PeakPoint.OutputTokens}}</span>
+    </div>
+    <div class="trend-visual">
+      <div class="trend-y-axis" aria-label="Token scale"><span class="trend-axis-unit">TOKENS</span>{{range .AxisTicks}}<span class="trend-y-tick" style="bottom: {{.Position}}%">{{compact .Value}}</span>{{end}}</div>
+      <div class="trend-plot">
+        <div class="trend-grid" aria-hidden="true">{{range .AxisTicks}}<i style="bottom: {{.Position}}%"></i>{{end}}</div>
+        {{/* Roving tabindex: the buckets are data-duplicated in the sr-only table, so only one is a Tab stop — the first peak bucket (or the first bucket when there is no peak); the rest join via arrow keys. */}}
+        {{$trendStop := -1}}
+        {{range $index, $point := .Analytics.Points}}{{if and (lt $trendStop 0) (gt $.PeakPoint.Tokens 0) (eq $point.Tokens $.PeakPoint.Tokens)}}{{$trendStop = $index}}{{end}}{{end}}
+        {{if lt $trendStop 0}}{{$trendStop = 0}}{{end}}
+        {{$tickPeriod := analyticsTickPeriod .Analytics.Bucket (len .Analytics.Points)}}
+        <div class="trend-chart period-{{.Analytics.Filter.Period}}" tabindex="0" role="region" aria-label="Token volume over the selected window" data-filter-machine="{{.Analytics.Filter.Machine}}" data-filter-provider="{{.Analytics.Filter.Provider}}" data-filter-model="{{.Analytics.Filter.Model}}" data-filter-tool="{{.Analytics.Filter.Tool}}" data-filter-project="{{.Analytics.Filter.Project}}">
+          {{range $index, $point := .Analytics.Points}}
+          <button class="trend-column{{if .UnknownEvents}} unknown{{end}}{{analyticsDateTick $index (len $.Analytics.Points) $tickPeriod}}{{if and (gt $.PeakPoint.Tokens 0) (eq .Tokens $.PeakPoint.Tokens)}} peak selected{{end}}" type="button" tabindex="{{if eq $index $trendStop}}0{{else}}-1{{end}}" style="--index: {{$index}}" data-label="{{.Label}}" data-date="{{trendPointDate . $.Analytics.Bucket}}" data-from="{{trendPointFrom . $.Analytics.Bucket}}" data-to="{{trendPointTo . $.Analytics.Bucket}}" data-tokens="{{.Tokens}}" data-input="{{.InputTokens}}" data-cached="{{.CachedTokens}}" data-output="{{.OutputTokens}}" aria-label="{{.Label}} · {{commas .Tokens}} tokens{{if .UnknownEvents}} · unknown totals present{{end}}">
+            {{if and (gt $.PeakPoint.Tokens 0) (eq .Tokens $.PeakPoint.Tokens)}}<span class="trend-annotation" aria-hidden="true">PEAK<strong>{{compact .Tokens}}</strong></span>{{end}}
+            <span class="trend-track"><span class="trend-bar" style="height: {{analyticsBar .Tokens $.AxisMax}}%"><span class="trend-part input" style="height: {{analyticsPart .InputTokens .Tokens}}%"></span><span class="trend-part cached" style="height: {{analyticsPart .CachedTokens .Tokens}}%"></span><span class="trend-part output" style="height: {{analyticsPart .OutputTokens .Tokens}}%"></span></span></span>
+            <span class="trend-label">{{analyticsDateLabel . $tickPeriod}}</span>
+          </button>
+          {{end}}
+        </div>
+      </div>
+    </div>
+    {{else}}<div class="empty-chart">No token activity in this window.</div>{{end}}
+    <details class="calc-details">
+      <summary>How this is calculated</summary>
+      <p>Window totals sum stored event metadata inside the active date and filter range. Cache savings estimate the cost avoided by cached input reads relative to uncached input pricing for cataloged models; unpriced models remain unpriced rather than zero.</p>
+    </details>
+  </article>
 
   <section class="panel activity-panel" aria-labelledby="activity-title">
     <div class="section-head">
@@ -648,34 +1067,74 @@
     {{end}}
   </section>
 
-  <section class="content-grid" aria-labelledby="breakdowns-title">
-    <h2 id="breakdowns-title" class="sr-only">Usage breakdowns</h2>
-    <article class="panel data-panel">
-      <div class="section-head"><h2 class="section-title">Projects</h2></div>
-      <table aria-label="Project token usage"><caption class="sr-only">Project token usage</caption><thead><tr><th scope="col">Project</th><th scope="col">Tokens</th><th scope="col">Share</th></tr></thead><tbody>{{range topProjects .ByProject}}{{$href := overviewDrillURL "project" .Project}}<tr><td>{{if $href}}<a class="row-link" href="{{$href}}"><span class="row-name">{{with projectGlyph .Project}}<span class="pixel-glyph project-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}<span title="{{.Project}}">{{.Project}}</span></span></a>{{else}}<span class="row-name">{{with projectGlyph .Project}}<span class="pixel-glyph project-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{if .Project}}<span title="{{.Project}}">{{.Project}}</span>{{else}}<span class="unknown-value">Unknown project</span>{{end}}</span>{{end}}</td><td title="{{commas .Tokens}} tokens" aria-label="{{commas .Tokens}} tokens">{{compact .Tokens}}</td><td>{{share .Tokens $.LifetimeTokens}}</td></tr>{{else}}<tr class="empty-row"><td colspan="3">No project usage yet.</td></tr>{{end}}</tbody></table>
-    </article>
-    <article class="panel data-panel">
-      <div class="section-head"><h2 class="section-title">Harnesses</h2></div>
-      <table aria-label="Harness token usage"><caption class="sr-only">Harness token usage</caption><thead><tr><th scope="col">Harness</th><th scope="col">Tokens</th><th scope="col">Share</th></tr></thead><tbody>{{range topTools .ByTool}}{{$href := overviewDrillURL "tool" .Tool}}<tr><td>{{if $href}}<a class="row-link" href="{{$href}}"><span class="row-name">{{with harnessGlyph .Tool}}<span class="pixel-glyph harness-glyph preset-{{.Preset}} palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}<span title="{{harnessName .Tool}}">{{harnessName .Tool}}</span></span></a>{{else}}<span class="row-name">{{with harnessGlyph .Tool}}<span class="pixel-glyph harness-glyph preset-{{.Preset}} palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{if or (eq .Tool "") (isUnknownName .Tool)}}<span class="unknown-value">Unknown harness</span>{{else}}<span title="{{harnessName .Tool}}">{{harnessName .Tool}}</span>{{end}}</span>{{end}}</td><td title="{{commas .Tokens}} tokens" aria-label="{{commas .Tokens}} tokens">{{compact .Tokens}}</td><td>{{share .Tokens $.LifetimeTokens}}</td></tr>{{else}}<tr class="empty-row"><td colspan="3">No harness usage yet.</td></tr>{{end}}</tbody></table>
-    </article>
-    <article class="panel data-panel">
-      <div class="section-head"><h2 class="section-title">Models</h2></div>
-      <table aria-label="Model token usage"><caption class="sr-only">Model token usage</caption><thead><tr><th scope="col">Model</th><th scope="col">Tokens</th><th scope="col">Share</th></tr></thead><tbody>{{range topModels .ByModel}}{{$href := overviewDrillURL "model" .Model}}{{$icon := providerIcon "" .Model 16}}<tr><td>{{if $href}}<a class="row-link" href="{{$href}}"><span class="row-name">{{if $icon}}{{$icon}}{{else}}{{with modelGlyph .Model}}<span class="pixel-glyph model-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{end}}<span title="{{.Model}}">{{modelDisplayName $.ModelAliases .Model}}</span></span></a>{{else}}<span class="row-name">{{if $icon}}{{$icon}}{{else}}{{with modelGlyph .Model}}<span class="pixel-glyph model-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{end}}{{if or (eq .Model "") (isUnknownName .Model)}}<span class="unknown-value" title="{{.Model}}">Unknown model</span>{{else}}<span title="{{.Model}}">{{modelDisplayName $.ModelAliases .Model}}</span>{{end}}</span>{{end}}</td><td title="{{commas .Tokens}} tokens" aria-label="{{commas .Tokens}} tokens">{{compact .Tokens}}</td><td>{{share .Tokens $.LifetimeTokens}}</td></tr>{{else}}<tr class="empty-row"><td colspan="3">No model usage yet.</td></tr>{{end}}</tbody></table>
-    </article>
-    <article class="panel data-panel">
-      <div class="section-head"><h2 class="section-title">Machines</h2></div>
-      <table aria-label="Machine token usage"><caption class="sr-only">Machine token usage</caption><thead><tr><th scope="col">Machine</th><th scope="col">Tokens</th><th scope="col">Share</th></tr></thead><tbody>{{range .ByMachine}}{{$href := overviewDrillURL "machine" .Machine}}<tr><td>{{if $href}}<a class="row-link" href="{{$href}}"><span class="row-name">{{with machineGlyph .Machine}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}<span title="{{.Machine}}">{{machineDisplayName $.MachineAliases .Machine}}</span></span></a>{{else}}<span class="row-name">{{with machineGlyph .Machine}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{if or (eq .Machine "") (isUnknownName .Machine)}}<span class="unknown-value">Unknown machine</span>{{else}}<span title="{{.Machine}}">{{machineDisplayName $.MachineAliases .Machine}}</span>{{end}}</span>{{end}}</td><td title="{{commas .Tokens}} tokens" aria-label="{{commas .Tokens}} tokens">{{compact .Tokens}}</td><td>{{share .Tokens $.LifetimeTokens}}</td></tr>{{else}}<tr class="empty-row"><td colspan="3">No machines yet.</td></tr>{{end}}</tbody></table>
-    </article>
-  </section>
+  {{$activeDim := .Analytics.Filter.Dimension}}{{if eq $activeDim ""}}{{$activeDim = "projects"}}{{end}}
+  <article class="panel breakdown-panel" aria-labelledby="breakdown-title">
+    <div class="section-head"><h2 class="section-title" id="breakdown-title">{{if eq $activeDim "projects"}}Projects{{else if eq $activeDim "harnesses"}}Harnesses{{else if eq $activeDim "providers"}}Providers{{else if eq $activeDim "models"}}Models{{else}}Machines{{end}}</h2><div class="section-meta">Token share · {{len .Analytics.Breakdown}} rows</div></div>
+    <nav class="dimension-nav" tabindex="0" aria-label="Breakdown dimension">
+      <a class="dimension-link{{if eq $activeDim "projects"}} active{{end}}" href="{{analyticsURL .Analytics.Filter "projects"}}"{{if eq $activeDim "projects"}} aria-current="page"{{end}}>Projects</a>
+      <a class="dimension-link{{if eq $activeDim "harnesses"}} active{{end}}" href="{{analyticsURL .Analytics.Filter "harnesses"}}"{{if eq $activeDim "harnesses"}} aria-current="page"{{end}}>Harnesses</a>
+      <a class="dimension-link{{if eq $activeDim "providers"}} active{{end}}" href="{{analyticsURL .Analytics.Filter "providers"}}"{{if eq $activeDim "providers"}} aria-current="page"{{end}}>Providers</a>
+      <a class="dimension-link{{if eq $activeDim "models"}} active{{end}}" href="{{analyticsURL .Analytics.Filter "models"}}"{{if eq $activeDim "models"}} aria-current="page"{{end}}>Models</a>
+      <a class="dimension-link{{if eq $activeDim "machines"}} active{{end}}" href="{{analyticsURL .Analytics.Filter "machines"}}"{{if eq $activeDim "machines"}} aria-current="page"{{end}}>Machines</a>
+    </nav>
+    <div class="table-scroll breakdown-scroll" tabindex="0" role="region" aria-label="Analytics breakdown table, scrollable">
+      <table aria-label="Analytics breakdown"><caption class="sr-only">Analytics breakdown</caption><thead><tr><th scope="col">Name</th><th scope="col">Tokens</th><th scope="col">Share</th><th scope="col">Threads</th><th scope="col">Cache hit</th><th scope="col">Cost</th><th scope="col">$/1M</th><th scope="col">Saved</th></tr></thead><tbody>
+        {{range .Analytics.Breakdown}}
+        {{$href := breakdownDrillURL $.Analytics.Filter .Name}}
+        <tr><td title="{{.Name}}">{{if $href}}<a class="breakdown-link" href="{{$href}}"><span class="model-with-icon">{{if eq $activeDim "models"}}{{$icon := providerIcon "" .Name 16}}{{if $icon}}{{$icon}}{{else}}{{with modelGlyph .Name}}<span class="pixel-glyph model-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{end}}{{else if eq $activeDim "providers"}}{{providerIcon .Name "" 16}}{{else if eq $activeDim "projects"}}{{with projectGlyph .Name}}<span class="pixel-glyph project-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{else if eq $activeDim "harnesses"}}{{with harnessGlyph .Name}}<span class="pixel-glyph harness-glyph preset-{{.Preset}} palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{else if eq $activeDim "machines"}}{{with machineGlyph .Name}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{end}}<span class="breakdown-name">{{breakdownName $activeDim $.ModelAliases $.MachineAliases .Name}}</span></span></a>{{else}}<span class="model-with-icon">{{if not (isUnknownName .Name)}}{{if eq $activeDim "models"}}{{$icon := providerIcon "" .Name 16}}{{if $icon}}{{$icon}}{{else}}{{with modelGlyph .Name}}<span class="pixel-glyph model-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{end}}{{else if eq $activeDim "providers"}}{{providerIcon .Name "" 16}}{{else if eq $activeDim "projects"}}{{with projectGlyph .Name}}<span class="pixel-glyph project-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{else if eq $activeDim "harnesses"}}{{with harnessGlyph .Name}}<span class="pixel-glyph harness-glyph preset-{{.Preset}} palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{else if eq $activeDim "machines"}}{{with machineGlyph .Name}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}{{end}}{{end}}<span class="breakdown-name">{{if isUnknownName .Name}}<span class="unknown-value">{{unknownLabel $activeDim}}</span>{{else}}{{breakdownName $activeDim $.ModelAliases $.MachineAliases .Name}}{{end}}</span></span>{{end}}<span class="breakdown-meter" aria-hidden="true"><span style="--share: {{mul .Share 100}}%"></span></span></td><td title="{{commas .Tokens}} tokens" aria-label="{{commas .Tokens}} tokens">{{compact .Tokens}}</td><td>{{printf "%.1f%%" (mul .Share 100)}}</td><td>{{commas .Sessions}}</td><td>{{if .HasCacheRate}}{{printf "%.1f%%" (mul .CacheHitRate 100)}}{{else}}<span class="unknown-value">—</span>{{end}}</td><td>{{if .HasCost}}{{money .Cost}}{{else}}<span class="unknown-value">—</span>{{end}}</td><td>{{if .HasEffectiveCost}}{{money .EffectiveCostPerMillion}}/1M{{else}}<span class="unknown-value">—</span>{{end}}</td><td>{{if .HasCacheSavings}}{{money .CacheSavings}} saved{{else}}<span class="unknown-value">—</span>{{end}}</td></tr>
+        {{else}}<tr class="empty-row"><td colspan="8">No usage matches these filters.</td></tr>{{end}}
+      </tbody></table>
+    </div>
+  </article>
 
-  <section class="panel health-panel" aria-labelledby="health-title">
-    <div class="section-head"><h2 class="section-title" id="health-title">Machine health</h2><a class="section-link" href="/api/v1/machines">Read API</a></div>
-    <div class="health-scroll" tabindex="0" role="region" aria-label="Machine health table, scrollable"><table class="health-table" aria-label="Machine health"><caption class="sr-only">Machine health</caption><thead><tr><th scope="col">Machine</th><th scope="col">Status</th><th scope="col">Last seen</th><th scope="col">Today</th><th scope="col">Week</th><th scope="col">Lifetime</th><th scope="col">Sync context</th></tr></thead><tbody>{{range .Machines}}<tr data-machine="{{.Name}}"{{if eq .Status "Offline"}} class="is-offline"{{end}}><td><span class="machine-head">{{with machineGlyph .Name}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}<span>{{machineDisplayName $.MachineAliases .Name}}</span></span><span class="table-muted"{{if .DetectedAdapters}} title="Detected adapters: {{joinAdapters .DetectedAdapters}}"{{end}}>{{.OperatingSystem}} · {{.Architecture}} · {{adapterSummary .DetectedAdapters}}</span></td><td data-label="Status"><span class="status-pill {{statusClass .Status}}">{{.Status}}</span></td><td data-label="Last seen">{{analyticsTime .LastSeenAt}}</td><td data-label="Today">{{commas .TodayTokens}}</td><td data-label="Week">{{commas .WeekTokens}}</td><td data-label="Lifetime">{{commas .LifetimeTokens}}</td><td data-label="Sync context"{{if .SourceErrorCount}} class="sync-error"{{end}}>{{.SyncContext}}{{if .SourceErrorCount}}<span class="table-muted">of {{.SourceCount}} source{{if ne .SourceCount 1}}s{{end}}</span>{{end}}{{if .Sources}}{{$summary := machineSourceGroups .Sources}}<span class="source-health">{{if and $summary.HasDetails (eq $summary.ProblemCount 0)}}<details class="source-details"><summary class="source-details-summary">{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}} · all fresh</summary><div class="source-details-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.SingleAge}}</span>{{else}}<span class="source-health-line"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.Summary}}</span>{{end}}{{end}}</div></details>{{else}}<span class="source-health-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}} · {{.SingleAge}}</span>{{else}}<span class="source-health-line"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.Summary}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}}</span>{{end}}{{end}}</span>{{if $summary.HasDetails}}<details class="source-details"><summary class="source-details-summary">{{if $summary.ProblemCount}}{{$summary.ProblemCount}} stale or errored ({{$summary.TotalSources}} total){{else}}{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}}{{end}}</summary><div class="source-details-list">{{if $summary.ProblemSources}}{{range $summary.ProblemSources}}<span class="source-detail-line" title="{{.SourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}}{{if .LastErrorClass}} · <span class="sync-error">{{.LastErrorClass}}</span>{{end}} · {{.Age}}</span>{{end}}{{if $summary.OmittedProblems}}<span class="source-detail-line">+ {{$summary.OmittedProblems}} more stale or errored sources</span>{{end}}{{else}}{{range $summary.Groups}}<span class="source-detail-line">{{.Adapter}}: {{.Summary}}</span>{{end}}{{end}}</div></details>{{end}}{{end}}</span>{{end}}</td></tr>{{else}}<tr class="empty-row"><td colspan="7">No machine heartbeats yet.</td></tr>{{end}}</tbody></table></div>
+  <section class="panel share-panel" aria-labelledby="share-title">
+    <div class="section-head"><h2 class="section-title" id="share-title">Usage share</h2><div class="section-meta">{{dimensionLabel $activeDim}} · top 5{{if gt (len .Analytics.ShareSeries) 5}} + Other{{end}} · {{if eq .Analytics.Bucket "month"}}monthly{{else if eq .Analytics.Bucket "hour"}}hourly{{else}}daily{{end}}</div></div>
+    {{if .Analytics.SharePoints}}
+    <div class="share-legend" aria-label="Usage share legend">
+      {{range $index, $series := .Analytics.ShareSeries}}<span class="legend-item{{if eq $series.Name "Other"}} other{{end}}"><i class="share-swatch series-{{$index}}"></i><strong>{{if isUnknownName $series.Name}}<span class="unknown-value">{{unknownLabel $activeDim}}</span>{{else}}{{breakdownName $activeDim $.ModelAliases $.MachineAliases $series.Name}}{{end}}</strong> {{printf "%.1f%%" (mul $series.Share 100)}}</span>{{end}}
+    </div>
+    <div class="share-visual">
+      <div class="share-y-axis" aria-label="Share scale"><span style="bottom: 100%">100%</span><span style="bottom: 50%">50%</span><span style="bottom: 0">0%</span></div>
+      <div class="share-scroll" tabindex="0" role="region" aria-label="Usage share chart, scrollable">
+        <div class="share-chart" style="--points: {{len .Analytics.SharePoints}}">
+          <div class="share-grid" aria-hidden="true"><i style="bottom: 100%"></i><i style="bottom: 50%"></i><i style="bottom: 0"></i></div>
+          <div class="share-bars" aria-hidden="true">
+            {{range $index, $point := .Analytics.SharePoints}}<div class="share-column{{if eq .Tokens 0}} empty{{end}}{{if .UnknownEvents}} unknown{{end}}" style="--index: {{$index}}">
+              <div class="share-stack">
+                {{range $seriesIndex, $value := .Values}}<span class="share-segment series-{{$seriesIndex}}" style="height: {{mul $value.Share 100}}%"></span>{{end}}
+              </div>
+            </div>{{end}}
+          </div>
+          <div class="share-tooltip" id="share-tooltip" role="tooltip" aria-live="polite" aria-atomic="true" hidden>
+            <div class="share-tooltip-date" data-share-tooltip-date></div>
+            <div class="share-tooltip-total" data-share-tooltip-total></div>
+            <div class="share-tooltip-warning" data-share-tooltip-warning hidden>Unknown totals present</div>
+            <div class="share-tooltip-series" data-share-tooltip-series role="list"></div>
+          </div>
+          <div class="share-hit-grid">
+            {{/* Same roving tabindex as the trend chart, tracked independently: the first bucket is the Tab stop, the rest join via arrow keys. */}}
+            {{$shareTickPeriod := analyticsTickPeriod .Analytics.Bucket (len .Analytics.SharePoints)}}
+            {{range $index, $point := .Analytics.SharePoints}}
+            <button class="share-point{{if .UnknownEvents}} unknown{{end}}{{analyticsDateTick $index (len $.Analytics.SharePoints) $shareTickPeriod}}" type="button" tabindex="{{if eq $index 0}}0{{else}}-1{{end}}" data-label="{{.Label}}" data-tokens="{{.Tokens}}" data-unknown="{{.UnknownEvents}}" aria-describedby="share-tooltip" aria-label="{{.Label}} · {{commas .Tokens}} tokens{{range .Values}} · {{if eq $activeDim "models"}}{{modelDisplayName $.ModelAliases .Name}}{{else if eq $activeDim "machines"}}{{machineDisplayName $.MachineAliases .Name}}{{else if eq $activeDim "harnesses"}}{{harnessName .Name}}{{else}}{{.Name}}{{end}} {{printf "%.1f%%" (mul .Share 100)}}{{end}}{{if .UnknownEvents}} · unknown totals present{{end}}">
+              {{range $seriesIndex, $value := .Values}}<span class="share-point-data" data-share-value data-series="{{$seriesIndex}}" data-name="{{if eq $activeDim "models"}}{{modelDisplayName $.ModelAliases $value.Name}}{{else if eq $activeDim "machines"}}{{machineDisplayName $.MachineAliases $value.Name}}{{else if eq $activeDim "harnesses"}}{{harnessName $value.Name}}{{else}}{{$value.Name}}{{end}}" data-tokens="{{$value.Tokens}}" data-share="{{printf "%.1f" (mul $value.Share 100)}}"></span>{{end}}
+              <span class="share-label">{{shareDateLabel . $shareTickPeriod}}</span>
+            </button>
+            {{end}}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="sr-only" id="share-data-table">
+      <table aria-label="Usage share data table"><caption>Usage share data by date</caption><thead><tr><th scope="col">Date</th><th scope="col">Tokens</th>{{range .Analytics.ShareSeries}}{{if isUnknownName .Name}}<th scope="col">{{unknownLabel $activeDim}} share</th>{{else}}<th scope="col">{{breakdownName $activeDim $.ModelAliases $.MachineAliases .Name}} share</th>{{end}}{{end}}</tr></thead><tbody>
+        {{range .Analytics.SharePoints}}<tr><th scope="row">{{.Label}}</th><td>{{commas .Tokens}}</td>{{range .Values}}<td>{{printf "%.1f%%" (mul .Share 100)}}</td>{{end}}</tr>{{end}}
+      </tbody></table>
+    </div>
+    {{else}}<div class="empty-chart">No token totals to compare in this window.</div>{{end}}
   </section>
 
   <section class="panel sessions-panel" aria-labelledby="sessions-title">
-    <div class="section-head"><h2 class="section-title" id="sessions-title">Recent sessions</h2><a class="section-link" href="/sessions">Open session timeline</a></div>
-    <div class="sessions-scroll" tabindex="0" role="region" aria-label="Recent sessions table, scrollable"><table class="sessions-table" aria-label="Recent sessions"><caption class="sr-only">Recent sessions</caption><thead><tr><th scope="col">Session</th><th scope="col">When</th><th scope="col">Provider / model</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Total</th><th scope="col">Cost (Est.)</th><th scope="col">Duration</th><th scope="col">Accuracy</th></tr></thead><tbody>{{range .Sessions}}<tr><td title="{{.SessionID}}"><a class="session-link" href="{{sessionDetailURL .SessionID}}" title="Inspect session {{.SessionID}}"><span class="session-name">{{sessionDisplayName .SessionID}}</span></a>{{copyID .SessionID "session"}}<span class="table-muted">{{if .Project}}{{.Project}}{{else}}Unknown project{{end}} · {{machineDisplayName $.MachineAliases .Machine}}</span></td><td data-label="When">{{analyticsTime .Timestamp}}</td><td data-label="Provider / model"><span class="model-with-icon">{{providerIcon .Provider .Model 16}}<span>{{providerLabel .Provider}} / {{modelDisplayName $.ModelAliases .Model}}</span></span><span class="table-muted">{{harnessName .Tool}}</span></td><td data-label="Input"{{if .InputTokens}} title="{{commasPtr .InputTokens}} tokens" aria-label="{{commasPtr .InputTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .InputTokens}}</td><td data-label="Output"{{if .OutputTokens}} title="{{commasPtr .OutputTokens}} tokens" aria-label="{{commasPtr .OutputTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .OutputTokens}}</td><td data-label="Total"{{if .TotalTokens}} title="{{commasPtr .TotalTokens}} tokens" aria-label="{{commasPtr .TotalTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .TotalTokens}}</td><td data-label="Cost (Est.)"{{if not .Cost}} class="unknown-value"{{end}} title="{{costTitle .Cost .CostEstimated}}">{{costValue .Cost .CostEstimated}}</td><td data-label="Duration" title="{{sessionDurationTitle .}}">{{sessionDurationDisplay .}}</td><td data-label="Accuracy">{{.Accuracy}}</td></tr>{{else}}<tr class="empty-row"><td colspan="9">No sessions in the selected window.</td></tr>{{end}}</tbody></table></div>
+    <div class="section-head"><h2 class="section-title" id="sessions-title">Recent sessions</h2><a class="section-link" href="/sessions">All sessions</a></div>
+    <div class="sessions-scroll" tabindex="0" role="region" aria-label="Recent sessions table, scrollable"><table class="sessions-table" aria-label="Recent sessions"><caption class="sr-only">Recent sessions</caption><thead><tr><th scope="col">Session</th><th scope="col">When</th><th scope="col">Provider / model</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Total</th><th scope="col">Cost (Est.)</th><th scope="col">Duration</th><th scope="col">Accuracy</th></tr></thead><tbody>{{range .Sessions}}<tr><td title="{{.SessionID}}"><a class="session-link" href="{{sessionDetailURL .SessionID}}" title="Inspect session {{.SessionID}}"><span class="session-name">{{sessionDisplayName .SessionID}}</span></a>{{copyID .SessionID "session"}}<span class="table-muted">{{if .Project}}{{.Project}}{{else}}Unknown project{{end}} · {{machineDisplayName $.MachineAliases .Machine}}</span></td><td data-label="When">{{analyticsTime .Timestamp}}</td><td data-label="Provider / model"><span class="model-with-icon">{{providerIcon .Provider .Model 16}}<span>{{providerLabel .Provider}} / {{modelDisplayName $.ModelAliases .Model}}</span></span><span class="table-muted">{{harnessName .Tool}}</span></td><td data-label="Input"{{if .InputTokens}} title="{{commasPtr .InputTokens}} tokens" aria-label="{{commasPtr .InputTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .InputTokens}}</td><td data-label="Output"{{if .OutputTokens}} title="{{commasPtr .OutputTokens}} tokens" aria-label="{{commasPtr .OutputTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .OutputTokens}}</td><td data-label="Total"{{if .TotalTokens}} title="{{commasPtr .TotalTokens}} tokens" aria-label="{{commasPtr .TotalTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .TotalTokens}}</td><td data-label="Cost (Est.)"{{if not .Cost}} class="unknown-value"{{end}} title="{{costTitle .Cost .CostEstimated}}">{{costValue .Cost .CostEstimated}}</td><td data-label="Duration" title="{{sessionDurationTitle .}}">{{sessionDurationDisplay .}}</td><td data-label="Accuracy">{{.Accuracy}}</td></tr>{{else}}<tr class="empty-row"><td colspan="9">No sessions match these filters.</td></tr>{{end}}</tbody></table></div>
   </section>
 
   {{if eq .LifetimeTokens 0}}
@@ -689,9 +1148,6 @@
 {{copyIDScript}}
 <script>
 (() => {
-  // odometerAriaLabel names the value for screen readers. Odometers without a
-  // data-label keep announcing the bare display string; the lifetime counter
-  // supplies "Lifetime tokens" so it reads as "Lifetime tokens: 1,234".
   const odometerAriaLabel = (odometer, display) => {
     const label = odometer.dataset.label || '';
     return label ? label + ': ' + display : display;
@@ -826,21 +1282,288 @@
     });
   };
 
+  document.querySelectorAll('.odometer, .mini-odometer').forEach((odometer) => {
+    renderOdometer(odometer, odometer.dataset.display || '', true);
+  });
+  window.addEventListener('resize', () => {
     document.querySelectorAll('.odometer, .mini-odometer').forEach((odometer) => {
-      renderOdometer(odometer, odometer.dataset.display || '', true);
+      const display = odometer.dataset.display || '';
+      const width = odometer.getBoundingClientRect().width;
+      const mini = odometer.classList.contains('mini-odometer');
+      const spacing = mini ? Math.max(display.length - 1, 0) : 0;
+      const scale = mini ? .95 : .82;
+      odometer.style.fontSize = Math.max(mini ? 10 : 20, Math.min(mini ? 28 : 80, Math.max(width - spacing, 1) / Math.max(display.length * scale, 1))) + 'px';
     });
-    window.addEventListener('resize', () => {
-      document.querySelectorAll('.odometer, .mini-odometer').forEach((odometer) => {
-        const display = odometer.dataset.display || '';
-        const width = odometer.getBoundingClientRect().width;
-        const mini = odometer.classList.contains('mini-odometer');
-        const spacing = mini ? Math.max(display.length - 1, 0) : 0;
-        const scale = mini ? .95 : .82;
-        odometer.style.fontSize = Math.max(mini ? 10 : 20, Math.min(mini ? 28 : 80, Math.max(width - spacing, 1) / Math.max(display.length * scale, 1))) + 'px';
-      });
   }, { passive: true });
 
   const number = new Intl.NumberFormat('en-US');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reducedMotion) {
+    document.querySelectorAll('[data-count]').forEach((node) => {
+      const target = Number(node.dataset.count);
+      if (!Number.isFinite(target) || target <= 0) return;
+      const start = target * .92;
+      const started = performance.now();
+      const tick = (now) => {
+        const progress = Math.min(1, (now - started) / 520);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        node.textContent = number.format(Math.round(start + (target - start) * eased));
+        if (progress < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  const wireRateLimitPanel = () => {
+    const rlPanel = document.querySelector('[data-rl-panel]');
+    if (rlPanel && rlPanel.dataset.wired !== '1') {
+      rlPanel.dataset.wired = '1';
+      const rlBtns = Array.from(rlPanel.querySelectorAll('[data-rl-mode]'));
+      const rlViews = Array.from(rlPanel.querySelectorAll('[data-rl-view]'));
+      if (rlBtns.length > 0 && rlViews.length > 0) {
+        const setRlMode = (mode) => {
+          const target = mode === 'weekly' ? 'weekly' : '5h';
+          rlBtns.forEach((btn) => {
+            const on = btn.dataset.rlMode === target;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+          });
+          rlViews.forEach((v) => {
+            v.hidden = v.dataset.rlView !== target;
+          });
+        };
+        rlBtns.forEach((btn) => {
+          btn.addEventListener('click', () => setRlMode(btn.dataset.rlMode || '5h'));
+        });
+      }
+    }
+    document.querySelectorAll('[data-rl-timeline]').forEach((wrap) => {
+      if (wrap.dataset.wired === '1') return;
+      wrap.dataset.wired = '1';
+      const svg = wrap.querySelector('.viz-svg');
+      const crosshair = wrap.querySelector('.viz-crosshair');
+      const readout = wrap.querySelector('[data-rl-readout]');
+      const dots = Array.from(wrap.querySelectorAll('.rl-hit-dot'));
+      const defaultHint = wrap.dataset.rlHint || 'Hover or focus any window dot to inspect details';
+      const showDetail = (dot) => {
+        if (crosshair) {
+          const x = dot.dataset.x || '0';
+          crosshair.setAttribute('x1', x);
+          crosshair.setAttribute('x2', x);
+          crosshair.setAttribute('visibility', 'visible');
+        }
+        if (readout) {
+          readout.textContent = '';
+          const span = document.createElement('span');
+          span.className = 'viz-readout-bucket';
+          span.textContent = dot.dataset.detail || '';
+          readout.appendChild(span);
+        }
+      };
+      const clearDetail = () => {
+        if (crosshair) crosshair.setAttribute('visibility', 'hidden');
+        if (readout) {
+          readout.textContent = '';
+          const hint = document.createElement('span');
+          hint.className = 'viz-readout-hint';
+          hint.textContent = defaultHint;
+          readout.appendChild(hint);
+        }
+      };
+      dots.forEach((dot) => {
+        dot.addEventListener('mouseenter', () => showDetail(dot));
+        dot.addEventListener('focus', () => showDetail(dot));
+        dot.addEventListener('click', () => showDetail(dot));
+      });
+      if (svg) {
+        svg.addEventListener('mouseleave', clearDetail);
+        svg.addEventListener('focusout', (ev) => {
+          if (!svg.contains(ev.relatedTarget)) clearDetail();
+        });
+      }
+    });
+  };
+  wireRateLimitPanel();
+
+  const wireTrendPanel = () => {
+    const value = document.getElementById('trend-readout-value');
+    const mix = document.getElementById('trend-readout-mix');
+    const kicker = document.getElementById('trend-readout-kicker');
+    const showPoint = (column) => {
+      if (!value || !mix) return;
+      document.querySelectorAll('.trend-column.selected').forEach((selected) => selected.classList.remove('selected'));
+      column.classList.add('selected');
+      if (kicker) kicker.textContent = column.classList.contains('peak') ? 'Peak bucket' : 'Selected bucket';
+      value.textContent = column.dataset.label + ' · ' + number.format(Number(column.dataset.tokens)) + ' tokens';
+      mix.textContent = 'Input ' + number.format(Number(column.dataset.input)) + ' · Cached ' + number.format(Number(column.dataset.cached)) + ' · Output ' + number.format(Number(column.dataset.output));
+    };
+    const openTrendSessions = (column) => {
+      const from = column.dataset.from || column.dataset.date || '';
+      const to = column.dataset.to || from;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return;
+      const params = new URLSearchParams();
+      params.set('from', from);
+      params.set('to', to);
+      const chart = column.closest('.trend-chart');
+      if (chart) {
+        if (chart.dataset.filterMachine) params.set('machine', chart.dataset.filterMachine);
+        if (chart.dataset.filterProvider) params.set('provider', chart.dataset.filterProvider);
+        if (chart.dataset.filterModel) params.set('model', chart.dataset.filterModel);
+        if (chart.dataset.filterTool) params.set('tool', chart.dataset.filterTool);
+        if (chart.dataset.filterProject) params.set('project', chart.dataset.filterProject);
+      }
+      window.location.assign('/sessions?' + params.toString());
+    };
+    document.querySelectorAll('.trend-column').forEach((column, index, columns) => {
+      if (column.dataset.wired === '1') return;
+      column.dataset.wired = '1';
+      column.addEventListener('mouseenter', () => showPoint(column));
+      column.addEventListener('focus', () => {
+        showPoint(column);
+        columns.forEach((button) => button.setAttribute('tabindex', button === column ? '0' : '-1'));
+      });
+      column.addEventListener('click', () => {
+        showPoint(column);
+        openTrendSessions(column);
+      });
+      column.addEventListener('keydown', (event) => {
+        let target = null;
+        if (event.key === 'ArrowRight') target = columns[index + 1] || columns[columns.length - 1];
+        else if (event.key === 'ArrowLeft') target = columns[index - 1] || columns[0];
+        else if (event.key === 'Home') target = columns[0];
+        else if (event.key === 'End') target = columns[columns.length - 1];
+        if (target) {
+          event.preventDefault();
+          target.focus();
+        }
+      });
+    });
+  };
+  wireTrendPanel();
+
+  const wireSharePanel = () => {
+    const shareTooltip = document.getElementById('share-tooltip');
+    const shareTooltipDate = shareTooltip && shareTooltip.querySelector('[data-share-tooltip-date]');
+    const shareTooltipTotal = shareTooltip && shareTooltip.querySelector('[data-share-tooltip-total]');
+    const shareTooltipWarning = shareTooltip && shareTooltip.querySelector('[data-share-tooltip-warning]');
+    const shareTooltipSeries = shareTooltip && shareTooltip.querySelector('[data-share-tooltip-series]');
+    const positionShareTooltip = (point) => {
+      if (!shareTooltip) return;
+      const chart = point.closest('.share-chart');
+      if (!chart) return;
+      const tooltipWidth = shareTooltip.offsetWidth || 250;
+      const center = point.offsetLeft + point.offsetWidth / 2;
+      const minimum = tooltipWidth / 2 + 8;
+      const maximum = chart.clientWidth - tooltipWidth / 2 - 8;
+      const left = maximum < minimum ? chart.clientWidth / 2 : Math.max(minimum, Math.min(maximum, center));
+      shareTooltip.style.left = left + 'px';
+      shareTooltip.style.setProperty('--share-tooltip-anchor', center - left + 'px');
+    };
+    const hideShareTooltip = () => {
+      if (!shareTooltip) return;
+      shareTooltip.hidden = true;
+      document.querySelectorAll('.share-point.active').forEach((active) => active.classList.remove('active'));
+    };
+    const showSharePoint = (point) => {
+      if (!shareTooltip || !shareTooltipDate || !shareTooltipTotal || !shareTooltipSeries) return;
+      document.querySelectorAll('.share-point.active').forEach((active) => active.classList.remove('active'));
+      point.classList.add('active');
+      shareTooltipDate.textContent = point.dataset.label;
+      shareTooltipTotal.textContent = number.format(Number(point.dataset.tokens)) + ' tokens';
+      const unknownEvents = Number(point.dataset.unknown);
+      if (shareTooltipWarning) {
+        shareTooltipWarning.hidden = unknownEvents <= 0;
+        shareTooltipWarning.textContent = unknownEvents > 0 ? number.format(unknownEvents) + ' event' + (unknownEvents === 1 ? '' : 's') + ' with unknown total' + (unknownEvents === 1 ? '' : 's') : '';
+      }
+      shareTooltipSeries.replaceChildren(...Array.from(point.querySelectorAll('[data-share-value]')).map((item) => {
+        const row = document.createElement('div');
+        row.className = 'share-tooltip-row';
+        row.setAttribute('role', 'listitem');
+        const swatch = document.createElement('i');
+        swatch.className = 'share-tooltip-swatch series-' + item.dataset.series;
+        const name = document.createElement('strong');
+        name.textContent = item.dataset.name;
+        const val = document.createElement('span');
+        val.className = 'share-tooltip-value';
+        val.textContent = number.format(Number(item.dataset.tokens)) + ' · ' + item.dataset.share + '%';
+        row.append(swatch, name, val);
+        return row;
+      }));
+      shareTooltip.hidden = false;
+      positionShareTooltip(point);
+    };
+    document.querySelectorAll('.share-point').forEach((point, index, points) => {
+      if (point.dataset.wired === '1') return;
+      point.dataset.wired = '1';
+      point.addEventListener('pointerenter', () => showSharePoint(point));
+      point.addEventListener('focus', () => {
+        showSharePoint(point);
+        points.forEach((button) => button.setAttribute('tabindex', button === point ? '0' : '-1'));
+      });
+      point.addEventListener('click', () => showSharePoint(point));
+      point.addEventListener('pointerleave', (event) => {
+        if (event.pointerType === 'mouse' && !point.matches(':focus')) hideShareTooltip();
+      });
+      point.addEventListener('blur', () => {
+        if (!point.matches(':hover')) hideShareTooltip();
+      });
+      point.addEventListener('keydown', (event) => {
+        let target = null;
+        if (event.key === 'ArrowRight') target = points[index + 1] || points[points.length - 1];
+        else if (event.key === 'ArrowLeft') target = points[index - 1] || points[0];
+        else if (event.key === 'Home') target = points[0];
+        else if (event.key === 'End') target = points[points.length - 1];
+        if (target) {
+          event.preventDefault();
+          target.focus();
+        }
+      });
+    });
+  };
+  wireSharePanel();
+  window.addEventListener('resize', () => {
+    const shareTooltip = document.getElementById('share-tooltip');
+    const active = document.querySelector('.share-point.active');
+    if (active && shareTooltip && !shareTooltip.hidden) {
+      const chart = active.closest('.share-chart');
+      if (chart) {
+        const tooltipWidth = shareTooltip.offsetWidth || 250;
+        const center = active.offsetLeft + active.offsetWidth / 2;
+        const minimum = tooltipWidth / 2 + 8;
+        const maximum = chart.clientWidth - tooltipWidth / 2 - 8;
+        const left = maximum < minimum ? chart.clientWidth / 2 : Math.max(minimum, Math.min(maximum, center));
+        shareTooltip.style.left = left + 'px';
+        shareTooltip.style.setProperty('--share-tooltip-anchor', center - left + 'px');
+      }
+    }
+  });
+
+  const filterForm = document.querySelector('.filter-form');
+  if (filterForm) {
+    filterForm.querySelectorAll('select').forEach((select) => {
+      select.addEventListener('change', () => {
+        if (filterForm.requestSubmit) filterForm.requestSubmit();
+        else filterForm.submit();
+      });
+    });
+  }
+
+  const exportMenu = document.querySelector('details.export-menu');
+  if (exportMenu) {
+    const exportSummary = exportMenu.querySelector('.export-summary');
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && exportMenu.open) {
+        exportMenu.open = false;
+        if (exportSummary) exportSummary.focus();
+      }
+    });
+    document.addEventListener('click', (event) => {
+      if (exportMenu.open && !exportMenu.contains(event.target)) {
+        exportMenu.open = false;
+      }
+    });
+  }
+
   const counter = document.getElementById('lifetime-counter');
   let lifetimeTokens = Number((counter.dataset.display || '0').replaceAll(',', ''));
   let currentStage = Number(document.querySelector('.creature-panel').dataset.stage);
@@ -888,8 +1611,6 @@
     syncOpenTooltip();
   };
 
-  // Auto-refresh polls lightweight ETag-backed endpoints and patches changed
-  // sections in place without dropping focus, open disclosures, or animations.
   const AUTO_REFRESH_MS = 60000;
   const AUTO_REFRESH_KEY = 'tokemon-auto-refresh';
   const autoPaused = () => { try { return sessionStorage.getItem(AUTO_REFRESH_KEY) === 'paused'; } catch (_) { return false; } };
@@ -1131,12 +1852,10 @@
       }
     }
 
-    for (const selector of ['.stat-grid', '.context-grid']) {
-      const cur = document.querySelector(selector);
-      const nxt = doc.querySelector(selector);
-      if (cur && nxt && cur.innerHTML !== nxt.innerHTML) {
-        replaceChildrenFrom(cur, nxt);
-      }
+    const curStat = document.querySelector('.stat-grid');
+    const nxtStat = doc.querySelector('.stat-grid');
+    if (curStat && nxtStat && curStat.innerHTML !== nxtStat.innerHTML) {
+      replaceChildrenFrom(curStat, nxtStat);
     }
 
     const curQuotaPanel = document.querySelector('.quota-pace-panel');
@@ -1144,76 +1863,53 @@
     if (curQuotaPanel && !nxtQuotaPanel) {
       curQuotaPanel.remove();
     } else if (!curQuotaPanel && nxtQuotaPanel) {
-      const activityPanel = document.querySelector('.activity-panel');
-      if (activityPanel) activityPanel.before(document.importNode(nxtQuotaPanel, true));
+      const filterPanel = document.querySelector('.filter-panel');
+      if (filterPanel) filterPanel.before(document.importNode(nxtQuotaPanel, true));
+      wireRateLimitPanel();
     } else if (curQuotaPanel && nxtQuotaPanel && curQuotaPanel.innerHTML !== nxtQuotaPanel.innerHTML) {
+      const quotaCalcOpen = Boolean(curQuotaPanel.querySelector('details.calc-details')?.open);
       replaceChildrenFrom(curQuotaPanel, nxtQuotaPanel);
+      if (quotaCalcOpen) {
+        const d = curQuotaPanel.querySelector('details.calc-details');
+        if (d) d.open = true;
+      }
+      wireRateLimitPanel();
+    }
+
+    const curTrend = document.querySelector('.trend-panel');
+    const nxtTrend = doc.querySelector('.trend-panel');
+    if (curTrend && nxtTrend && curTrend.innerHTML !== nxtTrend.innerHTML) {
+      const trendCalcOpen = Boolean(curTrend.querySelector('details.calc-details')?.open);
+      replaceChildrenFrom(curTrend, nxtTrend);
+      if (trendCalcOpen) {
+        const d = curTrend.querySelector('details.calc-details');
+        if (d) d.open = true;
+      }
+      wireTrendPanel();
     }
 
     patchActivityPanel(doc);
 
-    const curContent = document.querySelector('.content-grid');
-    const nxtContent = doc.querySelector('.content-grid');
-    if (curContent && nxtContent && curContent.innerHTML !== nxtContent.innerHTML) {
-      const activeRowLink = document.activeElement && curContent.contains(document.activeElement) && document.activeElement.matches('.content-grid a[href]')
+    const curBreakdown = document.querySelector('.breakdown-panel');
+    const nxtBreakdown = doc.querySelector('.breakdown-panel');
+    if (curBreakdown && nxtBreakdown && curBreakdown.innerHTML !== nxtBreakdown.innerHTML) {
+      const activeRowLink = document.activeElement && curBreakdown.contains(document.activeElement) && document.activeElement.matches('.breakdown-panel a[href]')
         ? document.activeElement.getAttribute('href')
         : null;
-      replaceChildrenFrom(curContent, nxtContent);
+      replaceChildrenFrom(curBreakdown, nxtBreakdown);
       if (activeRowLink) {
-        const match = Array.from(curContent.querySelectorAll('.content-grid a[href]')).find(
+        const match = Array.from(curBreakdown.querySelectorAll('.breakdown-panel a[href]')).find(
           (link) => link.getAttribute('href') === activeRowLink
         );
         if (match) match.focus({ preventScroll: true });
       }
     }
 
-    const curHealthPanel = document.querySelector('.health-panel');
-    const nxtHealthPanel = doc.querySelector('.health-panel');
-    if (curHealthPanel && nxtHealthPanel) {
-      const curScroll = curHealthPanel.querySelector('.health-scroll');
-      const curTbody = curHealthPanel.querySelector('tbody');
-      const nxtTbody = nxtHealthPanel.querySelector('tbody');
-      if (curTbody && nxtTbody) {
-        const prevScrollLeft = curScroll ? curScroll.scrollLeft : 0;
-        const openMachines = new Set();
-        for (const row of curTbody.querySelectorAll('tr[data-machine]')) {
-          const details = row.querySelector('.source-details');
-          if (details && details.open) {
-            openMachines.add(row.dataset.machine);
-          }
-        }
-        let healthFocusKind = '';
-        let healthFocusMachine = '';
-        if (document.activeElement === curScroll) {
-          healthFocusKind = 'scroll';
-        } else if (document.activeElement && curTbody.contains(document.activeElement)) {
-          const summary = document.activeElement.closest ? document.activeElement.closest('.source-details > summary') : null;
-          const row = summary && summary.closest ? summary.closest('tr[data-machine]') : null;
-          if (row) {
-            healthFocusKind = 'summary';
-            healthFocusMachine = row.dataset.machine || '';
-          }
-        }
-        for (const row of nxtTbody.querySelectorAll('tr[data-machine]')) {
-          if (openMachines.has(row.dataset.machine)) {
-            const details = row.querySelector('.source-details');
-            if (details) details.open = true;
-          }
-        }
-        if (curTbody.innerHTML !== nxtTbody.innerHTML) {
-          replaceChildrenFrom(curTbody, nxtTbody);
-          if (curScroll) curScroll.scrollLeft = prevScrollLeft;
-          if (healthFocusKind === 'scroll' && curScroll) {
-            curScroll.focus({ preventScroll: true });
-          } else if (healthFocusKind === 'summary' && healthFocusMachine) {
-            const row = Array.from(curTbody.querySelectorAll('tr[data-machine]')).find(
-              (candidate) => candidate.dataset.machine === healthFocusMachine
-            );
-            const summary = row ? row.querySelector('.source-details > summary') : null;
-            if (summary) summary.focus({ preventScroll: true });
-          }
-        }
-      }
+    const curShare = document.querySelector('.share-panel');
+    const nxtShare = doc.querySelector('.share-panel');
+    if (curShare && nxtShare && curShare.innerHTML !== nxtShare.innerHTML) {
+      replaceChildrenFrom(curShare, nxtShare);
+      wireSharePanel();
     }
 
     const curSessionsPanel = document.querySelector('.sessions-panel');
@@ -1283,10 +1979,11 @@
     try {
       const headers = { Accept: 'text/html' };
       if (dashboardETag) headers['If-None-Match'] = dashboardETag;
-      const response = await fetch(originPrefix + '/', { cache: 'no-store', redirect: 'manual', headers });
+      const targetURL = originPrefix + (window.location.pathname || '/') + (window.location.search || '');
+      const response = await fetch(targetURL, { cache: 'no-store', redirect: 'manual', headers });
       if (response.type === 'opaqueredirect') {
         authExpired = true;
-        window.location.assign('/login?next=%2F');
+        window.location.assign('/login?next=' + encodeURIComponent((window.location.pathname || '/') + (window.location.search || '')));
         return;
       }
       if (response.status === 401) {
@@ -1563,18 +2260,15 @@
   window.addEventListener('scroll', positionTooltip, { passive: true, capture: true });
 })();
 
-// Roving tabindex for the activity grid (role="grid" promises arrow-key cell
-// navigation): exactly one cell is in the tab order — the server renders the
-// most recent active day — and the arrow keys move focus by day and week,
-// carrying the tab stop with them. Future and aria-hidden cells are skipped.
 (() => {
   const grid = document.querySelector('.activity-grid');
   if (!grid) return;
+  const scrollWrap = document.querySelector('.activity-scroll');
+  if (scrollWrap && scrollWrap.scrollWidth > scrollWrap.clientWidth) {
+    scrollWrap.scrollLeft = scrollWrap.scrollWidth;
+  }
   const navigable = (cell) => !cell.classList.contains('future') && cell.getAttribute('aria-hidden') !== 'true';
   const rows = () => Array.from(grid.querySelectorAll('.activity-week'));
-  // makeTabStop moves the single tab stop to cell. The arrows call it
-  // directly: an unfocused window (headless scans, background tabs) fires no
-  // focus events, so the tab stop must not depend on receiving them.
   const makeTabStop = (cell) => {
     for (const other of grid.querySelectorAll('.activity-cell[tabindex="0"]')) {
       if (other !== cell) other.tabIndex = -1;
@@ -1591,8 +2285,6 @@
     if (!cell || !navigable(cell)) return;
     openDaySessions(cell);
   });
-  // Focus moving into a cell — by tab, click, or the arrows below — makes it
-  // the one tab stop.
   grid.addEventListener('focusin', (event) => {
     const cell = event.target.closest ? event.target.closest('.activity-cell') : null;
     if (!cell || !navigable(cell)) return;

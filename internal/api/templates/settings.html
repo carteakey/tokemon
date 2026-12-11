@@ -5,9 +5,15 @@
   <style>
     .settings-body { max-width: 920px; padding: 0 8px 4px; }
     .eyebrow { margin-top: 14px; }
-    h1, h2 { margin: 0; font-family: var(--font-data); }
+    h1, h2, h3 { margin: 0; font-family: var(--font-data); }
     h1 { margin-top: 5px; color: var(--text); font: 700 clamp(26px, 3.6vw, 38px)/1 var(--font-display); }
-    h2 { margin-top: 18px; padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--accent); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+    .settings-group { margin-top: 24px; }
+    .settings-group-title { padding-bottom: 6px; border-bottom: 1px solid var(--line-bright); color: var(--text); font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    h3 { margin-top: 16px; padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--accent); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+    .calc-details { margin-top: 10px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+    .calc-details summary { color: var(--muted); cursor: pointer; font: 700 10px/1.2 var(--font-data); letter-spacing: .07em; text-transform: uppercase; list-style-position: inside; }
+    .calc-details summary:hover, .calc-details summary:focus-visible { color: var(--accent); }
+    .calc-details p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
     .intro { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
     .notice { margin-top: 10px; padding: 8px 11px; border: 1px solid var(--accent); color: var(--accent); font-family: var(--font-data); font-size: 12px; }
     .filter-panel { margin-top: 12px; padding: 10px 12px; }
@@ -47,7 +53,7 @@
     .subs-kpi-value.warm { color: var(--warm); }
     .detected-panel { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
     .detected-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-    .detected-head strong { color: var(--accent); font: 700 11px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .detected-head h3, .detected-head strong { margin: 0; padding: 0; border: 0; color: var(--accent); font: 700 11px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
     .detected-head span { color: var(--faint); font: 10px/1.2 var(--font-data); }
     .detected-list { display: grid; gap: 8px; margin-top: 8px; }
     .detected-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #131611; }
@@ -71,6 +77,7 @@
     .sub-history-table th, .sub-history-table td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); text-align: left; font: 11px/1.3 var(--font-data); color: var(--muted); }
     .sub-history-table th { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
     .sub-history-table td strong { color: var(--text); }
+    .statusline-snippet { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; color: var(--accent); font: 11px/1.4 var(--font-data); white-space: pre-wrap; overflow-wrap: anywhere; }
     @media (max-width: 720px) { .sub-grid, .ai-form, .subs-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .detected-row { grid-template-columns: 1fr; } .detected-track-form { justify-content: flex-start; } }
     @media (max-width: 440px) { .sub-grid, .ai-form, .subs-summary { grid-template-columns: 1fr; } }
     .reset-alias { flex: none; min-height: 30px; padding: 5px 9px; border: 1px solid var(--control-border); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
@@ -116,8 +123,59 @@
     .backup-label { color: var(--accent); font: 700 10px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
     .backup-value { margin-top: 6px; color: var(--text); font: 700 13px/1.3 var(--font-data); overflow-wrap: anywhere; }
     .backup-sub { margin-top: 4px; color: var(--faint); font: 10px/1.3 var(--font-data); }
+    .health-panel { margin-top: 14px; padding: 12px 16px; }
+    .health-panel .section-title { margin-top: 0; padding-bottom: 0; border-bottom: 0; font-size: 11px; letter-spacing: .08em; }
+    .section-link { color: var(--faint); font: 10px/1.2 var(--font-data); }
+    .section-link:hover, .section-link:focus-visible { color: var(--accent); }
+    .health-table { min-width: 820px; table-layout: auto; margin-top: 4px; overflow-wrap: anywhere; }
+    .health-table :is(th, td) { width: auto; padding: 6px 0 6px 14px; vertical-align: top; }
+    .health-table :is(th, td):first-child { width: 100%; padding-left: 0; color: var(--text); font-weight: 600; }
+    .health-table th { padding-top: 5px; padding-bottom: 5px; vertical-align: bottom; color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
+    .health-table td { color: var(--muted); font: 12px/1.25 var(--font-data); }
+    .health-table th:not(:first-child), .health-table td:not(:first-child) { text-align: right; white-space: nowrap; }
+    .health-table tbody tr:hover { background: rgba(155, 187, 160, .03); }
+    .health-table tbody tr.is-offline td:first-child { color: var(--muted); }
+    .health-table td:nth-child(4), .health-table td:nth-child(5), .health-table td:nth-child(6) { font-variant-numeric: tabular-nums; }
+    .health-table :is(th, td):last-child { padding-left: 20px; text-align: left; min-width: 220px; }
+    .health-table td:last-child { overflow: visible; color: var(--muted); font-weight: 400; }
+    .health-table td.sync-error { color: var(--warm); font-weight: 700; }
+    .table-muted { display: block; margin-top: 2px; color: var(--faint); font-size: 10px; font-weight: 400; }
+    .machine-head { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; }
+    .pixel-glyph { display: grid; flex: 0 0 17px; width: 17px; height: 17px; grid-template: repeat(5, 2px) / repeat(5, 2px); place-content: center; gap: 1px; border: 1px solid var(--glyph-edge); border-radius: 3px; background: #11130f; image-rendering: pixelated; }
+    .pixel-glyph i { display: block; width: 2px; height: 2px; background: transparent; }
+    .pixel-glyph i.dim { background: var(--glyph-dim); }
+    .pixel-glyph i.on { background: var(--glyph); }
+    .pixel-glyph.palette-0 { --glyph: #a995d3; --glyph-dim: #382f49; --glyph-edge: #5f5076; }
+    .pixel-glyph.palette-1 { --glyph: #7fa7c5; --glyph-dim: #293c4a; --glyph-edge: #49677b; }
+    .pixel-glyph.palette-2 { --glyph: #9bbba0; --glyph-dim: #2e4232; --glyph-edge: #536f58; }
+    .pixel-glyph.palette-3 { --glyph: #d2a477; --glyph-dim: #493724; --glyph-edge: #795c3c; }
+    .machine-glyph { border-color: transparent; border-radius: 0; background: transparent; }
+    .machine-glyph i.dim { background: var(--glyph-edge); }
+    .source-health { display: block; margin-top: 4px; }
+    .source-health-list { display: grid; gap: 4px; margin-top: 4px; }
+    .source-health-line { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 10px; line-height: 1.35; white-space: nowrap; }
+    .source-health-line .status-pill { flex: 0 0 auto; }
+    .source-health-line .sync-error { color: var(--warm); font-weight: 700; }
+    .source-details { margin-top: 4px; max-width: 340px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+    .source-details-summary { cursor: pointer; color: var(--accent); font: 600 10px/1.35 var(--font-data); }
+    .source-details-summary:hover, .source-details-summary:focus-visible { color: var(--text); }
+    .source-details-list { display: grid; gap: 4px; margin-top: 6px; padding-left: 10px; border-left: 1px solid var(--line-bright); }
+    .source-detail-line { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 10px; line-height: 1.35; }
+    .source-detail-line .status-pill { flex: 0 0 auto; }
+    .source-detail-line .sync-error { color: var(--warm); font-weight: 700; }
     @media (max-width: 720px) {
       .quota-edit-form, .quota-add-form, .backup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .health-table { min-width: 0; }
+      .health-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+      .health-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+      .health-table td { display: block; width: auto; padding: 0; border: 0; text-align: left; white-space: normal; }
+      .health-table :is(th, td):last-child { padding-left: 0; min-width: 0; }
+      .health-table td:first-child { grid-column: 1 / -1; }
+      .health-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
+      .source-health-line, .source-detail-line { flex-wrap: wrap; white-space: normal; }
+      .source-details { max-width: none; margin-left: 0; }
     }
     @media (max-width: 620px) {
       .settings-body { padding: 0 6px 4px; }
@@ -131,16 +189,13 @@
 <body>
   {{template "topbar" .}}
   <div class="settings-body">
-  <div class="eyebrow">Display names &amp; config</div>
+  <div class="eyebrow">Configuration</div>
   <h1>Settings</h1>
   <p class="intro">Auth mode: <strong>{{.AuthMode}}</strong> · Dashboard token: <strong>{{.TokenSource}}</strong>.</p>
   <nav class="settings-jump" aria-label="Settings sections">
-    <a href="#aliases">Display aliases</a>
-    <a href="#accounts-title">Accounts</a>
-    <a href="#quotas-title">Monthly quotas</a>
-    <a href="#subscriptions">Subscriptions</a>
-    <a href="#ai-insights">AI Insights</a>
-    <a href="#backup-title">Backups</a>
+    <a href="#sources">Sources</a>
+    <a href="#limits">Limits &amp; plans</a>
+    <a href="#system">System</a>
   </nav>
   {{if .Saved}}<div class="notice" role="status">Aliases saved.</div>{{end}}
   {{if .MachineNotice}}<div class="notice" role="status">{{.MachineNotice}}</div>{{end}}
@@ -148,15 +203,23 @@
   {{if .SubNotice}}<div class="notice" role="status">{{.SubNotice}}</div>{{end}}
   {{if .AI.Notice}}<div class="notice" role="status">{{.AI.Notice}}</div>{{end}}
   {{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}</div>{{end}}
-  <section class="panel filter-panel" role="search" aria-label="Filter aliases">
-    <label for="alias-filter">Filter models, machines, and accounts</label>
+
+  <section class="settings-group" id="sources" aria-labelledby="sources-title">
+    <h2 id="sources-title" class="settings-group-title">Sources</h2>
+    <details class="calc-details">
+      <summary>How this is calculated</summary>
+      <p>Aliases change dashboard labels only; stored usage records and analytics identifiers stay unchanged. Machine health marks agents Connected within 5 minutes, Stale within 30 minutes, and Offline after 30 minutes.</p>
+    </details>
+  {{if or .Models .Machines .Accounts}}
+  <section class="panel filter-panel" role="search" aria-label="Filter sources">
+    <label for="alias-filter">Filter sources</label>
     <input id="alias-filter" type="search" placeholder="Filter by ID, default, or alias" autocomplete="off" spellcheck="false">
     <p class="filter-status" role="status" aria-live="polite" id="alias-filter-status">Showing {{len .Models}} model{{if ne (len .Models) 1}}s{{end}}, {{len .Machines}} machine{{if ne (len .Machines) 1}}s{{end}}, and {{len .Accounts}} account{{if ne (len .Accounts) 1}}s{{end}}.</p>
   </section>
   <form id="aliases" action="/settings/aliases" method="post" aria-label="Display name aliases">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    <h2 id="settings-form-title">Models</h2>
     {{if .Models}}
+    <h3 id="settings-form-title">Models</h3>
     <div class="alias-list">
       {{range $index, $row := .Models}}
       <div class="alias-row" data-alias-row data-kind="model" data-identity="{{$row.Identity}}" data-default="{{$row.Default}}" data-search="{{$row.Identity}} {{$row.Default}} {{$row.Alias}}">
@@ -177,9 +240,9 @@
       {{end}}
     </div>
     <p class="empty" data-filter-empty="models" hidden>No models match this filter.</p>
-    {{else}}<p class="empty">No models recorded yet.</p>{{end}}
-    <h2 id="machines-title">Machines</h2>
+    {{end}}
     {{if .Machines}}
+    <h3 id="machines-title">Machines</h3>
     <div class="alias-list">
       {{range $index, $row := .Machines}}
       <div class="alias-row" data-alias-row data-kind="machine" data-identity="{{$row.Identity}}" data-default="{{$row.Default}}" data-search="{{$row.Identity}} {{$row.Default}} {{$row.Alias}}">
@@ -201,9 +264,9 @@
       {{end}}
     </div>
     <p class="empty" data-filter-empty="machines" hidden>No machines match this filter.</p>
-    {{else}}<p class="empty">No machines recorded yet.</p>{{end}}
-    <h2 id="accounts-title">Accounts</h2>
+    {{end}}
     {{if .Accounts}}
+    <h3 id="accounts-title">Accounts</h3>
     <div class="alias-list">
       {{range $index, $row := .Accounts}}
       <div class="alias-row" data-alias-row data-kind="account" data-identity="{{$row.Identity}}" data-default="{{$row.Default}}" data-search="{{$row.Identity}} {{$row.Default}} {{$row.Alias}} {{$row.Provider}} {{$row.PlanName}} {{range $row.Machines}}{{.}} {{machineDisplayName $.MachineAliases .}} {{end}}">
@@ -224,13 +287,73 @@
       {{end}}
     </div>
     <p class="empty" data-filter-empty="accounts" hidden>No accounts match this filter.</p>
-    {{else}}<p class="empty">No hashed or multi-account keys observed yet.</p>{{end}}
+    {{end}}
     <div class="actions"><button class="save-aliases" type="submit">Save aliases</button></div>
   </form>
   <form id="delete-machine-form" class="machine-delete-form" action="/settings/machines/delete" method="post" aria-label="Remove machine"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"></form>
+  {{end}}
 
-  <section class="settings-section" aria-labelledby="quotas-title">
-    <h2 id="quotas-title">Monthly quotas</h2>
+  {{if .DetectedUntracked}}
+  <div class="detected-panel" id="detected-accounts" aria-labelledby="detected-accounts-title">
+    <div class="detected-head">
+      <h3 id="detected-accounts-title">Auto-detected from harnesses</h3>
+      <span>Local metadata · 1-click plan tracking</span>
+    </div>
+    <div class="detected-list">
+      {{range $index, $det := .DetectedUntracked}}
+      <div class="detected-row" data-detected-account="{{$det.AccountKey}}">
+        <div class="detected-info">
+          <div class="detected-title">
+            {{providerIcon $det.Provider "" 16}}
+            <span>{{$det.DisplayLabel}}</span>
+            {{if $det.ShowRawKey}}<span class="acct-chip key">{{$det.AccountKey}}</span>{{end}}
+            {{range $det.Machines}}<span class="acct-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}
+          </div>
+          <div class="detected-meta">
+            {{if $det.MetaSummary}}{{$det.MetaSummary}}{{else}}{{providerLabel $det.Provider}}{{end}}{{if $det.RateLimitTier}} · {{$det.RateLimitTier}}{{end}}
+          </div>
+        </div>
+        <form class="detected-track-form" action="/settings/subscriptions" method="post" aria-label="Track plan for {{$det.DisplayLabel}}">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="action" value="create">
+          <input type="hidden" name="label" value="{{$det.DefaultLabel}}">
+          <input type="hidden" name="provider" value="{{$det.Provider}}">
+          <input type="hidden" name="account_label" value="{{$det.AccountKey}}">
+          <input type="hidden" name="start_date" value="{{$det.DefaultStart}}">
+          <input type="hidden" name="end_date" value="{{$det.DefaultEnd}}">
+          <select name="billing_mode" aria-label="Billing mode for {{$det.DisplayLabel}}">
+            <option value="subscription"{{if eq $det.DefaultMode "subscription"}} selected{{end}}>Flat plan</option>
+            <option value="trial"{{if eq $det.DefaultMode "trial"}} selected{{end}}>Trial</option>
+            <option value="free"{{if eq $det.DefaultMode "free"}} selected{{end}}>Free</option>
+            <option value="api"{{if eq $det.DefaultMode "api"}} selected{{end}}>API</option>
+            <option value="local"{{if eq $det.DefaultMode "local"}} selected{{end}}>Local rig</option>
+          </select>
+          <input name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $det.DefaultUSD}}" aria-label="Monthly USD for {{$det.DisplayLabel}}">
+          <button class="quota-save" type="submit">Track plan</button>
+        </form>
+      </div>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+
+  {{if .MachineHealth}}
+  <section class="panel health-panel" id="machine-health" aria-labelledby="health-title">
+    <div class="section-head"><h3 class="section-title" id="health-title">Machine health</h3><a class="section-link" href="/api/v1/machines">Read API</a></div>
+    <div class="health-scroll" tabindex="0" role="region" aria-label="Machine health table, scrollable"><table class="health-table" aria-label="Machine health"><caption class="sr-only">Machine health</caption><thead><tr><th scope="col">Machine</th><th scope="col">Status</th><th scope="col">Last seen</th><th scope="col">Today</th><th scope="col">Week</th><th scope="col">Lifetime</th><th scope="col">Sync context</th></tr></thead><tbody>{{range .MachineHealth}}<tr data-machine="{{.Name}}"{{if eq .Status "Offline"}} class="is-offline"{{end}}><td><span class="machine-head">{{with machineGlyph .Name}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}<span>{{machineDisplayName $.MachineAliases .Name}}</span></span><span class="table-muted"{{if .DetectedAdapters}} title="Detected adapters: {{joinAdapters .DetectedAdapters}}"{{end}}>{{.OperatingSystem}} · {{.Architecture}} · {{adapterSummary .DetectedAdapters}}</span></td><td data-label="Status"><span class="status-pill {{statusClass .Status}}">{{.Status}}</span></td><td data-label="Last seen">{{analyticsTime .LastSeenAt}}</td><td data-label="Today">{{commas .TodayTokens}}</td><td data-label="Week">{{commas .WeekTokens}}</td><td data-label="Lifetime">{{commas .LifetimeTokens}}</td><td data-label="Sync context"{{if .SourceErrorCount}} class="sync-error"{{end}}>{{.SyncContext}}{{if .SourceErrorCount}}<span class="table-muted">of {{.SourceCount}} source{{if ne .SourceCount 1}}s{{end}}</span>{{end}}{{if .Sources}}{{$summary := machineSourceGroups .Sources}}<span class="source-health">{{if and $summary.HasDetails (eq $summary.ProblemCount 0)}}<details class="source-details"><summary class="source-details-summary">{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}} · all fresh</summary><div class="source-details-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.SingleAge}}</span>{{else}}<span class="source-health-line"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.Summary}}</span>{{end}}{{end}}</div></details>{{else}}<span class="source-health-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}} · {{.SingleAge}}</span>{{else}}<span class="source-health-line"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.Summary}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}}</span>{{end}}{{end}}</span>{{if $summary.HasDetails}}<details class="source-details"><summary class="source-details-summary">{{if $summary.ProblemCount}}{{$summary.ProblemCount}} stale or errored ({{$summary.TotalSources}} total){{else}}{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}}{{end}}</summary><div class="source-details-list">{{if $summary.ProblemSources}}{{range $summary.ProblemSources}}<span class="source-detail-line" title="{{.SourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}}{{if .LastErrorClass}} · <span class="sync-error">{{.LastErrorClass}}</span>{{end}} · {{.Age}}</span>{{end}}{{if $summary.OmittedProblems}}<span class="source-detail-line">+ {{$summary.OmittedProblems}} more stale or errored sources</span>{{end}}{{else}}{{range $summary.Groups}}<span class="source-detail-line">{{.Adapter}}: {{.Summary}}</span>{{end}}{{end}}</div></details>{{end}}{{end}}</span>{{end}}</td></tr>{{end}}</tbody></table></div>
+  </section>
+  {{end}}
+  </section>
+
+  <section class="settings-group" id="limits" aria-labelledby="limits-title">
+    <h2 id="limits-title" class="settings-group-title">Limits &amp; plans</h2>
+    <details class="calc-details">
+      <summary>How this is calculated</summary>
+      <p>Monthly quotas track token or USD spend from the configured reset day (UI entries override YAML config). Subscriptions scope Insights ROI and weekly pace to exact active plan dates.</p>
+    </details>
+
+  <section class="settings-section" id="quotas" aria-labelledby="quotas-title">
+    <h3 id="quotas-title">Monthly quotas</h3>
     {{if .Quotas}}
     <div class="quota-list">
       {{range $index, $q := .Quotas}}
@@ -276,8 +399,6 @@
       </article>
       {{end}}
     </div>
-    {{else}}
-    <p class="empty">No quotas configured yet. Add one below to track monthly token or cost pace.</p>
     {{end}}
     <form class="quota-add-form" action="/settings/quotas" method="post" aria-label="Add or override quota">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -293,7 +414,8 @@
   </section>
 
   <section class="settings-section" id="subscriptions" aria-labelledby="subscriptions-title">
-    <h2 id="subscriptions-title">Subscriptions &amp; billing periods</h2>
+    <h3 id="subscriptions-title">Subscriptions</h3>
+    {{if or .ActiveSubscriptions .DetectedUntracked}}
     <div class="subs-summary" aria-label="Active subscriptions summary">
       <div class="subs-kpi">
         <div class="subs-kpi-label">Active plans</div>
@@ -312,49 +434,6 @@
         <div class="subs-kpi-value{{if gt .SubsSummary.UntrackedDetectedCount 0}} warm{{end}}">{{.SubsSummary.UntrackedDetectedCount}}</div>
       </div>
     </div>
-
-    {{if .DetectedUntracked}}
-    <div class="detected-panel" aria-labelledby="detected-accounts-title">
-      <div class="detected-head">
-        <strong id="detected-accounts-title">Auto-detected from harnesses</strong>
-        <span>Local offline metadata only · 1-click plan tracking</span>
-      </div>
-      <div class="detected-list">
-        {{range $index, $det := .DetectedUntracked}}
-        <div class="detected-row" data-detected-account="{{$det.AccountKey}}">
-          <div class="detected-info">
-            <div class="detected-title">
-              {{providerIcon $det.Provider "" 16}}
-              <span>{{$det.DisplayLabel}}</span>
-              {{if $det.ShowRawKey}}<span class="acct-chip key">{{$det.AccountKey}}</span>{{end}}
-              {{range $det.Machines}}<span class="acct-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}
-            </div>
-            <div class="detected-meta">
-              {{if $det.MetaSummary}}{{$det.MetaSummary}}{{else}}{{providerLabel $det.Provider}}{{end}}{{if $det.RateLimitTier}} · {{$det.RateLimitTier}}{{end}}
-            </div>
-          </div>
-          <form class="detected-track-form" action="/settings/subscriptions" method="post" aria-label="Track plan for {{$det.DisplayLabel}}">
-            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <input type="hidden" name="action" value="create">
-            <input type="hidden" name="label" value="{{$det.DefaultLabel}}">
-            <input type="hidden" name="provider" value="{{$det.Provider}}">
-            <input type="hidden" name="account_label" value="{{$det.AccountKey}}">
-            <input type="hidden" name="start_date" value="{{$det.DefaultStart}}">
-            <input type="hidden" name="end_date" value="{{$det.DefaultEnd}}">
-            <select name="billing_mode" aria-label="Billing mode for {{$det.DisplayLabel}}">
-              <option value="subscription"{{if eq $det.DefaultMode "subscription"}} selected{{end}}>Flat plan</option>
-              <option value="trial"{{if eq $det.DefaultMode "trial"}} selected{{end}}>Trial</option>
-              <option value="free"{{if eq $det.DefaultMode "free"}} selected{{end}}>Free</option>
-              <option value="api"{{if eq $det.DefaultMode "api"}} selected{{end}}>API</option>
-              <option value="local"{{if eq $det.DefaultMode "local"}} selected{{end}}>Local rig</option>
-            </select>
-            <input name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $det.DefaultUSD}}" aria-label="Monthly USD for {{$det.DisplayLabel}}">
-            <button class="quota-save" type="submit">Track plan</button>
-          </form>
-        </div>
-        {{end}}
-      </div>
-    </div>
     {{end}}
 
     {{if .ActiveSubscriptions}}
@@ -368,6 +447,7 @@
             <span class="quota-badge {{$sub.StatusClass}}">{{$sub.StatusBadge}}</span>
             <span class="quota-badge">{{$sub.ModeBadge}}</span>
             {{if $sub.HasExpiry}}<span class="quota-badge override">{{$sub.ExpiryBadge}}</span>{{end}}
+            {{if $sub.BudgetLabel}}<span class="quota-badge">{{$sub.BudgetLabel}}</span>{{end}}
           </div>
           <span class="quota-scope">{{$sub.ScopeLabel}} · {{$sub.DateSpan}} · <strong>{{$sub.CostLabel}}</strong></span>
         </div>
@@ -389,6 +469,16 @@
             </select>
           </label>
           <label for="sub-cost-{{$index}}">Monthly USD<input id="sub-cost-{{$index}}" name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $sub.MonthlyUSD}}"></label>
+          <label for="sub-5h-usd-{{$index}}">5h budget ($/5h)<input id="sub-5h-usd-{{$index}}" name="five_hour_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $sub.FiveHourBudgetUSD}}{{end}}" placeholder="Optional"></label>
+          <label for="sub-weekly-usd-{{$index}}">Weekly budget ($/wk)<input id="sub-weekly-usd-{{$index}}" name="weekly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $sub.WeeklyBudgetUSD}}{{end}}" placeholder="Optional"></label>
+          <label for="sub-weekly-window-{{$index}}">Weekly window
+            <select id="sub-weekly-window-{{$index}}" name="weekly_window">
+              <option value="calendar"{{if ne $sub.WeeklyWindow "rolling"}} selected{{end}}>Calendar (Mon–Sun)</option>
+              <option value="rolling"{{if eq $sub.WeeklyWindow "rolling"}} selected{{end}}>Rolling (7d)</option>
+            </select>
+          </label>
+          <label for="sub-weekly-tokens-{{$index}}">Weekly token budget<input id="sub-weekly-tokens-{{$index}}" name="weekly_budget_tokens" type="number" min="0" step="1" value="{{if gt $sub.WeeklyBudgetTokens 0}}{{$sub.WeeklyBudgetTokens}}{{end}}" placeholder="Optional"></label>
+          <label for="sub-monthly-usd-{{$index}}">Monthly budget ($/mo)<input id="sub-monthly-usd-{{$index}}" name="monthly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $sub.MonthlyBudgetUSD}}{{end}}" placeholder="Optional"></label>
           <label for="sub-start-{{$index}}">Start date<input id="sub-start-{{$index}}" name="start_date" type="date" value="{{$sub.StartDate}}" required></label>
           <label for="sub-end-{{$index}}">End date (blank = active)<input id="sub-end-{{$index}}" name="end_date" type="date" value="{{$sub.EndDate}}"></label>
           <input type="hidden" name="machine_id" value="{{$sub.MachineID}}">
@@ -413,6 +503,16 @@
               </select>
             </label>
             <label for="sub-change-cost-{{$index}}">New USD/mo<input id="sub-change-cost-{{$index}}" name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $sub.MonthlyUSD}}"></label>
+            <label for="sub-change-5h-usd-{{$index}}">5h budget ($/5h)<input id="sub-change-5h-usd-{{$index}}" name="five_hour_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $sub.FiveHourBudgetUSD}}{{end}}" placeholder="Optional"></label>
+            <label for="sub-change-weekly-usd-{{$index}}">Weekly budget ($/wk)<input id="sub-change-weekly-usd-{{$index}}" name="weekly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $sub.WeeklyBudgetUSD}}{{end}}" placeholder="Optional"></label>
+            <label for="sub-change-weekly-window-{{$index}}">Weekly window
+              <select id="sub-change-weekly-window-{{$index}}" name="weekly_window">
+                <option value="calendar"{{if ne $sub.WeeklyWindow "rolling"}} selected{{end}}>Calendar (Mon–Sun)</option>
+                <option value="rolling"{{if eq $sub.WeeklyWindow "rolling"}} selected{{end}}>Rolling (7d)</option>
+              </select>
+            </label>
+            <label for="sub-change-weekly-tokens-{{$index}}">Weekly token budget<input id="sub-change-weekly-tokens-{{$index}}" name="weekly_budget_tokens" type="number" min="0" step="1" value="{{if gt $sub.WeeklyBudgetTokens 0}}{{$sub.WeeklyBudgetTokens}}{{end}}" placeholder="Optional"></label>
+            <label for="sub-change-monthly-usd-{{$index}}">Monthly budget ($/mo)<input id="sub-change-monthly-usd-{{$index}}" name="monthly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $sub.MonthlyBudgetUSD}}{{end}}" placeholder="Optional"></label>
             <label for="sub-change-end-{{$index}}">Optional end date<input id="sub-change-end-{{$index}}" name="end_date" type="date"></label>
             <div class="quota-form-actions"><button class="save-aliases" type="submit">Record plan change</button></div>
           </form>
@@ -430,6 +530,11 @@
             <input type="hidden" name="account_label" value="{{$sub.AccountLabel}}">
             <input type="hidden" name="billing_mode" value="{{$sub.BillingMode}}">
             <input type="hidden" name="monthly_usd" value="{{printf "%.2f" $sub.MonthlyUSD}}">
+            <input type="hidden" name="five_hour_budget_usd" value="{{if gt $sub.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $sub.FiveHourBudgetUSD}}{{end}}">
+            <input type="hidden" name="weekly_budget_usd" value="{{if gt $sub.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $sub.WeeklyBudgetUSD}}{{end}}">
+            <input type="hidden" name="weekly_window" value="{{$sub.WeeklyWindow}}">
+            <input type="hidden" name="weekly_budget_tokens" value="{{if gt $sub.WeeklyBudgetTokens 0}}{{$sub.WeeklyBudgetTokens}}{{end}}">
+            <input type="hidden" name="monthly_budget_usd" value="{{if gt $sub.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $sub.MonthlyBudgetUSD}}{{end}}">
             <input type="hidden" name="billing_day" value="{{$sub.BillingDay}}">
             <input type="hidden" name="start_date" value="{{$sub.StartDate}}">
             <button class="quota-delete" type="submit">End today</button>
@@ -445,8 +550,6 @@
       </article>
       {{end}}
     </div>
-    {{else}}
-    <p class="empty">No active subscriptions recorded yet. Track a detected account above or add a plan below so Insights evaluates true date-bounded API-equivalent ROI.</p>
     {{end}}
 
     {{if .HistoricalSubscriptions}}
@@ -505,19 +608,47 @@
         </select>
       </label>
       <label for="sub-new-cost">Monthly USD<input id="sub-new-cost" name="monthly_usd" type="number" min="0" step="0.01" placeholder="200"></label>
+      <label for="sub-new-5h-usd">5h budget ($/5h)<input id="sub-new-5h-usd" name="five_hour_budget_usd" type="number" min="0" step="0.01" placeholder="Optional"></label>
+      <label for="sub-new-weekly-usd">Weekly budget ($/wk)<input id="sub-new-weekly-usd" name="weekly_budget_usd" type="number" min="0" step="0.01" placeholder="Optional"></label>
+      <label for="sub-new-weekly-window">Weekly window
+        <select id="sub-new-weekly-window" name="weekly_window">
+          <option value="calendar" selected>Calendar (Mon–Sun)</option>
+          <option value="rolling">Rolling (7d)</option>
+        </select>
+      </label>
+      <label for="sub-new-weekly-tokens">Weekly token budget<input id="sub-new-weekly-tokens" name="weekly_budget_tokens" type="number" min="0" step="1" placeholder="Optional"></label>
+      <label for="sub-new-monthly-usd">Monthly budget ($/mo)<input id="sub-new-monthly-usd" name="monthly_budget_usd" type="number" min="0" step="0.01" placeholder="Optional"></label>
       <label for="sub-new-start">Start date<input id="sub-new-start" name="start_date" type="date" value="{{.TodayDate}}" required></label>
       <label for="sub-new-end">End date (blank = active)<input id="sub-new-end" name="end_date" type="date"></label>
       <label for="sub-new-day">Billing day<input id="sub-new-day" name="billing_day" type="number" min="1" max="31" value="1"></label>
       <label for="sub-new-machine">Machine (optional)<input id="sub-new-machine" name="machine_id" maxlength="128" placeholder="All machines"></label>
       <div class="quota-form-actions"><button class="save-aliases" type="submit">Add subscription</button></div>
     </form>
+    <details class="sub-history-details">
+      <summary>Enable continuous 5h &amp; weekly tracking for Claude Code</summary>
+      <p class="intro" style="margin-top:8px">Add this <code>statusLine</code> command to <code>~/.claude/settings.json</code>. It records 5-hour and 7-day percentages and reset timestamps only — zero prompts, paths, or conversation titles.</p>
+      <pre class="statusline-snippet"><code>{
+  "statusLine": {
+    "type": "command",
+    "command": "tokemon claude-statusline"
+  }
+}</code></pre>
+    </details>
     <datalist id="provider-suggestions">{{range .Facets.Providers}}<option value="{{.}}"></option>{{end}}</datalist>
     <datalist id="tool-suggestions">{{range .Facets.Tools}}<option value="{{.}}"></option>{{end}}</datalist>
     <datalist id="account-suggestions">{{range .Accounts}}<option value="{{.Identity}}">{{if .Alias}}{{.Alias}}{{else}}{{.Default}}{{end}}</option>{{end}}</datalist>
   </section>
+  </section>
+
+  <section class="settings-group" id="system" aria-labelledby="system-title">
+    <h2 id="system-title" class="settings-group-title">System</h2>
+    <details class="calc-details">
+      <summary>How this is calculated</summary>
+      <p>AI Insights sends aggregate usage metrics only—never prompts, responses, or file paths. Database backups run on the configured interval and prune beyond the retention count.</p>
+    </details>
 
   <section class="settings-section" id="ai-insights" aria-labelledby="ai-insights-title">
-    <h2 id="ai-insights-title">AI Insights integration</h2>
+    <h3 id="ai-insights-title">AI Insights</h3>
     <div class="quota-card" style="margin-top:12px">
       <div class="quota-card-head">
         <div class="quota-card-title">
@@ -555,8 +686,8 @@
     </div>
   </section>
 
-  <section class="settings-section" aria-labelledby="backup-title">
-    <h2 id="backup-title">Database backups</h2>
+  <section class="settings-section" id="backups" aria-labelledby="backup-title">
+    <h3 id="backup-title">Database backups</h3>
     <div class="panel backup-panel">
       <div class="backup-grid">
         <div class="backup-item">
@@ -582,6 +713,7 @@
         </div>
       </div>
     </div>
+  </section>
   </section>
   </div>
   {{template "footer" .}}

@@ -114,13 +114,13 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Warm /insights cache BEFORE uploading rate limits to verify cache invalidation.
-	warmReq := httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil)
+	// Warm /plans cache BEFORE uploading rate limits to verify cache invalidation.
+	warmReq := httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil)
 	warmReq.Header.Set("Authorization", "Bearer "+testDashboardToken)
 	warmRec := httptest.NewRecorder()
 	handler.ServeHTTP(warmRec, warmReq)
 	if warmRec.Code != http.StatusOK {
-		t.Fatalf("warm /insights status = %d", warmRec.Code)
+		t.Fatalf("warm /plans status = %d", warmRec.Code)
 	}
 
 	p2, s50, s65 := 2.0, 50.0, 65.0
@@ -128,48 +128,48 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 	batchPayload, _ := json.Marshal(map[string]any{
 		"samples": []usage.RateLimitSample{
 			{
-				SampleID:               usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-a96f03a9", "codex", w1Start.Add(5*time.Minute).Format(time.RFC3339Nano), "1"),
-				ObservedAt:             w1Start.Add(5 * time.Minute),
-				MachineID:              "m1", Provider: "openai", AccountKey: "openai-a96f03a9", Tool: "codex", Model: "gpt-5-codex",
-				LimitID:                "codex", PlanType: "plus",
-				PrimaryWindowMinutes:   300, PrimaryUsedPercent: &p2, PrimaryResetsAt: &w1Reset,
+				SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-a96f03a9", "codex", w1Start.Add(5*time.Minute).Format(time.RFC3339Nano), "1"),
+				ObservedAt: w1Start.Add(5 * time.Minute),
+				MachineID:  "m1", Provider: "openai", AccountKey: "openai-a96f03a9", Tool: "codex", Model: "gpt-5-codex",
+				LimitID: "codex", PlanType: "plus",
+				PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p2, PrimaryResetsAt: &w1Reset,
 				SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &s50, SecondaryResetsAt: &w1WeekReset,
-				Source:                 "codex-rollout",
+				Source: "codex-rollout",
 			},
 			{
-				SampleID:               usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-a96f03a9", "codex", w1Start.Add(45*time.Minute).Format(time.RFC3339Nano), "2"),
-				ObservedAt:             w1Start.Add(45 * time.Minute),
-				MachineID:              "m1", Provider: "openai", AccountKey: "openai-a96f03a9", Tool: "codex", Model: "gpt-5-codex",
-				LimitID:                "codex", PlanType: "plus",
-				PrimaryWindowMinutes:   300, PrimaryUsedPercent: &p100, PrimaryResetsAt: &w1Reset,
+				SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-a96f03a9", "codex", w1Start.Add(45*time.Minute).Format(time.RFC3339Nano), "2"),
+				ObservedAt: w1Start.Add(45 * time.Minute),
+				MachineID:  "m1", Provider: "openai", AccountKey: "openai-a96f03a9", Tool: "codex", Model: "gpt-5-codex",
+				LimitID: "codex", PlanType: "plus",
+				PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p100, PrimaryResetsAt: &w1Reset,
 				SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &s65, SecondaryResetsAt: &w1WeekReset,
-				IsHit:                  true, HitWindow: "5h", Source: "codex-rollout",
+				IsHit: true, HitWindow: "5h", Source: "codex-rollout",
 			},
 			{
-				SampleID:               usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-a96f03a9", "codex", w2Start.Add(5*time.Minute).Format(time.RFC3339Nano), "3"),
-				ObservedAt:             w2Start.Add(5 * time.Minute),
-				MachineID:              "m1", Provider: "openai", AccountKey: "openai-a96f03a9", Tool: "codex", Model: "gpt-5-mini",
-				LimitID:                "codex", PlanType: "plus",
-				PrimaryWindowMinutes:   300, PrimaryUsedPercent: &p0, PrimaryResetsAt: &w2Reset,
+				SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-a96f03a9", "codex", w2Start.Add(5*time.Minute).Format(time.RFC3339Nano), "3"),
+				ObservedAt: w2Start.Add(5 * time.Minute),
+				MachineID:  "m1", Provider: "openai", AccountKey: "openai-a96f03a9", Tool: "codex", Model: "gpt-5-mini",
+				LimitID: "codex", PlanType: "plus",
+				PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p0, PrimaryResetsAt: &w2Reset,
 				SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &s65, SecondaryResetsAt: &w1WeekReset,
-				Source:                 "codex-rollout",
+				Source: "codex-rollout",
 			},
 			{
-				SampleID:               usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-a96f03a9", "codex", w2Start.Add(45*time.Minute).Format(time.RFC3339Nano), "4"),
-				ObservedAt:             w2Start.Add(45 * time.Minute),
-				MachineID:              "m1", Provider: "openai", AccountKey: "openai-a96f03a9", Tool: "codex", Model: "gpt-5-mini",
-				LimitID:                "codex", PlanType: "plus",
-				PrimaryWindowMinutes:   300, PrimaryUsedPercent: &p50, PrimaryResetsAt: &w2Reset,
+				SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-a96f03a9", "codex", w2Start.Add(45*time.Minute).Format(time.RFC3339Nano), "4"),
+				ObservedAt: w2Start.Add(45 * time.Minute),
+				MachineID:  "m1", Provider: "openai", AccountKey: "openai-a96f03a9", Tool: "codex", Model: "gpt-5-mini",
+				LimitID: "codex", PlanType: "plus",
+				PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p50, PrimaryResetsAt: &w2Reset,
 				SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &s73, SecondaryResetsAt: &w1WeekReset,
-				Source:                 "codex-rollout",
+				Source: "codex-rollout",
 			},
 			{
-				SampleID:             usage.DeterministicRateLimitID("m2", "claude-transcript", "anthropic", "anthropic-7683f964", "claude", cHit.Format(time.RFC3339Nano), "5h"),
-				ObservedAt:           cHit,
-				MachineID:            "m2", Provider: "anthropic", AccountKey: "anthropic-7683f964", Tool: "claude-code",
+				SampleID:   usage.DeterministicRateLimitID("m2", "claude-transcript", "anthropic", "anthropic-7683f964", "claude", cHit.Format(time.RFC3339Nano), "5h"),
+				ObservedAt: cHit,
+				MachineID:  "m2", Provider: "anthropic", AccountKey: "anthropic-7683f964", Tool: "claude-code",
 				LimitID:              "claude",
 				PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p100, PrimaryResetsAt: &cReset5h,
-				IsHit:                true, HitWindow: "5h", Source: "claude-transcript",
+				IsHit: true, HitWindow: "5h", Source: "claude-transcript",
 			},
 		},
 	})
@@ -207,48 +207,63 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 		t.Fatalf("duplicate ingest result = %+v, want accepted=0 duplicates=5", res)
 	}
 
-	// 4. Verify GET /insights?period=30d renders both new panels cleanly and passes the no-standalone-'known' check.
-	req = httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil)
+	// 4. Verify GET /insights?tab=efficiency&period=30d renders Quota burn cleanly,
+	// while 5-hour & weekly limit allowance is absent from Insights/Plans (moved to Overview).
+	req = httptest.NewRequest(http.MethodGet, "/insights?tab=efficiency&period=30d", nil)
 	req.Header.Set("Authorization", "Bearer "+testDashboardToken)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /insights status = %d", rec.Code)
+		t.Fatalf("GET /insights?tab=efficiency status = %d", rec.Code)
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		"5-hour &amp; weekly limit allowance",
-		"Model quota burn efficiency",
-		"Weekly quota consumed per full 5-hour exhaustion",
-		"5-Hour (5h)",
-		"Weekly (7d)",
-		`data-rl-timeline="1"`,
-		"Median 5h API equiv",
-		"1 full 5h",
-		"bursts / wk",
+		"Quota burn",
+		"In / 1% 5h",
+		"Out / 1% 5h",
 		"5.0×",
 		"1.0×",
 		"GPT-5 Codex",
 		"claude-sonnet-4",
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("GET /insights missing %q", want)
+			t.Errorf("GET /insights?tab=efficiency missing %q", want)
+		}
+	}
+	for _, removed := range []string{"5-hour &amp; weekly limit allowance", `data-rl-timeline="1"`} {
+		if strings.Contains(body, removed) {
+			t.Errorf("GET /insights?tab=efficiency should not render %q", removed)
 		}
 	}
 	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(body) {
-		t.Fatalf("GET /insights must not contain standalone word 'known'")
+		t.Fatalf("GET /insights?tab=efficiency must not contain standalone word 'known'")
 	}
 
-	// 5. Verify /api/v1/insights/brief exposes rate_limits forensics JSON.
-	req = httptest.NewRequest(http.MethodGet, "/api/v1/insights/brief?period=30d", nil)
-	req.Header.Set("Authorization", "Bearer "+testDashboardToken)
-	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/v1/insights/brief status = %d", rec.Code)
+	plansReq := httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil)
+	plansReq.Header.Set("Authorization", "Bearer "+testDashboardToken)
+	plansRec := httptest.NewRecorder()
+	handler.ServeHTTP(plansRec, plansReq)
+	if plansRec.Code != http.StatusOK {
+		t.Fatalf("GET /plans status = %d", plansRec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), `"rate_limits"`) || !strings.Contains(rec.Body.String(), `"model_burn"`) {
-		t.Fatalf("insights brief missing rate_limits payload: %s", rec.Body.String())
+	for _, removed := range []string{"5-hour &amp; weekly limit allowance", `data-rl-timeline="1"`} {
+		if strings.Contains(plansRec.Body.String(), removed) {
+			t.Errorf("GET /plans should not render %q", removed)
+		}
+	}
+
+	// 5. Verify /api/v1/plans and /api/v1/insights/brief expose rate_limits forensics JSON.
+	for _, path := range []string{"/api/v1/plans?period=30d", "/api/v1/insights/brief?period=30d"} {
+		req = httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+testDashboardToken)
+		rec = httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d", path, rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), `"rate_limits"`) || !strings.Contains(rec.Body.String(), `"model_burn"`) {
+			t.Fatalf("%s missing rate_limits payload: %s", path, rec.Body.String())
+		}
 	}
 }
 
@@ -281,5 +296,53 @@ func TestRenderRateLimitTimelineFallbackWhenUnpriced(t *testing.T) {
 	}
 	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(html) {
 		t.Fatalf("timeline HTML must not contain standalone word 'known'")
+	}
+}
+
+func TestRenderHourlySparklineAndWeeklyUtilizationChart(t *testing.T) {
+	now := time.Date(2026, 12, 8, 17, 0, 0, 0, time.UTC)
+	points := make([]database.HourlyUsagePoint, 24)
+	for i := range points {
+		points[i] = database.HourlyUsagePoint{
+			StartUnix: now.Add(-time.Duration(23-i) * time.Hour).Unix(),
+			HourLabel: now.Add(-time.Duration(23-i) * time.Hour).Format("15:04"),
+			Tokens:    int64((i + 1) * 1000),
+			APIUSD:    float64(i+1) * 0.1,
+			HasCost:   true,
+			Events:    1,
+			Tasks:     int64(i%3 + 1),
+		}
+	}
+	spark := string(renderHourlySparklineHTML(points))
+	for _, want := range []string{`role="img"`, `aria-label=`, `<title>`, `24h hourly activity`, `class="sr-only"`} {
+		if !strings.Contains(spark, want) {
+			t.Fatalf("hourly sparkline missing %q: %s", want, spark)
+		}
+	}
+	if renderHourlySparklineHTML(nil) != "" {
+		t.Fatal("expected empty sparkline for nil points")
+	}
+
+	// Weekly utilization chart returns empty when no subscription has HasWeeklyPct.
+	noPct := []database.SubscriptionUtilization{{
+		Label: "Untracked",
+		Weeks: []database.SubscriptionWeekRow{{WeekStart: "2026-12-01", WeekLabel: "Dec 1 – Dec 7", HasWeeklyPct: false}},
+	}}
+	if got := renderWeeklyUtilizationChartHTML(noPct); got != "" {
+		t.Fatalf("expected empty weekly chart without HasWeeklyPct, got: %s", got)
+	}
+
+	withPct := []database.SubscriptionUtilization{{
+		Label: "Claude Max",
+		Weeks: []database.SubscriptionWeekRow{
+			{WeekStart: "2026-12-08", WeekLabel: "Dec 8 – Dec 14", HasWeeklyPct: true, WeeklyUsedPct: 64.0},
+			{WeekStart: "2026-12-01", WeekLabel: "Dec 1 – Dec 7", HasWeeklyPct: true, WeeklyUsedPct: 48.0},
+		},
+	}}
+	wkChart := string(renderWeeklyUtilizationChartHTML(withPct))
+	for _, want := range []string{`role="img"`, `aria-label=`, `<title>`, `100% ceiling`, `Claude Max`, `Dec 1 – Dec 7`, `Dec 8 – Dec 14`, `class="sr-only"`} {
+		if !strings.Contains(wkChart, want) {
+			t.Fatalf("weekly utilization chart missing %q: %s", want, wkChart)
+		}
 	}
 }

@@ -444,10 +444,10 @@ func (c *Collector) parseAgyUsageJSON(raw []byte, machineID string, now time.Tim
 			}
 		}
 
-		// Skip unused placeholder groups (e.g., 100% remaining with 1970-01-01 reset_time).
-		if pRes == nil && sRes == nil {
-			continue
-		}
+		// Keep untouched groups (100% remaining, no or 1970 reset_time) as 0%-used
+		// samples so every quota pool the account has (Gemini, Claude/GPT,
+		// external agents) is visible; idle 0% windows are already excluded
+		// from active-window utilization downstream.
 		if pPct == nil && sPct == nil {
 			continue
 		}
@@ -460,10 +460,12 @@ func (c *Collector) parseAgyUsageJSON(raw []byte, machineID string, now time.Tim
 			emitted: now,
 		}
 		if prev, ok := prevStates[limitID]; ok {
+			pResetSame := absInt64Local(state.pReset-prev.pReset) <= 120 || (state.pPct < 0.05 && prev.pPct < 0.05)
+			sResetSame := absInt64Local(state.sReset-prev.sReset) <= 120 || (state.sPct < 0.05 && prev.sPct < 0.05)
 			unchanged := math.Abs(state.pPct-prev.pPct) < 0.1 &&
 				math.Abs(state.sPct-prev.sPct) < 0.1 &&
-				absInt64Local(state.pReset-prev.pReset) <= 120 &&
-				absInt64Local(state.sReset-prev.sReset) <= 120 &&
+				pResetSame &&
+				sResetSame &&
 				now.Sub(prev.emitted) < agyMaxHeartbeatGap
 			if unchanged {
 				continue
@@ -512,6 +514,9 @@ func normalizeAgyGroupLimitID(name string) string {
 	}
 	if strings.Contains(low, "gemini") {
 		return "gemini"
+	}
+	if strings.Contains(low, "external") || strings.Contains(low, "agent") {
+		return "antigravity-external-agents"
 	}
 	if strings.Contains(low, "claude") || strings.Contains(low, "gpt") {
 		return "antigravity-third-party"

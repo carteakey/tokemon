@@ -24,6 +24,10 @@ import (
 const (
 	adapterID      = "antigravity"
 	adapterVersion = "0.3.0"
+
+	stepTypeUserInput  int64 = 14
+	stepTypeGeneration int64 = 15
+	stepTypeToolCall   int64 = 132
 )
 
 type fileSignature struct {
@@ -461,33 +465,50 @@ func conversationModel(ctx context.Context, db *sql.DB) string {
 func (a *Adapter) parseGenerationSteps(ctx context.Context, db *sql.DB, request adapters.ParseRequest, eventIdentity, sessionID, project string, timeline accountTimeline, start int64) ([]usage.Event, int64, error) {
 	model := conversationModel(ctx, db)
 	provider := providerForModel(model)
-	rows, err := db.QueryContext(ctx, `SELECT metadata FROM steps WHERE step_type = 15 AND metadata IS NOT NULL ORDER BY idx`)
+	rows, err := db.QueryContext(ctx, `SELECT step_type, metadata FROM steps ORDER BY idx`)
 	if err != nil {
 		return nil, start, fmt.Errorf("read Antigravity generation steps: %w", err)
 	}
 	defer rows.Close()
 	var events []usage.Event
 	rank := int64(0)
+	pendingUserTurns := 0
+	pendingToolCalls := 0
 	for rows.Next() {
+		var stepType int64
 		var data []byte
-		if err := rows.Scan(&data); err != nil {
+		if err := rows.Scan(&stepType, &data); err != nil {
 			return nil, rank, err
+		}
+		switch {
+		case stepType == stepTypeUserInput:
+			pendingUserTurns++
+			continue
+		case isToolCallStep(stepType, data):
+			pendingToolCalls++
+			continue
+		case stepType != stepTypeGeneration || data == nil:
+			continue
 		}
 		current := rank
 		rank++
-		if current < start {
-			continue
-		}
 		metadata, ok := decodeStepMetadata(data)
 		total, totalOK := metadataTotalTokens(metadata)
 		if !ok || !totalOK || total <= 0 {
+			continue
+		}
+		userTurns := pendingUserTurns
+		toolCalls := pendingToolCalls
+		pendingUserTurns = 0
+		pendingToolCalls = 0
+		if current < start {
 			continue
 		}
 		accountKey := ""
 		if provider == "google" {
 			accountKey = timeline.lookup(metadata.Timestamp)
 		}
-		events = append(events, usage.Event{
+		event := usage.Event{
 			SchemaVersion:   usage.SchemaVersion,
 			EventID:         usage.DeterministicID(request.MachineID, adapterID, eventIdentity, current, metadata.Timestamp.Format(time.RFC3339Nano), sessionID),
 			Timestamp:       metadata.Timestamp,
@@ -506,9 +527,38 @@ func (a *Adapter) parseGenerationSteps(ctx context.Context, db *sql.DB, request 
 			Currency:        "USD",
 			TokenAccuracy:   usage.AccuracyReported,
 			Source:          usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: eventIdentity, Offset: current},
-		})
+		}
+		if structural := structuralMetadata(userTurns, toolCalls); structural != nil {
+			event.Metadata = structural
+		}
+		events = append(events, event)
 	}
 	return events, rank, rows.Err()
+}
+
+func isToolCallStep(stepType int64, metadata []byte) bool {
+	if stepType == stepTypeToolCall {
+		return true
+	}
+	if stepType == stepTypeUserInput || stepType == stepTypeGeneration || len(metadata) == 0 {
+		return false
+	}
+	_, ok := protobufField(metadata, 4, 2)
+	return ok
+}
+
+func structuralMetadata(userTurns, toolCalls int) map[string]any {
+	if userTurns <= 0 && toolCalls <= 0 {
+		return nil
+	}
+	metadata := make(map[string]any, 2)
+	if userTurns > 0 {
+		metadata["tokemon_user_turns"] = userTurns
+	}
+	if toolCalls > 0 {
+		metadata["tokemon_tool_calls"] = toolCalls
+	}
+	return metadata
 }
 
 func projectFromDatabase(ctx context.Context, db *sql.DB) (string, error) {

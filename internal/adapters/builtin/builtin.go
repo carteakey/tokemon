@@ -15,8 +15,10 @@ import (
 	"github.com/tokemon/tokemon/internal/adapters/copilot"
 	"github.com/tokemon/tokemon/internal/adapters/generic"
 	"github.com/tokemon/tokemon/internal/adapters/hermes"
+	"github.com/tokemon/tokemon/internal/adapters/muse"
 	"github.com/tokemon/tokemon/internal/adapters/openclaw"
 	"github.com/tokemon/tokemon/internal/adapters/opencode"
+	"github.com/tokemon/tokemon/internal/adapters/vibe"
 	"github.com/tokemon/tokemon/internal/adapters/zcode"
 )
 
@@ -57,6 +59,12 @@ var definitions = []Definition{
 	}},
 	{ID: "zcode", DisplayName: "ZCode", Version: "0.1.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return zcode.New(config.Home)
+	}},
+	{ID: "muse", DisplayName: "Muse Code", Version: "0.1.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+		return muse.New(config.Home)
+	}},
+	{ID: "vibe", DisplayName: "Mistral Vibe", Version: "0.1.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+		return vibe.New(config.Home)
 	}},
 	{ID: "generic-jsonl", DisplayName: "Generic JSONL", Version: "0.2.0", DefaultEnabled: false, New: func(config Config) adapters.Adapter {
 		return generic.New(config.JSONLPaths...)

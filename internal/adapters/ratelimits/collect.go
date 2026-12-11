@@ -99,6 +99,9 @@ func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.Rate
 	for _, p := range walkMatchingFiles(ctx, filepath.Join(c.home, ".claude", "projects"), ".jsonl") {
 		paths = append(paths, struct{ kind, path string }{"claude", p})
 	}
+	if statuslinePath := ClaudeStatuslineLogPath(c.home); statuslinePath != "" {
+		paths = append(paths, struct{ kind, path string }{"claude-statusline", statuslinePath})
+	}
 	for _, p := range c.antigravityLogPaths(ctx) {
 		paths = append(paths, struct{ kind, path string }{"antigravity-log", p})
 	}
@@ -130,6 +133,8 @@ func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.Rate
 			samples = c.scanCodexFile(ctx, item.path, machineID)
 		case "claude":
 			samples = c.scanClaudeFile(ctx, item.path, machineID)
+		case "claude-statusline":
+			samples = c.scanClaudeStatuslineFile(ctx, item.path, machineID)
 		case "antigravity-log":
 			samples = c.scanAntigravityLogFile(ctx, item.path, machineID)
 		}

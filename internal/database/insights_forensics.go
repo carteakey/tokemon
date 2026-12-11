@@ -15,18 +15,19 @@ import (
 // from usage_events for the active window and filters. It intentionally omits
 // session identifiers, raw event timestamps, prompts, responses, and paths.
 type InsightsForensics struct {
-	WindowDays             float64               `json:"window_days"`
-	CacheSurvival          CacheSurvivalReport   `json:"cache_survival"`
-	ContextGrowth          []ContextDepthBucket  `json:"context_growth,omitempty"`
-	Subscriptions          []SubscriptionROI     `json:"subscriptions,omitempty"`
-	UnattributedAPICostUSD float64               `json:"unattributed_api_cost_usd,omitempty"`
-	AccountEconomics       []AccountEconomicRow  `json:"account_economics,omitempty"`
-	HarnessEconomics       []HarnessEconomicRow  `json:"harness_economics,omitempty"`
-	ProviderEconomics      []ProviderEconomicRow `json:"provider_economics,omitempty"`
-	ModelEconomics         []ModelEconomicRow    `json:"model_economics,omitempty"`
-	SessionArchetypes      []SessionArchetypeRow `json:"session_archetypes,omitempty"`
-	ModelSwitches          ModelSwitchSummary    `json:"model_switches"`
-	RateLimits             *RateLimitForensics   `json:"rate_limits,omitempty"`
+	WindowDays              float64                   `json:"window_days"`
+	CacheSurvival           CacheSurvivalReport       `json:"cache_survival"`
+	ContextGrowth           []ContextDepthBucket      `json:"context_growth,omitempty"`
+	Subscriptions           []SubscriptionROI         `json:"subscriptions,omitempty"`
+	UnattributedAPICostUSD  float64                   `json:"unattributed_api_cost_usd,omitempty"`
+	AccountEconomics        []AccountEconomicRow      `json:"account_economics,omitempty"`
+	HarnessEconomics        []HarnessEconomicRow      `json:"harness_economics,omitempty"`
+	ProviderEconomics       []ProviderEconomicRow     `json:"provider_economics,omitempty"`
+	ModelEconomics          []ModelEconomicRow        `json:"model_economics,omitempty"`
+	SessionArchetypes       []SessionArchetypeRow     `json:"session_archetypes,omitempty"`
+	ModelSwitches           ModelSwitchSummary        `json:"model_switches"`
+	RateLimits              *RateLimitForensics       `json:"rate_limits,omitempty"`
+	SubscriptionUtilization []SubscriptionUtilization `json:"subscription_utilization,omitempty"`
 }
 
 // CacheSurvivalReport tracks prompt cache hit rate across inter-turn idle gaps
@@ -507,7 +508,8 @@ func (s *Store) insightsForensics(ctx context.Context, where string, args []any,
 timestamp, machine_id, tool, provider, COALESCE(account_key, ''),
 COALESCE(NULLIF(canonical_model, ''), raw_model),
 COALESCE(session_id, ''),
-input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens, cost
+input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens, cost,
+COALESCE(user_turns, 0), COALESCE(tool_calls, 0), duration_ms
 FROM usage_events
 WHERE `+where+`
 ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
@@ -653,6 +655,7 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		archetypes         [4]archetypeAccum
 		rateCache          = make(map[string]forensicCacheRates)
 		usageByProv        = make(map[string][]forensicUsageSlice)
+		utilEvents         []utilUsageEvent
 		totalWindowTokens  int64
 		totalColdMisses    int64
 		shortGapColdMisses int64
@@ -723,10 +726,12 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 
 	for rows.Next() {
 		var tsRaw, machine, tool, provider, accountKey, model, sessionID string
-		var input, output, cacheRead, cacheWrite, reasoning, total sql.NullInt64
+		var input, output, cacheRead, cacheWrite, reasoning, total, durationMS sql.NullInt64
+		var userTurns, toolCalls int64
 		var cost sql.NullFloat64
 		if err := rows.Scan(&tsRaw, &machine, &tool, &provider, &accountKey, &model, &sessionID,
-			&input, &output, &cacheRead, &cacheWrite, &reasoning, &total, &cost); err != nil {
+			&input, &output, &cacheRead, &cacheWrite, &reasoning, &total, &cost,
+			&userTurns, &toolCalls, &durationMS); err != nil {
 			return nil, err
 		}
 		if provider == "" {
@@ -740,6 +745,23 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 		if model == "" {
 			model = "unknown"
 		}
+		var inVal, crVal, cwVal, outVal, reasonVal int64
+		if input.Valid {
+			inVal = input.Int64
+		}
+		if cacheRead.Valid {
+			crVal = cacheRead.Int64
+		}
+		if cacheWrite.Valid {
+			cwVal = cacheWrite.Int64
+		}
+		if output.Valid {
+			outVal = output.Int64
+		}
+		if reasoning.Valid {
+			reasonVal = reasoning.Int64
+		}
+
 		parsedAt, parseErr := timeParse(tsRaw)
 		if parseErr == nil {
 			if minObserved.IsZero() || parsedAt.Before(minObserved) {
@@ -750,13 +772,18 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			}
 			if normProv == "openai" || normProv == "anthropic" || normProv == "google" {
 				usageByProv[normProv] = append(usageByProv[normProv], forensicUsageSlice{
-					ts:         parsedAt.UTC(),
-					provider:   normProv,
-					accountKey: strings.TrimSpace(accountKey),
-					model:      model,
-					tokens:     total.Int64,
-					cost:       cost.Float64,
-					hasCost:    cost.Valid,
+					ts:               parsedAt.UTC(),
+					provider:         normProv,
+					accountKey:       strings.TrimSpace(accountKey),
+					model:            model,
+					tokens:           total.Int64,
+					inputTokens:      inVal,
+					outputTokens:     outVal,
+					cacheReadTokens:  crVal,
+					cacheWriteTokens: cwVal,
+					reasoningTokens:  reasonVal,
+					cost:             cost.Float64,
+					hasCost:          cost.Valid,
 				})
 			}
 		}
@@ -786,24 +813,30 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 			evTokens = total.Int64
 			totalWindowTokens += evTokens
 		}
+		if parseErr == nil {
+			utilEvents = append(utilEvents, utilUsageEvent{
+				ts:               parsedAt.UTC(),
+				provider:         provider,
+				normProvider:     normProv,
+				tool:             toolNorm,
+				machineID:        strings.TrimSpace(machine),
+				accountKey:       strings.TrimSpace(accountKey),
+				sessionID:        sessionID,
+				tokens:           evTokens,
+				inputTokens:      inVal,
+				outputTokens:     outVal,
+				cacheReadTokens:  crVal,
+				cacheWriteTokens: cwVal,
+				reasoningTokens:  reasonVal,
+				cost:             cost.Float64,
+				hasCost:          cost.Valid,
+				userTurns:        userTurns,
+				toolCalls:        toolCalls,
+				durationMS:       durationMS.Int64,
+			})
+		}
 
 		// Prompt components & true cache hit denominator (includes cache_write for Anthropic).
-		var inVal, crVal, cwVal, outVal, reasonVal int64
-		if input.Valid {
-			inVal = input.Int64
-		}
-		if cacheRead.Valid {
-			crVal = cacheRead.Int64
-		}
-		if cacheWrite.Valid {
-			cwVal = cacheWrite.Int64
-		}
-		if output.Valid {
-			outVal = output.Int64
-		}
-		if reasoning.Valid {
-			reasonVal = reasoning.Int64
-		}
 		promptTokens := inVal + crVal + cwVal
 		cacheEligible := input.Valid && cacheRead.Valid && promptTokens > 0
 
@@ -1585,6 +1618,8 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 				Harnesses:           harnesses,
 				BillingMode:         sa.sub.BillingMode,
 				MonthlyUSD:          sa.sub.MonthlyUSD,
+				WeeklyBudgetUSD:     sa.sub.WeeklyBudgetUSD,
+				WeeklyBudgetTokens:  sa.sub.WeeklyBudgetTokens,
 				BillingDay:          sa.sub.BillingDay,
 				StartDate:           sa.sub.StartDate,
 				EndDate:             sa.sub.EndDate,
@@ -1629,22 +1664,24 @@ ORDER BY machine_id, tool, session_id, timestamp, event_id`, args...)
 	}
 
 	rateLimits := s.computeRateLimitForensics(ctx, query, start, end, loc, usageByProv)
+	subUtil := s.computeSubscriptionUtilization(ctx, query, start, end, nowLocal, loc, utilEvents, subs, detectedList, acctAliases, rateLimits)
 
 	// Ensure unused import guard stays clean if catalog evolves.
 	var _ = catalog.SchemaVersion
 
 	return &InsightsForensics{
-		WindowDays:             windowDays,
-		CacheSurvival:          survival,
-		ContextGrowth:          contextGrowth,
-		Subscriptions:          subROIRows,
-		UnattributedAPICostUSD: unattributedAPICost,
-		AccountEconomics:       acctList,
-		HarnessEconomics:       harnessList,
-		ProviderEconomics:      provList,
-		ModelEconomics:         modelList,
-		SessionArchetypes:      archetypeRows,
-		ModelSwitches:          switches,
-		RateLimits:             rateLimits,
+		WindowDays:              windowDays,
+		CacheSurvival:           survival,
+		ContextGrowth:           contextGrowth,
+		Subscriptions:           subROIRows,
+		UnattributedAPICostUSD:  unattributedAPICost,
+		AccountEconomics:        acctList,
+		HarnessEconomics:        harnessList,
+		ProviderEconomics:       provList,
+		ModelEconomics:          modelList,
+		SessionArchetypes:       archetypeRows,
+		ModelSwitches:           switches,
+		RateLimits:              rateLimits,
+		SubscriptionUtilization: subUtil,
 	}, nil
 }

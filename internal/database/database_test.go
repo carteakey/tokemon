@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -3262,5 +3263,435 @@ func TestCodexResidualTopUpKeepsThreadTotalsWhole(t *testing.T) {
 	var sourceTotal int64
 	if err := store.readHandle().QueryRowContext(ctx, `SELECT source_total FROM codex_thread_totals WHERE machine_id='m1' AND session_id='thread-1'`).Scan(&sourceTotal); err != nil || sourceTotal != 1000 {
 		t.Fatalf("thread total = %d, err %v, want 1000", sourceTotal, err)
+	}
+}
+
+func TestSchemaV10FreshAndMigrateFromV9(t *testing.T) {
+	t.Run("fresh-db", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "tokemon.db")
+		store, err := Open(path, catalog.Empty())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+
+		ctx := context.Background()
+		ver, err := schemaVersion(ctx, store.db)
+		if err != nil || ver != 10 {
+			t.Fatalf("schemaVersion = %d (err=%v), want 10", ver, err)
+		}
+		for _, tc := range []struct {
+			table string
+			col   string
+		}{
+			{"usage_events", "user_turns"},
+			{"usage_events", "tool_calls"},
+			{"subscriptions", "weekly_budget_usd"},
+			{"subscriptions", "weekly_budget_tokens"},
+		} {
+			ok, err := hasColumn(ctx, store.db, tc.table, tc.col)
+			if err != nil || !ok {
+				t.Fatalf("hasColumn(%s, %s) = %v, err=%v", tc.table, tc.col, ok, err)
+			}
+		}
+		if _, err := store.db.ExecContext(ctx, `INSERT INTO subscriptions (id, label, provider, start_date, updated_at, weekly_budget_usd) VALUES ('neg-usd', 'Bad', 'zai', '2026-12-01', '2026-12-01T00:00:00Z', -1)`); err == nil {
+			t.Fatal("expected CHECK constraint failure for negative weekly_budget_usd")
+		}
+		if _, err := store.db.ExecContext(ctx, `INSERT INTO subscriptions (id, label, provider, start_date, updated_at, weekly_budget_tokens) VALUES ('neg-tok', 'Bad', 'zai', '2026-12-01', '2026-12-01T00:00:00Z', -1)`); err == nil {
+			t.Fatal("expected CHECK constraint failure for negative weekly_budget_tokens")
+		}
+		if _, err := store.db.ExecContext(ctx, `INSERT INTO subscriptions (id, label, provider, start_date, updated_at, five_hour_budget_usd) VALUES ('neg-5h', 'Bad', 'zai', '2026-12-01', '2026-12-01T00:00:00Z', -1)`); err == nil {
+			t.Fatal("expected CHECK constraint failure for negative five_hour_budget_usd")
+		}
+		if _, err := store.db.ExecContext(ctx, `INSERT INTO subscriptions (id, label, provider, start_date, updated_at, monthly_budget_usd) VALUES ('neg-mo', 'Bad', 'zai', '2026-12-01', '2026-12-01T00:00:00Z', -1)`); err == nil {
+			t.Fatal("expected CHECK constraint failure for negative monthly_budget_usd")
+		}
+		if _, err := store.db.ExecContext(ctx, `INSERT INTO subscriptions (id, label, provider, start_date, updated_at, weekly_window) VALUES ('bad-win', 'Bad', 'zai', '2026-12-01', '2026-12-01T00:00:00Z', 'biweekly')`); err == nil {
+			t.Fatal("expected CHECK constraint failure for invalid weekly_window")
+		}
+	})
+
+	t.Run("migrate-from-v9", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "tokemon.db")
+		raw, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = raw.Exec(`
+CREATE TABLE machines (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  operating_system TEXT NOT NULL DEFAULT '',
+  architecture TEXT NOT NULL DEFAULT '',
+  agent_version TEXT NOT NULL DEFAULT '',
+  detected_adapters TEXT NOT NULL DEFAULT '',
+  source_count INTEGER NOT NULL DEFAULT 0,
+  source_error_count INTEGER NOT NULL DEFAULT 0,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL
+);
+CREATE TABLE usage_events (
+  event_id TEXT PRIMARY KEY,
+  timestamp TEXT NOT NULL,
+  machine_id TEXT NOT NULL,
+  project TEXT NOT NULL DEFAULT '',
+  account_key TEXT NOT NULL DEFAULT '',
+  provider TEXT NOT NULL,
+  raw_model TEXT NOT NULL,
+  canonical_model TEXT NOT NULL DEFAULT '',
+  tool TEXT NOT NULL,
+  input_tokens INTEGER,
+  output_tokens INTEGER,
+  cache_read_tokens INTEGER,
+  cache_write_tokens INTEGER,
+  reasoning_tokens INTEGER,
+  total_tokens INTEGER,
+  cost REAL,
+  cost_estimated INTEGER NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'USD',
+  session_id TEXT,
+  duration_ms INTEGER,
+  token_accuracy TEXT NOT NULL,
+  adapter TEXT NOT NULL,
+  adapter_version TEXT NOT NULL
+);
+CREATE TABLE subscriptions (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  provider TEXT NOT NULL COLLATE NOCASE,
+  tool TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+  machine_id TEXT NOT NULL DEFAULT '',
+  account_label TEXT NOT NULL DEFAULT '',
+  billing_mode TEXT NOT NULL DEFAULT 'subscription' CHECK (billing_mode IN ('subscription', 'trial', 'api', 'free', 'local')),
+  monthly_usd REAL NOT NULL DEFAULT 0 CHECK (monthly_usd >= 0),
+  billing_day INTEGER NOT NULL DEFAULT 1 CHECK (billing_day >= 1 AND billing_day <= 31),
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+INSERT INTO usage_events (
+  event_id, timestamp, machine_id, project, provider, raw_model, canonical_model,
+  tool, total_tokens, currency, token_accuracy, adapter, adapter_version
+) VALUES (
+  'v9-ev-1', '2026-11-20T12:00:00Z', 'mac', 'proj', 'zai', 'glm-5', 'glm-5',
+  'opencode', 500, 'USD', 'reported', 'opencode', '1.0'
+);
+INSERT INTO subscriptions (
+  id, label, provider, billing_mode, monthly_usd, billing_day, start_date, updated_at
+) VALUES (
+  'v9-sub-1', 'Z.ai Pro', 'zai', 'subscription', 30, 1, '2026-11-01', '2026-11-20T12:00:00Z'
+);
+PRAGMA user_version = 9;
+`)
+		if err != nil {
+			raw.Close()
+			t.Fatal(err)
+		}
+		if err := raw.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		store, err := Open(path, catalog.Empty())
+		if err != nil {
+			t.Fatalf("Open v9 DB failed: %v", err)
+		}
+		defer store.Close()
+
+		ctx := context.Background()
+		ver, err := schemaVersion(ctx, store.db)
+		if err != nil || ver != 10 {
+			t.Fatalf("schemaVersion = %d (err=%v), want 10", ver, err)
+		}
+		for _, tc := range []struct {
+			table string
+			col   string
+		}{
+			{"usage_events", "user_turns"},
+			{"usage_events", "tool_calls"},
+			{"subscriptions", "weekly_budget_usd"},
+			{"subscriptions", "weekly_budget_tokens"},
+		} {
+			ok, err := hasColumn(ctx, store.db, tc.table, tc.col)
+			if err != nil || !ok {
+				t.Fatalf("hasColumn(%s, %s) = %v, err=%v", tc.table, tc.col, ok, err)
+			}
+		}
+
+		events, err := store.Events(ctx)
+		if err != nil || len(events) != 1 {
+			t.Fatalf("Events = %+v, err=%v", events, err)
+		}
+		if events[0].EventID != "v9-ev-1" || events[0].Metadata != nil {
+			t.Fatalf("unexpected migrated v9 event: %+v", events[0])
+		}
+		subs, err := store.ListSubscriptions(ctx)
+		if err != nil || len(subs) != 1 {
+			t.Fatalf("ListSubscriptions = %+v, err=%v", subs, err)
+		}
+		if subs[0].ID != "v9-sub-1" || subs[0].WeeklyBudgetUSD != 0 || subs[0].WeeklyBudgetTokens != 0 {
+			t.Fatalf("unexpected migrated v9 sub: %+v", subs[0])
+		}
+	})
+
+	t.Run("migrate-from-v8-runs-v9-then-v10", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "tokemon.db")
+		raw, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = raw.Exec(`
+CREATE TABLE subscriptions (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  provider TEXT NOT NULL COLLATE NOCASE,
+  tool TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+  machine_id TEXT NOT NULL DEFAULT '',
+  account_label TEXT NOT NULL DEFAULT '',
+  billing_mode TEXT NOT NULL DEFAULT 'subscription' CHECK (billing_mode IN ('subscription', 'api', 'free')),
+  monthly_usd REAL NOT NULL DEFAULT 0 CHECK (monthly_usd >= 0),
+  billing_day INTEGER NOT NULL DEFAULT 1 CHECK (billing_day >= 1 AND billing_day <= 31),
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+INSERT INTO subscriptions (id, label, provider, billing_mode, monthly_usd, billing_day, start_date, updated_at)
+VALUES ('v8-sub-1', 'Claude Pro', 'anthropic', 'subscription', 20, 1, '2026-10-01', '2026-10-01T00:00:00Z');
+PRAGMA user_version = 8;
+`)
+		if err != nil {
+			raw.Close()
+			t.Fatal(err)
+		}
+		if err := raw.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		store, err := Open(path, catalog.Empty())
+		if err != nil {
+			t.Fatalf("Open v8 DB failed: %v", err)
+		}
+		defer store.Close()
+
+		ctx := context.Background()
+		for _, col := range []string{"weekly_budget_usd", "weekly_budget_tokens"} {
+			ok, err := hasColumn(ctx, store.db, "subscriptions", col)
+			if err != nil || !ok {
+				t.Fatalf("hasColumn(subscriptions, %s) = %v, err=%v", col, ok, err)
+			}
+		}
+		subs, err := store.ListSubscriptions(ctx)
+		if err != nil || len(subs) != 1 || subs[0].ID != "v8-sub-1" {
+			t.Fatalf("ListSubscriptions = %+v, err=%v", subs, err)
+		}
+	})
+
+	t.Run("migrate-from-v10-pre-dollar-windows", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "tokemon.db")
+		raw, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = raw.Exec(`
+CREATE TABLE subscriptions (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  provider TEXT NOT NULL COLLATE NOCASE,
+  tool TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+  machine_id TEXT NOT NULL DEFAULT '',
+  account_label TEXT NOT NULL DEFAULT '',
+  billing_mode TEXT NOT NULL DEFAULT 'subscription' CHECK (billing_mode IN ('subscription', 'trial', 'api', 'free', 'local')),
+  monthly_usd REAL NOT NULL DEFAULT 0 CHECK (monthly_usd >= 0),
+  weekly_budget_usd REAL NOT NULL DEFAULT 0 CHECK (weekly_budget_usd >= 0),
+  weekly_budget_tokens INTEGER NOT NULL DEFAULT 0 CHECK (weekly_budget_tokens >= 0),
+  billing_day INTEGER NOT NULL DEFAULT 1 CHECK (billing_day >= 1 AND billing_day <= 31),
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+INSERT INTO subscriptions (
+  id, label, provider, billing_mode, monthly_usd, weekly_budget_usd, weekly_budget_tokens, billing_day, start_date, updated_at
+) VALUES (
+  'v10-old-sub', 'OpenCode Go', 'opencode', 'subscription', 10, 5, 0, 15, '2026-12-01', '2026-12-01T00:00:00Z'
+);
+`)
+		if err != nil {
+			raw.Close()
+			t.Fatal(err)
+		}
+		if err := raw.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		store, err := Open(path, catalog.Empty())
+		if err != nil {
+			t.Fatalf("Open pre-dollar-window DB failed: %v", err)
+		}
+		defer store.Close()
+
+		ctx := context.Background()
+		for _, col := range []string{"five_hour_budget_usd", "weekly_window", "monthly_budget_usd"} {
+			ok, err := hasColumn(ctx, store.db, "subscriptions", col)
+			if err != nil || !ok {
+				t.Fatalf("hasColumn(subscriptions, %s) = %v, err=%v", col, ok, err)
+			}
+		}
+		subs, err := store.ListSubscriptions(ctx)
+		if err != nil || len(subs) != 1 {
+			t.Fatalf("ListSubscriptions = %+v, err=%v", subs, err)
+		}
+		if subs[0].ID != "v10-old-sub" || subs[0].WeeklyBudgetUSD != 5 || subs[0].FiveHourBudgetUSD != 0 || subs[0].MonthlyBudgetUSD != 0 || subs[0].WeeklyWindow != WeeklyWindowCalendar {
+			t.Fatalf("unexpected migrated row: %+v", subs[0])
+		}
+		subs[0].FiveHourBudgetUSD = 3
+		subs[0].WeeklyWindow = WeeklyWindowRolling
+		subs[0].MonthlyBudgetUSD = 15
+		if _, err := store.UpsertSubscription(ctx, subs[0]); err != nil {
+			t.Fatalf("update migrated sub: %v", err)
+		}
+		got, err := store.GetSubscription(ctx, "v10-old-sub")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.FiveHourBudgetUSD != 3 || got.WeeklyWindow != WeeklyWindowRolling || got.MonthlyBudgetUSD != 15 {
+			t.Fatalf("persisted migrated sub = %+v", got)
+		}
+	})
+}
+
+func TestIngestAndExportTaskCounters(t *testing.T) {
+	t.Run("extractMetadataInt", func(t *testing.T) {
+		cases := []struct {
+			name string
+			meta map[string]any
+			want int64
+		}{
+			{name: "nil-map", meta: nil, want: 0},
+			{name: "missing", meta: map[string]any{"other": 5}, want: 0},
+			{name: "int", meta: map[string]any{"k": 7}, want: 7},
+			{name: "int64", meta: map[string]any{"k": int64(42)}, want: 42},
+			{name: "int-clamp", meta: map[string]any{"k": 250000}, want: 100000},
+			{name: "int-negative", meta: map[string]any{"k": -3}, want: 0},
+			{name: "float64-whole", meta: map[string]any{"k": float64(19)}, want: 19},
+			{name: "float64-frac", meta: map[string]any{"k": 19.5}, want: 0},
+			{name: "float64-nan", meta: map[string]any{"k": math.NaN()}, want: 0},
+			{name: "float64-inf", meta: map[string]any{"k": math.Inf(1)}, want: 0},
+			{name: "float64-huge", meta: map[string]any{"k": 1e20}, want: 100000},
+			{name: "json-number", meta: map[string]any{"k": json.Number("88")}, want: 88},
+			{name: "json-number-clamp", meta: map[string]any{"k": json.Number("999999")}, want: 100000},
+			{name: "json-number-frac", meta: map[string]any{"k": json.Number("3.5")}, want: 0},
+			{name: "json-number-bad", meta: map[string]any{"k": json.Number("abc")}, want: 0},
+			{name: "string", meta: map[string]any{"k": "12"}, want: 0},
+		}
+		for _, tc := range cases {
+			if got := extractMetadataInt(tc.meta, "k", 100000); got != tc.want {
+				t.Errorf("%s: got %d, want %d", tc.name, got, tc.want)
+			}
+		}
+	})
+
+	store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	events := []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "ev-both",
+			Timestamp:     t0,
+			MachineID:     "m1",
+			Provider:      "anthropic",
+			Model:         "claude-sonnet-4-6",
+			Tool:          "claude-code",
+			TotalTokens:   usage.Int64(100),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1.0"},
+			Metadata: map[string]any{
+				"tokemon_user_turns": 4,
+				"tokemon_tool_calls": float64(15),
+			},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "ev-turns-only",
+			Timestamp:     t0.Add(time.Minute),
+			MachineID:     "m1",
+			Provider:      "anthropic",
+			Model:         "claude-sonnet-4-6",
+			Tool:          "claude-code",
+			TotalTokens:   usage.Int64(50),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1.0"},
+			Metadata: map[string]any{
+				"tokemon_user_turns": int64(2),
+				"tokemon_tool_calls": 0,
+			},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "ev-zero",
+			Timestamp:     t0.Add(2 * time.Minute),
+			MachineID:     "m1",
+			Provider:      "anthropic",
+			Model:         "claude-sonnet-4-6",
+			Tool:          "claude-code",
+			TotalTokens:   usage.Int64(25),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1.0"},
+		},
+	}
+	res, err := store.Ingest(ctx, events)
+	if err != nil || res.Accepted != 3 {
+		t.Fatalf("Ingest = %+v, err=%v", res, err)
+	}
+
+	exported, err := store.Events(ctx)
+	if err != nil || len(exported) != 3 {
+		t.Fatalf("Events = %+v, err=%v", exported, err)
+	}
+	if exported[0].Metadata["tokemon_user_turns"] != int64(4) || exported[0].Metadata["tokemon_tool_calls"] != int64(15) {
+		t.Fatalf("ev-both Metadata = %#v", exported[0].Metadata)
+	}
+	if len(exported[1].Metadata) != 1 || exported[1].Metadata["tokemon_user_turns"] != int64(2) {
+		t.Fatalf("ev-turns-only Metadata = %#v", exported[1].Metadata)
+	}
+	if exported[2].Metadata != nil {
+		t.Fatalf("ev-zero Metadata = %#v, want nil", exported[2].Metadata)
+	}
+
+	// Re-ingesting ev-both with 0 / lower counts must preserve MAX(existing, incoming).
+	res, err = store.Ingest(ctx, []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "ev-both",
+			Timestamp:     t0,
+			MachineID:     "m1",
+			Provider:      "anthropic",
+			Model:         "claude-sonnet-4-6",
+			Tool:          "claude-code",
+			TotalTokens:   usage.Int64(120),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1.0"},
+			Metadata: map[string]any{
+				"tokemon_user_turns": 1,
+				"tokemon_tool_calls": 20,
+			},
+		},
+	})
+	if err != nil || res.Duplicates != 1 {
+		t.Fatalf("refresh Ingest = %+v, err=%v", res, err)
+	}
+	exported, err = store.Events(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exported[0].Metadata["tokemon_user_turns"] != int64(4) || exported[0].Metadata["tokemon_tool_calls"] != int64(20) {
+		t.Fatalf("after refresh ev-both Metadata = %#v, want turns=4 calls=20", exported[0].Metadata)
 	}
 }

@@ -144,8 +144,8 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatalf("path-leaking report status = %d, want 400", badRec.Code)
 	}
 
-	// 4. GET /insights (default Live Telemetry tab) renders compact Latest Report
-	// highlight + Live Forensic Lab WITHOUT repeating full report charts.
+	// 4. GET /insights (default Patterns tab) renders 24h rhythm, weekday
+	// distribution, Session types, and tabs without duplicating Efficiency/Value/Reports.
 	pageRec := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(pageRec, httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil))
 	if pageRec.Code != http.StatusOK {
@@ -153,18 +153,31 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 	}
 	body := pageRec.Body.String()
 	for _, want := range []string{
-		"Agent Cache Eviction Study",
-		"Cache hit drops 34.7pp past 5 minutes",
-		"Prompt cache survival",
-		"Subscription value multiplier",
-		"Context depth",
-		"Model &amp; reasoning economics",
-		"Session archetypes",
-		"viz-svg",
-		"Open in AI Reports",
+		`<span>Patterns</span>`,
+		`<span>Efficiency</span>`,
+		`<span>Value</span>`,
+		`<span>Reports</span>`,
+		`24-hour rhythm`,
+		`Weekday distribution`,
+		`Session types`,
+		`How this is calculated`,
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("/insights live tab missing %q", want)
+			t.Errorf("/insights patterns tab missing %q", want)
+		}
+	}
+	for _, moved := range []string{
+		"Cache survival",
+		"Context bloat",
+		"Reasoning cost",
+		"Plan value",
+		"Harness ROI",
+		"5-hour &amp; weekly limit allowance",
+		"Quota burn",
+		"Agent Cache Eviction Study",
+	} {
+		if strings.Contains(body, moved) {
+			t.Errorf("/insights patterns tab should not contain %q", moved)
 		}
 	}
 	if strings.Contains(body, "private-report-sess") || strings.Contains(body, "session_id") {
@@ -174,32 +187,58 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatal("/insights violated no-standalone-known invariant")
 	}
 
-	// 4b. GET /insights?view=reports renders the dedicated Agent Report Studio
-	// (including recommendations, SVG chart, and pin button) without repeating Live Lab.
-	repRec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, "/insights?view=reports&period=30d", nil))
-	if repRec.Code != http.StatusOK {
-		t.Fatalf("GET /insights?view=reports = %d: %s", repRec.Code, repRec.Body.String())
+	// 4a. GET /insights?tab=efficiency renders Cache survival, Context bloat, and Reasoning cost.
+	effRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(effRec, httptest.NewRequest(http.MethodGet, "/insights?tab=efficiency&period=30d", nil))
+	if effRec.Code != http.StatusOK {
+		t.Fatalf("GET /insights?tab=efficiency = %d: %s", effRec.Code, effRec.Body.String())
 	}
-	repBody := repRec.Body.String()
+	effBody := effRec.Body.String()
 	for _, want := range []string{
-		"Agent Cache Eviction Study",
-		"Batch follow-ups inside 2 minutes",
-		"Pin report",
+		"Cache survival",
+		"Context bloat",
+		"Reasoning cost",
 		"viz-svg",
+		"How this is calculated",
 	} {
-		if !strings.Contains(repBody, want) {
-			t.Errorf("/insights?view=reports missing %q", want)
+		if !strings.Contains(effBody, want) {
+			t.Errorf("/insights?tab=efficiency missing %q", want)
 		}
 	}
-	if strings.Contains(repBody, "Live telemetry forensics") {
-		t.Fatal("/insights?view=reports should not duplicate Live Forensic Lab charts")
-	}
-	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(repBody) {
-		t.Fatal("/insights?view=reports violated no-standalone-known invariant")
+	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(effBody) {
+		t.Fatal("/insights?tab=efficiency violated no-standalone-known invariant")
 	}
 
-	// 4c. Pin report & save a custom view, then verify both appear on ?view=saved.
+	// 4b. GET /insights?tab=reports (and legacy ?view=reports) renders AI recap & Report Studio
+	// without duplicating Patterns/Efficiency/Value panels.
+	for _, repPath := range []string{"/insights?tab=reports&period=30d", "/insights?view=reports&period=30d"} {
+		repRec := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, repPath, nil))
+		if repRec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d: %s", repPath, repRec.Code, repRec.Body.String())
+		}
+		repBody := repRec.Body.String()
+		for _, want := range []string{
+			"AI recap",
+			"Generated reports",
+			"Agent Cache Eviction Study",
+			"Batch follow-ups inside 2 minutes",
+			"Pin report",
+			"viz-svg",
+		} {
+			if !strings.Contains(repBody, want) {
+				t.Errorf("%s missing %q", repPath, want)
+			}
+		}
+		if strings.Contains(repBody, "Cache survival") || strings.Contains(repBody, "24-hour rhythm") {
+			t.Fatalf("%s should not duplicate Patterns/Efficiency panels", repPath)
+		}
+		if regexp.MustCompile(`(?i)\bknown\b`).MatchString(repBody) {
+			t.Fatalf("%s violated no-standalone-known invariant", repPath)
+		}
+	}
+
+	// 4c. Pin report & save a custom view, then verify both appear on ?tab=reports and legacy ?view=saved.
 	pinForm := url.Values{"csrf_token": {server.csrfToken()}, "period": {"30d"}, "pinned": {"1"}}
 	pinReq := httptest.NewRequest(http.MethodPost, "/insights/reports/"+saved.ID+"/pin", strings.NewReader(pinForm.Encode()))
 	pinReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -211,7 +250,7 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatalf("POST pin status = %d, want 303", pinRec.Code)
 	}
 
-	saveViewForm := url.Values{"csrf_token": {server.csrfToken()}, "name": {"Google 30d Cache"}, "view_mode": {"live"}, "period": {"30d"}, "provider": {"google"}}
+	saveViewForm := url.Values{"csrf_token": {server.csrfToken()}, "name": {"Google 30d Cache"}, "view_mode": {"efficiency"}, "period": {"30d"}, "provider": {"google"}}
 	svReq := httptest.NewRequest(http.MethodPost, "/insights/views", strings.NewReader(saveViewForm.Encode()))
 	svReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	svReq.Header.Set("Origin", "http://example.com")
@@ -222,16 +261,20 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatalf("POST save view status = %d, want 303", svRec.Code)
 	}
 
-	savedTabRec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(savedTabRec, httptest.NewRequest(http.MethodGet, "/insights?view=saved&period=30d", nil))
-	if savedTabRec.Code != http.StatusOK {
-		t.Fatalf("GET /insights?view=saved = %d", savedTabRec.Code)
-	}
-	if !strings.Contains(savedTabRec.Body.String(), "Agent Cache Eviction Study") || !strings.Contains(savedTabRec.Body.String(), "Google 30d Cache") {
-		t.Fatalf("/insights?view=saved missing pinned report or saved view")
-	}
-	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(savedTabRec.Body.String()) {
-		t.Fatal("/insights?view=saved violated no-standalone-known invariant")
+	for _, savedPath := range []string{"/insights?tab=reports&period=30d", "/insights?view=saved&period=30d"} {
+		savedTabRec := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(savedTabRec, httptest.NewRequest(http.MethodGet, savedPath, nil))
+		if savedTabRec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", savedPath, savedTabRec.Code)
+		}
+		savedBody := savedTabRec.Body.String()
+		if !strings.Contains(savedBody, "Pinned reports") || !strings.Contains(savedBody, "Saved views") ||
+			!strings.Contains(savedBody, "Agent Cache Eviction Study") || !strings.Contains(savedBody, "Google 30d Cache") {
+			t.Fatalf("%s missing pinned report or saved view", savedPath)
+		}
+		if regexp.MustCompile(`(?i)\bknown\b`).MatchString(savedBody) {
+			t.Fatalf("%s violated no-standalone-known invariant", savedPath)
+		}
 	}
 
 	// 4d. Settings Subscriptions + Frontend AI settings (live hot-swap + secret masked).
@@ -417,13 +460,13 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 	}
 	defer server.Close()
 
-	// 1. Live Telemetry tab checks
-	liveRec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(liveRec, httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil))
-	if liveRec.Code != http.StatusOK {
-		t.Fatalf("GET /insights = %d", liveRec.Code)
+	// 1. Efficiency tab checks (Cache survival, Context bloat, Reasoning cost)
+	effRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(effRec, httptest.NewRequest(http.MethodGet, "/insights?tab=efficiency&period=30d", nil))
+	if effRec.Code != http.StatusOK {
+		t.Fatalf("GET /insights?tab=efficiency = %d", effRec.Code)
 	}
-	liveBody := liveRec.Body.String()
+	effBody := effRec.Body.String()
 	for _, want := range []string{
 		`data-storage-key="tokemon-cache-series-v1"`,
 		`data-series-key="zai" data-default-hidden="true" aria-pressed="false"`,
@@ -435,11 +478,6 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 		`class="viz-hover-col"`,
 		`data-viz-readout`,
 		`data-viz-reset`,
-		`data-mult-mode="account"`,
-		`data-mult-mode="harness"`,
-		`Anthropic Account`,
-		`Claude Code`,
-		`Antigravity`,
 		`provider-icon`,
 		`Cost (Est.)`,
 		`@media (prefers-reduced-motion: no-preference)`,
@@ -448,8 +486,8 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 		`viz-grow-x`,
 		`viz-pop-dot`,
 	} {
-		if !strings.Contains(liveBody, want) {
-			t.Errorf("/insights live tab missing %q", want)
+		if !strings.Contains(effBody, want) {
+			t.Errorf("/insights?tab=efficiency missing %q", want)
 		}
 	}
 	for _, unwanted := range []string{
@@ -457,24 +495,48 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 		`Measures how well each lab preserves`,
 		`Tracks how prompt weight scales`,
 	} {
-		if strings.Contains(liveBody, unwanted) {
-			t.Errorf("/insights live tab should not contain %q", unwanted)
+		if strings.Contains(effBody, unwanted) {
+			t.Errorf("/insights?tab=efficiency should not contain %q", unwanted)
 		}
 	}
-	if idx := strings.Index(liveBody, `class="forensics-grid"`); idx >= 0 {
-		if strings.Contains(liveBody[idx:], "account:zai-start-plan") {
+	if idx := strings.Index(effBody, `class="forensics-grid"`); idx >= 0 {
+		if strings.Contains(effBody[idx:], "account:zai-start-plan") {
 			t.Errorf("/insights forensics section leaked raw provider account:zai-start-plan")
 		}
 	}
-	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(liveBody) {
-		t.Fatal("/insights live tab violated no-standalone-known invariant")
+	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(effBody) {
+		t.Fatal("/insights?tab=efficiency violated no-standalone-known invariant")
 	}
 
-	// 2. AI Reports Studio tab checks
+	// Verify /plans alias and /insights?tab=value render account & harness utilization / multiplier controls.
+	for _, valPath := range []string{"/plans?period=30d", "/insights?tab=value&period=30d"} {
+		plansRec := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(plansRec, httptest.NewRequest(http.MethodGet, valPath, nil))
+		if plansRec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", valPath, plansRec.Code)
+		}
+		plansBody := plansRec.Body.String()
+		for _, want := range []string{
+			`data-sub-util-panel`,
+			`data-mult-estimator="harness"`,
+			`Anthropic Account`,
+			`Claude Code`,
+			`Antigravity`,
+			`provider-icon`,
+			`Plan value`,
+			`Harness ROI`,
+		} {
+			if !strings.Contains(plansBody, want) {
+				t.Errorf("%s missing %q", valPath, want)
+			}
+		}
+	}
+
+	// 2. Reports tab checks
 	repRec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, "/insights?view=reports&period=30d", nil))
+	testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, "/insights?tab=reports&period=30d", nil))
 	if repRec.Code != http.StatusOK {
-		t.Fatalf("GET /insights?view=reports = %d", repRec.Code)
+		t.Fatalf("GET /insights?tab=reports = %d", repRec.Code)
 	}
 	repBody := repRec.Body.String()
 	for _, want := range []string{
@@ -487,10 +549,197 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 		`class="viz-line-path" pathLength="100"`,
 	} {
 		if !strings.Contains(repBody, want) {
-			t.Errorf("/insights?view=reports missing %q", want)
+			t.Errorf("/insights?tab=reports missing %q", want)
 		}
 	}
 	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(repBody) {
-		t.Fatal("/insights?view=reports violated no-standalone-known invariant")
+		t.Fatal("/insights?tab=reports violated no-standalone-known invariant")
+	}
+}
+
+func TestSubscriptionUtilizationAndWorkValueRendering(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	claudeKey := usage.HashAccountID("anthropic", "util-claude-uuid")
+	unknownKey := usage.HashAccountID("google", "util-google-uuid")
+	now := time.Now().UTC().Truncate(time.Minute)
+
+	// Configure a tracked Claude subscription with weekly budgets and an active Google plan without quota cap.
+	if _, err := store.UpsertSubscription(context.Background(), database.Subscription{
+		ID:                 "sub-claude-max",
+		Label:              "Claude Max 20x",
+		Provider:           "anthropic",
+		Tool:               "claude-code",
+		AccountLabel:       claudeKey,
+		BillingMode:        database.BillingModeSubscription,
+		MonthlyUSD:         200,
+		WeeklyBudgetUSD:    150,
+		WeeklyBudgetTokens: 20_000_000,
+		StartDate:          now.AddDate(0, 0, -14).Format("2006-01-02"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpsertSubscription(context.Background(), database.Subscription{
+		ID:           "sub-google-uncapped",
+		Label:        "Google AI Pro",
+		Provider:     "google",
+		Tool:         "antigravity",
+		AccountLabel: unknownKey,
+		BillingMode:  database.BillingModeSubscription,
+		MonthlyUSD:   20,
+		StartDate:    now.AddDate(0, 0, -14).Format("2006-01-02"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Ingest events with structural task counters across multiple sessions.
+	events := []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "util-ev-claude-1",
+			Timestamp:     now.Add(-90 * time.Minute),
+			MachineID:     "m1",
+			SessionID:     "sess-claude-a",
+			AccountKey:    claudeKey,
+			Provider:      "anthropic",
+			Model:         "claude-opus-4-6",
+			Tool:          "claude-code",
+			InputTokens:   usage.Int64(900_000),
+			OutputTokens:  usage.Int64(100_000),
+			TotalTokens:   usage.Int64(1_000_000),
+			DurationMS:    usage.Int64(180_000),
+			Cost:          usage.Float64(48.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "0.2.0"},
+			Metadata:      map[string]any{"tokemon_user_turns": 2, "tokemon_tool_calls": 6},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "util-ev-claude-2",
+			Timestamp:     now.Add(-30 * time.Minute),
+			MachineID:     "m1",
+			SessionID:     "sess-claude-b",
+			AccountKey:    claudeKey,
+			Provider:      "anthropic",
+			Model:         "claude-opus-4-6",
+			Tool:          "claude-code",
+			InputTokens:   usage.Int64(1_800_000),
+			OutputTokens:  usage.Int64(200_000),
+			TotalTokens:   usage.Int64(2_000_000),
+			DurationMS:    usage.Int64(360_000),
+			Cost:          usage.Float64(72.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "0.2.0"},
+			Metadata:      map[string]any{"tokemon_user_turns": 1, "tokemon_tool_calls": 20},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "util-ev-google-1",
+			Timestamp:     now.Add(-45 * time.Minute),
+			MachineID:     "m1",
+			SessionID:     "sess-google-a",
+			AccountKey:    unknownKey,
+			Provider:      "google",
+			Model:         "gemini-4-neon",
+			Tool:          "antigravity",
+			InputTokens:   usage.Int64(300_000),
+			OutputTokens:  usage.Int64(50_000),
+			TotalTokens:   usage.Int64(350_000),
+			DurationMS:    usage.Int64(120_000),
+			Cost:          usage.Float64(12.0),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
+			Metadata:      map[string]any{"tokemon_user_turns": 1, "tokemon_tool_calls": 3},
+		},
+	}
+	if _, err := store.Ingest(context.Background(), events); err != nil {
+		t.Fatal(err)
+	}
+
+	// Ingest continuous claude-statusline samples for 5h + 7d live & weekly telemetry.
+	p5 := 24.0
+	p7 := 38.0
+	r5 := now.Add(2*time.Hour + 14*time.Minute).Unix()
+	r7 := now.Add(4 * 24 * time.Hour).Unix()
+	s1 := usage.RateLimitSample{
+		SampleID:               usage.DeterministicRateLimitID("m1", "claude-statusline", "anthropic", claudeKey, "claude", now.Add(-15*time.Minute).Format(time.RFC3339Nano), "s1"),
+		ObservedAt:             now.Add(-15 * time.Minute),
+		MachineID:              "m1",
+		Provider:               "anthropic",
+		AccountKey:             claudeKey,
+		Tool:                   "claude-code",
+		Model:                  "claude-opus-4-6",
+		LimitID:                "claude",
+		PrimaryWindowMinutes:   300,
+		PrimaryUsedPercent:     &p5,
+		PrimaryResetsAt:        &r5,
+		SecondaryWindowMinutes: 10080,
+		SecondaryUsedPercent:   &p7,
+		SecondaryResetsAt:      &r7,
+		Source:                 "claude-statusline",
+	}
+	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{s1}); err != nil {
+		t.Fatal(err)
+	}
+
+	server, err := newTestServer(store, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	// 1. HTML /plans renders Plan value panel cleanly inside Insights Value tab.
+	rec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /plans = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`id="sub-util-title"`,
+		`Plan value`,
+		`data-util-item-toggle="sub:sub-claude-max"`,
+		`data-util-card="sub:sub-claude-max"`,
+		`Claude Max 20x`,
+		`24% used · 76% avail`,
+		`38% used · 62% avail`,
+		`Resets in `,
+		`util-spark-svg`,
+		`24h hourly activity`,
+		`Weekly quota utilization across subscriptions`,
+		`Weekly ledger`,
+		`tabindex="0" role="region" aria-label="Weekly utilization and task ledger for Claude Max 20x"`,
+		`/ task`,
+		`/ chat`,
+		`Google AI Pro`,
+		`Cap: <span class="unknown-value">Unknown</span>`,
+		`How this is calculated`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/plans missing %q", want)
+		}
+	}
+	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(body) {
+		t.Fatal("/plans violated no-standalone-known invariant")
+	}
+
+	// 2. JSON /api/v1/plans and /api/v1/insights expose subscription_utilization.
+	for _, apiPath := range []string{"/api/v1/plans?period=30d", "/api/v1/insights?period=30d"} {
+		apiRec := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(apiRec, httptest.NewRequest(http.MethodGet, apiPath, nil))
+		if apiRec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", apiPath, apiRec.Code)
+		}
+		if !strings.Contains(apiRec.Body.String(), `"subscription_utilization"`) {
+			t.Fatalf("%s missing subscription_utilization: %s", apiPath, apiRec.Body.String())
+		}
 	}
 }

@@ -1,0 +1,63 @@
+{
+  "_": "Tokemon 34.0-second trailer score locked to 120 BPM (1 beat = 0.5 s, 1 bar = 2.0 s). ElevenLabs music_v2_5 enforces chunk durations.",
+  "model_id": "music_v2_5",
+  "global": [
+    "tactile indie electronic",
+    "subtle warm retro-hardware synth plucks",
+    "16-bit field-guide synth textures",
+    "punchy live drums",
+    "warm plucky synth bass",
+    "bright crisp arpeggiated synth lead",
+    "crisp claps on 2 and 4",
+    "120 BPM",
+    "A minor to C major bright resolution",
+    "energetic and tactile",
+    "polished, loud, modern mix",
+    "instrumental"
+  ],
+  "negative": [
+    "vocals",
+    "singing",
+    "choir",
+    "cheesy generic 8-bit chiptune",
+    "epic orchestral strings",
+    "cinematic brass",
+    "corporate muzak",
+    "lo-fi hiss",
+    "dubstep wobble",
+    "slow tempo",
+    "muddy mix"
+  ],
+  "chunks": [
+    {
+      "at": 0,
+      "dur": 6000,
+      "text": "[Intro] {instrumental: A minor, nervous ticking hi-hats and busy staccato warm hardware synth arpeggio, snare roll and riser in the last second}"
+    },
+    {
+      "at": 6,
+      "dur": 8000,
+      "text": "[Drop] {instrumental: bright C major hit on beat 1, bouncy plucky synth bass, catchy bright arpeggiated lead hook, punchy four-on-the-floor kick with claps on 2 and 4}"
+    },
+    {
+      "at": 14,
+      "dur": 8000,
+      "text": "[Groove] {instrumental: lighter sparser C major groove, steady tactile drums and plucky bass with headroom for sound effects, sparkling plucks building to a peak}"
+    },
+    {
+      "at": 22,
+      "dur": 6000,
+      "text": "[Lift] {instrumental: rising warm indie electronic synth chords and bright returning lead hook, punchy drums and claps driving into a sudden break}"
+    },
+    {
+      "at": 28,
+      "dur": 4000,
+      "text": "[Break] {instrumental: sudden strip-back to a single warm synth pad holding on beat 1, quick percussive rebuild in the last second}"
+    },
+    {
+      "at": 32,
+      "dur": 5000,
+      "text": "[Ending] {instrumental: triumphant bright C major chord hit on beat 1 with warm punch, sparkly crystalline arpeggio tail ringing out to silence}"
+    }
+  ]
+}

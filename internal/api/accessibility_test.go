@@ -53,7 +53,7 @@ func TestAccessiblePagesExposeDeterministicContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, path := range []string{"/", "/settings", "/analytics", "/sessions", "/sessions/accessibility-session", "/insights", "/tokedex", "/tokedex/model"} {
+	for _, path := range []string{"/", "/settings", "/analytics", "/sessions", "/sessions/accessibility-session", "/plans", "/insights", "/tokedex", "/tokedex/model"} {
 		body, css := renderAccessibleBundle(t, server, path)
 		assertAccessibleDocument(t, path, body, css)
 	}
@@ -192,7 +192,7 @@ func assertAccessibleDocument(t *testing.T, path, body, css string) {
 	}
 
 	if path == "/" {
-		for _, required := range []string{`role="grid"`, `role="gridcell"`, `aria-label="Project token usage"`, `aria-label="Model token usage"`} {
+		for _, required := range []string{`role="grid"`, `role="gridcell"`, `aria-label="Analytics breakdown"`, `aria-label="Usage share data table"`, `name="dimension"`, `for="project-filter"`} {
 			if !strings.Contains(body, required) {
 				t.Errorf("overview missing %q", required)
 			}
@@ -202,6 +202,13 @@ func assertAccessibleDocument(t *testing.T, path, body, css string) {
 		for _, required := range []string{`for="alias-filter"`, `aria-label="Alias for`, `aria-label="Display name aliases"`, `type="submit"`} {
 			if !strings.Contains(body, required) {
 				t.Errorf("settings missing %q", required)
+			}
+		}
+	}
+	if path == "/plans" {
+		for _, required := range []string{`aria-label="Insights filters"`, `aria-label="Time window"`, `role="region"`, `type="button"`} {
+			if !strings.Contains(body, required) {
+				t.Errorf("plans missing %q", required)
 			}
 		}
 	}

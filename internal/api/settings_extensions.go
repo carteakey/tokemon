@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -24,6 +25,7 @@ type settingsSubscriptionRow struct {
 	ScopeLabel          string
 	DateSpan            string
 	CostLabel           string
+	BudgetLabel         string
 	AccountDisplayLabel string
 	ExpiryBadge         string
 	DaysRemaining       int
@@ -227,6 +229,7 @@ func settingsSubscriptionRows(subs []database.Subscription, todayDate string, ac
 			ScopeLabel:          strings.Join(parts, " · "),
 			DateSpan:            sub.StartDate + " → " + endLabel,
 			CostLabel:           costLabel,
+			BudgetLabel:         formatSubscriptionBudgetLabel(sub),
 			AccountDisplayLabel: acctDisplay,
 			ExpiryBadge:         expiryBadge,
 			DaysRemaining:       daysRemaining,
@@ -242,6 +245,37 @@ func settingsSubscriptionRows(subs []database.Subscription, todayDate string, ac
 		}
 	}
 	return all, activeRows, historyRows
+}
+
+func formatBudgetDollarPart(amount float64, suffix string) string {
+	if amount == float64(int64(amount)) {
+		return fmt.Sprintf("$%.0f%s", amount, suffix)
+	}
+	return fmt.Sprintf("$%.2f%s", amount, suffix)
+}
+
+func formatSubscriptionBudgetLabel(sub database.Subscription) string {
+	var parts []string
+	if sub.FiveHourBudgetUSD > 0 {
+		parts = append(parts, formatBudgetDollarPart(sub.FiveHourBudgetUSD, "/5h"))
+	}
+	if sub.WeeklyBudgetUSD > 0 {
+		suffix := "/wk"
+		if strings.EqualFold(sub.WeeklyWindow, database.WeeklyWindowRolling) {
+			suffix = "/wk rolling"
+		}
+		parts = append(parts, formatBudgetDollarPart(sub.WeeklyBudgetUSD, suffix))
+	}
+	if sub.WeeklyBudgetTokens > 0 {
+		parts = append(parts, compact(sub.WeeklyBudgetTokens)+" tok/wk")
+	}
+	if sub.MonthlyBudgetUSD > 0 {
+		parts = append(parts, formatBudgetDollarPart(sub.MonthlyBudgetUSD, "/mo"))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Budget: " + strings.Join(parts, " · ")
 }
 
 func expiryPillLabel(days int) string {
@@ -343,7 +377,7 @@ func safeSubscriptionRedirect(raw, fallback string) string {
 	if err != nil || u.Scheme != "" || u.Host != "" {
 		return fallback
 	}
-	if u.Path != "/insights" && u.Path != "/settings" {
+	if u.Path != "/insights" && u.Path != "/plans" && u.Path != "/settings" {
 		return fallback
 	}
 	return u.RequestURI()
@@ -448,22 +482,91 @@ func (s *Server) saveSubscription(w http.ResponseWriter, r *http.Request) {
 		}
 		billingDay = parsed
 	}
+	parseNonNegUSD := func(field, errMsg string) (float64, bool) {
+		raw := strings.TrimSpace(r.Form.Get(field))
+		if raw == "" {
+			return 0, true
+		}
+		parsed, err := strconv.ParseFloat(raw, 64)
+		if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed < 0 {
+			s.renderSettingsError(w, r, http.StatusBadRequest, errMsg)
+			return 0, false
+		}
+		return parsed, true
+	}
+	fiveHourBudgetUSD, ok := parseNonNegUSD("five_hour_budget_usd", "Five-hour budget USD must be a non-negative number.")
+	if !ok {
+		return
+	}
+	weeklyBudgetUSD, ok := parseNonNegUSD("weekly_budget_usd", "Weekly budget USD must be a non-negative number.")
+	if !ok {
+		return
+	}
+	monthlyBudgetUSD, ok := parseNonNegUSD("monthly_budget_usd", "Monthly budget USD must be a non-negative number.")
+	if !ok {
+		return
+	}
+	weeklyWindow := strings.ToLower(strings.TrimSpace(r.Form.Get("weekly_window")))
+	switch weeklyWindow {
+	case "", database.WeeklyWindowCalendar:
+		weeklyWindow = database.WeeklyWindowCalendar
+	case database.WeeklyWindowRolling:
+	default:
+		s.renderSettingsError(w, r, http.StatusBadRequest, "Weekly window must be calendar or rolling.")
+		return
+	}
+	weeklyBudgetTokens := int64(0)
+	if raw := strings.TrimSpace(r.Form.Get("weekly_budget_tokens")); raw != "" {
+		parsed, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || parsed < 0 {
+			s.renderSettingsError(w, r, http.StatusBadRequest, "Weekly token budget must be a non-negative whole number.")
+			return
+		}
+		weeklyBudgetTokens = parsed
+	}
+	if action == "budgets" {
+		existing, err := s.store.GetSubscription(r.Context(), id)
+		if errors.Is(err, database.ErrSubscriptionNotFound) {
+			s.renderSettingsError(w, r, http.StatusNotFound, "Subscription not found.")
+			return
+		}
+		if err != nil {
+			s.renderSettingsError(w, r, http.StatusInternalServerError, "Could not load subscription.")
+			return
+		}
+		existing.FiveHourBudgetUSD = fiveHourBudgetUSD
+		existing.WeeklyBudgetUSD = weeklyBudgetUSD
+		existing.WeeklyWindow = weeklyWindow
+		existing.MonthlyBudgetUSD = monthlyBudgetUSD
+		if _, err := s.store.UpsertSubscription(r.Context(), existing); err != nil {
+			s.renderSettingsError(w, r, http.StatusBadRequest, "Could not save subscription budgets: "+err.Error())
+			return
+		}
+		s.dropInsightsCache()
+		http.Redirect(w, r, safeSubscriptionRedirect(redirectOverride, "/plans"), http.StatusSeeOther)
+		return
+	}
 	if action == "change" {
 		effectiveDate := strings.TrimSpace(r.Form.Get("effective_date"))
 		if effectiveDate == "" {
 			effectiveDate = time.Now().In(s.store.Location()).Format("2006-01-02")
 		}
 		nextSub := database.Subscription{
-			Label:        r.Form.Get("label"),
-			Provider:     r.Form.Get("provider"),
-			Tool:         r.Form.Get("tool"),
-			MachineID:    r.Form.Get("machine_id"),
-			AccountLabel: r.Form.Get("account_label"),
-			BillingMode:  r.Form.Get("billing_mode"),
-			MonthlyUSD:   monthlyUSD,
-			BillingDay:   billingDay,
-			EndDate:      strings.TrimSpace(r.Form.Get("end_date")),
-			Notes:        r.Form.Get("notes"),
+			Label:              r.Form.Get("label"),
+			Provider:           r.Form.Get("provider"),
+			Tool:               r.Form.Get("tool"),
+			MachineID:          r.Form.Get("machine_id"),
+			AccountLabel:       r.Form.Get("account_label"),
+			BillingMode:        r.Form.Get("billing_mode"),
+			MonthlyUSD:         monthlyUSD,
+			FiveHourBudgetUSD:  fiveHourBudgetUSD,
+			WeeklyBudgetUSD:    weeklyBudgetUSD,
+			WeeklyBudgetTokens: weeklyBudgetTokens,
+			WeeklyWindow:       weeklyWindow,
+			MonthlyBudgetUSD:   monthlyBudgetUSD,
+			BillingDay:         billingDay,
+			EndDate:            strings.TrimSpace(r.Form.Get("end_date")),
+			Notes:              r.Form.Get("notes"),
 		}
 		if _, _, err := s.store.ChangeSubscription(r.Context(), id, effectiveDate, nextSub); err != nil {
 			s.renderSettingsError(w, r, http.StatusBadRequest, "Could not change plan: "+err.Error())
@@ -481,18 +584,23 @@ func (s *Server) saveSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sub := database.Subscription{
-		ID:           id,
-		Label:        r.Form.Get("label"),
-		Provider:     r.Form.Get("provider"),
-		Tool:         r.Form.Get("tool"),
-		MachineID:    r.Form.Get("machine_id"),
-		AccountLabel: r.Form.Get("account_label"),
-		BillingMode:  r.Form.Get("billing_mode"),
-		MonthlyUSD:   monthlyUSD,
-		BillingDay:   billingDay,
-		StartDate:    r.Form.Get("start_date"),
-		EndDate:      endDate,
-		Notes:        r.Form.Get("notes"),
+		ID:                 id,
+		Label:              r.Form.Get("label"),
+		Provider:           r.Form.Get("provider"),
+		Tool:               r.Form.Get("tool"),
+		MachineID:          r.Form.Get("machine_id"),
+		AccountLabel:       r.Form.Get("account_label"),
+		BillingMode:        r.Form.Get("billing_mode"),
+		MonthlyUSD:         monthlyUSD,
+		FiveHourBudgetUSD:  fiveHourBudgetUSD,
+		WeeklyBudgetUSD:    weeklyBudgetUSD,
+		WeeklyBudgetTokens: weeklyBudgetTokens,
+		WeeklyWindow:       weeklyWindow,
+		MonthlyBudgetUSD:   monthlyBudgetUSD,
+		BillingDay:         billingDay,
+		StartDate:          r.Form.Get("start_date"),
+		EndDate:            endDate,
+		Notes:              r.Form.Get("notes"),
 	}
 	if strings.TrimSpace(sub.StartDate) == "" {
 		sub.StartDate = time.Now().In(s.store.Location()).Format("2006-01-02")

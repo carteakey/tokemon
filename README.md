@@ -18,7 +18,68 @@ Claude Code · Codex · GitHub Copilot CLI · OpenCode · Antigravity · OpenCla
 
 Tools without a native provider can use Tokemon's generic event import path.
 
-## Run locally
+## Install
+
+The latest release is v0.5.0. Release artifacts are Cosign-signed; see
+[release integrity and safe upgrades](DEPLOYMENT.md#release-integrity-and-safe-upgrades).
+
+### Docker Compose hub (public image)
+
+The hub image is published at `ghcr.io/carteakey/tokemon:<version>`. The release
+overlay `deploy/docker-compose.release.yml` requires both `TOKEMON_VERSION` and
+`TOKEMON_IMAGE_DIGEST` (there is deliberately no `latest` tag). Run it from a
+checkout of this repository, since the Compose files mount `./data` and the
+model catalog from it:
+
+```bash
+git clone https://github.com/carteakey/tokemon.git && cd tokemon
+git checkout v0.5.0
+
+export TOKEMON_INGEST_TOKEN="$(openssl rand -hex 32)"
+export TOKEMON_UID="$(id -u)"
+export TOKEMON_GID="$(id -g)"
+export TOKEMON_VERSION=0.5.0
+# The release's image-digest.txt asset reads ghcr.io/carteakey/tokemon@sha256:<digest>
+export TOKEMON_IMAGE_DIGEST=sha256:<digest-from-image-digest.txt>
+
+docker compose \
+  -f deploy/docker-compose.yml -f deploy/docker-compose.release.yml \
+  up -d --no-build
+curl --fail http://localhost:18787/healthz
+```
+
+### Release archives
+
+Each release publishes `tokemon_<version>_<os>_<arch>.tar.gz` for darwin and
+linux on amd64 and arm64, plus `checksums.txt` and Cosign signatures (`.sig` and
+`.pem`) for every asset. For example, on Linux amd64:
+
+```bash
+v=0.5.0
+base=https://github.com/carteakey/tokemon/releases/download/v$v
+curl -fLO "$base/tokemon_${v}_linux_amd64.tar.gz"
+curl -fLO "$base/checksums.txt"
+curl -fLO "$base/checksums.txt.sig"
+curl -fLO "$base/checksums.txt.pem"
+
+cosign verify-blob \
+  --certificate checksums.txt.pem --signature checksums.txt.sig \
+  --certificate-identity "https://github.com/carteakey/tokemon/.github/workflows/release.yml@refs/tags/v$v" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  checksums.txt
+grep "tokemon_${v}_linux_amd64.tar.gz" checksums.txt | sha256sum -c -   # macOS: shasum -a 256 -c -
+tar -xzf "tokemon_${v}_linux_amd64.tar.gz" && ./tokemon version
+```
+
+To install a verified agent as a launchd or systemd user service, use
+`deploy/install-agent.sh --version 0.5.0`; see
+[Install an agent](DEPLOYMENT.md#install-an-agent).
+
+### Build from source
+
+The source path below is for development or unreleased changes.
+
+## Run locally (from source)
 
 Requires Go 1.26.11 or newer.
 
@@ -158,10 +219,12 @@ go run ./cmd/tokemon catalog validate --catalog catalog/models.yaml
 go run ./cmd/tokemon art validate --dir web/static/tokemon
 ```
 
-Run `go run ./cmd/tokemon --help` for the full command list.
+Run `go run ./cmd/tokemon --help` for the full command list. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the full development workflow.
 
 ## Documentation
 
+- [Contributing guide](CONTRIBUTING.md)
 - [v0.2 product spec](https://github.com/carteakey/tokemon/blob/main/docs/tokemon-spec-v0.2.md)
 - [Visual style guide](https://github.com/carteakey/tokemon/blob/main/STYLE_GUIDE.md)
 - [Evolution art QA and release checklist](docs/evolution-art-qa.md)

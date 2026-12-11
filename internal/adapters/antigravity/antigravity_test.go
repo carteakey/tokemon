@@ -613,4 +613,126 @@ INSERT INTO gen_metadata (idx, data, size) VALUES (0, ?, ?);`, record, len(recor
 		ev.TotalTokens == nil || *ev.TotalTokens != 14058 {
 		t.Fatalf("unexpected legacy tokens: %+v", ev)
 	}
+	if ev.Metadata != nil {
+		t.Fatalf("legacy metadata = %+v, want nil", ev.Metadata)
+	}
+}
+
+func TestParseGenerationStepsStructuralUserTurnsAndToolCalls(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, ".gemini", "antigravity-cli", "conversations")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "structural-steps.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	generation := message(bytesField(3, message(bytesField(28, []byte("gemini-4-hydrogen-tiered-high")))))
+	gen1 := message(
+		bytesField(1, message(varintField(1, 1793760100), varintField(2, 0))),
+		bytesField(9, message(varintField(1, 1535), varintField(2, 1000), varintField(3, 100))),
+	)
+	gen2 := message(
+		bytesField(1, message(varintField(1, 1793760200), varintField(2, 0))),
+		bytesField(9, message(varintField(1, 1535), varintField(2, 2000), varintField(3, 200))),
+	)
+	gen3 := message(
+		bytesField(1, message(varintField(1, 1793760300), varintField(2, 0))),
+		bytesField(9, message(varintField(1, 1535), varintField(2, 3000), varintField(3, 300))),
+	)
+	userStep := message(bytesField(1, message(varintField(1, 1793760099), varintField(2, 0))))
+	legacyToolStep := message(
+		bytesField(1, message(varintField(1, 1793760150), varintField(2, 0))),
+		bytesField(4, bytesField(1, []byte("secret_tool_call_id"))),
+	)
+	genericToolStep := message(
+		bytesField(1, message(varintField(1, 1793760160), varintField(2, 0))),
+		bytesField(4, bytesField(1, []byte("secret_generic_tool"))),
+	)
+	nonToolStep := message(
+		bytesField(1, message(varintField(1, 1793760170), varintField(2, 0))),
+		bytesField(35, []byte("ephemeral")),
+	)
+	if _, err := db.Exec(`CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB, size INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER NOT NULL DEFAULT 0, metadata BLOB, step_payload BLOB);`); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO gen_metadata (idx, data, size) VALUES (0, ?, 0)`, generation); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO steps (idx, step_type, metadata, step_payload) VALUES
+(0, 14, ?, 'secret user prompt'),
+(1, 15, ?, 'secret model text 1'),
+(2, 8, ?, 'secret tool args 1'),
+(3, 132, ?, 'secret tool args 2'),
+(4, 101, ?, 'secret ephemeral'),
+(5, 15, ?, 'secret model text 2')`,
+		userStep, gen1, legacyToolStep, genericToolStep, nonToolStep, gen2); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	adapter := New(home)
+	sources, err := adapter.Discover(context.Background())
+	if err != nil || len(sources) != 1 {
+		t.Fatalf("sources = %d, error: %v", len(sources), err)
+	}
+	first, err := adapter.Parse(context.Background(), sources[0], adapters.ParseRequest{MachineID: "machine"})
+	if err != nil || len(first.Events) != 2 {
+		t.Fatalf("first parse = %d events, error: %v", len(first.Events), err)
+	}
+	if first.Events[0].Metadata == nil || first.Events[0].Metadata["tokemon_user_turns"] != 1 {
+		t.Fatalf("event 0 metadata = %+v, want tokemon_user_turns=1", first.Events[0].Metadata)
+	}
+	if _, hasTools := first.Events[0].Metadata["tokemon_tool_calls"]; hasTools {
+		t.Fatalf("event 0 unexpectedly has tool calls: %+v", first.Events[0].Metadata)
+	}
+	if first.Events[1].Metadata == nil || first.Events[1].Metadata["tokemon_tool_calls"] != 2 {
+		t.Fatalf("event 1 metadata = %+v, want tokemon_tool_calls=2", first.Events[1].Metadata)
+	}
+	if _, hasTurns := first.Events[1].Metadata["tokemon_user_turns"]; hasTurns {
+		t.Fatalf("event 1 unexpectedly has user turns: %+v", first.Events[1].Metadata)
+	}
+	for i, ev := range first.Events {
+		if err := ev.Validate(); err != nil {
+			t.Fatalf("event %d Validate: %v", i, err)
+		}
+	}
+	if err := usage.ValidateOutboundBatch(first.Events); err != nil {
+		t.Fatalf("ValidateOutboundBatch: %v", err)
+	}
+
+	// Incremental append: 1 tool call, 1 user turn, 1 generation step.
+	db, err = sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO steps (idx, step_type, metadata, step_payload) VALUES
+(6, 132, ?, 'secret tool 3'),
+(7, 14, ?, 'secret user prompt 2'),
+(8, 15, ?, 'secret model text 3')`,
+		genericToolStep, userStep, gen3); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	inc, err := adapter.Parse(context.Background(), sources[0], adapters.ParseRequest{MachineID: "machine", Cursor: first.Cursor})
+	if err != nil || len(inc.Events) != 1 {
+		t.Fatalf("incremental parse = %d events, error: %v", len(inc.Events), err)
+	}
+	if inc.Events[0].Metadata == nil || inc.Events[0].Metadata["tokemon_user_turns"] != 1 || inc.Events[0].Metadata["tokemon_tool_calls"] != 1 {
+		t.Fatalf("incremental metadata = %+v, want user_turns=1 tool_calls=1", inc.Events[0].Metadata)
+	}
+	if err := usage.ValidateOutbound(inc.Events[0]); err != nil {
+		t.Fatalf("ValidateOutbound: %v", err)
+	}
 }

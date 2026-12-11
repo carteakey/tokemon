@@ -108,3 +108,27 @@ test("shows the metadata event and what never leaves", async () => {
   }
   assert.match(page, /tokemon inspect/);
 });
+
+test("redirects www.tokemon.lol to apex and sets canonical URL", async () => {
+  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+  workerUrl.searchParams.set("test", `www-${process.pid}-${Date.now()}`);
+  const { default: worker } = await import(workerUrl.href);
+
+  const redirectResp = await worker.fetch(
+    new Request("https://www.tokemon.lol/?ref=gh", { headers: { accept: "text/html" } }),
+    { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } },
+    { waitUntil() {}, passThroughOnException() {} },
+  );
+  assert.equal(redirectResp.status, 301);
+  assert.equal(redirectResp.headers.get("location"), "https://tokemon.lol/?ref=gh");
+
+  const apexResp = await worker.fetch(
+    new Request("https://tokemon.lol/", { headers: { accept: "text/html", host: "tokemon.lol" } }),
+    { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } },
+    { waitUntil() {}, passThroughOnException() {} },
+  );
+  assert.equal(apexResp.status, 200);
+  const apexHtml = await apexResp.text();
+  assert.match(apexHtml, /rel="canonical" href="https:\/\/tokemon\.lol\/?"/);
+  assert.match(apexHtml, /property="og:image" content="https:\/\/tokemon\.lol\/og\.png"/);
+});

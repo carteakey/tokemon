@@ -542,9 +542,14 @@ func TestChrome_F12_T1_ConsistentTopbarNavActionsAndFooterAcrossPages(t *testing
 			t.Fatalf("page %s topbar missing .logout-form when password configured", p)
 		}
 		nav := ssExtractNavBlock(t, p, topbar[1])
-		for _, wantHref := range []string{`href="/"`, `href="/analytics"`, `href="/tokedex"`, `href="/sessions"`} {
+		for _, wantHref := range []string{`href="/"`, `href="/insights"`, `href="/sessions"`, `href="/tokedex"`} {
 			if !strings.Contains(nav, wantHref) {
 				t.Fatalf("page %s nav missing %s", p, wantHref)
+			}
+		}
+		for _, removedHref := range []string{`href="/analytics"`, `href="/plans"`} {
+			if strings.Contains(nav, removedHref) {
+				t.Fatalf("page %s nav unexpectedly contains %s", p, removedHref)
 			}
 		}
 		if !ssFooterBlockRe.MatchString(body) {
@@ -570,7 +575,8 @@ func TestChrome_F12_T1_ActiveNavStateMatchesCurrentRoute(t *testing.T) {
 		wantSetAct bool
 	}{
 		{"/", "/", false},
-		{"/analytics", "/analytics", false},
+		{"/analytics", "/", false},
+		{"/plans", "/insights", false},
 		{"/tokedex", "/tokedex", false},
 		{"/tokedex/" + url.PathEscape(modelID), "/tokedex", false},
 		{"/sessions", "/sessions", false},

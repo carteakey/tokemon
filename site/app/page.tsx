@@ -245,6 +245,12 @@ export default function Home() {
 
         {/* ───────────── EVOLUTION ───────────── */}
         <section className="evolution" id="forms" aria-labelledby="forms-title">
+          {/* Decorative depth layers: far stars, near stars, pixel horizon. CSS scroll-driven, no assets. */}
+          <div className="evoDepth" aria-hidden="true">
+            <span className="evoLayer evoFar" />
+            <span className="evoLayer evoNear" />
+            <span className="evoLayer evoHorizon" />
+          </div>
           <div className="section shell">
             <div className="sectionHead sectionHeadSplit">
               <div>

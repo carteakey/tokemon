@@ -3,6 +3,7 @@ package ratelimits
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -174,7 +175,10 @@ func TestCollectAntigravityLogBackfillAndLiveUsageJSON(t *testing.T) {
 			`{"id":"gemini-5h","window":"5h","remaining_fraction":0.5156,"reset_time":"2026-12-03T08:52:35Z"}]},` +
 			`{"name":"Claude and GPT models","buckets":[` +
 			`{"id":"claude-weekly","window":"weekly","remaining_fraction":1.0,"reset_time":"1970-01-01T00:00:00Z"},` +
-			`{"id":"claude-5h","window":"5h","remaining_fraction":1.0,"reset_time":"1970-01-01T00:00:00Z"}]}` +
+			`{"id":"claude-5h","window":"5h","remaining_fraction":1.0,"reset_time":"1970-01-01T00:00:00Z"}]},` +
+			`{"name":"External Agents","buckets":[` +
+			`{"id":"ext-weekly","window":"weekly","remaining_fraction":1},` +
+			`{"id":"ext-5h","window":"5h","remaining_fraction":0.9}]}` +
 			`]}}}`), nil
 	}
 
@@ -184,6 +188,7 @@ func TestCollectAntigravityLogBackfillAndLiveUsageJSON(t *testing.T) {
 	}
 	wantAcct := usage.HashAccountEmail("google", "dev.user@example.com")
 	var log5h, logWeekly, liveCLI int
+	liveGroups := map[string]usage.RateLimitSample{}
 	for _, s := range samples {
 		if strings.Contains(s.AccountKey, "@") || strings.Contains(s.SampleID, "dev.user") {
 			t.Fatalf("privacy leak in sample: %+v", s)
@@ -203,8 +208,9 @@ func TestCollectAntigravityLogBackfillAndLiveUsageJSON(t *testing.T) {
 			}
 		case "antigravity-cli":
 			liveCLI++
+			liveGroups[s.LimitID] = s
 			if s.LimitID != "gemini" {
-				t.Fatalf("expected unused 1970-01-01 third-party group skipped, got limit_id=%q", s.LimitID)
+				continue
 			}
 			if s.PrimaryUsedPercent == nil || *s.PrimaryUsedPercent < 48.0 || *s.PrimaryUsedPercent > 49.0 {
 				t.Fatalf("unexpected 5h used pct: %v", s.PrimaryUsedPercent)
@@ -214,8 +220,17 @@ func TestCollectAntigravityLogBackfillAndLiveUsageJSON(t *testing.T) {
 			}
 		}
 	}
-	if log5h != 1 || logWeekly != 1 || liveCLI != 1 {
+	if log5h != 1 || logWeekly != 1 || liveCLI != 3 {
 		t.Fatalf("counts: log5h=%d logWeekly=%d liveCLI=%d (samples=%+v)", log5h, logWeekly, liveCLI, samples)
+	}
+	// Untouched pools are kept as 0%-used samples so every quota is visible.
+	third, ok := liveGroups["antigravity-third-party"]
+	if !ok || third.PrimaryUsedPercent == nil || *third.PrimaryUsedPercent != 0 || third.SecondaryUsedPercent == nil || *third.SecondaryUsedPercent != 0 || third.IsHit {
+		t.Fatalf("unused third-party group = %+v, want 0%% used and not hit", third)
+	}
+	ext, ok := liveGroups["antigravity-external-agents"]
+	if !ok || ext.PrimaryUsedPercent == nil || *ext.PrimaryUsedPercent < 9.9 || *ext.PrimaryUsedPercent > 10.1 || ext.PrimaryResetsAt != nil {
+		t.Fatalf("external agents group = %+v, want ~10%% 5h used with unknown reset", ext)
 	}
 
 	// Commit + repeat within 5 minutes must yield 0 samples (file unchanged + CLI throttled).
@@ -223,5 +238,82 @@ func TestCollectAntigravityLogBackfillAndLiveUsageJSON(t *testing.T) {
 	again, _, err := c.Collect(context.Background(), "m1")
 	if err != nil || len(again) != 0 {
 		t.Fatalf("expected 0 samples after Commit within poll interval, got %d, err=%v", len(again), err)
+	}
+}
+
+func TestCollectIncludesClaudeStatuslineSpool(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, ClaudeStatuslineLogPath(home), `{"observed_at":"2026-12-08T18:00:00Z","model":"claude-sonnet-4-6","five_hour_pct":18.5,"five_hour_resets_at":1796770000,"seven_day_pct":33.0,"seven_day_resets_at":1797200000}`+"\n")
+
+	c := NewCollector(home)
+	samples, commit, err := c.Collect(context.Background(), "m1")
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if len(samples) != 1 {
+		t.Fatalf("got %d samples, want 1: %+v", len(samples), samples)
+	}
+	s := samples[0]
+	if s.Source != "claude-statusline" || s.Provider != "anthropic" || s.Tool != "claude-code" || s.LimitID != "claude" {
+		t.Fatalf("unexpected sample: %+v", s)
+	}
+	if s.PrimaryUsedPercent == nil || *s.PrimaryUsedPercent != 18.5 || s.SecondaryUsedPercent == nil || *s.SecondaryUsedPercent != 33.0 {
+		t.Fatalf("unexpected percentages: %+v", s)
+	}
+
+	c.Commit(commit)
+	again, _, err := c.Collect(context.Background(), "m1")
+	if err != nil || len(again) != 0 {
+		t.Fatalf("expected 0 samples after Commit, got %d, err=%v", len(again), err)
+	}
+}
+
+func TestAntigravityIdleSlidingResetThrottled(t *testing.T) {
+	home := t.TempDir()
+	c := NewCollector(home)
+	c.localLoc = time.UTC
+
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	c.nowFunc = func() time.Time { return now }
+	rem := 1.0
+	c.agyProbe = func(ctx context.Context) ([]byte, error) {
+		pReset := now.Add(5 * time.Hour).Format(time.RFC3339)
+		sReset := now.Add(7 * 24 * time.Hour).Format(time.RFC3339)
+		payload := fmt.Sprintf(`{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[`+
+			`{"id":"gemini-weekly","window":"weekly","remaining_fraction":%.4f,"reset_time":%q},`+
+			`{"id":"gemini-5h","window":"5h","remaining_fraction":%.4f,"reset_time":%q}`+
+			`]}]}}}`, rem, sReset, rem, pReset)
+		return []byte(payload), nil
+	}
+
+	// 1. Initial idle 0% poll emits 1 sample.
+	s1, c1, err := c.Collect(context.Background(), "m1")
+	if err != nil || len(s1) != 1 {
+		t.Fatalf("initial Collect = %d samples, err=%v", len(s1), err)
+	}
+	c.Commit(c1)
+
+	// 2. Five minutes later, still 0% used with reset_time shifted +5m -> throttled (0 samples).
+	now = now.Add(5 * time.Minute)
+	s2, c2, err := c.Collect(context.Background(), "m1")
+	if err != nil || len(s2) != 0 {
+		t.Fatalf("5m idle sliding reset Collect = %d samples, want 0 (err=%v)", len(s2), err)
+	}
+	c.Commit(c2)
+
+	// 3. Past 30m heartbeat gap -> emits 1 heartbeat sample.
+	now = now.Add(26 * time.Minute)
+	s3, c3, err := c.Collect(context.Background(), "m1")
+	if err != nil || len(s3) != 1 {
+		t.Fatalf("31m heartbeat Collect = %d samples, want 1 (err=%v)", len(s3), err)
+	}
+	c.Commit(c3)
+
+	// 4. Five minutes later, usage jumps to 10% (remaining_fraction=0.9) -> emits immediately.
+	now = now.Add(5 * time.Minute)
+	rem = 0.90
+	s4, _, err := c.Collect(context.Background(), "m1")
+	if err != nil || len(s4) != 1 {
+		t.Fatalf("usage-change Collect = %d samples, want 1 (err=%v)", len(s4), err)
 	}
 }

@@ -1142,3 +1142,81 @@ func TestAutomatedBackupsStartupAndSchedule(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRunClaudeStatusline(t *testing.T) {
+	dir := t.TempDir()
+	spoolPath := filepath.Join(dir, "claude-ratelimits.jsonl")
+
+	validPayload := `{
+		"cwd": "/Users/secret/project",
+		"session_id": "sess-secret",
+		"model": {"id": "claude-opus-4-6"},
+		"rate_limits": {
+			"five_hour": {"used_percentage": 24.4, "resets_at": 1796766000},
+			"seven_day": {"used_percentage": 41.2, "resets_at": 1797200000}
+		}
+	}`
+
+	// 1. Valid JSON writes spool + prints compact summary.
+	var out bytes.Buffer
+	if err := runClaudeStatuslineWithIO([]string{"--output", spoolPath}, strings.NewReader(validPayload), &out); err != nil {
+		t.Fatalf("runClaudeStatuslineWithIO valid: %v", err)
+	}
+	if got := strings.TrimSpace(out.String()); got != "5h 24% · 7d 41%" {
+		t.Fatalf("stdout = %q, want %q", got, "5h 24% · 7d 41%")
+	}
+	raw, err := os.ReadFile(spoolPath)
+	if err != nil {
+		t.Fatalf("read spool: %v", err)
+	}
+	if !strings.Contains(string(raw), `"five_hour_pct":24.4`) || strings.Contains(string(raw), "sess-secret") || strings.Contains(string(raw), "/Users/secret") {
+		t.Fatalf("unexpected spool contents: %s", raw)
+	}
+
+	// 2. --quiet suppresses stdout while still supporting TOKEMON_CLAUDE_RATELIMITS_PATH env default.
+	envSpool := filepath.Join(dir, "env-ratelimits.jsonl")
+	t.Setenv("TOKEMON_CLAUDE_RATELIMITS_PATH", envSpool)
+	var quietOut bytes.Buffer
+	if err := runClaudeStatuslineWithIO([]string{"--quiet"}, strings.NewReader(validPayload), &quietOut); err != nil {
+		t.Fatalf("runClaudeStatuslineWithIO --quiet: %v", err)
+	}
+	if quietOut.Len() != 0 {
+		t.Fatalf("--quiet wrote stdout: %q", quietOut.String())
+	}
+	if _, err := os.Stat(envSpool); err != nil {
+		t.Fatalf("expected env spool written: %v", err)
+	}
+
+	// 3. Empty, malformed, missing rate_limits, and oversized stdin exit 0 cleanly without writing anything.
+	noopSpool := filepath.Join(dir, "noop-ratelimits.jsonl")
+	for name, body := range map[string]string{
+		"empty":         "",
+		"malformed":     "{not-json",
+		"no-ratelimits": `{"model":{"id":"claude-opus-4-6"}}`,
+		"oversized":     strings.Repeat(" ", 512*1024+16),
+	} {
+		var noopOut bytes.Buffer
+		if err := runClaudeStatuslineWithIO([]string{"--output", noopSpool}, strings.NewReader(body), &noopOut); err != nil {
+			t.Fatalf("%s returned error: %v", name, err)
+		}
+		if noopOut.Len() != 0 {
+			t.Fatalf("%s unexpectedly wrote stdout: %q", name, noopOut.String())
+		}
+		if _, err := os.Stat(noopSpool); !os.IsNotExist(err) {
+			t.Fatalf("%s unexpectedly wrote spool file", name)
+		}
+	}
+
+	// 4. Invalid spool path (best-effort) does not crash / fail claude-statusline.
+	badTarget := filepath.Join(dir, "file-as-parent")
+	if err := os.WriteFile(badTarget, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var bestEffortOut bytes.Buffer
+	if err := runClaudeStatuslineWithIO([]string{"--output", filepath.Join(badTarget, "child.jsonl")}, strings.NewReader(validPayload), &bestEffortOut); err != nil {
+		t.Fatalf("transient FS error should exit cleanly: %v", err)
+	}
+	if got := strings.TrimSpace(bestEffortOut.String()); got != "5h 24% · 7d 41%" {
+		t.Fatalf("stdout on FS error = %q, want %q", got, "5h 24% · 7d 41%")
+	}
+}
