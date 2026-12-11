@@ -32,12 +32,14 @@ import (
 	"github.com/tokemon/tokemon/internal/evolution"
 	insightai "github.com/tokemon/tokemon/internal/insights"
 	"github.com/tokemon/tokemon/internal/quota"
+	"github.com/tokemon/tokemon/internal/transcripts"
 	"github.com/tokemon/tokemon/internal/usage"
 	"github.com/tokemon/tokemon/web"
 )
 
 type Server struct {
 	store                *database.Store
+	transcriptStore      *transcripts.Store
 	config               Config
 	logger               *slog.Logger
 	metrics              *Metrics
@@ -414,6 +416,7 @@ type settingsPage struct {
 	Error                   string
 	AuthMode                string
 	TokenSource             string
+	MachineTokens           []database.MachineToken
 }
 
 type activeFilterPill struct {
@@ -2416,6 +2419,11 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 	if err := config.validateAlertConfig(); err != nil {
 		return nil, err
 	}
+	if config.EnableTranscripts {
+		if err := transcripts.ValidateDistinctPaths(config.DatabasePath, config.TranscriptsDatabase); err != nil {
+			return nil, err
+		}
+	}
 	trustedProxyNetworks, err := parseTrustedProxyCIDRs(config.TrustedProxyCIDRs)
 	if err != nil {
 		return nil, err
@@ -2812,9 +2820,19 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 	if err != nil {
 		return nil, err
 	}
+	// The transcript vault is opened only on explicit opt-in; when disabled
+	// no file is created and the transcript routes answer 404.
+	var transcriptStore *transcripts.Store
+	if config.EnableTranscripts {
+		transcriptStore, err = transcripts.Open(config.TranscriptsDatabase)
+		if err != nil {
+			return nil, err
+		}
+	}
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	srv := &Server{
 		store:                store,
+		transcriptStore:      transcriptStore,
 		config:               config,
 		logger:               config.Logger,
 		metrics:              config.Metrics,
@@ -2869,6 +2887,9 @@ func (s *Server) Close() error {
 			cancel()
 		}
 		s.bgWG.Wait()
+		if s.transcriptStore != nil {
+			s.closeErr = s.transcriptStore.Close()
+		}
 	})
 	return s.closeErr
 }
@@ -2904,6 +2925,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/subscriptions", dashboard(http.HandlerFunc(s.subscriptionsListAPI)))
 	mux.Handle("POST /api/v1/subscriptions", dashboard(http.HandlerFunc(s.subscriptionUpsertAPI)))
 	mux.Handle("DELETE /api/v1/subscriptions/{id}", dashboard(http.HandlerFunc(s.subscriptionDeleteAPI)))
+	mux.Handle("GET /api/v1/machines/tokens", dashboard(http.HandlerFunc(s.listMachineTokensAPI)))
+	mux.Handle("POST /api/v1/machines/tokens", dashboard(http.HandlerFunc(s.createMachineTokenAPI)))
+	mux.Handle("POST /api/v1/machines/tokens/{id}/revoke", dashboard(http.HandlerFunc(s.revokeMachineTokenAPI)))
 	mux.Handle("GET /tokedex", dashboard(http.HandlerFunc(s.catalogPage)))
 	mux.Handle("GET /tokedex/{model...}", dashboard(http.HandlerFunc(s.tokedexDetailPage)))
 	mux.Handle("GET /catalog", dashboard(http.HandlerFunc(s.catalogPage)))
@@ -2919,6 +2943,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /settings/ai", dashboard(http.HandlerFunc(s.saveInsightsAI)))
 	mux.Handle("POST /api/v1/events/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingest)))
 	mux.Handle("POST /api/v1/ratelimits/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingestRateLimits)))
+	mux.Handle("POST /api/v1/transcripts/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingestTranscripts)))
+	mux.Handle("GET /api/v1/transcripts/search", dashboard(http.HandlerFunc(s.searchTranscripts)))
+	mux.Handle("GET /api/v1/transcripts/sessions/{id}", dashboard(http.HandlerFunc(s.getTranscriptSession)))
 	mux.Handle("POST /api/v1/agents/heartbeat", s.withDeadline(s.config.HeartbeatTimeout, http.HandlerFunc(s.heartbeat)))
 	mux.Handle("GET /api/v1/machines", dashboard(http.HandlerFunc(s.machines)))
 	mux.Handle("GET /api/v1/quotas", dashboard(http.HandlerFunc(s.quotasAPI)))
@@ -2934,6 +2961,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/card.svg", dashboard(http.HandlerFunc(s.shareCardSVG)))
 	mux.Handle("GET /api/v1/card/field.svg", dashboard(http.HandlerFunc(s.fieldCardSVG)))
 	mux.Handle("GET /metrics", dashboard(http.HandlerFunc(s.metricsHandler)))
+	// Opt-in MCP endpoint: mcpEndpoint itself returns 404 while
+	// Config.EnableMCP is false, before any dashboard authentication.
+	mux.Handle("POST /mcp", s.withDeadline(s.config.RequestTimeout, http.HandlerFunc(s.mcpEndpoint)))
 	return s.requestLogging(securityHeaders(gzipMiddleware(mux)))
 }
 
@@ -5303,6 +5333,7 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	}
 	statuses := s.store.QuotaStatus(ctx, time.Now())
 	subs, _ := s.store.ListSubscriptions(ctx)
+	machineTokens, _ := s.store.ListMachineTokens(ctx)
 	detected, _ := s.store.ListDetectedAccounts(ctx)
 	observedAccounts, _ := s.store.ObservedAccounts(ctx)
 	facets, _ := s.store.Facets(ctx)
@@ -5337,6 +5368,7 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 		Error:                   errMsg,
 		AuthMode:                authMode,
 		TokenSource:             tokenSource,
+		MachineTokens:           machineTokens,
 	}, nil
 }
 

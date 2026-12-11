@@ -51,6 +51,43 @@ curl --fail -u "tokemon:${TOKEMON_INGEST_TOKEN}" http://localhost:18787/metrics
 
 Open [localhost:18787](http://localhost:18787) to view the dashboard. The default host port is `18787`; set `TOKEMON_PORT` before starting Compose to use another port.
 
+## Composable profiles and agent self-update
+
+The default Compose file passes through the dashboard login settings
+(`TOKEMON_DASHBOARD_USERNAME`, `TOKEMON_DASHBOARD_PASSWORD_HASH`), the
+Tokedex toggle (`TOKEMON_ENABLE_TOKEDEX`), and the opt-in extension
+points (`TOKEMON_ENABLE_MCP`, `TOKEMON_ENABLE_TRANSCRIPTS`,
+`TOKEMON_TRANSCRIPTS_DATABASE`, `TOKEMON_DATABASE_URL`). A reference
+stack with profile-guarded extensions lives in
+[`deploy/docker-compose.profiles.example.yml`](deploy/docker-compose.profiles.example.yml):
+
+```bash
+TOKEMON_INGEST_TOKEN=dummy docker compose \
+  -f deploy/docker-compose.profiles.example.yml \
+  --profile mcp --profile transcripts --profile postgres config --quiet
+```
+
+The `mcp` profile adds a sidecar bridge on the Compose network, the
+`transcripts` profile adds the isolated `/transcripts` vault volume
+that Cartebase mounts read-only, and the `postgres` profile adds an
+external database service. All three are off by default; see
+[docs/architecture-opt-in-stack.md](docs/architecture-opt-in-stack.md)
+for the topology, the SQLite-versus-Postgres tradeoffs, and the
+current support boundary for each profile.
+
+Installed native agents can check for and install a newer release
+binary without rerunning the installer:
+
+```bash
+tokemon agent update --check           # report whether an update is available
+tokemon agent update --version 0.5.0   # install a pinned release
+tokemon agent update --dry-run         # verify the download, change nothing
+```
+
+`agent update` verifies the release `checksums.txt` SHA-256 before
+replacing the binary atomically; agent configuration and local sync
+state are preserved.
+
 ## Dashboard login form
 
 When a password account is configured (`TOKEMON_DASHBOARD_USERNAME` +
@@ -504,7 +541,7 @@ To rebuild the Compose hub from the current checkout:
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
-To upgrade a native agent, rerun `deploy/install-agent.sh` with the new release version. The installer keeps the existing state database and configuration path.
+To upgrade a native agent, run `tokemon agent update` (see above), or rerun `deploy/install-agent.sh` with the new release version. The installer keeps the existing state database and configuration path.
 
 ### First start after upgrading builds covering indexes
 
