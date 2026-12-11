@@ -68,7 +68,7 @@ func TestTokedexDenseTierBoardArchivedDrawerAndDialog(t *testing.T) {
 		`data-tier-row="S"`,
 		`data-tier-row="A"`,
 		`data-tier-row="B"`,
-		`23 active`,
+		`26 active`,
 		`30 archived`,
 		`class="provider-icon provider-anthropic"`,
 		`class="provider-icon provider-google"`,
