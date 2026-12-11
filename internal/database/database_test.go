@@ -3300,6 +3300,15 @@ func TestSchemaV10FreshAndMigrateFromV9(t *testing.T) {
 		if _, err := store.db.ExecContext(ctx, `INSERT INTO subscriptions (id, label, provider, start_date, updated_at, weekly_budget_tokens) VALUES ('neg-tok', 'Bad', 'zai', '2026-12-01', '2026-12-01T00:00:00Z', -1)`); err == nil {
 			t.Fatal("expected CHECK constraint failure for negative weekly_budget_tokens")
 		}
+		if _, err := store.db.ExecContext(ctx, `INSERT INTO subscriptions (id, label, provider, start_date, updated_at, five_hour_budget_usd) VALUES ('neg-5h', 'Bad', 'zai', '2026-12-01', '2026-12-01T00:00:00Z', -1)`); err == nil {
+			t.Fatal("expected CHECK constraint failure for negative five_hour_budget_usd")
+		}
+		if _, err := store.db.ExecContext(ctx, `INSERT INTO subscriptions (id, label, provider, start_date, updated_at, monthly_budget_usd) VALUES ('neg-mo', 'Bad', 'zai', '2026-12-01', '2026-12-01T00:00:00Z', -1)`); err == nil {
+			t.Fatal("expected CHECK constraint failure for negative monthly_budget_usd")
+		}
+		if _, err := store.db.ExecContext(ctx, `INSERT INTO subscriptions (id, label, provider, start_date, updated_at, weekly_window) VALUES ('bad-win', 'Bad', 'zai', '2026-12-01', '2026-12-01T00:00:00Z', 'biweekly')`); err == nil {
+			t.Fatal("expected CHECK constraint failure for invalid weekly_window")
+		}
 	})
 
 	t.Run("migrate-from-v9", func(t *testing.T) {
@@ -3475,6 +3484,79 @@ PRAGMA user_version = 8;
 		subs, err := store.ListSubscriptions(ctx)
 		if err != nil || len(subs) != 1 || subs[0].ID != "v8-sub-1" {
 			t.Fatalf("ListSubscriptions = %+v, err=%v", subs, err)
+		}
+	})
+
+	t.Run("migrate-from-v10-pre-dollar-windows", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "tokemon.db")
+		raw, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = raw.Exec(`
+CREATE TABLE subscriptions (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  provider TEXT NOT NULL COLLATE NOCASE,
+  tool TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+  machine_id TEXT NOT NULL DEFAULT '',
+  account_label TEXT NOT NULL DEFAULT '',
+  billing_mode TEXT NOT NULL DEFAULT 'subscription' CHECK (billing_mode IN ('subscription', 'trial', 'api', 'free', 'local')),
+  monthly_usd REAL NOT NULL DEFAULT 0 CHECK (monthly_usd >= 0),
+  weekly_budget_usd REAL NOT NULL DEFAULT 0 CHECK (weekly_budget_usd >= 0),
+  weekly_budget_tokens INTEGER NOT NULL DEFAULT 0 CHECK (weekly_budget_tokens >= 0),
+  billing_day INTEGER NOT NULL DEFAULT 1 CHECK (billing_day >= 1 AND billing_day <= 31),
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+INSERT INTO subscriptions (
+  id, label, provider, billing_mode, monthly_usd, weekly_budget_usd, weekly_budget_tokens, billing_day, start_date, updated_at
+) VALUES (
+  'v10-old-sub', 'OpenCode Go', 'opencode', 'subscription', 10, 5, 0, 15, '2026-12-01', '2026-12-01T00:00:00Z'
+);
+`)
+		if err != nil {
+			raw.Close()
+			t.Fatal(err)
+		}
+		if err := raw.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		store, err := Open(path, catalog.Empty())
+		if err != nil {
+			t.Fatalf("Open pre-dollar-window DB failed: %v", err)
+		}
+		defer store.Close()
+
+		ctx := context.Background()
+		for _, col := range []string{"five_hour_budget_usd", "weekly_window", "monthly_budget_usd"} {
+			ok, err := hasColumn(ctx, store.db, "subscriptions", col)
+			if err != nil || !ok {
+				t.Fatalf("hasColumn(subscriptions, %s) = %v, err=%v", col, ok, err)
+			}
+		}
+		subs, err := store.ListSubscriptions(ctx)
+		if err != nil || len(subs) != 1 {
+			t.Fatalf("ListSubscriptions = %+v, err=%v", subs, err)
+		}
+		if subs[0].ID != "v10-old-sub" || subs[0].WeeklyBudgetUSD != 5 || subs[0].FiveHourBudgetUSD != 0 || subs[0].MonthlyBudgetUSD != 0 || subs[0].WeeklyWindow != WeeklyWindowCalendar {
+			t.Fatalf("unexpected migrated row: %+v", subs[0])
+		}
+		subs[0].FiveHourBudgetUSD = 3
+		subs[0].WeeklyWindow = WeeklyWindowRolling
+		subs[0].MonthlyBudgetUSD = 15
+		if _, err := store.UpsertSubscription(ctx, subs[0]); err != nil {
+			t.Fatalf("update migrated sub: %v", err)
+		}
+		got, err := store.GetSubscription(ctx, "v10-old-sub")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.FiveHourBudgetUSD != 3 || got.WeeklyWindow != WeeklyWindowRolling || got.MonthlyBudgetUSD != 15 {
+			t.Fatalf("persisted migrated sub = %+v", got)
 		}
 	})
 }

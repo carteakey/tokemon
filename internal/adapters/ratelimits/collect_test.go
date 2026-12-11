@@ -175,7 +175,10 @@ func TestCollectAntigravityLogBackfillAndLiveUsageJSON(t *testing.T) {
 			`{"id":"gemini-5h","window":"5h","remaining_fraction":0.5156,"reset_time":"2026-12-03T08:52:35Z"}]},` +
 			`{"name":"Claude and GPT models","buckets":[` +
 			`{"id":"claude-weekly","window":"weekly","remaining_fraction":1.0,"reset_time":"1970-01-01T00:00:00Z"},` +
-			`{"id":"claude-5h","window":"5h","remaining_fraction":1.0,"reset_time":"1970-01-01T00:00:00Z"}]}` +
+			`{"id":"claude-5h","window":"5h","remaining_fraction":1.0,"reset_time":"1970-01-01T00:00:00Z"}]},` +
+			`{"name":"External Agents","buckets":[` +
+			`{"id":"ext-weekly","window":"weekly","remaining_fraction":1},` +
+			`{"id":"ext-5h","window":"5h","remaining_fraction":0.9}]}` +
 			`]}}}`), nil
 	}
 
@@ -185,6 +188,7 @@ func TestCollectAntigravityLogBackfillAndLiveUsageJSON(t *testing.T) {
 	}
 	wantAcct := usage.HashAccountEmail("google", "dev.user@example.com")
 	var log5h, logWeekly, liveCLI int
+	liveGroups := map[string]usage.RateLimitSample{}
 	for _, s := range samples {
 		if strings.Contains(s.AccountKey, "@") || strings.Contains(s.SampleID, "dev.user") {
 			t.Fatalf("privacy leak in sample: %+v", s)
@@ -204,8 +208,9 @@ func TestCollectAntigravityLogBackfillAndLiveUsageJSON(t *testing.T) {
 			}
 		case "antigravity-cli":
 			liveCLI++
+			liveGroups[s.LimitID] = s
 			if s.LimitID != "gemini" {
-				t.Fatalf("expected unused 1970-01-01 third-party group skipped, got limit_id=%q", s.LimitID)
+				continue
 			}
 			if s.PrimaryUsedPercent == nil || *s.PrimaryUsedPercent < 48.0 || *s.PrimaryUsedPercent > 49.0 {
 				t.Fatalf("unexpected 5h used pct: %v", s.PrimaryUsedPercent)
@@ -215,8 +220,17 @@ func TestCollectAntigravityLogBackfillAndLiveUsageJSON(t *testing.T) {
 			}
 		}
 	}
-	if log5h != 1 || logWeekly != 1 || liveCLI != 1 {
+	if log5h != 1 || logWeekly != 1 || liveCLI != 3 {
 		t.Fatalf("counts: log5h=%d logWeekly=%d liveCLI=%d (samples=%+v)", log5h, logWeekly, liveCLI, samples)
+	}
+	// Untouched pools are kept as 0%-used samples so every quota is visible.
+	third, ok := liveGroups["antigravity-third-party"]
+	if !ok || third.PrimaryUsedPercent == nil || *third.PrimaryUsedPercent != 0 || third.SecondaryUsedPercent == nil || *third.SecondaryUsedPercent != 0 || third.IsHit {
+		t.Fatalf("unused third-party group = %+v, want 0%% used and not hit", third)
+	}
+	ext, ok := liveGroups["antigravity-external-agents"]
+	if !ok || ext.PrimaryUsedPercent == nil || *ext.PrimaryUsedPercent < 9.9 || *ext.PrimaryUsedPercent > 10.1 || ext.PrimaryResetsAt != nil {
+		t.Fatalf("external agents group = %+v, want ~10%% 5h used with unknown reset", ext)
 	}
 
 	// Commit + repeat within 5 minutes must yield 0 samples (file unchanged + CLI throttled).

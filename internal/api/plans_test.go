@@ -577,3 +577,114 @@ func TestPlansFormattersAndCompletionSVGRenderers(t *testing.T) {
 		}
 	}
 }
+
+func TestPlansPageRendersConfiguredDollarWindowsAndUnknownCost(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Minute)
+	if _, err := store.UpsertSubscription(ctx, database.Subscription{
+		ID:                "sub-opencode-go",
+		Label:             "OpenCode Go",
+		Provider:          "opencode",
+		AccountLabel:      "acct-go",
+		BillingMode:       database.BillingModeSubscription,
+		MonthlyUSD:        10,
+		FiveHourBudgetUSD: 3,
+		WeeklyBudgetUSD:   7.5,
+		WeeklyWindow:      database.WeeklyWindowRolling,
+		MonthlyBudgetUSD:  15,
+		StartDate:         now.AddDate(0, 0, -5).Format("2006-01-02"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpsertSubscription(ctx, database.Subscription{
+		ID:                "sub-unknown-cost",
+		Label:             "Unpriced Plan",
+		Provider:          "unknownprov",
+		AccountLabel:      "acct-unpriced",
+		BillingMode:       database.BillingModeSubscription,
+		MonthlyUSD:        20,
+		FiveHourBudgetUSD: 4,
+		WeeklyBudgetUSD:   10,
+		MonthlyBudgetUSD:  20,
+		StartDate:         now.AddDate(0, 0, -5).Format("2006-01-02"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.Ingest(ctx, []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "ev-go-1",
+			Timestamp:     now.Add(-30 * time.Minute),
+			MachineID:     "m1",
+			SessionID:     "s-go-1",
+			AccountKey:    "acct-go",
+			Provider:      "opencode",
+			Model:         "kimi-k3",
+			Tool:          "opencode",
+			InputTokens:   usage.Int64(1000),
+			TotalTokens:   usage.Int64(1000),
+			Cost:          usage.Float64(1.5),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "opencode", AdapterVersion: "1.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "ev-unpriced-1",
+			Timestamp:     now.Add(-30 * time.Minute),
+			MachineID:     "m1",
+			SessionID:     "s-unp-1",
+			AccountKey:    "acct-unpriced",
+			Provider:      "unknownprov",
+			Model:         "mystery-model",
+			Tool:          "opencode",
+			InputTokens:   usage.Int64(2500),
+			TotalTokens:   usage.Int64(2500),
+			Cost:          nil,
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "opencode", AdapterVersion: "1.0"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	srv, err := NewWithConfig(store, Config{DashboardToken: testDashboardToken, AllowLoopbackDev: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	req := httptest.NewRequest(http.MethodGet, "/plans", nil)
+	rec := httptest.NewRecorder()
+	testHandler(srv).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /plans = %d: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`Monthly Cycle Window`,
+		`Estimated`,
+		`Rolling 5h window`,
+		`Rolling 7d window`,
+		`$1.50 used · $3.00 cap`,
+		`$1.50 used · $7.50 cap`,
+		`$1.50 used · $15.00 cap`,
+		`name="five_hour_budget_usd"`,
+		`name="weekly_window"`,
+		`name="monthly_budget_usd"`,
+		`cost unknown`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /plans missing %q", want)
+		}
+	}
+}

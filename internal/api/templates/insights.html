@@ -251,6 +251,20 @@
     .sub-save-btn:hover, .sub-save-btn:focus-visible { background: rgba(155, 187, 160, .14); border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
 
     .util-gauges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .util-gauges.has-month { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .util-groups { display: grid; gap: 4px; margin-top: 8px; }
+    .util-group { display: grid; grid-template-columns: minmax(96px, 0.8fr) repeat(2, minmax(0, 1fr)); align-items: center; gap: 4px 10px; color: var(--faint); font: 10px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+    .util-group-name { color: var(--text); font-weight: 600; }
+    .util-group-win { display: grid; grid-template-columns: 30px minmax(40px, 1fr) auto auto; align-items: center; gap: 6px; }
+    .util-group-track { display: block; height: 6px; }
+    .util-group-track .util-gauge-fill { display: block; height: 100%; }
+    @media (max-width: 640px) { .util-group { grid-template-columns: 1fr; } }
+    .util-budget-details { margin-top: 2px; }
+    .util-budget-details > summary { cursor: pointer; color: var(--muted); font: 600 10px/1.2 var(--font-data); letter-spacing: .04em; text-transform: uppercase; list-style: none; }
+    .util-budget-details > summary::-webkit-details-marker { display: none; }
+    .util-budget-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
+    .util-budget-form label { display: grid; gap: 3px; color: var(--faint); font: 700 9px/1.15 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
+    .util-budget-form input, .util-budget-form select { min-width: 78px; padding: 4px 6px; border: 1px solid var(--line-bright); border-radius: 4px; background: var(--surface); color: var(--text); font: 11px/1.2 var(--font-data); }
     .util-gauge { display: grid; gap: 5px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
     .util-gauge-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; font: 11px/1.2 var(--font-data); }
     .util-gauge-title { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
@@ -450,7 +464,7 @@
       .insight-card:last-child:nth-child(odd) { grid-column: auto; }
       .rhythm-readout { grid-template-columns: 1fr; gap: 4px; }
       .readout-mix { text-align: left; white-space: normal; }
-      .util-gauges { grid-template-columns: 1fr; }
+      .util-gauges, .util-gauges.has-month { grid-template-columns: 1fr; }
     }
     @media (max-width: 480px) {
       .fleet-summary-grid, .util-lenses { grid-template-columns: 1fr; }
@@ -874,10 +888,10 @@
                 </div>
               </div>
 
-              <div class="util-gauges">
+              <div class="util-gauges{{if $u.LiveMonth}} has-month{{end}}">
                 <div class="util-gauge">
                   <div class="util-gauge-head">
-                    <span class="util-gauge-title">5h window</span>
+                    <span class="util-gauge-title">5h window{{if and $u.Live5h (eq $u.Live5h.Basis "configured")}} <span class="gen-badge">Estimated</span>{{end}}</span>
                     {{if and $u.Live5h $u.Live5h.HasPct}}
                     <span class="util-gauge-pct">{{printf "%.0f%%" $u.Live5h.UsedPct}} used · {{printf "%.0f%%" $u.Live5h.AvailablePct}} avail</span>
                     {{else}}
@@ -887,21 +901,21 @@
                   {{if and $u.Live5h $u.Live5h.HasPct}}
                   <div class="util-gauge-track" role="img" aria-label="5-hour quota {{printf "%.0f" $u.Live5h.UsedPct}} percent used, {{printf "%.0f" $u.Live5h.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.Live5h.UsedPct 95.0}} extreme{{else if ge $u.Live5h.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live5h.UsedPct)}}%"></span></div>
                   <div class="util-gauge-meta">
-                    <span>{{formatResetCountdown $u.Live5h.ResetsAt $u.Live5h.ResetPassed}}</span>
-                    <span>{{if $u.Live5h.HasCapUSD}}{{money $u.Live5h.UsedAPIUSD}} used · ~{{money $u.Live5h.ImpliedAvailableUSD}} avail{{else if $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}} used{{else if gt $u.Live5h.UsedTokens 0}}{{compact $u.Live5h.UsedTokens}} tok{{end}}</span>
+                    <span>{{if gt $u.Live5h.ResetsAt 0}}{{formatResetCountdown $u.Live5h.ResetsAt $u.Live5h.ResetPassed}}{{else if eq $u.Live5h.Basis "configured"}}Rolling 5h window{{end}}</span>
+                    <span>{{if eq $u.Live5h.Basis "configured"}}{{money $u.Live5h.UsedAPIUSD}} used · {{money $u.Live5h.ImpliedCapUSD}} cap{{else if $u.Live5h.HasCapUSD}}{{money $u.Live5h.UsedAPIUSD}} used · ~{{money $u.Live5h.ImpliedAvailableUSD}} avail{{else if $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}} used{{else if gt $u.Live5h.UsedTokens 0}}{{compact $u.Live5h.UsedTokens}} tok{{end}}</span>
                   </div>
                   {{$pace5h := formatPaceProjection $u.Live5h $.Timezone}}
                   {{if $pace5h}}<div class="util-pace-note">{{$pace5h}}</div>{{end}}
                   {{else}}
                   <div class="util-gauge-meta">
-                    <span>Used: {{if and $u.Live5h $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}}{{else if and $u.Live5h (gt $u.Live5h.UsedTokens 0)}}{{compact $u.Live5h.UsedTokens}} tok{{else}}—{{end}} · Cap: <span class="unknown-value">Unknown</span></span>
+                    <span>Used: {{if and $u.Live5h $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}}{{else if and $u.Live5h (gt $u.Live5h.UsedTokens 0)}}{{compact $u.Live5h.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · {{if gt $u.FiveHourBudgetUSD 0.0}}Cap: {{money $u.FiveHourBudgetUSD}}/5h{{else}}Cap: <span class="unknown-value">Unknown</span>{{end}}</span>
                   </div>
                   {{end}}
                 </div>
 
                 <div class="util-gauge">
                   <div class="util-gauge-head">
-                    <span class="util-gauge-title">Weekly window</span>
+                    <span class="util-gauge-title">Weekly window{{if and $u.Live7d (eq $u.Live7d.Basis "configured")}} <span class="gen-badge">Estimated</span>{{end}}</span>
                     {{if and $u.Live7d $u.Live7d.HasPct}}
                     <span class="util-gauge-pct">{{printf "%.0f%%" $u.Live7d.UsedPct}} used · {{printf "%.0f%%" $u.Live7d.AvailablePct}} avail</span>
                     {{else}}
@@ -911,18 +925,84 @@
                   {{if and $u.Live7d $u.Live7d.HasPct}}
                   <div class="util-gauge-track" role="img" aria-label="Weekly quota {{printf "%.0f" $u.Live7d.UsedPct}} percent used, {{printf "%.0f" $u.Live7d.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.Live7d.UsedPct 95.0}} extreme{{else if ge $u.Live7d.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live7d.UsedPct)}}%"></span></div>
                   <div class="util-gauge-meta">
-                    <span>{{formatResetCountdown $u.Live7d.ResetsAt $u.Live7d.ResetPassed}}</span>
-                    <span>{{if $u.Live7d.HasCapUSD}}{{money $u.Live7d.UsedAPIUSD}} used · ~{{money $u.Live7d.ImpliedAvailableUSD}} avail{{else if gt $u.WeeklyBudgetTokens 0}}Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{else if $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}} used{{end}}{{if and (gt $u.WeeklyBudgetUSD 0.0) (not $u.Live7d.HasCapUSD)}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{end}}</span>
+                    <span>{{if gt $u.Live7d.ResetsAt 0}}{{formatResetCountdown $u.Live7d.ResetsAt $u.Live7d.ResetPassed}}{{else if eq $u.Live7d.Basis "configured"}}Rolling 7d window{{end}}</span>
+                    <span>{{if and (eq $u.Live7d.Basis "configured") $u.Live7d.HasCapUSD}}{{money $u.Live7d.UsedAPIUSD}} used · {{money $u.Live7d.ImpliedCapUSD}} cap{{else if $u.Live7d.HasCapUSD}}{{money $u.Live7d.UsedAPIUSD}} used · ~{{money $u.Live7d.ImpliedAvailableUSD}} avail{{else if gt $u.WeeklyBudgetTokens 0}}Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{else if $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}} used{{end}}{{if and (gt $u.WeeklyBudgetUSD 0.0) (not $u.Live7d.HasCapUSD)}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{end}}</span>
                   </div>
                   {{$pace7d := formatPaceProjection $u.Live7d $.Timezone}}
                   {{if $pace7d}}<div class="util-pace-note">{{$pace7d}}</div>{{end}}
                   {{else}}
                   <div class="util-gauge-meta">
-                    <span>Used: {{if and $u.Live7d $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}}{{else if and $u.Live7d (gt $u.Live7d.UsedTokens 0)}}{{compact $u.Live7d.UsedTokens}} tok{{else}}—{{end}} · Cap: <span class="unknown-value">Unknown</span>{{if gt $u.WeeklyBudgetUSD 0.0}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{else if gt $u.WeeklyBudgetTokens 0}} · Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{end}}</span>
+                    <span>Used: {{if and $u.Live7d $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}}{{else if and $u.Live7d (gt $u.Live7d.UsedTokens 0)}}{{compact $u.Live7d.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · Cap: <span class="unknown-value">Unknown</span>{{if gt $u.WeeklyBudgetUSD 0.0}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{else if gt $u.WeeklyBudgetTokens 0}} · Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{end}}</span>
                   </div>
                   {{end}}
                 </div>
+
+                {{if $u.LiveMonth}}
+                <div class="util-gauge">
+                  <div class="util-gauge-head">
+                    <span class="util-gauge-title">Monthly Cycle Window{{if eq $u.LiveMonth.Basis "configured"}} <span class="gen-badge">Estimated</span>{{end}}</span>
+                    {{if $u.LiveMonth.HasPct}}
+                    <span class="util-gauge-pct">{{printf "%.0f%%" $u.LiveMonth.UsedPct}} used · {{printf "%.0f%%" $u.LiveMonth.AvailablePct}} avail</span>
+                    {{else}}
+                    <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
+                    {{end}}
+                  </div>
+                  {{if $u.LiveMonth.HasPct}}
+                  <div class="util-gauge-track" role="img" aria-label="Monthly quota {{printf "%.0f" $u.LiveMonth.UsedPct}} percent used, {{printf "%.0f" $u.LiveMonth.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.LiveMonth.UsedPct 95.0}} extreme{{else if ge $u.LiveMonth.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.LiveMonth.UsedPct)}}%"></span></div>
+                  <div class="util-gauge-meta">
+                    <span>{{formatResetCountdown $u.LiveMonth.ResetsAt $u.LiveMonth.ResetPassed}}</span>
+                    <span>{{if $u.LiveMonth.HasCapUSD}}{{money $u.LiveMonth.UsedAPIUSD}} used · {{money $u.LiveMonth.ImpliedCapUSD}} cap{{else if $u.LiveMonth.HasUsedAPIUSD}}{{money $u.LiveMonth.UsedAPIUSD}} used{{end}}</span>
+                  </div>
+                  {{$paceMonth := formatPaceProjection $u.LiveMonth $.Timezone}}
+                  {{if $paceMonth}}<div class="util-pace-note">{{$paceMonth}}</div>{{end}}
+                  {{else}}
+                  <div class="util-gauge-meta">
+                    <span>Used: {{if $u.LiveMonth.HasUsedAPIUSD}}{{money $u.LiveMonth.UsedAPIUSD}}{{else if gt $u.LiveMonth.UsedTokens 0}}{{compact $u.LiveMonth.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · Cap: {{money $u.MonthlyBudgetUSD}}/mo</span>
+                  </div>
+                  {{end}}
+                </div>
+                {{end}}
               </div>
+
+              {{if $u.LimitGroups}}
+              <div class="util-groups" aria-label="Quota pools">
+                {{range $g := $u.LimitGroups}}
+                <div class="util-group">
+                  <span class="util-group-name">{{$g.Label}}</span>
+                  {{range $w := $g.Windows}}{{if and $w $w.HasPct}}
+                  <span class="util-group-win">
+                    <span class="util-group-win-label">{{if eq $w.WindowMinutes 300}}5h{{else}}Week{{end}}</span>
+                    <span class="util-gauge-track util-group-track" role="img" aria-label="{{$g.Label}} {{if eq $w.WindowMinutes 300}}5-hour{{else}}weekly{{end}} quota {{printf "%.0f" $w.UsedPct}} percent used"><span class="util-gauge-fill{{if ge $w.UsedPct 95.0}} extreme{{else if ge $w.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $w.UsedPct)}}%"></span></span>
+                    <span class="util-group-pct">{{printf "%.0f%%" $w.AvailablePct}} left</span>
+                    <span class="util-group-reset">{{if gt $w.ResetsAt 0}}{{formatResetCountdown $w.ResetsAt $w.ResetPassed}}{{else}}unused{{end}}</span>
+                  </span>
+                  {{end}}{{end}}
+                </div>
+                {{end}}
+              </div>
+              {{end}}
+
+              {{if and $u.Tracked $u.SubscriptionID}}
+              <details class="util-budget-details">
+                <summary>Dollar quota budgets</summary>
+                <form class="util-budget-form" action="/settings/subscriptions" method="post" aria-label="Edit dollar quota budgets for {{$u.Label}}">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <input type="hidden" name="action" value="budgets">
+                  <input type="hidden" name="id" value="{{$u.SubscriptionID}}">
+                  <input type="hidden" name="redirect" value="{{$.CurrentURL}}">
+                  <label for="plans-5h-usd-{{$idx}}">5h ($)<input id="plans-5h-usd-{{$idx}}" name="five_hour_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $u.FiveHourBudgetUSD}}{{end}}" placeholder="Optional"></label>
+                  <label for="plans-weekly-usd-{{$idx}}">Weekly ($)<input id="plans-weekly-usd-{{$idx}}" name="weekly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $u.WeeklyBudgetUSD}}{{end}}" placeholder="Optional"></label>
+                  <label for="plans-weekly-window-{{$idx}}">Weekly window
+                    <select id="plans-weekly-window-{{$idx}}" name="weekly_window">
+                      <option value="calendar"{{if ne $u.WeeklyWindow "rolling"}} selected{{end}}>Calendar</option>
+                      <option value="rolling"{{if eq $u.WeeklyWindow "rolling"}} selected{{end}}>Rolling 7d</option>
+                    </select>
+                  </label>
+                  <label for="plans-monthly-usd-{{$idx}}">Monthly ($)<input id="plans-monthly-usd-{{$idx}}" name="monthly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $u.MonthlyBudgetUSD}}{{end}}" placeholder="Optional"></label>
+                  <button class="sub-save-btn" type="submit">Save budgets</button>
+                </form>
+              </details>
+              {{end}}
 
               <div class="util-lenses">
                 <div class="util-lens">

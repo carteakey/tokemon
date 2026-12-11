@@ -75,9 +75,9 @@
     .section-head-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .quota-pace-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 10px; }
     .quota-pace-item { min-width: 0; padding: 10px 12px; border: 1px dashed var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
-    .quota-pace-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-    .quota-pace-head strong { color: var(--text); font: 700 12px/1.2 var(--font-data); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .quota-pace-figures { color: var(--muted); font: 10px/1.2 var(--font-data); white-space: nowrap; }
+    .quota-pace-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 10px; }
+    .quota-pace-head strong { min-width: 0; color: var(--text); font: 700 12px/1.25 var(--font-data); overflow-wrap: break-word; }
+    .quota-pace-figures { color: var(--muted); font: 10px/1.25 var(--font-data); }
     .quota-track { margin-top: 7px; height: 8px; overflow: hidden; background: var(--line); border-radius: 999px; }
     .quota-fill { height: 100%; background: var(--accent-dim); transition: width 300ms cubic-bezier(.2, .75, .25, 1); }
     .quota-fill.over { background: #d88b7e; }
@@ -250,7 +250,6 @@
     .activity-tooltip-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0 4px; border-bottom: 1px dotted var(--line); font: 12px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace; }
     .activity-tooltip-row span:first-child { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
     .activity-tooltip-row span:last-child { flex: 0 0 auto; color: var(--accent); white-space: nowrap; }
-
     /* Tabbed Breakdown card + Usage Share */
     .breakdown-panel { min-width: 0; overflow: hidden; padding: 10px 12px; }
     .breakdown-panel .section-head { padding: 0 0 7px; }
@@ -357,7 +356,6 @@
     .empty-row td { padding: 26px 0 8px; color: var(--faint); font-size: 13px; font-weight: 400; text-align: left; }
     .section-link { color: var(--faint); font: 10px/1.2 var(--font-data); }
     .section-link:hover, .section-link:focus-visible { color: var(--accent); }
-
     .calc-details { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); color: var(--muted); font: 11px/1.4 var(--font-data); }
     .calc-details summary { cursor: pointer; color: var(--faint); font: 700 10px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; list-style-position: inside; }
     .calc-details summary:hover, .calc-details summary:focus-visible { color: var(--accent); }
@@ -389,7 +387,15 @@
       .hero { grid-template-columns: 1fr; }
       .power-panel, .creature-panel { min-height: 0; }
       .power-panel { min-height: 350px; }
+      .stat-grid { grid-template-columns: repeat(2, 1fr); }
+      .stat-grid > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
       .activity-panel { padding: 14px; }
+    }
+    @media (min-width: 501px) and (max-width: 820px) {
+      .stat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .stat-grid > .stat { grid-column: span 2; }
+      .stat-grid > .stat:nth-child(4),
+      .stat-grid > .stat:nth-child(5) { grid-column: span 3; }
     }
     @media (max-width: 700px) {
       .filter-toolbar { align-items: stretch; }
@@ -422,10 +428,14 @@
     @media (max-width: 500px) {
       .hero { padding-top: 14px; }
       .creature-panel { padding: 16px; }
-      .power-panel { padding: 18px; }
-      .activity-panel { padding: 14px; }
-      .stat { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; padding: 9px 10px; }
-      .stat-icon { width: 28px; height: 28px; }
+      .power-panel { padding: 14px 12px; }
+      .activity-panel { padding: 12px; }
+      .stat { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding: 9px 10px; min-height: 56px; }
+      .stat-icon { width: 30px; height: 30px; }
+      .stat-value { font-size: 17px; }
+      .stat-grid > .stat:last-child:nth-child(odd) { min-height: 44px; padding: 7px 11px; }
+      .stat-grid > .stat:last-child:nth-child(odd) .stat-copy { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+      .stat-grid > .stat:last-child:nth-child(odd) .stat-value { margin-top: 0; }
       .power-value { column-gap: 2px; font-size: clamp(26px, 9vw, 48px); }
       .odometer-reel { flex-basis: .8em; }
       .odometer-separator { flex-basis: .18em; }
@@ -1932,6 +1942,10 @@
 (() => {
   const grid = document.querySelector('.activity-grid');
   if (!grid) return;
+  const scrollWrap = document.querySelector('.activity-scroll');
+  if (scrollWrap && scrollWrap.scrollWidth > scrollWrap.clientWidth) {
+    scrollWrap.scrollLeft = scrollWrap.scrollWidth;
+  }
   const navigable = (cell) => !cell.classList.contains('future') && cell.getAttribute('aria-hidden') !== 'true';
   const rows = () => Array.from(grid.querySelectorAll('.activity-week'));
   const makeTabStop = (cell) => {

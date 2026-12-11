@@ -21,6 +21,9 @@ const (
 	BillingModeAPI          = "api"
 	BillingModeFree         = "free"
 	BillingModeLocal        = "local"
+
+	WeeklyWindowCalendar = "calendar"
+	WeeklyWindowRolling  = "rolling"
 )
 
 var (
@@ -41,8 +44,11 @@ type Subscription struct {
 	AccountLabel       string  `json:"account_label,omitempty"`
 	BillingMode        string  `json:"billing_mode"` // "subscription", "api", "free"
 	MonthlyUSD         float64 `json:"monthly_usd"`
+	FiveHourBudgetUSD  float64 `json:"five_hour_budget_usd,omitempty"`
 	WeeklyBudgetUSD    float64 `json:"weekly_budget_usd,omitempty"`
 	WeeklyBudgetTokens int64   `json:"weekly_budget_tokens,omitempty"`
+	WeeklyWindow       string  `json:"weekly_window,omitempty"`
+	MonthlyBudgetUSD   float64 `json:"monthly_budget_usd,omitempty"`
 	BillingDay         int     `json:"billing_day"`
 	StartDate          string  `json:"start_date"`         // YYYY-MM-DD inclusive
 	EndDate            string  `json:"end_date,omitempty"` // YYYY-MM-DD inclusive, or "" if active
@@ -63,8 +69,11 @@ type SubscriptionROI struct {
 	Harnesses           []string `json:"harnesses,omitempty"`
 	BillingMode         string   `json:"billing_mode"`
 	MonthlyUSD          float64  `json:"monthly_usd"`
+	FiveHourBudgetUSD   float64  `json:"five_hour_budget_usd,omitempty"`
 	WeeklyBudgetUSD     float64  `json:"weekly_budget_usd,omitempty"`
 	WeeklyBudgetTokens  int64    `json:"weekly_budget_tokens,omitempty"`
+	WeeklyWindow        string   `json:"weekly_window,omitempty"`
+	MonthlyBudgetUSD    float64  `json:"monthly_budget_usd,omitempty"`
 	BillingDay          int      `json:"billing_day"`
 	StartDate           string   `json:"start_date"`
 	EndDate             string   `json:"end_date,omitempty"`
@@ -177,11 +186,25 @@ func ValidateSubscription(sub Subscription) (Subscription, error) {
 	if math.IsNaN(sub.MonthlyUSD) || math.IsInf(sub.MonthlyUSD, 0) || sub.MonthlyUSD < 0 || sub.MonthlyUSD > 100_000 {
 		return Subscription{}, errors.New("monthly_usd must be a finite non-negative amount")
 	}
+	if math.IsNaN(sub.FiveHourBudgetUSD) || math.IsInf(sub.FiveHourBudgetUSD, 0) || sub.FiveHourBudgetUSD < 0 || sub.FiveHourBudgetUSD > 1_000_000 {
+		return Subscription{}, errors.New("five_hour_budget_usd must be a finite non-negative amount up to 1000000")
+	}
 	if math.IsNaN(sub.WeeklyBudgetUSD) || math.IsInf(sub.WeeklyBudgetUSD, 0) || sub.WeeklyBudgetUSD < 0 || sub.WeeklyBudgetUSD > 1_000_000 {
 		return Subscription{}, errors.New("weekly_budget_usd must be a finite non-negative amount up to 1000000")
 	}
 	if sub.WeeklyBudgetTokens < 0 || sub.WeeklyBudgetTokens > 1_000_000_000_000 {
 		return Subscription{}, errors.New("weekly_budget_tokens must be non-negative and at most 1000000000000")
+	}
+	sub.WeeklyWindow = strings.ToLower(strings.TrimSpace(sub.WeeklyWindow))
+	switch sub.WeeklyWindow {
+	case "", WeeklyWindowCalendar:
+		sub.WeeklyWindow = WeeklyWindowCalendar
+	case WeeklyWindowRolling:
+	default:
+		return Subscription{}, fmt.Errorf("invalid weekly_window %q (expected calendar or rolling)", sub.WeeklyWindow)
+	}
+	if math.IsNaN(sub.MonthlyBudgetUSD) || math.IsInf(sub.MonthlyBudgetUSD, 0) || sub.MonthlyBudgetUSD < 0 || sub.MonthlyBudgetUSD > 1_000_000 {
+		return Subscription{}, errors.New("monthly_budget_usd must be a finite non-negative amount up to 1000000")
 	}
 	if sub.BillingMode == BillingModeSubscription && sub.MonthlyUSD <= 0 {
 		return Subscription{}, errors.New("flat subscription requires monthly_usd > 0")
@@ -213,12 +236,38 @@ func ValidateSubscription(sub Subscription) (Subscription, error) {
 	return sub, nil
 }
 
+const subscriptionSelectCols = `id, label, provider, tool, machine_id, account_label, billing_mode,
+monthly_usd, five_hour_budget_usd, weekly_budget_usd, weekly_budget_tokens, weekly_window, monthly_budget_usd, billing_day, start_date, end_date, notes, updated_at`
+
+func scanSubscription(scanner interface{ Scan(...any) error }) (Subscription, error) {
+	var item Subscription
+	err := scanner.Scan(
+		&item.ID, &item.Label, &item.Provider, &item.Tool, &item.MachineID,
+		&item.AccountLabel, &item.BillingMode, &item.MonthlyUSD,
+		&item.FiveHourBudgetUSD, &item.WeeklyBudgetUSD, &item.WeeklyBudgetTokens,
+		&item.WeeklyWindow, &item.MonthlyBudgetUSD, &item.BillingDay,
+		&item.StartDate, &item.EndDate, &item.Notes, &item.UpdatedAt,
+	)
+	if item.WeeklyWindow == "" {
+		item.WeeklyWindow = WeeklyWindowCalendar
+	}
+	return item, err
+}
+
+// GetSubscription fetches a single subscription record by ID.
+func (s *Store) GetSubscription(ctx context.Context, id string) (Subscription, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return Subscription{}, ErrSubscriptionNotFound
+	}
+	return scanSubscription(s.readHandle().QueryRowContext(ctx, `SELECT `+subscriptionSelectCols+` FROM subscriptions WHERE id = ?`, id))
+}
+
 // ListSubscriptions returns all configured subscriptions ordered with active
 // plans first, then newest start_date first.
 func (s *Store) ListSubscriptions(ctx context.Context) ([]Subscription, error) {
 	rows, err := s.readHandle().QueryContext(ctx, `SELECT
-id, label, provider, tool, machine_id, account_label, billing_mode,
-monthly_usd, weekly_budget_usd, weekly_budget_tokens, billing_day, start_date, end_date, notes, updated_at
+`+subscriptionSelectCols+`
 FROM subscriptions
 ORDER BY CASE WHEN end_date = '' THEN 0 ELSE 1 END, start_date DESC, provider ASC, id ASC`)
 	if err != nil {
@@ -227,13 +276,8 @@ ORDER BY CASE WHEN end_date = '' THEN 0 ELSE 1 END, start_date DESC, provider AS
 	defer rows.Close()
 	var list []Subscription
 	for rows.Next() {
-		var item Subscription
-		if err := rows.Scan(
-			&item.ID, &item.Label, &item.Provider, &item.Tool, &item.MachineID,
-			&item.AccountLabel, &item.BillingMode, &item.MonthlyUSD,
-			&item.WeeklyBudgetUSD, &item.WeeklyBudgetTokens, &item.BillingDay,
-			&item.StartDate, &item.EndDate, &item.Notes, &item.UpdatedAt,
-		); err != nil {
+		item, err := scanSubscription(rows)
+		if err != nil {
 			return nil, err
 		}
 		list = append(list, item)
@@ -250,9 +294,8 @@ func (s *Store) UpsertSubscription(ctx context.Context, sub Subscription) (Subsc
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	valid.UpdatedAt = now
 	_, err = s.db.ExecContext(ctx, `INSERT INTO subscriptions (
-id, label, provider, tool, machine_id, account_label, billing_mode,
-monthly_usd, weekly_budget_usd, weekly_budget_tokens, billing_day, start_date, end_date, notes, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`+subscriptionSelectCols+`
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
 label = excluded.label,
 provider = excluded.provider,
@@ -261,8 +304,11 @@ machine_id = excluded.machine_id,
 account_label = excluded.account_label,
 billing_mode = excluded.billing_mode,
 monthly_usd = excluded.monthly_usd,
+five_hour_budget_usd = excluded.five_hour_budget_usd,
 weekly_budget_usd = excluded.weekly_budget_usd,
 weekly_budget_tokens = excluded.weekly_budget_tokens,
+weekly_window = excluded.weekly_window,
+monthly_budget_usd = excluded.monthly_budget_usd,
 billing_day = excluded.billing_day,
 start_date = excluded.start_date,
 end_date = excluded.end_date,
@@ -270,7 +316,8 @@ notes = excluded.notes,
 updated_at = excluded.updated_at`,
 		valid.ID, valid.Label, valid.Provider, valid.Tool, valid.MachineID,
 		valid.AccountLabel, valid.BillingMode, valid.MonthlyUSD,
-		valid.WeeklyBudgetUSD, valid.WeeklyBudgetTokens, valid.BillingDay,
+		valid.FiveHourBudgetUSD, valid.WeeklyBudgetUSD, valid.WeeklyBudgetTokens,
+		valid.WeeklyWindow, valid.MonthlyBudgetUSD, valid.BillingDay,
 		valid.StartDate, valid.EndDate, valid.Notes, valid.UpdatedAt,
 	)
 	if err != nil {
@@ -325,16 +372,7 @@ func (s *Store) ChangeSubscription(ctx context.Context, oldID, effectiveDate str
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var prev Subscription
-	err = tx.QueryRowContext(ctx, `SELECT
-id, label, provider, tool, machine_id, account_label, billing_mode,
-monthly_usd, weekly_budget_usd, weekly_budget_tokens, billing_day, start_date, end_date, notes, updated_at
-FROM subscriptions WHERE id = ?`, oldID).Scan(
-		&prev.ID, &prev.Label, &prev.Provider, &prev.Tool, &prev.MachineID,
-		&prev.AccountLabel, &prev.BillingMode, &prev.MonthlyUSD,
-		&prev.WeeklyBudgetUSD, &prev.WeeklyBudgetTokens, &prev.BillingDay,
-		&prev.StartDate, &prev.EndDate, &prev.Notes, &prev.UpdatedAt,
-	)
+	prev, err := scanSubscription(tx.QueryRowContext(ctx, `SELECT `+subscriptionSelectCols+` FROM subscriptions WHERE id = ?`, oldID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Subscription{}, Subscription{}, ErrSubscriptionNotFound
 	}
@@ -360,6 +398,9 @@ FROM subscriptions WHERE id = ?`, oldID).Scan(
 	if strings.TrimSpace(next.AccountLabel) == "" {
 		next.AccountLabel = prev.AccountLabel
 	}
+	if strings.TrimSpace(next.WeeklyWindow) == "" {
+		next.WeeklyWindow = prev.WeeklyWindow
+	}
 	if next.BillingDay == 0 {
 		next.BillingDay = prev.BillingDay
 	}
@@ -380,12 +421,12 @@ FROM subscriptions WHERE id = ?`, oldID).Scan(
 		return Subscription{}, Subscription{}, fmt.Errorf("close previous subscription: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO subscriptions (
-id, label, provider, tool, machine_id, account_label, billing_mode,
-monthly_usd, weekly_budget_usd, weekly_budget_tokens, billing_day, start_date, end_date, notes, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+`+subscriptionSelectCols+`
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		validNext.ID, validNext.Label, validNext.Provider, validNext.Tool, validNext.MachineID,
 		validNext.AccountLabel, validNext.BillingMode, validNext.MonthlyUSD,
-		validNext.WeeklyBudgetUSD, validNext.WeeklyBudgetTokens, validNext.BillingDay,
+		validNext.FiveHourBudgetUSD, validNext.WeeklyBudgetUSD, validNext.WeeklyBudgetTokens,
+		validNext.WeeklyWindow, validNext.MonthlyBudgetUSD, validNext.BillingDay,
 		validNext.StartDate, validNext.EndDate, validNext.Notes, validNext.UpdatedAt,
 	); err != nil {
 		return Subscription{}, Subscription{}, fmt.Errorf("create replacement subscription: %w", err)
@@ -868,9 +909,9 @@ func subscriptionOverlapDays(sub Subscription, winStartDate, winEndDate, todayDa
 	return days
 }
 
-// currentBillingCycleDates returns the [start, end] YYYY-MM-DD dates of the
-// billing cycle containing today, anchored at billingDay (1..31).
-func currentBillingCycleDates(billingDay int, today time.Time) (string, string) {
+// currentBillingCycleBounds returns [cycleStart, nextCycleStart) anchored at
+// billingDay (1..31) in today's location.
+func currentBillingCycleBounds(billingDay int, today time.Time) (time.Time, time.Time) {
 	if billingDay < 1 {
 		billingDay = 1
 	}
@@ -893,8 +934,15 @@ func currentBillingCycleDates(billingDay int, today time.Time) (string, string) 
 		cycleStart = clampDay(prevMonth.Year(), prevMonth.Month(), billingDay)
 	}
 	nextMonth := time.Date(cycleStart.Year(), cycleStart.Month()+1, 1, 0, 0, 0, 0, loc)
-	cycleEnd := clampDay(nextMonth.Year(), nextMonth.Month(), billingDay).AddDate(0, 0, -1)
-	return cycleStart.Format("2006-01-02"), cycleEnd.Format("2006-01-02")
+	nextCycleStart := clampDay(nextMonth.Year(), nextMonth.Month(), billingDay)
+	return cycleStart, nextCycleStart
+}
+
+// currentBillingCycleDates returns the [start, end] YYYY-MM-DD dates of the
+// billing cycle containing today, anchored at billingDay (1..31).
+func currentBillingCycleDates(billingDay int, today time.Time) (string, string) {
+	cycleStart, nextCycleStart := currentBillingCycleBounds(billingDay, today)
+	return cycleStart.Format("2006-01-02"), nextCycleStart.AddDate(0, 0, -1).Format("2006-01-02")
 }
 
 // --- Saved Views ---

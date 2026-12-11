@@ -332,8 +332,8 @@ func TestSettingsWeeklyBudgetsAndClaudeStatuslineNote(t *testing.T) {
 	if err != nil || len(subs) != 1 {
 		t.Fatalf("ListSubscriptions = %+v, err=%v", subs, err)
 	}
-	if subs[0].WeeklyBudgetUSD != 50 || subs[0].WeeklyBudgetTokens != 2_500_000 {
-		t.Fatalf("persisted budgets = ($%.2f, %d), want ($50.00, 2500000)", subs[0].WeeklyBudgetUSD, subs[0].WeeklyBudgetTokens)
+	if subs[0].WeeklyBudgetUSD != 50 || subs[0].WeeklyBudgetTokens != 2_500_000 || subs[0].WeeklyWindow != database.WeeklyWindowCalendar {
+		t.Fatalf("persisted budgets = ($%.2f, %d, %q), want ($50.00, 2500000, calendar)", subs[0].WeeklyBudgetUSD, subs[0].WeeklyBudgetTokens, subs[0].WeeklyWindow)
 	}
 
 	// 3. Update & change plan also preserve/update weekly budgets.
@@ -378,5 +378,119 @@ func TestSettingsWeeklyBudgetsAndClaudeStatuslineNote(t *testing.T) {
 		if !strings.Contains(settingsBody, want) {
 			t.Fatalf("/settings missing %q", want)
 		}
+	}
+}
+
+func TestSettingsDollarWindowsValidationAndPlansBudgetsAction(t *testing.T) {
+	store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	srv, err := NewWithConfig(store, Config{IngestToken: "secret-ingest", DashboardToken: testDashboardToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	handler := srv.Handler()
+	csrf := srv.csrfToken()
+
+	for _, tc := range []struct {
+		name string
+		vals url.Values
+		want string
+	}{
+		{
+			name: "negative 5h budget",
+			vals: url.Values{
+				"csrf_token": {csrf}, "action": {"create"}, "label": {"Bad 5h"},
+				"provider": {"opencode"}, "monthly_usd": {"10"}, "five_hour_budget_usd": {"-1"}, "start_date": {"2026-12-01"},
+			},
+			want: "Five-hour budget USD must be a non-negative number.",
+		},
+		{
+			name: "negative monthly budget",
+			vals: url.Values{
+				"csrf_token": {csrf}, "action": {"create"}, "label": {"Bad Monthly"},
+				"provider": {"opencode"}, "monthly_usd": {"10"}, "monthly_budget_usd": {"-2"}, "start_date": {"2026-12-01"},
+			},
+			want: "Monthly budget USD must be a non-negative number.",
+		},
+		{
+			name: "invalid weekly window",
+			vals: url.Values{
+				"csrf_token": {csrf}, "action": {"create"}, "label": {"Bad Window"},
+				"provider": {"opencode"}, "monthly_usd": {"10"}, "weekly_window": {"hourly"}, "start_date": {"2026-12-01"},
+			},
+			want: "Weekly window must be calendar or rolling.",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/settings/subscriptions", strings.NewReader(tc.vals.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.SetBasicAuth("tokemon", testDashboardToken)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), tc.want) {
+				t.Fatalf("got %d: %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+
+	createVals := url.Values{
+		"csrf_token":           {csrf},
+		"action":               {"create"},
+		"label":                {"OpenCode Go"},
+		"provider":             {"opencode"},
+		"billing_mode":         {"subscription"},
+		"monthly_usd":          {"10"},
+		"five_hour_budget_usd": {"3.00"},
+		"weekly_budget_usd":    {"7.50"},
+		"weekly_window":        {"rolling"},
+		"monthly_budget_usd":   {"15.00"},
+		"start_date":           {"2026-12-01"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/settings/subscriptions", strings.NewReader(createVals.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("tokemon", testDashboardToken)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create = %d: %s", rec.Code, rec.Body.String())
+	}
+	subs, err := store.ListSubscriptions(context.Background())
+	if err != nil || len(subs) != 1 {
+		t.Fatalf("ListSubscriptions = %+v, err=%v", subs, err)
+	}
+	if subs[0].FiveHourBudgetUSD != 3 || subs[0].WeeklyBudgetUSD != 7.5 || subs[0].WeeklyWindow != database.WeeklyWindowRolling || subs[0].MonthlyBudgetUSD != 15 {
+		t.Fatalf("persisted = %+v", subs[0])
+	}
+
+	// Inline /plans budgets action updates only the budget fields and preserves start_date/monthly_usd.
+	budgetVals := url.Values{
+		"csrf_token":           {csrf},
+		"action":               {"budgets"},
+		"id":                   {subs[0].ID},
+		"redirect":             {"/plans"},
+		"five_hour_budget_usd": {"4.00"},
+		"weekly_budget_usd":    {"10.00"},
+		"weekly_window":        {"calendar"},
+		"monthly_budget_usd":   {"20.00"},
+	}
+	req = httptest.NewRequest(http.MethodPost, "/settings/subscriptions", strings.NewReader(budgetVals.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("tokemon", testDashboardToken)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/plans" {
+		t.Fatalf("budgets action = %d loc=%q: %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	updated, err := store.GetSubscription(context.Background(), subs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.MonthlyUSD != 10 || updated.StartDate != "2026-12-01" || updated.FiveHourBudgetUSD != 4 || updated.WeeklyBudgetUSD != 10 || updated.WeeklyWindow != database.WeeklyWindowCalendar || updated.MonthlyBudgetUSD != 20 {
+		t.Fatalf("updated = %+v", updated)
 	}
 }
