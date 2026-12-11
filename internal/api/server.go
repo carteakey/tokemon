@@ -2442,6 +2442,7 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"activityInitialTab": activityInitialTab,
 		"activityTabStop":    activityTabStop,
 		"mul":                func(left, right float64) float64 { return left * right },
+		"nextStage":          func(stage int) int { return stage + 1 },
 		"percent":            func(value float64) float64 { return value * 100 },
 		"money":              money,
 		"compact":            compact,

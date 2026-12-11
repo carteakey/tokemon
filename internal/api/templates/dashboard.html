@@ -448,8 +448,293 @@
       .filter-actions .action { flex: 1; }
     }
     @media (max-width: 420px) { .composition-primary { grid-template-columns: 1fr; gap: 10px; } }
+    .handheld-top,
+    .handheld-hud,
+    .handheld-halo,
+    .handheld-shadow,
+    .handheld-scan,
+    .handheld-vignette,
+    .handheld-scanlines,
+    .stage-unlock,
+    .power-freshness,
+    .progress-label-mobile { display: none; }
+    @keyframes tokemon-led-blink { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+    @keyframes tokemon-halo { 0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: .9; } 50% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; } }
+    @keyframes tokemon-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+    @keyframes tokemon-shadow { 0%, 100% { transform: translateX(-50%) scale(1); opacity: 1; } 50% { transform: translateX(-50%) scale(.84); opacity: .62; } }
+    @keyframes tokemon-scan { 0% { transform: translateY(-110%); } 100% { transform: translateY(420%); } }
+    @keyframes tokemon-shimmer { 0%, 30% { transform: translateX(-100%); } 70%, 100% { transform: translateX(100%); } }
+    @media (max-width: 640px) {
+      .hero {
+        display: block;
+        margin: 4px 0 8px;
+        padding: 10px 12px 12px;
+        border: 1px solid #3c4238;
+        border-radius: 22px 22px 22px 40px;
+        background: linear-gradient(160deg, #2a2e27 0%, #1e211c 45%, #171915 100%);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -2px 0 rgba(0, 0, 0, .4), 0 18px 36px -18px rgba(0, 0, 0, .85);
+      }
+      .handheld-top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 4px 8px;
+        color: var(--faint);
+        font: 700 10px/1 var(--font-data);
+        letter-spacing: .28em;
+      }
+      .handheld-led {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #e0805a;
+        box-shadow: 0 0 8px #e0805a;
+        animation: tokemon-led-blink 3.2s ease-in-out infinite;
+      }
+      .handheld-grille { display: flex; gap: 4px; margin-left: auto; }
+      .handheld-grille i {
+        width: 16px;
+        height: 3px;
+        border-radius: 2px;
+        background: #0f110e;
+        box-shadow: inset 0 1px 1px rgba(0, 0, 0, .6);
+      }
+      .creature-panel {
+        position: relative;
+        aspect-ratio: 1 / 0.78;
+        min-height: 0;
+        overflow: hidden;
+        padding: 0;
+        border: 1px solid #090a08;
+        border-radius: 12px;
+        background-color: #111612;
+        background-image: radial-gradient(circle at 50% 42%, #253229 0%, #151b16 52%, #0b0e0b 100%);
+        box-shadow: inset 0 0 0 4px #0e100d, inset 0 0 42px rgba(0, 0, 0, .7);
+        isolation: isolate;
+      }
+      .handheld-hud {
+        position: absolute;
+        z-index: 7;
+        top: 12px;
+        left: 14px;
+        right: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        color: var(--accent);
+        font: 700 10px/1.2 var(--font-data);
+        letter-spacing: .12em;
+        text-transform: uppercase;
+      }
+      .handheld-hud > span:first-child { flex: 0 0 auto; white-space: nowrap; }
+      .handheld-hud-live {
+        display: inline-flex;
+        min-width: 0;
+        align-items: center;
+        gap: 6px;
+        color: var(--faint);
+        white-space: nowrap;
+      }
+      .handheld-hud-live > span:last-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .handheld-hud-live.connected { color: var(--accent); }
+      .handheld-hud-live.stale { color: var(--warm); }
+      .handheld-hud-dot {
+        flex: 0 0 auto;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--faint);
+      }
+      .handheld-hud-live.connected .handheld-hud-dot {
+        background: var(--accent);
+        box-shadow: 0 0 0 2px rgba(155, 187, 160, .2);
+        animation: tokemon-led-blink 2.4s ease-in-out infinite;
+      }
+      .handheld-hud-live.stale .handheld-hud-dot { background: var(--warm); }
+      .handheld-halo {
+        position: absolute;
+        z-index: 1;
+        top: 46%;
+        left: 50%;
+        display: block;
+        width: 72%;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: radial-gradient(closest-side, rgba(155, 187, 160, .28), rgba(155, 187, 160, .06) 60%, transparent);
+        transform: translate(-50%, -50%);
+        animation: tokemon-halo 5s ease-in-out infinite;
+        pointer-events: none;
+      }
+      .handheld-shadow {
+        position: absolute;
+        z-index: 2;
+        bottom: 16%;
+        left: 50%;
+        display: block;
+        width: 40%;
+        height: 14px;
+        border-radius: 50%;
+        background: radial-gradient(closest-side, rgba(0, 0, 0, .6), transparent);
+        transform: translateX(-50%);
+        animation: tokemon-shadow 4.6s ease-in-out infinite;
+        pointer-events: none;
+      }
+      .creature-art-wrap {
+        position: absolute;
+        z-index: 3;
+        inset: 11% 14% 26%;
+        min-height: 0;
+        padding: 0;
+        place-items: center;
+        animation: tokemon-bob 4.6s ease-in-out infinite;
+      }
+      .creature-art {
+        width: 100%;
+        height: 100%;
+        max-width: 100%;
+        max-height: 100%;
+        filter: drop-shadow(0 0 14px rgba(155, 187, 160, .24)) drop-shadow(0 12px 16px rgba(0, 0, 0, .55));
+      }
+      .creature-fallback { width: 132px; height: 132px; font-size: 18px; }
+      .handheld-scan {
+        position: absolute;
+        z-index: 4;
+        top: 0;
+        right: 0;
+        left: 0;
+        display: block;
+        height: 22%;
+        background: linear-gradient(180deg, transparent, rgba(191, 220, 194, .06) 50%, transparent);
+        animation: tokemon-scan 6.5s linear infinite;
+        pointer-events: none;
+      }
+      .handheld-vignette {
+        position: absolute;
+        z-index: 5;
+        inset: 0;
+        display: block;
+        background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .55) 100%);
+        pointer-events: none;
+      }
+      .handheld-scanlines {
+        position: absolute;
+        z-index: 6;
+        inset: 0;
+        display: block;
+        background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px);
+        mix-blend-mode: multiply;
+        pointer-events: none;
+      }
+      .creature-caption {
+        position: absolute;
+        z-index: 7;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        display: flex;
+        align-items: flex-start;
+        flex-direction: column-reverse;
+        gap: 2px;
+        padding: 16px 14px 11px;
+        background: linear-gradient(180deg, transparent 0%, rgba(11, 14, 11, .78) 48%, rgba(11, 14, 11, .92) 100%);
+        text-align: left;
+      }
+      .form-name {
+        margin-top: 0;
+        font-size: 20px;
+        font-weight: 600;
+        line-height: 1.1;
+        letter-spacing: .01em;
+        text-shadow: 0 0 16px rgba(155, 187, 160, .35);
+      }
+      .stage-chip { display: none; }
+      .stage-unlock {
+        display: block;
+        color: var(--accent);
+        font: 700 9.5px/1.2 var(--font-data);
+        letter-spacing: .12em;
+        text-transform: uppercase;
+      }
+      .power-panel {
+        min-height: 0;
+        margin-top: 8px;
+        padding: 10px 12px 11px;
+        border: 1px solid #0b0c0a;
+        border-radius: 12px 12px 12px 28px;
+        background: #121411;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03);
+      }
+      .power-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .power-kicker { font-size: 10px; letter-spacing: .16em; }
+      .power-freshness {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 6px;
+        border: 1px solid var(--line-bright);
+        border-radius: 4px;
+        color: var(--faint);
+        font: 700 9.5px/1.1 var(--font-data);
+        letter-spacing: .12em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+      .power-freshness.connected { border-color: rgba(155, 187, 160, .48); color: var(--accent); }
+      .power-freshness.stale { border-color: rgba(210, 164, 119, .48); color: var(--warm); }
+      .power-value { margin-top: 7px; column-gap: 2px; }
+      .odometer-reel {
+        border-color: #2c3129;
+        border-radius: 5px;
+        background: linear-gradient(180deg, #20241e 0%, #181b17 50%, #141713 50%, #1a1d18 100%);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 2px 0 rgba(0, 0, 0, .4);
+      }
+      .power-composition { margin-top: 8px; }
+      .composition-meter { height: 12px; gap: 2px; border-radius: 3px; }
+      .hero .composition-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+      .hero .composition-item { padding: 5px 7px; gap: 2px; font-size: 9.5px; }
+      .hero .composition-item strong,
+      .hero .composition-item.output strong { font-size: 16px; }
+      .hero .mini-odometer { font-size: 16px; }
+      .progress-block { margin-top: 8px; padding-top: 2px; }
+      .progress-label-desktop { display: none; }
+      .progress-label-mobile { display: inline; }
+      .progress-row { gap: 8px; color: var(--faint); font-size: 10px; letter-spacing: .1em; }
+      .progress-value { margin-top: 4px; font-size: 14px; }
+      .progress { height: 10px; margin-top: 5px; border-color: #262a24; border-radius: 3px; background: #0b0c0a; }
+      .progress span {
+        position: relative;
+        overflow: hidden;
+        border-radius: 2px;
+        background: repeating-linear-gradient(90deg, var(--accent) 0 7px, var(--accent-dim) 7px 9px);
+        box-shadow: 0 0 12px rgba(155, 187, 160, .35);
+      }
+      .progress span::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .45), transparent);
+        transform: translateX(-100%);
+        animation: tokemon-shimmer 3.2s ease-in-out infinite;
+      }
+    }
     @media (prefers-reduced-motion: reduce) {
       .odometer-strip { transition: none; }
+      .handheld-led,
+      .handheld-hud-dot,
+      .handheld-halo,
+      .creature-art-wrap,
+      .handheld-shadow,
+      .handheld-scan,
+      .progress span::after { animation: none !important; transition: none !important; }
+      .handheld-scan { display: none; }
     }
   </style>
 </head>
@@ -458,19 +743,37 @@
 
   <section class="hero" aria-labelledby="hero-title">
     <h1 id="hero-title" class="sr-only">Current Tokemon and lifetime usage</h1>
+    <div class="handheld-top" aria-hidden="true">
+      <span class="handheld-led"></span>
+      <span>TOKEDEX</span>
+      <span class="handheld-grille"><i></i><i></i><i></i></span>
+    </div>
     <article class="panel creature-panel" data-stage="{{.Evolution.Stage}}">
+      <div class="handheld-hud">
+        <span>FORM {{printf "%02d" .Evolution.Stage}} / 18</span>
+        <span class="handheld-hud-live {{.Freshness.Class}}" title="Newest stored event: {{.Freshness.Age}}"><span class="handheld-hud-dot" aria-hidden="true"></span><span>{{.Freshness.State}} · {{.Freshness.Age}}</span></span>
+      </div>
+      <div class="handheld-halo" aria-hidden="true"></div>
       <div class="creature-art-wrap">
         <img class="creature-art" src="{{assetPath .Evolution.Stage}}" alt="{{.Evolution.FormName}}, stage {{.Evolution.Stage}}" width="{{assetWidth .Evolution.Stage}}" height="{{assetHeight .Evolution.Stage}}" fetchpriority="high" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
         <div class="creature-fallback" hidden>STAGE {{.Evolution.Stage}}</div>
       </div>
+      <div class="handheld-shadow" aria-hidden="true"></div>
+      <div class="handheld-scan" aria-hidden="true"></div>
+      <div class="handheld-vignette" aria-hidden="true"></div>
+      <div class="handheld-scanlines" aria-hidden="true"></div>
       <div class="creature-caption">
         <div class="form-name">{{.Evolution.FormName}}</div>
         <div class="stage-chip">FORM / {{printf "%02d" .Evolution.Stage}}</div>
+        <div class="stage-unlock">STAGE {{printf "%02d" .Evolution.Stage}} · UNLOCKED AT {{compact .Evolution.LowerThreshold}}</div>
       </div>
     </article>
 
     <article class="panel power-panel">
-      <div class="power-kicker">Lifetime tokens</div>
+      <div class="power-head">
+        <div class="power-kicker">Lifetime tokens</div>
+        <div class="power-freshness {{.Freshness.Class}}" title="Newest stored event: {{.Freshness.Age}}">{{.Freshness.State}}</div>
+      </div>
       <div class="power-value odometer" id="lifetime-counter" data-display="{{commas .LifetimeTokens}}" data-label="Lifetime tokens" aria-label="Lifetime tokens: {{commas .LifetimeTokens}}"><span class="odometer-static">{{commas .LifetimeTokens}}</span></div>
       {{$comp := .Composition}}{{$compTotal := compositionTotal $comp}}
       <div class="power-composition" id="token-composition" aria-label="Token mix">
@@ -485,7 +788,7 @@
         </div>
       </div>
       <div class="progress-block">
-        <div class="progress-row"><span>Next evolution</span>{{if .Evolution.NextThreshold}}<strong>{{compactPtr .Evolution.NextThreshold}} lifetime target</strong>{{else}}<strong>Maximum stage</strong>{{end}}</div>
+        <div class="progress-row"><span class="progress-label-desktop">Next evolution</span><span class="progress-label-mobile">{{if .Evolution.NextThreshold}}NEXT · STAGE {{printf "%02d" (nextStage .Evolution.Stage)}}{{else}}FINAL · STAGE 18{{end}}</span>{{if .Evolution.NextThreshold}}<strong>{{compactPtr .Evolution.NextThreshold}} lifetime target</strong>{{else}}<strong>Maximum stage</strong>{{end}}</div>
         <div class="progress-value"><strong id="live-remaining-copy">{{if .Evolution.TokensRemaining}}{{compactPtr .Evolution.TokensRemaining}} <small>to go</small>{{else}}Final form{{end}}</strong><strong id="live-progress-label">{{printf "%.0f" (mul .Evolution.Progress 100)}}%</strong></div>
         <div class="progress" id="live-progress" role="progressbar" aria-label="Evolution progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{percent .Evolution.Progress}}"><span></span></div>
       </div>
@@ -864,7 +1167,7 @@
       const mini = odometer.classList.contains('mini-odometer');
       const spacing = mini ? Math.max(display.length - 1, 0) : 0;
       const scale = mini ? .95 : .82;
-      const size = Math.max(mini ? 10 : 28, Math.min(mini ? 28 : 80, Math.max(width - spacing, 1) / Math.max(display.length * scale, 1)));
+      const size = Math.max(mini ? 10 : 20, Math.min(mini ? 28 : 80, Math.max(width - spacing, 1) / Math.max(display.length * scale, 1)));
       odometer.style.fontSize = size + 'px';
     };
     fit();
@@ -989,7 +1292,7 @@
       const mini = odometer.classList.contains('mini-odometer');
       const spacing = mini ? Math.max(display.length - 1, 0) : 0;
       const scale = mini ? .95 : .82;
-      odometer.style.fontSize = Math.max(mini ? 10 : 28, Math.min(mini ? 28 : 80, Math.max(width - spacing, 1) / Math.max(display.length * scale, 1))) + 'px';
+      odometer.style.fontSize = Math.max(mini ? 10 : 20, Math.min(mini ? 28 : 80, Math.max(width - spacing, 1) / Math.max(display.length * scale, 1))) + 'px';
     });
   }, { passive: true });
 
@@ -1442,6 +1745,12 @@
       const curChip = curCreature.querySelector('.stage-chip');
       const nxtChip = nxtCreature.querySelector('.stage-chip');
       if (curChip && nxtChip) curChip.textContent = nxtChip.textContent;
+      const curUnlock = curCreature.querySelector('.stage-unlock');
+      const nxtUnlock = nxtCreature.querySelector('.stage-unlock');
+      if (curUnlock && nxtUnlock) curUnlock.textContent = nxtUnlock.textContent;
+      const curHud = curCreature.querySelector('.handheld-hud');
+      const nxtHud = nxtCreature.querySelector('.handheld-hud');
+      if (curHud && nxtHud && curHud.innerHTML !== nxtHud.innerHTML) replaceChildrenFrom(curHud, nxtHud);
       const curFallback = curCreature.querySelector('.creature-fallback');
       const nxtFallback = nxtCreature.querySelector('.creature-fallback');
       if (curFallback && nxtFallback) curFallback.textContent = nxtFallback.textContent;
@@ -1457,6 +1766,18 @@
         if (nxtImg.hasAttribute('alt')) curImg.setAttribute('alt', nxtImg.getAttribute('alt'));
         if (nxtImg.hasAttribute('width')) curImg.setAttribute('width', nxtImg.getAttribute('width'));
         if (nxtImg.hasAttribute('height')) curImg.setAttribute('height', nxtImg.getAttribute('height'));
+      }
+    }
+
+    const curFreshness = document.querySelector('.power-freshness');
+    const nxtFreshness = doc.querySelector('.power-freshness');
+    if (curFreshness && nxtFreshness) {
+      curFreshness.className = nxtFreshness.className;
+      curFreshness.textContent = nxtFreshness.textContent;
+      if (nxtFreshness.hasAttribute('title')) {
+        curFreshness.setAttribute('title', nxtFreshness.getAttribute('title'));
+      } else {
+        curFreshness.removeAttribute('title');
       }
     }
 
