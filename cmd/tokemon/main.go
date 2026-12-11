@@ -611,6 +611,9 @@ func runDiscover(args []string) error {
 }
 
 func runAgent(args []string) error {
+	if len(args) > 0 && args[0] == "update" {
+		return runAgentUpdate(args[1:])
+	}
 	flags := flag.NewFlagSet("agent", flag.ContinueOnError)
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: agentLogLevel()})))
 	var jsonlPaths stringListFlag
@@ -1851,6 +1854,7 @@ Commands:
 Examples:
   tokemon serve --config ~/.config/tokemon/server.env
   tokemon agent --server http://127.0.0.1:8080 --adapters claude-code,codex --once
+  tokemon agent update --check
   tokemon status --short
   tokemon claude-statusline --quiet < statusline.json
   tokemon version
