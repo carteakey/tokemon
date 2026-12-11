@@ -391,8 +391,16 @@
             </select>
           </label>
           <label for="sub-cost-{{$index}}">Monthly USD<input id="sub-cost-{{$index}}" name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $sub.MonthlyUSD}}"></label>
+          <label for="sub-5h-usd-{{$index}}">5h budget ($/5h)<input id="sub-5h-usd-{{$index}}" name="five_hour_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $sub.FiveHourBudgetUSD}}{{end}}" placeholder="Optional"></label>
           <label for="sub-weekly-usd-{{$index}}">Weekly budget ($/wk)<input id="sub-weekly-usd-{{$index}}" name="weekly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $sub.WeeklyBudgetUSD}}{{end}}" placeholder="Optional"></label>
+          <label for="sub-weekly-window-{{$index}}">Weekly window
+            <select id="sub-weekly-window-{{$index}}" name="weekly_window">
+              <option value="calendar"{{if ne $sub.WeeklyWindow "rolling"}} selected{{end}}>Calendar (Mon–Sun)</option>
+              <option value="rolling"{{if eq $sub.WeeklyWindow "rolling"}} selected{{end}}>Rolling (7d)</option>
+            </select>
+          </label>
           <label for="sub-weekly-tokens-{{$index}}">Weekly token budget<input id="sub-weekly-tokens-{{$index}}" name="weekly_budget_tokens" type="number" min="0" step="1" value="{{if gt $sub.WeeklyBudgetTokens 0}}{{$sub.WeeklyBudgetTokens}}{{end}}" placeholder="Optional"></label>
+          <label for="sub-monthly-usd-{{$index}}">Monthly budget ($/mo)<input id="sub-monthly-usd-{{$index}}" name="monthly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $sub.MonthlyBudgetUSD}}{{end}}" placeholder="Optional"></label>
           <label for="sub-start-{{$index}}">Start date<input id="sub-start-{{$index}}" name="start_date" type="date" value="{{$sub.StartDate}}" required></label>
           <label for="sub-end-{{$index}}">End date (blank = active)<input id="sub-end-{{$index}}" name="end_date" type="date" value="{{$sub.EndDate}}"></label>
           <input type="hidden" name="machine_id" value="{{$sub.MachineID}}">
@@ -417,8 +425,16 @@
               </select>
             </label>
             <label for="sub-change-cost-{{$index}}">New USD/mo<input id="sub-change-cost-{{$index}}" name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $sub.MonthlyUSD}}"></label>
+            <label for="sub-change-5h-usd-{{$index}}">5h budget ($/5h)<input id="sub-change-5h-usd-{{$index}}" name="five_hour_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $sub.FiveHourBudgetUSD}}{{end}}" placeholder="Optional"></label>
             <label for="sub-change-weekly-usd-{{$index}}">Weekly budget ($/wk)<input id="sub-change-weekly-usd-{{$index}}" name="weekly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $sub.WeeklyBudgetUSD}}{{end}}" placeholder="Optional"></label>
+            <label for="sub-change-weekly-window-{{$index}}">Weekly window
+              <select id="sub-change-weekly-window-{{$index}}" name="weekly_window">
+                <option value="calendar"{{if ne $sub.WeeklyWindow "rolling"}} selected{{end}}>Calendar (Mon–Sun)</option>
+                <option value="rolling"{{if eq $sub.WeeklyWindow "rolling"}} selected{{end}}>Rolling (7d)</option>
+              </select>
+            </label>
             <label for="sub-change-weekly-tokens-{{$index}}">Weekly token budget<input id="sub-change-weekly-tokens-{{$index}}" name="weekly_budget_tokens" type="number" min="0" step="1" value="{{if gt $sub.WeeklyBudgetTokens 0}}{{$sub.WeeklyBudgetTokens}}{{end}}" placeholder="Optional"></label>
+            <label for="sub-change-monthly-usd-{{$index}}">Monthly budget ($/mo)<input id="sub-change-monthly-usd-{{$index}}" name="monthly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $sub.MonthlyBudgetUSD}}{{end}}" placeholder="Optional"></label>
             <label for="sub-change-end-{{$index}}">Optional end date<input id="sub-change-end-{{$index}}" name="end_date" type="date"></label>
             <div class="quota-form-actions"><button class="save-aliases" type="submit">Record plan change</button></div>
           </form>
@@ -436,8 +452,11 @@
             <input type="hidden" name="account_label" value="{{$sub.AccountLabel}}">
             <input type="hidden" name="billing_mode" value="{{$sub.BillingMode}}">
             <input type="hidden" name="monthly_usd" value="{{printf "%.2f" $sub.MonthlyUSD}}">
+            <input type="hidden" name="five_hour_budget_usd" value="{{if gt $sub.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $sub.FiveHourBudgetUSD}}{{end}}">
             <input type="hidden" name="weekly_budget_usd" value="{{if gt $sub.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $sub.WeeklyBudgetUSD}}{{end}}">
+            <input type="hidden" name="weekly_window" value="{{$sub.WeeklyWindow}}">
             <input type="hidden" name="weekly_budget_tokens" value="{{if gt $sub.WeeklyBudgetTokens 0}}{{$sub.WeeklyBudgetTokens}}{{end}}">
+            <input type="hidden" name="monthly_budget_usd" value="{{if gt $sub.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $sub.MonthlyBudgetUSD}}{{end}}">
             <input type="hidden" name="billing_day" value="{{$sub.BillingDay}}">
             <input type="hidden" name="start_date" value="{{$sub.StartDate}}">
             <button class="quota-delete" type="submit">End today</button>
@@ -513,8 +532,16 @@
         </select>
       </label>
       <label for="sub-new-cost">Monthly USD<input id="sub-new-cost" name="monthly_usd" type="number" min="0" step="0.01" placeholder="200"></label>
+      <label for="sub-new-5h-usd">5h budget ($/5h)<input id="sub-new-5h-usd" name="five_hour_budget_usd" type="number" min="0" step="0.01" placeholder="Optional"></label>
       <label for="sub-new-weekly-usd">Weekly budget ($/wk)<input id="sub-new-weekly-usd" name="weekly_budget_usd" type="number" min="0" step="0.01" placeholder="Optional"></label>
+      <label for="sub-new-weekly-window">Weekly window
+        <select id="sub-new-weekly-window" name="weekly_window">
+          <option value="calendar" selected>Calendar (Mon–Sun)</option>
+          <option value="rolling">Rolling (7d)</option>
+        </select>
+      </label>
       <label for="sub-new-weekly-tokens">Weekly token budget<input id="sub-new-weekly-tokens" name="weekly_budget_tokens" type="number" min="0" step="1" placeholder="Optional"></label>
+      <label for="sub-new-monthly-usd">Monthly budget ($/mo)<input id="sub-new-monthly-usd" name="monthly_budget_usd" type="number" min="0" step="0.01" placeholder="Optional"></label>
       <label for="sub-new-start">Start date<input id="sub-new-start" name="start_date" type="date" value="{{.TodayDate}}" required></label>
       <label for="sub-new-end">End date (blank = active)<input id="sub-new-end" name="end_date" type="date"></label>
       <label for="sub-new-day">Billing day<input id="sub-new-day" name="billing_day" type="number" min="1" max="31" value="1"></label>

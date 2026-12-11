@@ -955,3 +955,290 @@ func TestSubscriptionUtilizationShowsEveryQuotaPoolAndHeadlinesBindingOne(t *tes
 		t.Fatalf("unused pool weekly = %+v, want 100%% available", got.LimitGroups[1].W7d)
 	}
 }
+
+func TestConfiguredDollarQuotaWindows(t *testing.T) {
+	now := time.Date(2026, 12, 9, 14, 0, 0, 0, time.UTC) // Wednesday Dec 9; Monday was Dec 7
+
+	makeEvent := func(id string, ts time.Time, tokens int64, cost *float64) usage.Event {
+		return usage.Event{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       id,
+			Timestamp:     ts,
+			MachineID:     "m1",
+			SessionID:     "sess-" + id,
+			AccountKey:    "acct-go",
+			Provider:      "opencode",
+			Model:         "kimi-k3",
+			Tool:          "opencode",
+			InputTokens:   usage.Int64(tokens),
+			TotalTokens:   usage.Int64(tokens),
+			Cost:          cost,
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "opencode", AdapterVersion: "1.0"},
+		}
+	}
+
+	t.Run("rolling-5h-weekly-and-monthly-windows-table", func(t *testing.T) {
+		cases := []struct {
+			name            string
+			now             time.Time
+			billingDay      int
+			weeklyWindow    string
+			fiveHourCap     float64
+			weeklyCap       float64
+			monthlyCap      float64
+			events          []usage.Event
+			want5hPct       float64
+			want5hBasis     string
+			want7dPct       float64
+			want7dResetZero bool
+			wantMonthPct    float64
+			wantMonthResets int64
+		}{
+			{
+				name:            "zero-events-all-configured",
+				now:             now,
+				billingDay:      1,
+				weeklyWindow:    WeeklyWindowRolling,
+				fiveHourCap:     3,
+				weeklyCap:       7.5,
+				monthlyCap:      15,
+				events:          nil,
+				want5hPct:       0,
+				want5hBasis:     "configured",
+				want7dPct:       0,
+				want7dResetZero: true,
+				wantMonthPct:    0,
+				wantMonthResets: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).Unix(),
+			},
+			{
+				name:         "rolling-7d-vs-calendar-and-exact-5h-cap",
+				now:          now,
+				billingDay:   5,
+				weeklyWindow: WeeklyWindowRolling,
+				fiveHourCap:  3,
+				weeklyCap:    10,
+				monthlyCap:   20,
+				events: []usage.Event{
+					// Inside 5h (1h ago) -> $3.00 (exact 5h cap)
+					makeEvent("e1", now.Add(-1*time.Hour), 1000, usage.Float64(3.0)),
+					// Outside 5h (6h ago), inside calendar week (Dec 7+) -> $2.00
+					makeEvent("e2", now.Add(-6*time.Hour), 1000, usage.Float64(2.0)),
+					// Before Monday Dec 7 (Saturday Dec 5) -> still inside rolling 7d AND billing day 5 cycle -> $5.00
+					makeEvent("e3", time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC), 1000, usage.Float64(5.0)),
+					// Before billing day 5 (Dec 4) and outside 7d (Dec 2) -> excluded from all three -> $4.00
+					makeEvent("e4", time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC), 1000, usage.Float64(4.0)),
+				},
+				want5hPct:       100,
+				want5hBasis:     "configured",
+				want7dPct:       100,
+				want7dResetZero: true,
+				wantMonthPct:    50, // $10 / $20
+				wantMonthResets: time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC).Unix(),
+			},
+			{
+				name:         "calendar-7d-excludes-before-monday",
+				now:          now,
+				billingDay:   5,
+				weeklyWindow: WeeklyWindowCalendar,
+				fiveHourCap:  6,
+				weeklyCap:    10,
+				monthlyCap:   10,
+				events: []usage.Event{
+					makeEvent("e1", now.Add(-2*time.Hour), 1000, usage.Float64(3.0)),
+					// Saturday Dec 5 is before Monday Dec 7, inside billing cycle starting Dec 5
+					makeEvent("e2", time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC), 1000, usage.Float64(7.0)),
+				},
+				want5hPct:       50,
+				want5hBasis:     "configured",
+				want7dPct:       30, // only Monday+ $3/$10
+				want7dResetZero: false,
+				wantMonthPct:    100, // exact monthly cap boundary ($10/$10)
+				wantMonthResets: time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC).Unix(),
+			},
+			{
+				name:            "monthly-billing-day-31-clamps-in-feb",
+				now:             time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC),
+				billingDay:      31,
+				weeklyWindow:    WeeklyWindowCalendar,
+				fiveHourCap:     5,
+				weeklyCap:       10,
+				monthlyCap:      20,
+				events:          []usage.Event{makeEvent("feb1", time.Date(2026, 2, 1, 10, 0, 0, 0, time.UTC), 500, usage.Float64(5.0))},
+				want5hPct:       0,
+				want5hBasis:     "configured",
+				want7dPct:       0,
+				want7dResetZero: false,
+				wantMonthPct:    25, // Jan 31 -> Feb 28 cycle includes Feb 1
+				wantMonthResets: time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC).Unix(),
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer store.Close()
+				ctx := context.Background()
+
+				sub, err := store.UpsertSubscription(ctx, Subscription{
+					Label:             "OpenCode Go",
+					Provider:          "opencode",
+					AccountLabel:      "acct-go",
+					BillingMode:       BillingModeSubscription,
+					MonthlyUSD:        10,
+					FiveHourBudgetUSD: tc.fiveHourCap,
+					WeeklyBudgetUSD:   tc.weeklyCap,
+					WeeklyWindow:      tc.weeklyWindow,
+					MonthlyBudgetUSD:  tc.monthlyCap,
+					BillingDay:        tc.billingDay,
+					StartDate:         "2026-01-01",
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(tc.events) > 0 {
+					if _, err := store.Ingest(ctx, tc.events); err != nil {
+						t.Fatal(err)
+					}
+				}
+				ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: tc.now})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got *SubscriptionUtilization
+				for i := range ins.Forensics.SubscriptionUtilization {
+					if ins.Forensics.SubscriptionUtilization[i].SubscriptionID == sub.ID {
+						got = &ins.Forensics.SubscriptionUtilization[i]
+					}
+				}
+				if got == nil {
+					t.Fatalf("subscription utilization missing: %+v", ins.Forensics.SubscriptionUtilization)
+				}
+				if got.Live5h == nil || !got.Live5h.HasPct || got.Live5h.Basis != tc.want5hBasis || !almostEqualUtil(got.Live5h.UsedPct, tc.want5hPct, 0.01) {
+					t.Fatalf("Live5h = %+v, want pct=%.2f basis=%s", got.Live5h, tc.want5hPct, tc.want5hBasis)
+				}
+				if got.Live7d == nil || !got.Live7d.HasPct || !almostEqualUtil(got.Live7d.UsedPct, tc.want7dPct, 0.01) || (got.Live7d.ResetsAt == 0) != tc.want7dResetZero {
+					t.Fatalf("Live7d = %+v, want pct=%.2f resetZero=%v", got.Live7d, tc.want7dPct, tc.want7dResetZero)
+				}
+				if got.LiveMonth == nil || !got.LiveMonth.HasPct || got.LiveMonth.Basis != "configured" || !almostEqualUtil(got.LiveMonth.UsedPct, tc.wantMonthPct, 0.01) || got.LiveMonth.ResetsAt != tc.wantMonthResets {
+					t.Fatalf("LiveMonth = %+v, want pct=%.2f resets=%d", got.LiveMonth, tc.wantMonthPct, tc.wantMonthResets)
+				}
+			})
+		}
+	})
+
+	t.Run("unknown-cost-stays-unknown", func(t *testing.T) {
+		store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		ctx := context.Background()
+
+		sub, err := store.UpsertSubscription(ctx, Subscription{
+			Label:             "OpenCode Go",
+			Provider:          "opencode",
+			AccountLabel:      "acct-go",
+			BillingMode:       BillingModeSubscription,
+			MonthlyUSD:        10,
+			FiveHourBudgetUSD: 3,
+			WeeklyBudgetUSD:   7.5,
+			WeeklyWindow:      WeeklyWindowRolling,
+			MonthlyBudgetUSD:  15,
+			StartDate:         "2026-12-01",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Ingest(ctx, []usage.Event{makeEvent("unpriced", now.Add(-30*time.Minute), 12000, nil)}); err != nil {
+			t.Fatal(err)
+		}
+		ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got *SubscriptionUtilization
+		for i := range ins.Forensics.SubscriptionUtilization {
+			if ins.Forensics.SubscriptionUtilization[i].SubscriptionID == sub.ID {
+				got = &ins.Forensics.SubscriptionUtilization[i]
+			}
+		}
+		if got == nil {
+			t.Fatal("missing subscription")
+		}
+		for label, win := range map[string]*LiveQuotaWindow{"5h": got.Live5h, "7d": got.Live7d, "month": got.LiveMonth} {
+			if win == nil || win.HasPct || win.HasCapUSD || win.HasUsedAPIUSD || win.UsedTokens != 12000 || win.Basis != "unknown" {
+				t.Fatalf("%s window must stay unknown on unpriced tokens, got %+v", label, win)
+			}
+		}
+	})
+
+	t.Run("reported-sample-overrides-configured-windows", func(t *testing.T) {
+		store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		ctx := context.Background()
+
+		sub, err := store.UpsertSubscription(ctx, Subscription{
+			Label:             "Claude Max",
+			Provider:          "anthropic",
+			AccountLabel:      "acct-go",
+			BillingMode:       BillingModeSubscription,
+			MonthlyUSD:        100,
+			FiveHourBudgetUSD: 20,
+			WeeklyBudgetUSD:   100,
+			MonthlyBudgetUSD:  250,
+			StartDate:         "2026-12-01",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pPct, sPct := 42.0, 61.0
+		pRes, sRes := now.Add(2*time.Hour).Unix(), now.Add(4*24*time.Hour).Unix()
+		if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{{
+			SampleID:               usage.DeterministicRateLimitID("m1", "claude-statusline", "anthropic", "acct-go", "claude", now.Format(time.RFC3339Nano), "s"),
+			ObservedAt:             now.Add(-5 * time.Minute),
+			MachineID:              "m1",
+			Provider:               "anthropic",
+			AccountKey:             "acct-go",
+			Tool:                   "claude-code",
+			LimitID:                "claude",
+			PrimaryWindowMinutes:   300,
+			PrimaryUsedPercent:     &pPct,
+			PrimaryResetsAt:        &pRes,
+			SecondaryWindowMinutes: 10080,
+			SecondaryUsedPercent:   &sPct,
+			SecondaryResetsAt:      &sRes,
+			Source:                 "claude-statusline",
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got *SubscriptionUtilization
+		for i := range ins.Forensics.SubscriptionUtilization {
+			if ins.Forensics.SubscriptionUtilization[i].SubscriptionID == sub.ID {
+				got = &ins.Forensics.SubscriptionUtilization[i]
+			}
+		}
+		if got == nil {
+			t.Fatal("missing subscription")
+		}
+		if got.Live5h == nil || got.Live5h.Basis != "reported" || !almostEqualUtil(got.Live5h.UsedPct, 42, 0.01) {
+			t.Fatalf("Live5h = %+v, want reported 42%%", got.Live5h)
+		}
+		if got.Live7d == nil || got.Live7d.Basis != "reported" || !almostEqualUtil(got.Live7d.UsedPct, 61, 0.01) {
+			t.Fatalf("Live7d = %+v, want reported 61%%", got.Live7d)
+		}
+		if got.LiveMonth == nil || got.LiveMonth.Basis != "configured" {
+			t.Fatalf("LiveMonth = %+v, want configured", got.LiveMonth)
+		}
+	})
+}
