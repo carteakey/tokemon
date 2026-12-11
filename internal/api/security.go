@@ -62,7 +62,13 @@ type Config struct {
 	// EnableMCP exposes the opt-in, read-only MCP endpoint at POST /mcp.
 	// It defaults to false: when disabled the route answers 404, and when
 	// enabled it requires the same dashboard authentication as /api/v1/*.
-	EnableMCP             bool
+	EnableMCP bool
+	// EnableTranscripts exposes the opt-in isolated transcript vault
+	// endpoints. It defaults to false; enabling it requires
+	// TranscriptsDatabase to name a separate SQLite file (never the
+	// telemetry DatabasePath). See docs/transcripts-vault.md.
+	EnableTranscripts   bool
+	TranscriptsDatabase string
 	TrustedProxyCIDRs     []string
 	Logger                *slog.Logger
 	Metrics               *Metrics
