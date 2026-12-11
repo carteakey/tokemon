@@ -244,23 +244,6 @@ func dataFreshnessFor(newest *time.Time, now time.Time) dataFreshness {
 	return dataFreshness{Class: "stale", State: "Stale", Age: durationLabel(age.Milliseconds()) + " ago"}
 }
 
-type analyticsPageData struct {
-	PageChrome
-	database.Analytics
-	ModelAliases      map[string]string
-	MachineAliases    map[string]string
-	ExportURL         string
-	CSVURL            string
-	PeakPoint         database.AnalyticsPoint
-	AverageThread     int64
-	AxisMax           int64
-	AxisTicks         []analyticsAxisTick
-	Insights          []analyticsInsight
-	Quotas            []quotaView
-	ActiveFilters     []activeFilterPill
-	ActiveFilterCount int
-}
-
 type analyticsAxisTick struct {
 	Value    int64
 	Position int

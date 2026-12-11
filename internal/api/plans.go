@@ -50,21 +50,6 @@ type PlansAPIResponse struct {
 	UnattributedAPICostUSD  float64                            `json:"unattributed_api_cost_usd,omitempty"`
 }
 
-type plansPageData struct {
-	PageChrome
-	database.Insights
-	Facets               database.AnalyticsFacets
-	ModelAliases         map[string]string
-	MachineAliases       map[string]string
-	FleetSummary         PlansFleetSummary
-	ActiveFilterCount    int
-	ShowUnknownAlertBar  bool
-	UnknownEventsMessage string
-	TodayDate            string
-	CurrentURL           string
-	PlansJSONURL         string
-}
-
 func buildPlansFleetSummary(f *database.InsightsForensics) PlansFleetSummary {
 	var summary PlansFleetSummary
 	if f == nil {

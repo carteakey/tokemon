@@ -21,7 +21,6 @@ import (
 
 type dailySynthesizerStub struct {
 	calls atomic.Int64
-	mu    chan struct{}
 	delay time.Duration
 	err   error
 	reply insightai.Output
