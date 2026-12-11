@@ -167,14 +167,18 @@ type SubscriptionUtilization struct {
 	PlanName            string                  `json:"plan_name,omitempty"`
 	BillingMode         string                  `json:"billing_mode,omitempty"`
 	MonthlyUSD          float64                 `json:"monthly_usd,omitempty"`
+	FiveHourBudgetUSD   float64                 `json:"five_hour_budget_usd,omitempty"`
 	WeeklyBudgetUSD     float64                 `json:"weekly_budget_usd,omitempty"`
 	WeeklyBudgetTokens  int64                   `json:"weekly_budget_tokens,omitempty"`
+	WeeklyWindow        string                  `json:"weekly_window,omitempty"`
+	MonthlyBudgetUSD    float64                 `json:"monthly_budget_usd,omitempty"`
 	Tracked             bool                    `json:"tracked"`
 	ActiveNow           bool                    `json:"active_now"`
 	QuotaBasis          string                  `json:"quota_basis"` // primary basis across live/weeks
 	Harnesses           []string                `json:"harnesses,omitempty"`
 	Live5h              *LiveQuotaWindow        `json:"live_5h,omitempty"`
 	Live7d              *LiveQuotaWindow        `json:"live_7d,omitempty"`
+	LiveMonth           *LiveQuotaWindow        `json:"live_month,omitempty"`
 	LimitGroups         []LimitGroupWindows     `json:"limit_groups,omitempty"`
 	Hourly24h           []HourlyUsagePoint      `json:"hourly_24h,omitempty"`
 	Weeks               []SubscriptionWeekRow   `json:"weeks,omitempty"`
@@ -253,25 +257,31 @@ func (s *Store) computeSubscriptionUtilization(
 		sort.Slice(b.windowSamples, func(i, j int) bool { return b.windowSamples[i].observedAt.Before(b.windowSamples[j].observedAt) })
 
 		cal := s.calibrateUtilizationBucket(ctx, b, query, start, loc)
-		live5h, live7d, limitGroups := s.buildLiveQuotaWindows(ctx, b, query, start, nowLocal, loc, cal)
+		live5h, live7d, liveMonth, limitGroups := s.buildLiveQuotaWindows(ctx, b, query, start, nowLocal, loc, cal)
 		hourly24h := buildHourly24h(b.events, nowLocal, loc)
 		weeks, summary := computeSubscriptionWeeks(b, nowLocal, loc, cal)
 		completion, tokenQuota := s.computeCompletionAndTokenQuota(ctx, b, query, start, nowLocal, loc, cal, weeks, summary)
 
-		quotaBasis := resolvePrimaryQuotaBasis(live5h, live7d, weeks)
+		quotaBasis := resolvePrimaryQuotaBasis(live5h, live7d, liveMonth, weeks)
 		label := b.accountDisplayLabel
 		billingMode := ""
 		monthlyUSD := 0.0
+		fiveHourBudgetUSD := 0.0
 		weeklyBudgetUSD := 0.0
 		weeklyBudgetTokens := int64(0)
+		weeklyWindow := ""
+		monthlyBudgetUSD := 0.0
 		subID := ""
 		if b.sub != nil {
 			subID = b.sub.ID
 			label = b.sub.Label
 			billingMode = b.sub.BillingMode
 			monthlyUSD = b.sub.MonthlyUSD
+			fiveHourBudgetUSD = b.sub.FiveHourBudgetUSD
 			weeklyBudgetUSD = b.sub.WeeklyBudgetUSD
 			weeklyBudgetTokens = b.sub.WeeklyBudgetTokens
+			weeklyWindow = b.sub.WeeklyWindow
+			monthlyBudgetUSD = b.sub.MonthlyBudgetUSD
 		}
 		if label == "" {
 			label = resolveAccountDisplayLabel(b.provider, b.accountKey, acctAliases)
@@ -287,14 +297,18 @@ func (s *Store) computeSubscriptionUtilization(
 			PlanName:            b.planName,
 			BillingMode:         billingMode,
 			MonthlyUSD:          monthlyUSD,
+			FiveHourBudgetUSD:   fiveHourBudgetUSD,
 			WeeklyBudgetUSD:     weeklyBudgetUSD,
 			WeeklyBudgetTokens:  weeklyBudgetTokens,
+			WeeklyWindow:        weeklyWindow,
+			MonthlyBudgetUSD:    monthlyBudgetUSD,
 			Tracked:             b.tracked,
 			ActiveNow:           b.activeNow,
 			QuotaBasis:          quotaBasis,
 			Harnesses:           sortedStringSet(b.harnesses),
 			Live5h:              live5h,
 			Live7d:              live7d,
+			LiveMonth:           liveMonth,
 			LimitGroups:         limitGroups,
 			Hourly24h:           hourly24h,
 			Weeks:               weeks,
@@ -1120,7 +1134,7 @@ func (s *Store) buildLiveQuotaWindows(
 	start, nowLocal time.Time,
 	loc *time.Location,
 	cal bucketCalibration,
-) (*LiveQuotaWindow, *LiveQuotaWindow, []LimitGroupWindows) {
+) (*LiveQuotaWindow, *LiveQuotaWindow, *LiveQuotaWindow, []LimitGroupWindows) {
 	nowUTC := nowLocal.UTC()
 	nowUnix := nowLocal.Unix()
 
@@ -1261,10 +1275,37 @@ func (s *Store) buildLiveQuotaWindows(
 		return win
 	}
 
+	buildConfiguredUSDWindow := func(winMins int, resetsAt int64, capUSD float64, tok int64, cost float64, hasCost bool) *LiveQuotaWindow {
+		win := &LiveQuotaWindow{
+			WindowMinutes: winMins,
+			ResetsAt:      resetsAt,
+			UsedTokens:    tok,
+			UsedAPIUSD:    cost,
+			HasUsedAPIUSD: hasCost,
+			Basis:         "configured",
+		}
+		if hasCost || tok == 0 {
+			usedPct := clampUtilPct(cost / capUSD * 100.0)
+			win.UsedPct = usedPct
+			win.AvailablePct = math.Max(0, 100.0-usedPct)
+			win.HasPct = true
+			win.ImpliedCapUSD = capUSD
+			win.ImpliedAvailableUSD = math.Max(0, capUSD-cost)
+			win.HasCapUSD = true
+		} else {
+			win.Basis = "unknown"
+		}
+		return win
+	}
+
 	// Build Live5h.
 	var live5h *LiveQuotaWindow
 	if c5, ok := pickBestCand(best5hByLimit); ok {
 		live5h = buildContinuousLive(c5, cal.median5hCap)
+	} else if b.sub != nil && b.sub.FiveHourBudgetUSD > 0 {
+		winFrom := nowUTC.Add(-5 * time.Hour)
+		tok, cost, hasCost := sumWindowUsage("", winFrom, nowUTC)
+		live5h = buildConfiguredUSDWindow(300, 0, b.sub.FiveHourBudgetUSD, tok, cost, hasCost)
 	} else {
 		winFrom := nowUTC.Add(-5 * time.Hour)
 		tok, cost, hasCost := sumWindowUsage("", winFrom, nowUTC)
@@ -1307,12 +1348,19 @@ func (s *Store) buildLiveQuotaWindows(
 	if c7, ok := pickBestCand(best7dByLimit); ok {
 		live7d = buildContinuousLive(c7, cal.median7dCap)
 	} else if b.sub != nil && (b.sub.WeeklyBudgetUSD > 0 || b.sub.WeeklyBudgetTokens > 0) {
-		_, weekMon := localISOWeekBounds(nowLocal, loc)
-		nextMon := weekMon.AddDate(0, 0, 7)
-		tok, cost, hasCost := sumWindowUsage("", weekMon.UTC(), nowUTC)
+		var winFrom time.Time
+		var resetsAt int64
+		if strings.EqualFold(b.sub.WeeklyWindow, WeeklyWindowRolling) {
+			winFrom = nowUTC.Add(-7 * 24 * time.Hour)
+		} else {
+			_, weekMon := localISOWeekBounds(nowLocal, loc)
+			winFrom = weekMon.UTC()
+			resetsAt = weekMon.AddDate(0, 0, 7).Unix()
+		}
+		tok, cost, hasCost := sumWindowUsage("", winFrom, nowUTC)
 		live7d = &LiveQuotaWindow{
 			WindowMinutes: 10080,
-			ResetsAt:      nextMon.Unix(),
+			ResetsAt:      resetsAt,
 			UsedTokens:    tok,
 			UsedAPIUSD:    cost,
 			HasUsedAPIUSD: hasCost,
@@ -1382,10 +1430,23 @@ func (s *Store) buildLiveQuotaWindows(
 		}
 	}
 
+	// Build LiveMonth when a monthly dollar cap is configured.
+	var liveMonth *LiveQuotaWindow
+	if b.sub != nil && b.sub.MonthlyBudgetUSD > 0 {
+		cycleStart, nextCycleStart := currentBillingCycleBounds(b.sub.BillingDay, nowLocal)
+		tok, cost, hasCost := sumWindowUsage("", cycleStart.UTC(), nowUTC)
+		winMins := int(nextCycleStart.Sub(cycleStart).Minutes())
+		if winMins <= 0 {
+			winMins = 30 * 24 * 60
+		}
+		liveMonth = buildConfiguredUSDWindow(winMins, nextCycleStart.Unix(), b.sub.MonthlyBudgetUSD, tok, cost, hasCost)
+	}
+
 	populateLiveWindowPace(live5h, nowUnix)
 	populateLiveWindowPace(live7d, nowUnix)
+	populateLiveWindowPace(liveMonth, nowUnix)
 
-	return live5h, live7d, buildLimitGroups(best5hByLimit, best7dByLimit, func(c cand) *LiveQuotaWindow {
+	return live5h, live7d, liveMonth, buildLimitGroups(best5hByLimit, best7dByLimit, func(c cand) *LiveQuotaWindow {
 		return groupWindow(c.row, c.winMins, c.usedPct, c.resetsAt, c.resetPass, nowUnix)
 	})
 }
@@ -2163,12 +2224,15 @@ func computeSubscriptionWeeks(
 	return rows, summary
 }
 
-func resolvePrimaryQuotaBasis(live5h, live7d *LiveQuotaWindow, weeks []SubscriptionWeekRow) string {
+func resolvePrimaryQuotaBasis(live5h, live7d, liveMonth *LiveQuotaWindow, weeks []SubscriptionWeekRow) string {
 	hasBasis := func(target string) bool {
 		if live5h != nil && live5h.Basis == target {
 			return true
 		}
 		if live7d != nil && live7d.Basis == target {
+			return true
+		}
+		if liveMonth != nil && liveMonth.Basis == target {
 			return true
 		}
 		for _, w := range weeks {
