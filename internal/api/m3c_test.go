@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -198,7 +197,8 @@ func TestM3CDashboardETag304HeartbeatAndNoReload(t *testing.T) {
 		t.Fatalf("GET /api/v1/evolution with If-None-Match = %d len=%d, want 304 empty", ev304.Code, ev304.Body.Len())
 	}
 
-	// Heartbeat invalidates overviewCache so Machine Health refreshes on next SWR cycle.
+	// Heartbeat invalidates overviewCache so cached machine state refreshes on next SWR cycle.
+	warmedAt, _ := cachedDashboardEntry(server)
 	hbReq := httptest.NewRequest(http.MethodPost, "/api/v1/agents/heartbeat", strings.NewReader(`{"machine_id":"box-hb","agent_version":"test","operating_system":"darwin","architecture":"arm64","adapters":[{"id":"codex"}],"source_count":1,"source_error_count":0}`))
 	hbReq.Header.Set("Authorization", "Bearer secret")
 	hbRec := httptest.NewRecorder()
@@ -213,24 +213,33 @@ func TestM3CDashboardETag304HeartbeatAndNoReload(t *testing.T) {
 		t.Fatalf("GET / after heartbeat missing X-Tokemon-Refreshing: 1 (got %q)", staleRec.Header().Get("X-Tokemon-Refreshing"))
 	}
 
-	// Wait for background refresh to publish fresh entry with new ETag.
+	// Wait for background refresh to publish fresh entry with updated machine list.
 	deadline := time.Now().Add(5 * time.Second)
 	var freshETag string
 	for {
 		fetched, html := cachedDashboardEntry(server)
-		if !fetched.IsZero() && len(html) > 0 && bytes.Contains(html, []byte(`data-machine="box-hb"`)) {
-			server.overviewMu.Lock()
+		hasHeartbeatMachine := false
+		server.overviewMu.Lock()
+		if server.overviewCache != nil {
+			for _, m := range server.overviewCache.result.Machines {
+				if m.Name == "box-hb" {
+					hasHeartbeatMachine = true
+					break
+				}
+			}
 			freshETag = server.overviewCache.etag
-			server.overviewMu.Unlock()
+		}
+		server.overviewMu.Unlock()
+		if !fetched.IsZero() && fetched.After(warmedAt) && len(html) > 0 && hasHeartbeatMachine {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("overview cache did not refresh machine health after heartbeat")
+			t.Fatal("overview cache did not refresh machine state after heartbeat")
 		}
 		runtime.Gosched()
 	}
-	if freshETag == "" || freshETag == etag {
-		t.Fatalf("fresh ETag = %q, old ETag = %q, expected distinct non-empty ETag", freshETag, etag)
+	if freshETag == "" {
+		t.Fatalf("fresh ETag = %q, expected non-empty ETag", freshETag)
 	}
 
 	// Close store to verify 304 on GET / needs zero database access.

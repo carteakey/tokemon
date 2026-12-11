@@ -144,8 +144,8 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatalf("path-leaking report status = %d, want 400", badRec.Code)
 	}
 
-	// 4. GET /insights (default Live Telemetry tab) renders compact Latest Report
-	// highlight + Live Forensic Lab WITHOUT repeating full report charts.
+	// 4. GET /insights (default Patterns tab) renders 24h rhythm, weekday
+	// distribution, Session types, and tabs without duplicating Efficiency/Value/Reports.
 	pageRec := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(pageRec, httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil))
 	if pageRec.Code != http.StatusOK {
@@ -153,28 +153,31 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 	}
 	body := pageRec.Body.String()
 	for _, want := range []string{
-		"Agent Cache Eviction Study",
-		"Cache hit drops 34.7pp past 5 minutes",
-		"Prompt cache survival",
-		"Context depth",
-		"Model &amp; reasoning economics",
-		"Session archetypes",
-		"viz-svg",
-		"Open in AI Reports",
-		`href="/plans"`,
+		`<span>Patterns</span>`,
+		`<span>Efficiency</span>`,
+		`<span>Value</span>`,
+		`<span>Reports</span>`,
+		`24-hour rhythm`,
+		`Weekday distribution`,
+		`Session types`,
+		`How this is calculated`,
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("/insights live tab missing %q", want)
+			t.Errorf("/insights patterns tab missing %q", want)
 		}
 	}
 	for _, moved := range []string{
-		"Subscription utilization &amp; work value",
+		"Cache survival",
+		"Context bloat",
+		"Reasoning cost",
+		"Plan value",
+		"Harness ROI",
 		"5-hour &amp; weekly limit allowance",
-		"Model quota burn efficiency",
-		"Subscription value multiplier",
+		"Quota burn",
+		"Agent Cache Eviction Study",
 	} {
 		if strings.Contains(body, moved) {
-			t.Errorf("/insights live tab should not contain moved panel %q", moved)
+			t.Errorf("/insights patterns tab should not contain %q", moved)
 		}
 	}
 	if strings.Contains(body, "private-report-sess") || strings.Contains(body, "session_id") {
@@ -184,32 +187,58 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatal("/insights violated no-standalone-known invariant")
 	}
 
-	// 4b. GET /insights?view=reports renders the dedicated Agent Report Studio
-	// (including recommendations, SVG chart, and pin button) without repeating Live Lab.
-	repRec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, "/insights?view=reports&period=30d", nil))
-	if repRec.Code != http.StatusOK {
-		t.Fatalf("GET /insights?view=reports = %d: %s", repRec.Code, repRec.Body.String())
+	// 4a. GET /insights?tab=efficiency renders Cache survival, Context bloat, and Reasoning cost.
+	effRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(effRec, httptest.NewRequest(http.MethodGet, "/insights?tab=efficiency&period=30d", nil))
+	if effRec.Code != http.StatusOK {
+		t.Fatalf("GET /insights?tab=efficiency = %d: %s", effRec.Code, effRec.Body.String())
 	}
-	repBody := repRec.Body.String()
+	effBody := effRec.Body.String()
 	for _, want := range []string{
-		"Agent Cache Eviction Study",
-		"Batch follow-ups inside 2 minutes",
-		"Pin report",
+		"Cache survival",
+		"Context bloat",
+		"Reasoning cost",
 		"viz-svg",
+		"How this is calculated",
 	} {
-		if !strings.Contains(repBody, want) {
-			t.Errorf("/insights?view=reports missing %q", want)
+		if !strings.Contains(effBody, want) {
+			t.Errorf("/insights?tab=efficiency missing %q", want)
 		}
 	}
-	if strings.Contains(repBody, "Live telemetry forensics") {
-		t.Fatal("/insights?view=reports should not duplicate Live Forensic Lab charts")
-	}
-	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(repBody) {
-		t.Fatal("/insights?view=reports violated no-standalone-known invariant")
+	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(effBody) {
+		t.Fatal("/insights?tab=efficiency violated no-standalone-known invariant")
 	}
 
-	// 4c. Pin report & save a custom view, then verify both appear on ?view=saved.
+	// 4b. GET /insights?tab=reports (and legacy ?view=reports) renders AI recap & Report Studio
+	// without duplicating Patterns/Efficiency/Value panels.
+	for _, repPath := range []string{"/insights?tab=reports&period=30d", "/insights?view=reports&period=30d"} {
+		repRec := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, repPath, nil))
+		if repRec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d: %s", repPath, repRec.Code, repRec.Body.String())
+		}
+		repBody := repRec.Body.String()
+		for _, want := range []string{
+			"AI recap",
+			"Generated reports",
+			"Agent Cache Eviction Study",
+			"Batch follow-ups inside 2 minutes",
+			"Pin report",
+			"viz-svg",
+		} {
+			if !strings.Contains(repBody, want) {
+				t.Errorf("%s missing %q", repPath, want)
+			}
+		}
+		if strings.Contains(repBody, "Cache survival") || strings.Contains(repBody, "24-hour rhythm") {
+			t.Fatalf("%s should not duplicate Patterns/Efficiency panels", repPath)
+		}
+		if regexp.MustCompile(`(?i)\bknown\b`).MatchString(repBody) {
+			t.Fatalf("%s violated no-standalone-known invariant", repPath)
+		}
+	}
+
+	// 4c. Pin report & save a custom view, then verify both appear on ?tab=reports and legacy ?view=saved.
 	pinForm := url.Values{"csrf_token": {server.csrfToken()}, "period": {"30d"}, "pinned": {"1"}}
 	pinReq := httptest.NewRequest(http.MethodPost, "/insights/reports/"+saved.ID+"/pin", strings.NewReader(pinForm.Encode()))
 	pinReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -221,7 +250,7 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatalf("POST pin status = %d, want 303", pinRec.Code)
 	}
 
-	saveViewForm := url.Values{"csrf_token": {server.csrfToken()}, "name": {"Google 30d Cache"}, "view_mode": {"live"}, "period": {"30d"}, "provider": {"google"}}
+	saveViewForm := url.Values{"csrf_token": {server.csrfToken()}, "name": {"Google 30d Cache"}, "view_mode": {"efficiency"}, "period": {"30d"}, "provider": {"google"}}
 	svReq := httptest.NewRequest(http.MethodPost, "/insights/views", strings.NewReader(saveViewForm.Encode()))
 	svReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	svReq.Header.Set("Origin", "http://example.com")
@@ -232,16 +261,20 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatalf("POST save view status = %d, want 303", svRec.Code)
 	}
 
-	savedTabRec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(savedTabRec, httptest.NewRequest(http.MethodGet, "/insights?view=saved&period=30d", nil))
-	if savedTabRec.Code != http.StatusOK {
-		t.Fatalf("GET /insights?view=saved = %d", savedTabRec.Code)
-	}
-	if !strings.Contains(savedTabRec.Body.String(), "Agent Cache Eviction Study") || !strings.Contains(savedTabRec.Body.String(), "Google 30d Cache") {
-		t.Fatalf("/insights?view=saved missing pinned report or saved view")
-	}
-	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(savedTabRec.Body.String()) {
-		t.Fatal("/insights?view=saved violated no-standalone-known invariant")
+	for _, savedPath := range []string{"/insights?tab=reports&period=30d", "/insights?view=saved&period=30d"} {
+		savedTabRec := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(savedTabRec, httptest.NewRequest(http.MethodGet, savedPath, nil))
+		if savedTabRec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", savedPath, savedTabRec.Code)
+		}
+		savedBody := savedTabRec.Body.String()
+		if !strings.Contains(savedBody, "Pinned reports") || !strings.Contains(savedBody, "Saved views") ||
+			!strings.Contains(savedBody, "Agent Cache Eviction Study") || !strings.Contains(savedBody, "Google 30d Cache") {
+			t.Fatalf("%s missing pinned report or saved view", savedPath)
+		}
+		if regexp.MustCompile(`(?i)\bknown\b`).MatchString(savedBody) {
+			t.Fatalf("%s violated no-standalone-known invariant", savedPath)
+		}
 	}
 
 	// 4d. Settings Subscriptions + Frontend AI settings (live hot-swap + secret masked).
@@ -427,13 +460,13 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 	}
 	defer server.Close()
 
-	// 1. Live Telemetry tab checks
-	liveRec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(liveRec, httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil))
-	if liveRec.Code != http.StatusOK {
-		t.Fatalf("GET /insights = %d", liveRec.Code)
+	// 1. Efficiency tab checks (Cache survival, Context bloat, Reasoning cost)
+	effRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(effRec, httptest.NewRequest(http.MethodGet, "/insights?tab=efficiency&period=30d", nil))
+	if effRec.Code != http.StatusOK {
+		t.Fatalf("GET /insights?tab=efficiency = %d", effRec.Code)
 	}
-	liveBody := liveRec.Body.String()
+	effBody := effRec.Body.String()
 	for _, want := range []string{
 		`data-storage-key="tokemon-cache-series-v1"`,
 		`data-series-key="zai" data-default-hidden="true" aria-pressed="false"`,
@@ -445,8 +478,6 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 		`class="viz-hover-col"`,
 		`data-viz-readout`,
 		`data-viz-reset`,
-		`Claude Code`,
-		`Antigravity`,
 		`provider-icon`,
 		`Cost (Est.)`,
 		`@media (prefers-reduced-motion: no-preference)`,
@@ -455,28 +486,8 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 		`viz-grow-x`,
 		`viz-pop-dot`,
 	} {
-		if !strings.Contains(liveBody, want) {
-			t.Errorf("/insights live tab missing %q", want)
-		}
-	}
-
-	// Verify /plans renders account & harness utilization / multiplier controls.
-	plansRec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(plansRec, httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil))
-	if plansRec.Code != http.StatusOK {
-		t.Fatalf("GET /plans = %d", plansRec.Code)
-	}
-	plansBody := plansRec.Body.String()
-	for _, want := range []string{
-		`data-sub-util-panel`,
-		`data-mult-estimator="harness"`,
-		`Anthropic Account`,
-		`Claude Code`,
-		`Antigravity`,
-		`provider-icon`,
-	} {
-		if !strings.Contains(plansBody, want) {
-			t.Errorf("/plans missing %q", want)
+		if !strings.Contains(effBody, want) {
+			t.Errorf("/insights?tab=efficiency missing %q", want)
 		}
 	}
 	for _, unwanted := range []string{
@@ -484,24 +495,48 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 		`Measures how well each lab preserves`,
 		`Tracks how prompt weight scales`,
 	} {
-		if strings.Contains(liveBody, unwanted) {
-			t.Errorf("/insights live tab should not contain %q", unwanted)
+		if strings.Contains(effBody, unwanted) {
+			t.Errorf("/insights?tab=efficiency should not contain %q", unwanted)
 		}
 	}
-	if idx := strings.Index(liveBody, `class="forensics-grid"`); idx >= 0 {
-		if strings.Contains(liveBody[idx:], "account:zai-start-plan") {
+	if idx := strings.Index(effBody, `class="forensics-grid"`); idx >= 0 {
+		if strings.Contains(effBody[idx:], "account:zai-start-plan") {
 			t.Errorf("/insights forensics section leaked raw provider account:zai-start-plan")
 		}
 	}
-	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(liveBody) {
-		t.Fatal("/insights live tab violated no-standalone-known invariant")
+	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(effBody) {
+		t.Fatal("/insights?tab=efficiency violated no-standalone-known invariant")
 	}
 
-	// 2. AI Reports Studio tab checks
+	// Verify /plans alias and /insights?tab=value render account & harness utilization / multiplier controls.
+	for _, valPath := range []string{"/plans?period=30d", "/insights?tab=value&period=30d"} {
+		plansRec := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(plansRec, httptest.NewRequest(http.MethodGet, valPath, nil))
+		if plansRec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", valPath, plansRec.Code)
+		}
+		plansBody := plansRec.Body.String()
+		for _, want := range []string{
+			`data-sub-util-panel`,
+			`data-mult-estimator="harness"`,
+			`Anthropic Account`,
+			`Claude Code`,
+			`Antigravity`,
+			`provider-icon`,
+			`Plan value`,
+			`Harness ROI`,
+		} {
+			if !strings.Contains(plansBody, want) {
+				t.Errorf("%s missing %q", valPath, want)
+			}
+		}
+	}
+
+	// 2. Reports tab checks
 	repRec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, "/insights?view=reports&period=30d", nil))
+	testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, "/insights?tab=reports&period=30d", nil))
 	if repRec.Code != http.StatusOK {
-		t.Fatalf("GET /insights?view=reports = %d", repRec.Code)
+		t.Fatalf("GET /insights?tab=reports = %d", repRec.Code)
 	}
 	repBody := repRec.Body.String()
 	for _, want := range []string{
@@ -514,11 +549,11 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 		`class="viz-line-path" pathLength="100"`,
 	} {
 		if !strings.Contains(repBody, want) {
-			t.Errorf("/insights?view=reports missing %q", want)
+			t.Errorf("/insights?tab=reports missing %q", want)
 		}
 	}
 	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(repBody) {
-		t.Fatal("/insights?view=reports violated no-standalone-known invariant")
+		t.Fatal("/insights?tab=reports violated no-standalone-known invariant")
 	}
 }
 
@@ -661,7 +696,7 @@ func TestSubscriptionUtilizationAndWorkValueRendering(t *testing.T) {
 	}
 	defer server.Close()
 
-	// 1. HTML /plans renders Subscription utilization & work value panel cleanly.
+	// 1. HTML /plans renders Plan value panel cleanly inside Insights Value tab.
 	rec := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/plans?period=30d", nil))
 	if rec.Code != http.StatusOK {
@@ -670,7 +705,7 @@ func TestSubscriptionUtilizationAndWorkValueRendering(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		`id="sub-util-title"`,
-		`Subscription utilization &amp; work value`,
+		`Plan value`,
 		`data-util-item-toggle="sub:sub-claude-max"`,
 		`data-util-card="sub:sub-claude-max"`,
 		`Claude Max 20x`,
@@ -680,12 +715,13 @@ func TestSubscriptionUtilizationAndWorkValueRendering(t *testing.T) {
 		`util-spark-svg`,
 		`24h hourly activity`,
 		`Weekly quota utilization across subscriptions`,
-		`Week-by-week utilization &amp; task ledger`,
+		`Weekly ledger`,
 		`tabindex="0" role="region" aria-label="Weekly utilization and task ledger for Claude Max 20x"`,
 		`/ task`,
 		`/ chat`,
 		`Google AI Pro`,
 		`Cap: <span class="unknown-value">Unknown</span>`,
+		`How this is calculated`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/plans missing %q", want)

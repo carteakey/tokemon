@@ -1,0 +1,48 @@
+{{define "daily-summary"}}{{if and . (gt .Digest.Events 0)}}
+<section class="panel daily-summary-panel" aria-labelledby="daily-summary-title">
+  <div class="section-head">
+    <h2 class="section-title" id="daily-summary-title">Daily summary</h2>
+    <span class="section-meta">{{.Digest.Date}} · {{.Digest.Timezone}}</span>
+  </div>
+  <div class="daily-summary-body">
+    <div class="daily-summary-metrics">
+      <div class="daily-summary-kpi">
+        <span class="daily-summary-kpi-label">Tokens</span>
+        <strong class="daily-summary-kpi-val">{{if gt .Digest.DataQuality.KnownEvents 0}}{{compact .Digest.Tokens}}{{else}}Unknown{{end}}</strong>
+      </div>
+      <div class="daily-summary-kpi">
+        <span class="daily-summary-kpi-label">Sessions</span>
+        <strong class="daily-summary-kpi-val">{{commas .Digest.Sessions}}</strong>
+      </div>
+      <div class="daily-summary-kpi">
+        <span class="daily-summary-kpi-label">Events</span>
+        <strong class="daily-summary-kpi-val">{{commas .Digest.Events}}</strong>
+      </div>
+      {{if .Digest.Deltas.DayOverDayLabel}}
+      <div class="daily-summary-kpi">
+        <span class="daily-summary-kpi-label">Vs yesterday</span>
+        <strong class="daily-summary-kpi-val">{{.Digest.Deltas.DayOverDayLabel}}</strong>
+      </div>
+      {{end}}
+      {{if .Digest.Deltas.SevenDayAvgLabel}}
+      <div class="daily-summary-kpi">
+        <span class="daily-summary-kpi-label">Vs 7d avg</span>
+        <strong class="daily-summary-kpi-val">{{.Digest.Deltas.SevenDayAvgLabel}}</strong>
+      </div>
+      {{end}}
+    </div>
+    {{if and (eq .NarrativeStatus "generated") .Narrative}}
+    <p class="daily-summary-narrative">{{.Narrative}}</p>
+    {{end}}
+    {{if .Bullets}}
+    <ul class="daily-summary-bullets">
+      {{range .Bullets}}<li>{{.}}</li>{{end}}
+    </ul>
+    {{end}}
+    <details class="calc-details daily-summary-details">
+      <summary>How this is calculated</summary>
+      <p>Aggregated from stored usage metadata for {{.Digest.Date}} ({{.Digest.Timezone}}): token totals, sessions, projects, harnesses, models, machines, active span, and comparisons against the previous day and trailing 7-day average. No prompts, responses, source code, or titles are stored or sent.</p>
+    </details>
+  </div>
+</section>
+{{end}}{{end}}

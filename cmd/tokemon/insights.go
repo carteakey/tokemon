@@ -22,11 +22,13 @@ import (
 
 func runInsights(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: tokemon insights <brief|generate|publish|list> [flags]")
+		return errors.New("usage: tokemon insights <brief|daily|generate|publish|list> [flags]")
 	}
 	switch args[0] {
 	case "brief":
 		return runInsightsBrief(args[1:])
+	case "daily":
+		return runInsightsDaily(args[1:])
 	case "generate":
 		return runInsightsGenerate(args[1:])
 	case "publish":
@@ -34,7 +36,7 @@ func runInsights(args []string) error {
 	case "list":
 		return runInsightsList(args[1:])
 	default:
-		return fmt.Errorf("unknown insights subcommand %q (expected brief, generate, publish, or list)", args[0])
+		return fmt.Errorf("unknown insights subcommand %q (expected brief, daily, generate, publish, or list)", args[0])
 	}
 }
 

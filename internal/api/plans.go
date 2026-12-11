@@ -50,21 +50,6 @@ type PlansAPIResponse struct {
 	UnattributedAPICostUSD  float64                            `json:"unattributed_api_cost_usd,omitempty"`
 }
 
-type plansPageData struct {
-	PageChrome
-	database.Insights
-	Facets               database.AnalyticsFacets
-	ModelAliases         map[string]string
-	MachineAliases       map[string]string
-	FleetSummary         PlansFleetSummary
-	ActiveFilterCount    int
-	ShowUnknownAlertBar  bool
-	UnknownEventsMessage string
-	TodayDate            string
-	CurrentURL           string
-	PlansJSONURL         string
-}
-
 func buildPlansFleetSummary(f *database.InsightsForensics) PlansFleetSummary {
 	var summary PlansFleetSummary
 	if f == nil {
@@ -197,75 +182,7 @@ func hasHarnessEconomicsRows(f *database.InsightsForensics) bool {
 }
 
 func (s *Server) plansPage(w http.ResponseWriter, r *http.Request) {
-	query := analyticsQueryFromRequest(r)
-	result, err := s.cachedInsights(r.Context(), query)
-	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Plans & quotas are temporarily unavailable.", http.StatusInternalServerError)
-		return
-	}
-	facets, err := s.store.Facets(r.Context())
-	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Plans & quotas are temporarily unavailable.", http.StatusInternalServerError)
-		return
-	}
-	aliases, err := s.store.DisplayAliases(r.Context())
-	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Plans & quotas are temporarily unavailable.", http.StatusInternalServerError)
-		return
-	}
-	modelAliases, machineAliases := aliasMaps(aliases)
-
-	activeFilters := 0
-	for _, v := range []string{result.Filter.Machine, result.Filter.Provider, result.Filter.Model, result.Filter.Tool} {
-		if strings.TrimSpace(v) != "" {
-			activeFilters++
-		}
-	}
-	unknownMsg := ""
-	showUnknownAlert := false
-	if result.DataQuality.UnknownEvents > 0 {
-		if result.DataQuality.UnknownEvents == 1 {
-			unknownMsg = "1 event has unknown token totals"
-		} else {
-			unknownMsg = commas(result.DataQuality.UnknownEvents) + " events have unknown token totals"
-		}
-		if result.DataQuality.KnownEvents == 0 || result.DataQuality.EventCoverage < 0.95 {
-			showUnknownAlert = true
-		}
-	}
-
-	todayDate := time.Now().In(s.store.Location()).Format("2006-01-02")
-	currentURL := "/plans"
-	if r.URL.RawQuery != "" {
-		currentURL += "?" + r.URL.RawQuery
-	}
-
-	page := plansPageData{
-		PageChrome:           s.pageChrome("Tokemon · Plans & Quotas", "plans", false),
-		Insights:             result,
-		Facets:               facets,
-		ModelAliases:         modelAliases,
-		MachineAliases:       machineAliases,
-		FleetSummary:         buildPlansFleetSummary(result.Forensics),
-		ActiveFilterCount:    activeFilters,
-		ShowUnknownAlertBar:  showUnknownAlert,
-		UnknownEventsMessage: unknownMsg,
-		TodayDate:            todayDate,
-		CurrentURL:           currentURL,
-		PlansJSONURL:         plansAPIURL(result.Filter),
-	}
-	if err := s.template.ExecuteTemplate(w, "plans", page); err != nil {
-		return
-	}
+	s.renderInsightsPage(w, r, "value")
 }
 
 func (s *Server) plansAPI(w http.ResponseWriter, r *http.Request) {

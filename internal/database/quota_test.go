@@ -1241,3 +1241,43 @@ func TestQuotaStatusFreshGenerationSkewRetries(t *testing.T) {
 		}
 	})
 }
+
+func TestQuotaStatusFreshBypassesCacheAndCoalescingWindow(t *testing.T) {
+	budget := int64(10_000)
+	store, err := OpenWithLocation(
+		filepath.Join(t.TempDir(), "fresh-bypass.db"),
+		catalog.Empty(),
+		time.UTC,
+		quota.Quota{Provider: "openai", Label: "Cap", ResetDay: 1, Budget: quota.Budget{TokensPerMonth: &budget}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
+
+	ingestQuotaEvents(t, store, []usage.Event{
+		quotaUsageEvent("fb-1", time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC), "openai", "gpt-5", 500),
+	})
+	warm := store.QuotaStatus(ctx, now)
+	if len(warm) != 1 || warm[0].TokensUsed != 500 {
+		t.Fatalf("warm QuotaStatus = %+v, want 500", warm)
+	}
+
+	// Ingest inside the 2s coalescing window: QuotaStatus still serves 500,
+	// whereas QuotaStatusFresh must bypass both TTL and coalescing window.
+	ingestQuotaEvents(t, store, []usage.Event{
+		quotaUsageEvent("fb-2", time.Date(2026, 11, 5, 11, 0, 0, 0, time.UTC), "openai", "gpt-5", 400),
+	})
+	cached := store.QuotaStatus(ctx, now)
+	if len(cached) != 1 || cached[0].TokensUsed != 500 {
+		t.Fatalf("cached QuotaStatus inside window = %+v, want 500", cached)
+	}
+
+	fresh := store.QuotaStatusFresh(ctx, now)
+	if len(fresh) != 1 || fresh[0].TokensUsed != 900 {
+		t.Fatalf("QuotaStatusFresh inside window = %+v, want 900", fresh)
+	}
+}

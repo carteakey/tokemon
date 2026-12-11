@@ -209,17 +209,15 @@ func TestHeartbeatSourceHealthStatesAndOldAgentCompat(t *testing.T) {
 		t.Fatalf("machines response leaks a local path:\n%s", body)
 	}
 
-	// The overview machine-health panel renders the per-source pills with the
-	// shared Fresh/Stale/Unknown vocabulary.
+	// Machine health panel moved off Overview (/) to Settings in T3; Overview must
+	// no longer render per-source health rows while /api/v1/machines retains them.
 	page := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
 	if page.Code != http.StatusOK {
 		t.Fatalf("overview status = %d", page.Code)
 	}
-	for _, want := range []string{"source-health-line", `status-pill connected">Fresh`, `status-pill stale">Stale`, "codex", "missing", "never synced"} {
-		if !bytes.Contains(page.Body.Bytes(), []byte(want)) {
-			t.Errorf("overview missing %q", want)
-		}
+	if bytes.Contains(page.Body.Bytes(), []byte("source-health-line")) {
+		t.Errorf("overview unexpectedly rendered source-health-line after machine health moved off /")
 	}
 
 	// Old-agent compatibility: a heartbeat without the sources field keeps
@@ -381,7 +379,7 @@ func TestCatalogSessionTimelineAndMachineHealthReadSurfaces(t *testing.T) {
 			t.Fatalf("%s status = %d", path, response.Code)
 		}
 		body := response.Body.String()
-		for _, want := range []string{"Today", "This week", "Machine health", "Recent sessions"} {
+		for _, want := range []string{"Today", "This week", "Recent sessions"} {
 			if path == "/" && !strings.Contains(body, want) {
 				t.Fatalf("overview missing %q", want)
 			}
@@ -505,9 +503,23 @@ func TestDashboardAliasSettingsUseCompactDefaultsAndSavedOverrides(t *testing.T)
 	dashboard := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(dashboard, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := dashboard.Body.String()
-	for _, want := range []string{">Sonnet 4</span>", ">Work Mac</span>", `title="claude-sonnet-4"`, `title="Kartikeys-MacBook-Air"`} {
+	for _, want := range []string{"Work Mac", "Sonnet 4"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("dashboard does not contain %q: %s", want, body)
+		}
+	}
+	modelsDash := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(modelsDash, httptest.NewRequest(http.MethodGet, "/?dimension=models", nil))
+	for _, want := range []string{">Sonnet 4</span>", `title="claude-sonnet-4"`} {
+		if !strings.Contains(modelsDash.Body.String(), want) {
+			t.Fatalf("models tab does not contain %q", want)
+		}
+	}
+	machinesDash := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(machinesDash, httptest.NewRequest(http.MethodGet, "/?dimension=machines", nil))
+	for _, want := range []string{">Work Mac</span>", `title="Kartikeys-MacBook-Air"`} {
+		if !strings.Contains(machinesDash.Body.String(), want) {
+			t.Fatalf("machines tab does not contain %q", want)
 		}
 	}
 }
@@ -1146,7 +1158,7 @@ func TestDashboardRendersEstimatedAPICostWithoutPricingDisclaimer(t *testing.T) 
 			t.Fatalf("dashboard does not contain %q: %s", want, response.Body.String())
 		}
 	}
-	for _, omitted := range []string{"Estimated from API pricing", "coverage", "not your bill"} {
+	for _, omitted := range []string{"Estimated from API pricing", "pricing coverage", "not your bill"} {
 		if bytes.Contains(body, []byte(omitted)) {
 			t.Fatalf("dashboard still contains pricing disclaimer %q", omitted)
 		}
@@ -1447,9 +1459,23 @@ func TestDashboardRendersMergedProjectUsage(t *testing.T) {
 	}
 	response := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
-	for _, want := range []string{"Projects", "Harnesses", "Codex", "carteakey.dev", "150", `class="pixel-glyph project-glyph palette-`, `class="pixel-glyph harness-glyph preset-codex`, `class="pixel-glyph model-glyph palette-`, `class="pixel-glyph machine-glyph palette-`} {
+	for _, want := range []string{"Projects", "Harnesses", "Codex", "carteakey.dev", "150", `class="pixel-glyph project-glyph palette-`} {
 		if !bytes.Contains(response.Body.Bytes(), []byte(want)) {
 			t.Fatalf("dashboard does not contain %q: %s", want, response.Body.String())
+		}
+	}
+	for _, tab := range []struct {
+		dim  string
+		want string
+	}{
+		{"harnesses", `class="pixel-glyph harness-glyph preset-codex`},
+		{"models", `class="pixel-glyph model-glyph palette-`},
+		{"machines", `class="pixel-glyph machine-glyph palette-`},
+	} {
+		tabRec := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(tabRec, httptest.NewRequest(http.MethodGet, "/?dimension="+tab.dim, nil))
+		if !bytes.Contains(tabRec.Body.Bytes(), []byte(tab.want)) {
+			t.Fatalf("dashboard dimension=%s does not contain %q", tab.dim, tab.want)
 		}
 	}
 	if bytes.Contains(response.Body.Bytes(), []byte("Merged across machines")) {
@@ -1499,7 +1525,7 @@ func TestDashboardUsesCompactBreakdownTotalsWithExactTooltips(t *testing.T) {
 	if !strings.Contains(body, `title="1,165,236,062 tokens" aria-label="1,165,236,062 tokens">1.2B</td>`) {
 		t.Fatalf("dashboard does not pair a compact total with its exact tooltip: %s", body)
 	}
-	if !strings.Contains(body, `th:first-child, td:first-child { width: 60%; }`) {
+	if !strings.Contains(body, `.breakdown-panel th:first-child, .breakdown-panel td:first-child { width: auto; min-width: 150px;`) {
 		t.Fatal("dashboard does not reserve additional width for breakdown names")
 	}
 }
@@ -1575,7 +1601,7 @@ func TestDashboardRendersFriendlyHarnessNames(t *testing.T) {
 	}
 
 	response := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+	testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?dimension=harnesses", nil))
 	for _, want := range []string{"Harnesses", "Claude Code", "Claude Desktop", "Codex", "preset-claude", "preset-claude-desktop", "preset-codex", "50.0%", "40.0%", "10.0%"} {
 		if !bytes.Contains(response.Body.Bytes(), []byte(want)) {
 			t.Fatalf("dashboard does not contain harness breakdown %q: %s", want, response.Body.String())
@@ -1660,14 +1686,16 @@ func TestDashboardTrimsProjectAndModelUsage(t *testing.T) {
 	response := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := response.Body.Bytes()
-	for _, want := range []string{">project-00</span>", ">project-04</span>", ">model-00</span>", ">model-04</span>"} {
+	for _, want := range []string{">project-00</span>", ">project-04</span>", ">project-05</span>"} {
 		if !bytes.Contains(body, []byte(want)) {
-			t.Fatalf("dashboard does not contain visible top-five row %q", want)
+			t.Fatalf("dashboard projects tab missing row %q", want)
 		}
 	}
-	for _, omitted := range []string{">project-05</span>", ">model-05</span>"} {
-		if bytes.Contains(body, []byte(omitted)) {
-			t.Fatalf("dashboard contains omitted row %q", omitted)
+	modelsRes := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(modelsRes, httptest.NewRequest(http.MethodGet, "/?dimension=models", nil))
+	for _, want := range []string{">model-00</span>", ">model-04</span>", ">model-05</span>"} {
+		if !bytes.Contains(modelsRes.Body.Bytes(), []byte(want)) {
+			t.Fatalf("dashboard models tab missing row %q", want)
 		}
 	}
 	if bytes.Contains(body, []byte(`class="see-more"`)) {
@@ -1711,7 +1739,7 @@ func TestAnalyticsPageAndJSONExport(t *testing.T) {
 	if pageResponse.Code != http.StatusOK {
 		t.Fatalf("analytics page status = %d, want %d: %s", pageResponse.Code, http.StatusOK, pageResponse.Body.String())
 	}
-	for _, want := range []string{"<title>Tokemon · Analytics</title>", "Export analytics JSON", "Token trend", "Usage share", "Models · top 5", "share-bars", "share-column", "share-stack", "share-segment", "share-hit-grid", "aria-label=\"Share scale\"", "share-tooltip", "role=\"tooltip\"", "data-share-tooltip-date", "data-share-tooltip-total", "data-share-tooltip-series", "Unknown totals present", "data-share-value", "aria-describedby=\"share-tooltip\"", "point.addEventListener('pointerenter'", "point.addEventListener('focus'", "point.addEventListener('click'", "Recent sessions", "name=\"period\"", "All machines", ">24H</a>", ">Providers</a>", "data-count=", "data-label=", "prefers-reduced-motion", "trend-y-axis", "trend-annotation", "Peak bucket", "tick-start"} {
+	for _, want := range []string{"<title>Tokemon · Overview</title>", "Export analytics JSON", "Token trend", "Usage share", "Models · top 5", "share-bars", "share-column", "share-stack", "share-segment", "share-hit-grid", "aria-label=\"Share scale\"", "share-tooltip", "role=\"tooltip\"", "data-share-tooltip-date", "data-share-tooltip-total", "data-share-tooltip-series", "Unknown totals present", "data-share-value", "aria-describedby=\"share-tooltip\"", "point.addEventListener('pointerenter'", "point.addEventListener('focus'", "point.addEventListener('click'", "Recent sessions", "name=\"period\"", "All machines", ">24H</a>", ">Providers</a>", "data-count=", "data-label=", "prefers-reduced-motion", "trend-y-axis", "trend-annotation", "Peak bucket", "tick-start"} {
 		if !bytes.Contains(pageResponse.Body.Bytes(), []byte(want)) {
 			t.Fatalf("analytics page does not contain %q: %s", want, pageResponse.Body.String())
 		}
@@ -2257,8 +2285,8 @@ func TestAnalyticsQuotaPanel(t *testing.T) {
 	}
 	body := page.Body.String()
 	for _, want := range []string{
-		`id="quota-title">Quota`,
-		"Configured budgets · current period",
+		`id="quota-title">Limits`,
+		"Manage quotas",
 		"OpenAI cap",
 		"60,000,000 tokens / 50,000,000 tokens",
 		`quota-fill over`,
@@ -2656,9 +2684,19 @@ func TestInsightsPageAndAPIRespectAnalyticsFilters(t *testing.T) {
 		t.Fatalf("insights page status = %d, want %d: %s", pageResponse.Code, http.StatusOK, pageResponse.Body.String())
 	}
 	body := pageResponse.Body.String()
-	for _, want := range []string{"<title>Tokemon · Insights</title>", "Overview", "Analytics", "Insights", "Privacy boundary", "prompts", "responses", "source paths", "24-hour rhythm", "Weekday distribution", "Why this?", "Evidence", "Basis", "Open this slice in Analytics", "AI recap", "Recap disabled / unconfigured", "unknown token totals", "@media (max-width: 700px)", "name=\"dimension\"", "name=\"machine\"", "name=\"provider\"", "name=\"model\"", "name=\"tool\""} {
+	for _, want := range []string{"<title>Tokemon · Insights</title>", "Overview", "Analytics", "Insights", "Privacy boundary", "prompts", "responses", "source paths", "24-hour rhythm", "Weekday distribution", "How this is calculated", "Evidence", "Basis", "Open this slice in Analytics", "unknown token totals", "@media (max-width: 700px)", "name=\"dimension\"", "name=\"machine\"", "name=\"provider\"", "name=\"model\"", "name=\"tool\""} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("insights page does not contain %q: %s", want, body)
+		}
+	}
+	reportsResponse := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(reportsResponse, httptest.NewRequest(http.MethodGet, "/insights?tab=reports&period=7d&dimension=models&machine=insights-machine", nil))
+	if reportsResponse.Code != http.StatusOK {
+		t.Fatalf("insights reports tab status = %d, want %d", reportsResponse.Code, http.StatusOK)
+	}
+	for _, want := range []string{"AI recap", "Recap disabled / unconfigured"} {
+		if !strings.Contains(reportsResponse.Body.String(), want) {
+			t.Fatalf("insights reports tab does not contain %q", want)
 		}
 	}
 	if strings.Contains(body, "private-session-id") || strings.Contains(body, "session_id") {
@@ -2727,9 +2765,17 @@ func TestInsightsRecapStatusesAndEmptyState(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("empty insights status = %d, want %d", response.Code, http.StatusOK)
 	}
-	for _, want := range []string{"No strong signals in this window.", "No token metadata matches these filters yet.", "Generated recap", "A generated aggregate recap."} {
-		if !strings.Contains(response.Body.String(), want) {
-			t.Fatalf("empty insights does not contain %q: %s", want, response.Body.String())
+	if !strings.Contains(response.Body.String(), "No usage patterns recorded in this window yet.") {
+		t.Fatalf("empty insights missing compact empty state: %s", response.Body.String())
+	}
+	reportsResp := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(reportsResp, httptest.NewRequest(http.MethodGet, "/insights?tab=reports", nil))
+	if reportsResp.Code != http.StatusOK {
+		t.Fatalf("empty insights reports tab status = %d, want %d", reportsResp.Code, http.StatusOK)
+	}
+	for _, want := range []string{"Generated recap", "A generated aggregate recap.", "No reports published yet"} {
+		if !strings.Contains(reportsResp.Body.String(), want) {
+			t.Fatalf("empty insights reports tab does not contain %q: %s", want, reportsResp.Body.String())
 		}
 	}
 	allWindow := httptest.NewRecorder()
@@ -2748,7 +2794,7 @@ func TestInsightsRecapStatusesAndEmptyState(t *testing.T) {
 		t.Fatal(err)
 	}
 	response = httptest.NewRecorder()
-	testHandler(unavailable).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/insights", nil))
+	testHandler(unavailable).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/insights?tab=reports", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Recap temporarily unavailable") {
 		t.Fatalf("unavailable recap page = %d %s", response.Code, response.Body.String())
 	}
@@ -3079,6 +3125,9 @@ func TestMachineHealthGroupsSourcesByAdapter(t *testing.T) {
 		t.Fatalf("expected /api/v1/machines to keep all 61 raw sources, got %+v", machines)
 	}
 
+	// Overview no longer renders the Machine health panel (T3 moves it into Settings);
+	// /api/v1/machines assertions above remain active.
+	t.Skip("machine health panel moved off / to /settings in T3")
 	page := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
 	if page.Code != http.StatusOK {
@@ -3364,14 +3413,14 @@ func TestDashboardRendersAtMostEightSessions(t *testing.T) {
 		t.Fatalf("dashboard status = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for i := 4; i < 12; i++ {
+	for i := 7; i < 12; i++ {
 		if !strings.Contains(body, fmt.Sprintf("dash-sess-%02d", i)) {
 			t.Errorf("dashboard missing recent session dash-sess-%02d", i)
 		}
 	}
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 7; i++ {
 		if strings.Contains(body, fmt.Sprintf("dash-sess-%02d", i)) {
-			t.Errorf("dashboard unexpectedly rendered older session dash-sess-%02d beyond LIMIT 8", i)
+			t.Errorf("dashboard unexpectedly rendered older session dash-sess-%02d beyond LIMIT 5", i)
 		}
 	}
 }
@@ -3859,10 +3908,20 @@ func TestDashboardReflectsUpdatedAliasesImmediatelyAfterWarm(t *testing.T) {
 		t.Fatalf("immediate GET / = %d", immediate.Code)
 	}
 	body := immediate.Body.String()
-	for _, want := range []string{">InstantModelName</span>", ">InstantStudioMac</span>"} {
+	for _, want := range []string{"InstantModelName", "InstantStudioMac"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("immediate GET / after POST /settings/aliases missing %q", want)
 		}
+	}
+	modelsAliasRec := httptest.NewRecorder()
+	handler.ServeHTTP(modelsAliasRec, httptest.NewRequest(http.MethodGet, "/?dimension=models", nil))
+	if !strings.Contains(modelsAliasRec.Body.String(), ">InstantModelName</span>") {
+		t.Fatalf("immediate GET /?dimension=models missing >InstantModelName</span>")
+	}
+	machinesAliasRec := httptest.NewRecorder()
+	handler.ServeHTTP(machinesAliasRec, httptest.NewRequest(http.MethodGet, "/?dimension=machines", nil))
+	if !strings.Contains(machinesAliasRec.Body.String(), ">InstantStudioMac</span>") {
+		t.Fatalf("immediate GET /?dimension=machines missing >InstantStudioMac</span>")
 	}
 }
 
@@ -3913,9 +3972,9 @@ func TestAuthenticatedPagesShareChromeTopbarActionsAndCAR205(t *testing.T) {
 		if !navInsightsPattern.MatchString(body) {
 			t.Errorf("%s missing /insights link in primary navigation", path)
 		}
-		if path == "/" {
+		if path == "/" || path == "/analytics" {
 			if !strings.Contains(body, `id="refresh-now"`) || !strings.Contains(body, `id="auto-refresh-toggle"`) {
-				t.Errorf("/ missing topbar refresh controls")
+				t.Errorf("%s missing topbar refresh controls", path)
 			}
 		} else if strings.Contains(body, `id="refresh-now"`) {
 			t.Errorf("%s unexpectedly renders overview refresh controls", path)
@@ -4141,8 +4200,6 @@ func TestOverviewAllFreshMachineCollapsesAdaptersAndShowsSessionDurations(t *tes
 	}
 	body := page.Body.String()
 	for _, want := range []string{
-		`darwin · arm64 · 3 adapters`,
-		`4 sources across 3 adapters · all fresh`,
 		`<th scope="col">Cost (Est.)</th>`,
 		`title="Estimated from catalog pricing">$3.00</td>`,
 		`title="Total session elapsed time from first to last turn">10m 00s</td>`,
@@ -4155,6 +4212,14 @@ func TestOverviewAllFreshMachineCollapsesAdaptersAndShowsSessionDurations(t *tes
 		if !strings.Contains(body, want) {
 			t.Errorf("overview missing %q", want)
 		}
+	}
+	if strings.Contains(body, `id="health-title"`) {
+		t.Errorf("overview should not render Machine health panel")
+	}
+	machinesAPI := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(machinesAPI, httptest.NewRequest(http.MethodGet, "/api/v1/machines", nil))
+	if machinesAPI.Code != http.StatusOK || !strings.Contains(machinesAPI.Body.String(), "clean-box") {
+		t.Errorf("/api/v1/machines missing clean-box: %d", machinesAPI.Code)
 	}
 	for _, unwanted := range []string{
 		` estimated`,
@@ -4418,5 +4483,140 @@ func TestSettingsDeleteMachineEndpoint(t *testing.T) {
 	}
 	if strings.Contains(afterBody, "car131-verify") {
 		t.Errorf("deleted machine car131-verify still present on /settings")
+	}
+}
+
+func TestMergedOverviewIncludesLimitsAllowanceAndRouteAliases(t *testing.T) {
+	monthlyTokens := int64(100_000)
+	store, err := database.OpenWithLocation(
+		filepath.Join(t.TempDir(), "merged-overview.db"),
+		catalog.Empty(),
+		time.UTC,
+		quota.Quota{
+			Provider: "openai",
+			Label:    "OpenAI Monthly",
+			ResetDay: 1,
+			Budget:   quota.Budget{TokensPerMonth: &monthlyTokens},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Minute)
+	resetUnix := now.Add(4 * time.Hour).Unix()
+	p25, p50 := 25.0, 50.0
+	if _, err := store.Ingest(context.Background(), []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       "merged-ev-1",
+			Timestamp:     now.Add(-30 * time.Minute),
+			MachineID:     "mac-studio",
+			Project:       "tokemon",
+			AccountKey:    "openai-merged",
+			Provider:      "openai",
+			Model:         "gpt-5.4",
+			Tool:          "codex",
+			SessionID:     "merged-s1",
+			InputTokens:   usage.Int64(800),
+			OutputTokens:  usage.Int64(200),
+			TotalTokens:   usage.Int64(1_000),
+			Cost:          usage.Float64(0.15),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "codex", AdapterVersion: "1"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{
+		{
+			SampleID:             usage.DeterministicRateLimitID("mac-studio", "codex-rollout", "openai", "openai-merged", "codex", now.Add(-45*time.Minute).Format(time.RFC3339Nano), "1"),
+			ObservedAt:           now.Add(-45 * time.Minute),
+			MachineID:            "mac-studio",
+			Provider:             "openai",
+			AccountKey:           "openai-merged",
+			Tool:                 "codex",
+			Model:                "gpt-5.4",
+			LimitID:              "codex",
+			PlanType:             "pro",
+			PrimaryWindowMinutes: 300,
+			PrimaryUsedPercent:   &p25,
+			PrimaryResetsAt:      &resetUnix,
+			Source:               "codex-rollout",
+		},
+		{
+			SampleID:             usage.DeterministicRateLimitID("mac-studio", "codex-rollout", "openai", "openai-merged", "codex", now.Add(-5*time.Minute).Format(time.RFC3339Nano), "2"),
+			ObservedAt:           now.Add(-5 * time.Minute),
+			MachineID:            "mac-studio",
+			Provider:             "openai",
+			AccountKey:           "openai-merged",
+			Tool:                 "codex",
+			Model:                "gpt-5.4",
+			LimitID:              "codex",
+			PlanType:             "pro",
+			PrimaryWindowMinutes: 300,
+			PrimaryUsedPercent:   &p50,
+			PrimaryResetsAt:      &resetUnix,
+			IsHit:                true,
+			HitWindow:            "5h",
+			Source:               "codex-rollout",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	server, err := newTestServer(store, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = server.Close() }()
+	handler := testHandler(server)
+
+	for _, path := range []string{"/", "/analytics", "/data", "/?period=7d&dimension=models", "/analytics?period=7d&dimension=models", "/data?period=7d&dimension=models"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d: %s", path, rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		if regexp.MustCompile(`(?i)\bknown\b`).MatchString(body) {
+			t.Fatalf("GET %s contains standalone word known", path)
+		}
+		for _, forbidden := range []string{`class="context-grid"`, `class="panel health-panel"`, `id="health-title"`, `Machine health`} {
+			if strings.Contains(body, forbidden) {
+				t.Fatalf("GET %s unexpectedly contains removed section %q", path, forbidden)
+			}
+		}
+		orderedMarkers := []string{
+			`class="panel creature-panel"`,
+			`class="stat-grid"`,
+			`id="quota-title">Limits</h2>`,
+			`OpenAI Monthly`,
+			`Median 5h API equiv`,
+			`id="trend-title">Token trend</h2>`,
+			`id="activity-title">Token activity</h2>`,
+			`id="breakdown-title"`,
+			`id="share-title">Usage share</h2>`,
+			`id="sessions-title">Recent sessions</h2>`,
+		}
+		lastIdx := -1
+		for _, marker := range orderedMarkers {
+			idx := strings.Index(body, marker)
+			if idx < 0 {
+				t.Fatalf("GET %s missing merged overview marker %q", path, marker)
+			}
+			if idx < lastIdx {
+				t.Fatalf("GET %s section %q appeared out of order (%d < %d)", path, marker, idx, lastIdx)
+			}
+			lastIdx = idx
+		}
+		if !strings.Contains(body, `<details class="calc-details"><summary>How this is calculated</summary>`) && !strings.Contains(body, `<summary>How this is calculated</summary>`) {
+			t.Fatalf("GET %s missing calculation details disclosure", path)
+		}
+		if strings.Contains(body, `<details class="calc-details" open`) {
+			t.Fatalf("GET %s calculation details should be collapsed by default", path)
+		}
 	}
 }

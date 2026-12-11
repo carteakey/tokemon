@@ -247,50 +247,73 @@ func TestPlansPageAPITrendsTokenQuotaAndInsightsDeclutter(t *testing.T) {
 	defer server.Close()
 	handler := testHandler(server)
 
-	// 1. GET /plans renders fleet KPIs, unified plan cards, pace projection, token-per-quota,
-	// completion trend SVGs, allowance timelines, upgraded model burn table, and untracked quick-save.
+	// 1. GET /plans renders Insights Value tab with fleet KPIs, unified plan cards,
+	// pace projection, token-per-quota, completion trend SVGs, and untracked quick-save,
+	// while keeping existing query params valid and omitting the moved allowance section.
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/plans?period=90d", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/plans?period=90d&provider=openai", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /plans = %d: %s", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		`<h1>Plans &amp; quotas</h1>`,
-		`href="/plans"`,
+		`<h1>Insights</h1>`,
+		`<span>Value</span>`,
+		`<a class="nav-link active" href="/insights" aria-current="page">Insights</a>`,
 		`Avg Weekly Completion`,
 		`Weekly Cap Hits`,
 		`Median 5h Fill`,
 		`Work Value`,
 		`data-sub-util-panel`,
+		`Plan value`,
 		`Codex Pro`,
-		`Untracked`,
-		`Save plan`,
 		`On pace for`,
-		`Token budget per quota unit`,
+		`Tokens per quota`,
 		`Per 1% of 5h`,
 		`Full 5h cap`,
 		`Per 1% of Weekly`,
 		`Full 7d cap`,
-		`Avg per Task vs Quota`,
-		`Avg per Chat vs Quota`,
-		`Weekly Reset-Cycle Completion`,
-		`Weekly Burn-Down Pace Overlay`,
+		`Per task`,
+		`Per chat`,
+		`Weekly cycles`,
+		`Pace overlay`,
 		`1:1 steady pace`,
-		`5-Hour Window Completion History`,
-		`5-hour &amp; weekly limit allowance`,
-		`Model quota burn efficiency`,
-		`In / 1% 5h`,
-		`Out / 1% 5h`,
-		`Harness ROI breakdown`,
-		`Cap: <span class="unknown-value">Unknown</span>`,
-		`/api/v1/plans`,
+		`5h history`,
+		`Harness ROI`,
+		`How this is calculated`,
+		`/api/v1/plans?period=90d&amp;provider=openai`,
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("GET /plans missing %q", want)
+			t.Errorf("GET /plans?period=90d&provider=openai missing %q", want)
 		}
 	}
-	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(body) {
+	// Confirm /plans without provider filter also renders the untracked Google account with Unknown cap.
+	allPlansRec := httptest.NewRecorder()
+	handler.ServeHTTP(allPlansRec, httptest.NewRequest(http.MethodGet, "/plans?period=90d", nil))
+	if allPlansRec.Code != http.StatusOK {
+		t.Fatalf("GET /plans?period=90d = %d", allPlansRec.Code)
+	}
+	allPlansBody := allPlansRec.Body.String()
+	for _, want := range []string{
+		`Untracked`,
+		`Save plan`,
+		`Cap: <span class="unknown-value">Unknown</span>`,
+	} {
+		if !strings.Contains(allPlansBody, want) {
+			t.Errorf("GET /plans?period=90d missing %q", want)
+		}
+	}
+	for _, omitted := range []string{
+		`5-hour &amp; weekly limit allowance`,
+		`Quota burn`,
+		`Cache survival`,
+		`AI recap`,
+	} {
+		if strings.Contains(allPlansBody, omitted) {
+			t.Errorf("GET /plans should not render %q", omitted)
+		}
+	}
+	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(allPlansBody) {
 		t.Fatal("GET /plans violated no-standalone-known invariant")
 	}
 	if calls := recapStub.calls.Load(); calls != 0 {
@@ -339,8 +362,10 @@ func TestPlansPageAPITrendsTokenQuotaAndInsightsDeclutter(t *testing.T) {
 		t.Fatal("missing sub-codex-pro in /api/v1/plans response")
 	}
 
-	// 3. GET /insights declutter check: no duplicated subscription/rate-limit panels,
-	// header links to /plans, behavioral forensics & rhythm preserved.
+	// 3. Insights tab separation & declutter check:
+	// - Patterns (default): rhythm + Session types, no Efficiency/Value/Reports/Allowance, no AI recap call.
+	// - Efficiency: Cache survival, Context bloat, Reasoning cost, Quota burn, no Allowance, no AI recap call.
+	// - Reports: AI recap (invoked once here), Generated reports compact empty line, hidden empty Pinned/Saved panels.
 	insRec := httptest.NewRecorder()
 	handler.ServeHTTP(insRec, httptest.NewRequest(http.MethodGet, "/insights?period=90d", nil))
 	if insRec.Code != http.StatusOK {
@@ -348,36 +373,77 @@ func TestPlansPageAPITrendsTokenQuotaAndInsightsDeclutter(t *testing.T) {
 	}
 	insBody := insRec.Body.String()
 	for _, moved := range []string{
-		`Subscription utilization &amp; work value`,
+		`Plan value`,
+		`Harness ROI`,
 		`5-hour &amp; weekly limit allowance`,
-		`Model quota burn efficiency`,
-		`Subscription value multiplier`,
+		`Quota burn`,
+		`Cache survival`,
+		`Context bloat`,
+		`Reasoning cost`,
+		`AI recap`,
 		`data-sub-util-panel`,
 		`data-rl-panel`,
 		`data-mult-panel`,
 	} {
 		if strings.Contains(insBody, moved) {
-			t.Errorf("GET /insights should no longer contain moved plan/quota element %q", moved)
+			t.Errorf("GET /insights Patterns tab should not contain %q", moved)
 		}
 	}
 	for _, preserved := range []string{
-		`href="/plans"`,
-		`Plans &amp; quotas`,
-		`Prompt cache survival`,
-		`Context depth`,
-		`Session archetypes`,
-		`Model &amp; reasoning economics`,
 		`24-hour rhythm`,
 		`Weekday distribution`,
-		`AI Reports`,
+		`Session types`,
+		`Patterns`,
+		`Efficiency`,
+		`Value`,
+		`Reports`,
+		`How this is calculated`,
 	} {
 		if !strings.Contains(insBody, preserved) {
-			t.Errorf("GET /insights missing preserved feature %q", preserved)
+			t.Errorf("GET /insights Patterns tab missing %q", preserved)
 		}
 	}
-	// AI recap IS still used on /insights live tab.
+	if calls := recapStub.calls.Load(); calls != 0 {
+		t.Fatalf("GET /insights Patterns tab must not invoke AI recap synthesis, got %d calls", calls)
+	}
+
+	effRec := httptest.NewRecorder()
+	handler.ServeHTTP(effRec, httptest.NewRequest(http.MethodGet, "/insights?tab=efficiency&period=90d", nil))
+	if effRec.Code != http.StatusOK {
+		t.Fatalf("GET /insights?tab=efficiency = %d", effRec.Code)
+	}
+	effBody := effRec.Body.String()
+	for _, want := range []string{`Cache survival`, `Context bloat`, `Reasoning cost`, `Quota burn`, `In / 1% 5h`, `Out / 1% 5h`} {
+		if !strings.Contains(effBody, want) {
+			t.Errorf("GET /insights?tab=efficiency missing %q", want)
+		}
+	}
+	if strings.Contains(effBody, `5-hour &amp; weekly limit allowance`) {
+		t.Fatal("GET /insights?tab=efficiency must not render 5-hour & weekly limit allowance")
+	}
+	if calls := recapStub.calls.Load(); calls != 0 {
+		t.Fatalf("GET /insights?tab=efficiency must not invoke AI recap synthesis, got %d calls", calls)
+	}
+
+	repRec := httptest.NewRecorder()
+	handler.ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, "/insights?tab=reports&period=90d", nil))
+	if repRec.Code != http.StatusOK {
+		t.Fatalf("GET /insights?tab=reports = %d", repRec.Code)
+	}
+	repBody := repRec.Body.String()
+	for _, want := range []string{`AI recap`, `Generated reports`, `No reports published yet`} {
+		if !strings.Contains(repBody, want) {
+			t.Errorf("GET /insights?tab=reports missing %q", want)
+		}
+	}
+	for _, hiddenEmpty := range []string{`<h2>No visual report published yet</h2>`, `Pinned reports`, `Saved views`} {
+		if strings.Contains(repBody, hiddenEmpty) {
+			t.Errorf("GET /insights?tab=reports should hide empty panel %q", hiddenEmpty)
+		}
+	}
+	// AI recap IS invoked on the Reports tab.
 	if calls := recapStub.calls.Load(); calls != 1 {
-		t.Fatalf("expected /insights to invoke AI recap once, got %d", calls)
+		t.Fatalf("expected /insights?tab=reports to invoke AI recap once, got %d", calls)
 	}
 
 	// 4. safeSubscriptionRedirect permits /plans and /plans?... while blocking open redirects.
@@ -415,6 +481,9 @@ func TestPlansEmptyState(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("empty /plans missing %q", want)
 		}
+	}
+	if strings.Contains(body, `5-hour &amp; weekly limit allowance`) {
+		t.Fatal("empty /plans should not render 5-hour & weekly limit allowance")
 	}
 	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(body) {
 		t.Fatal("empty /plans violated no-standalone-known invariant")
