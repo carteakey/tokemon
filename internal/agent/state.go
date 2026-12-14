@@ -65,9 +65,17 @@ func OpenState(path string) (*StateStore, error) {
 		return nil, fmt.Errorf("open agent state: %w", err)
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("configure agent state: %w", err)
+	for _, pragma := range []string{
+		"PRAGMA busy_timeout = 5000",
+		"PRAGMA journal_mode = WAL",
+		"PRAGMA synchronous = NORMAL",
+		"PRAGMA temp_store = MEMORY",
+		"PRAGMA cache_size = -16000",
+	} {
+		if _, err := db.Exec(pragma); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("configure agent state (%s): %w", pragma, err)
+		}
 	}
 	if _, err := db.Exec(stateSchema); err != nil {
 		db.Close()
@@ -278,15 +286,13 @@ func (s *StateStore) Commit(ctx context.Context, machineID string, committed Sta
 	if strings.TrimSpace(machineID) == "" {
 		return errors.New("machine ID is required")
 	}
-	synced := syncedAt.UTC().Format(time.RFC3339Nano)
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin agent state commit: %w", err)
+	type dirtyReport struct {
+		adapter  string
+		path     string
+		identity string
+		cursor   adapters.Cursor
 	}
-	rollback := func(commitErr error) error {
-		_ = tx.Rollback()
-		return commitErr
-	}
+	dirtyReports := make([]dirtyReport, 0, len(reports))
 	for _, report := range reports {
 		if report.Err != nil {
 			continue
@@ -303,6 +309,26 @@ func (s *StateStore) Commit(ctx context.Context, machineID string, committed Sta
 		if existing, ok := committed.Cursors[SourceKey(report.Adapter, report.Path)]; ok && existing == cursor {
 			continue
 		}
+		dirtyReports = append(dirtyReports, dirtyReport{
+			adapter:  report.Adapter,
+			path:     report.Path,
+			identity: identity,
+			cursor:   cursor,
+		})
+	}
+	if len(dirtyReports) == 0 && len(events) == 0 {
+		return nil
+	}
+	synced := syncedAt.UTC().Format(time.RFC3339Nano)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin agent state commit: %w", err)
+	}
+	rollback := func(commitErr error) error {
+		_ = tx.Rollback()
+		return commitErr
+	}
+	for _, r := range dirtyReports {
 		_, err := tx.ExecContext(ctx, `
 INSERT INTO source_state (
     machine_id, adapter, source_path, source_identity,
@@ -315,10 +341,10 @@ ON CONFLICT(machine_id, adapter, source_path) DO UPDATE SET
     cursor_line = excluded.cursor_line,
     cursor_state = excluded.cursor_state,
     last_successful_sync = excluded.last_successful_sync`,
-			machineID, report.Adapter, report.Path, identity,
-			cursor.Identity, cursor.Offset, cursor.Line, cursor.State, synced)
+			machineID, r.adapter, r.path, r.identity,
+			r.cursor.Identity, r.cursor.Offset, r.cursor.Line, r.cursor.State, synced)
 		if err != nil {
-			return rollback(fmt.Errorf("save cursor for %s: %w", report.Path, err))
+			return rollback(fmt.Errorf("save cursor for %s: %w", r.path, err))
 		}
 	}
 	for _, event := range events {
@@ -331,7 +357,8 @@ INSERT INTO event_state (machine_id, event_id, fingerprint, last_successful_sync
 VALUES (?, ?, ?, ?)
 ON CONFLICT(machine_id, event_id) DO UPDATE SET
     fingerprint = excluded.fingerprint,
-    last_successful_sync = excluded.last_successful_sync`,
+    last_successful_sync = excluded.last_successful_sync
+WHERE event_state.fingerprint != excluded.fingerprint`,
 			machineID, event.EventID, fingerprint[:], synced)
 		if err != nil {
 			return rollback(fmt.Errorf("save event state for %s: %w", event.EventID, err))

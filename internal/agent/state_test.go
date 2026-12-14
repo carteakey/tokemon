@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -332,5 +333,60 @@ func TestPendingAlwaysIncludesCodexThreadSnapshots(t *testing.T) {
 	pending, err = store.Pending(context.Background(), machineID, []usage.Event{detailed})
 	if err != nil || len(pending) != 0 {
 		t.Fatalf("unchanged detailed event was not filtered: %+v, err %v", pending, err)
+	}
+}
+
+func TestOpenStateConfiguresWALAndNormalSync(t *testing.T) {
+	store, err := OpenState(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatalf("OpenState() error = %v", err)
+	}
+	defer store.Close()
+
+	var journalMode string
+	if err := store.db.QueryRow(`PRAGMA journal_mode`).Scan(&journalMode); err != nil {
+		t.Fatalf("PRAGMA journal_mode error = %v", err)
+	}
+	if strings.ToLower(journalMode) != "wal" {
+		t.Fatalf("journal_mode = %q, want wal", journalMode)
+	}
+
+	var syncMode int
+	if err := store.db.QueryRow(`PRAGMA synchronous`).Scan(&syncMode); err != nil {
+		t.Fatalf("PRAGMA synchronous error = %v", err)
+	}
+	if syncMode != 1 {
+		t.Fatalf("synchronous = %d, want 1 (NORMAL)", syncMode)
+	}
+}
+
+func TestStateCommitSkipsUnchangedEventFingerprints(t *testing.T) {
+	store, err := OpenState(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatalf("OpenState() error = %v", err)
+	}
+	defer store.Close()
+
+	total := int64(500)
+	event := usage.Event{
+		EventID:     "codex-thread-snap-1",
+		SessionID:   "sess-1",
+		Source:      usage.Source{Adapter: "codex"},
+		TotalTokens: &total,
+	}
+	firstSync := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	if err := store.Commit(context.Background(), "machine-a", StateSnapshot{}, nil, []usage.Event{event}, firstSync); err != nil {
+		t.Fatalf("first Commit() error = %v", err)
+	}
+	secondSync := firstSync.Add(time.Minute)
+	if err := store.Commit(context.Background(), "machine-a", StateSnapshot{}, nil, []usage.Event{event}, secondSync); err != nil {
+		t.Fatalf("second Commit() error = %v", err)
+	}
+	var syncedAt string
+	if err := store.db.QueryRow(`SELECT last_successful_sync FROM event_state WHERE machine_id = 'machine-a' AND event_id = 'codex-thread-snap-1'`).Scan(&syncedAt); err != nil {
+		t.Fatalf("query event_state error = %v", err)
+	}
+	if syncedAt != firstSync.UTC().Format(time.RFC3339Nano) {
+		t.Fatalf("unchanged event_state row was rewritten: got %q, want %q", syncedAt, firstSync.UTC().Format(time.RFC3339Nano))
 	}
 }

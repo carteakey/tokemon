@@ -36,6 +36,16 @@ func openReadOnlyDB(ctx context.Context, path string) (*sql.DB, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("open %s read-only: %w", path, err)
 	}
+	for _, pragma := range []string{
+		"PRAGMA busy_timeout = 5000",
+		"PRAGMA temp_store = MEMORY",
+		"PRAGMA cache_size = -16000",
+	} {
+		if _, err := db.ExecContext(ctx, pragma); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("configure %s (%s): %w", path, pragma, err)
+		}
+	}
 	return db, nil
 }
 
