@@ -78,9 +78,9 @@
     }
   </style>
 </head>
-<body>{{template "topbar" .}}
+<body{{if .ShowViewIDs}} data-show-view-ids="1"{{end}}>{{template "topbar" .}}
   <section class="heading"><div><div class="eyebrow">Metadata-only timeline</div><h1>Sessions</h1></div><div class="heading-actions"><a class="action" download href="{{sessionsExportURL .Filter "json"}}">Export sessions JSON</a><a class="action" download href="{{sessionsExportURL .Filter "csv"}}">Export sessions CSV</a></div></section>
-  <section class="panel filter-panel" aria-label="Session filters">
+  {{if .ViewEnabled "ses.filters"}}<section class="panel filter-panel" data-view-id="ses.filters" aria-label="Session filters">
     <form class="filter-form" method="get" action="/sessions">
       {{if and .Sort (or (ne .Sort "when") (ne .Dir "desc"))}}<input type="hidden" name="sort" value="{{.Sort}}"><input type="hidden" name="dir" value="{{.Dir}}">{{end}}
       {{if ne .PageSize 100}}<input type="hidden" name="page_size" value="{{.PageSize}}">{{end}}
@@ -96,11 +96,11 @@
       <div class="filter-actions"><button class="apply" type="submit">Apply filters</button><a href="/sessions">Reset</a></div>
     </form>
     {{if .ActiveFilters}}<div class="active-filters" aria-label="Active filters">{{range .ActiveFilters}}<a class="filter-pill" href="{{.RemoveURL}}" aria-label="Remove filter {{.Label}}"><span>{{.Label}}</span><span class="filter-pill-x" aria-hidden="true">&times;</span></a>{{end}}<a class="clear-filters" href="/sessions">Clear all</a></div>{{end}}
-  </section>
-  <section class="panel session-panel" aria-labelledby="sessions-table-title">
+  </section>{{end}}
+  {{if .ViewEnabled "ses.timeline"}}<section class="panel session-panel" data-view-id="ses.timeline" aria-labelledby="sessions-table-title">
     <div class="section-head"><h2 class="section-title" id="sessions-table-title">Session timeline</h2><div class="section-meta">{{if .TotalCount}}Showing {{.RangeStart}}–{{.RangeEnd}} of {{commas .TotalCount}}{{else}}0 sessions{{end}} · {{if or .Filter.From .Filter.To}}{{if validDateRange .Filter}}{{if .Filter.From}}{{.Filter.From}}{{else}}start{{end}} &rarr; {{if .Filter.To}}{{.Filter.To}}{{else}}today{{end}}{{else}}Invalid date range{{end}}{{else}}{{.Filter.Period}}{{end}}</div></div>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Session timeline table, scrollable"><table aria-label="Session timeline"><caption class="sr-only">Session timeline</caption><thead><tr><th scope="col">Session / project</th>{{sortableHeader .Sorts "when"}}<th scope="col">Provider / model</th><th scope="col">Input</th><th scope="col">Output</th>{{sortableHeader .Sorts "tokens"}}{{sortableHeader .Sorts "cost"}}{{sortableHeader .Sorts "duration"}}<th scope="col">Accuracy</th></tr></thead><tbody>{{range .Sessions}}<tr><td title="{{.SessionID}}"><a class="session-link" href="{{sessionDetailURL .SessionID}}" title="Inspect session {{.SessionID}}"><span class="session-name">{{sessionDisplayName .SessionID}}</span></a>{{copyID .SessionID "session"}}<span class="subline">{{if .Project}}{{.Project}}{{else}}Unknown project{{end}} · {{machineDisplayName $.MachineAliases .Machine}}</span></td><td data-label="When">{{analyticsTime .Timestamp}}</td><td data-label="Provider / model"><span class="model-with-icon">{{providerIcon .Provider .Model 16}}<span>{{providerLabel .Provider}} / {{modelDisplayName $.ModelAliases .Model}}</span></span><span class="subline">{{harnessName .Tool}}</span></td><td data-label="Input"{{if .InputTokens}} title="{{commasPtr .InputTokens}} tokens" aria-label="{{commasPtr .InputTokens}} tokens"{{else}} class="unknown" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .InputTokens}}</td><td data-label="Output"{{if .OutputTokens}} title="{{commasPtr .OutputTokens}} tokens" aria-label="{{commasPtr .OutputTokens}} tokens"{{else}} class="unknown" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .OutputTokens}}</td><td data-label="Total"{{if .TotalTokens}} title="{{commasPtr .TotalTokens}} tokens" aria-label="{{commasPtr .TotalTokens}} tokens"{{else}} class="unknown" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .TotalTokens}}</td><td data-label="Cost (Est.)"{{if not .Cost}} class="unknown"{{end}} title="{{costTitle .Cost .CostEstimated}}">{{costValue .Cost .CostEstimated}}</td><td data-label="Duration" title="{{sessionDurationTitle .}}">{{sessionDurationDisplay .}}</td><td data-label="Accuracy">{{.Accuracy}}</td></tr>{{else}}<tr class="empty-row"><td colspan="9">No sessions match these filters.</td></tr>{{end}}</tbody></table></div>
     {{if gt .TotalPages 1}}<nav class="pagination" aria-label="Session pages"><span class="pagination-info">Page {{.Page}} of {{.TotalPages}}</span><div class="pagination-links">{{if .HasPrev}}<a class="page-link" href="{{.PrevURL}}">&larr; Previous</a>{{else}}<span class="page-link disabled" aria-disabled="true">&larr; Previous</span>{{end}}{{if .HasNext}}<a class="page-link" href="{{.NextURL}}">Next &rarr;</a>{{else}}<span class="page-link disabled" aria-disabled="true">Next &rarr;</span>{{end}}</div></nav>{{end}}
-  </section>
+  </section>{{end}}
   {{template "footer" .}}
 {{copyIDScript}}</body></html>{{end}}

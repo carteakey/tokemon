@@ -189,7 +189,7 @@
     }
   </style>
 </head>
-<body>
+<body{{if .ShowViewIDs}} data-show-view-ids="1"{{end}}>
   {{template "topbar" .}}
   <div class="settings-body">
   <div class="eyebrow">Configuration</div>
@@ -204,10 +204,11 @@
   {{if .MachineNotice}}<div class="notice" role="status">{{.MachineNotice}}</div>{{end}}
   {{if .QuotaNotice}}<div class="notice" role="status">{{.QuotaNotice}}</div>{{end}}
   {{if .SubNotice}}<div class="notice" role="status">{{.SubNotice}}</div>{{end}}
+  {{if .ViewsNotice}}<div class="notice" role="status">{{.ViewsNotice}}</div>{{end}}
   {{if .AI.Notice}}<div class="notice" role="status">{{.AI.Notice}}</div>{{end}}
   {{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}</div>{{end}}
 
-  <section class="settings-group" id="sources" aria-labelledby="sources-title">
+  <section class="settings-group" id="sources" data-view-id="set.sources" aria-labelledby="sources-title">
     <h2 id="sources-title" class="settings-group-title">Sources</h2>
     <details class="calc-details">
       <summary>How this is calculated</summary>
@@ -341,13 +342,13 @@
   {{end}}
 
   {{if .MachineHealth}}
-  <section class="panel health-panel" id="machine-health" aria-labelledby="health-title">
+  <section class="panel health-panel" id="machine-health" data-view-id="set.machine-health" aria-labelledby="health-title">
     <div class="section-head"><h3 class="section-title" id="health-title">Machine health</h3><a class="section-link" href="/api/v1/machines">Read API</a></div>
     <div class="health-scroll" tabindex="0" role="region" aria-label="Machine health table, scrollable"><table class="health-table" aria-label="Machine health"><caption class="sr-only">Machine health</caption><thead><tr><th scope="col">Machine</th><th scope="col">Status</th><th scope="col">Last seen</th><th scope="col">Today</th><th scope="col">Week</th><th scope="col">Lifetime</th><th scope="col">Sync context</th></tr></thead><tbody>{{range .MachineHealth}}<tr data-machine="{{.Name}}"{{if eq .Status "Offline"}} class="is-offline"{{end}}><td><span class="machine-head">{{with machineGlyph .Name}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}<span>{{machineDisplayName $.MachineAliases .Name}}</span></span><span class="table-muted"{{if .DetectedAdapters}} title="Detected adapters: {{joinAdapters .DetectedAdapters}}"{{end}}>{{.OperatingSystem}} · {{.Architecture}} · {{adapterSummary .DetectedAdapters}}</span></td><td data-label="Status"><span class="status-pill {{statusClass .Status}}">{{.Status}}</span></td><td data-label="Last seen">{{analyticsTime .LastSeenAt}}</td><td data-label="Today">{{commas .TodayTokens}}</td><td data-label="Week">{{commas .WeekTokens}}</td><td data-label="Lifetime">{{commas .LifetimeTokens}}</td><td data-label="Sync context"{{if .SourceErrorCount}} class="sync-error"{{end}}>{{.SyncContext}}{{if .SourceErrorCount}}<span class="table-muted">of {{.SourceCount}} source{{if ne .SourceCount 1}}s{{end}}</span>{{end}}{{if .Sources}}{{$summary := machineSourceGroups .Sources}}<span class="source-health">{{if and $summary.HasDetails (eq $summary.ProblemCount 0)}}<details class="source-details"><summary class="source-details-summary">{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}} · all fresh</summary><div class="source-details-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.SingleAge}}</span>{{else}}<span class="source-health-line"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.Summary}}</span>{{end}}{{end}}</div></details>{{else}}<span class="source-health-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}} · {{.SingleAge}}</span>{{else}}<span class="source-health-line"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.Summary}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}}</span>{{end}}{{end}}</span>{{if $summary.HasDetails}}<details class="source-details"><summary class="source-details-summary">{{if $summary.ProblemCount}}{{$summary.ProblemCount}} stale or errored ({{$summary.TotalSources}} total){{else}}{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}}{{end}}</summary><div class="source-details-list">{{if $summary.ProblemSources}}{{range $summary.ProblemSources}}<span class="source-detail-line" title="{{.SourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}}{{if .LastErrorClass}} · <span class="sync-error">{{.LastErrorClass}}</span>{{end}} · {{.Age}}</span>{{end}}{{if $summary.OmittedProblems}}<span class="source-detail-line">+ {{$summary.OmittedProblems}} more stale or errored sources</span>{{end}}{{else}}{{range $summary.Groups}}<span class="source-detail-line">{{.Adapter}}: {{.Summary}}</span>{{end}}{{end}}</div></details>{{end}}{{end}}</span>{{end}}</td></tr>{{end}}</tbody></table></div>
   </section>
   {{end}}
 
-  <section class="settings-section" id="add-machine" aria-labelledby="add-machine-title">
+  <section class="settings-section" id="add-machine" data-view-id="set.add-machine" aria-labelledby="add-machine-title">
     <h3 id="add-machine-title">Add a machine</h3>
     <p class="intro">Per-machine ingest tokens replace the shared <code>TOKEMON_INGEST_TOKEN</code> for new agents: each token can ingest usage and send heartbeats from one machine, and can be revoked without rotating every other agent. The global token keeps working, and a machine token cannot sign in to the dashboard.</p>
     <form id="machine-token-create-form" class="machine-token-form" aria-label="Create machine token">
@@ -400,7 +401,7 @@
       <p>Monthly quotas track token or USD spend from the configured reset day (UI entries override YAML config). Subscriptions scope Insights ROI and weekly pace to exact active plan dates.</p>
     </details>
 
-  <section class="settings-section" id="quotas" aria-labelledby="quotas-title">
+  <section class="settings-section" id="quotas" data-view-id="set.quotas" aria-labelledby="quotas-title">
     <h3 id="quotas-title">Monthly quotas</h3>
     {{if .Quotas}}
     <div class="quota-list">
@@ -461,7 +462,7 @@
     </form>
   </section>
 
-  <section class="settings-section" id="subscriptions" aria-labelledby="subscriptions-title">
+  <section class="settings-section" id="subscriptions" data-view-id="set.subscriptions" aria-labelledby="subscriptions-title">
     <h3 id="subscriptions-title">Subscriptions</h3>
     {{if or .ActiveSubscriptions .DetectedUntracked}}
     <div class="subs-summary" aria-label="Active subscriptions summary">
@@ -695,7 +696,41 @@
       <p>AI Insights sends aggregate usage metrics only—never prompts, responses, or file paths. Database backups run on the configured interval and prune beyond the retention count.</p>
     </details>
 
-  <section class="settings-section" id="ai-insights" aria-labelledby="ai-insights-title">
+  <section class="settings-section" id="views" data-view-id="set.views" aria-labelledby="views-title">
+    <h3 id="views-title">Dashboard views</h3>
+    <p class="intro">Enable or hide individual panels across Overview, Insights, Sessions, and Tokedex, or toggle the View-ID Inspector to see each panel&rsquo;s canonical ID on-page.{{if .ViewsDisabledCount}} <strong>{{.ViewsDisabledCount}}</strong> view{{if ne .ViewsDisabledCount 1}}s{{end}} currently hidden.{{end}}</p>
+    <form class="panel views-panel" action="/settings/views" method="post" aria-label="Dashboard view inventory">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <div class="views-toolbar">
+        <label class="views-check-inline"><input type="checkbox" name="show_view_ids" value="1"{{if .ViewsShowIDs}} checked{{end}}> Show view IDs on pages (Inspector)</label>
+        <a class="section-link" href="/api/v1/views">Inventory JSON</a>
+      </div>
+      <div class="views-groups">
+        {{range .ViewGroups}}
+        <div class="views-group">
+          <h4 class="views-group-title">{{.PageLabel}}</h4>
+          <div class="views-grid">
+            {{range .Views}}
+            <label class="views-item">
+              <input type="checkbox" name="enabled_view" value="{{.ID}}"{{if .Enabled}} checked{{end}}>
+              <span class="views-item-copy">
+                <span class="views-item-head"><span class="views-item-title">{{.Title}}</span><code class="views-id-pill">{{.ID}}</code></span>
+                <span class="views-item-desc">{{.Description}}</span>
+              </span>
+            </label>
+            {{end}}
+          </div>
+        </div>
+        {{end}}
+      </div>
+      <div class="views-actions">
+        <button class="save-aliases" type="submit" name="action" value="save">Save view settings</button>
+        <button class="quota-delete" type="submit" name="action" value="reset">Reset all views</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="settings-section" id="ai-insights" data-view-id="set.ai-insights" aria-labelledby="ai-insights-title">
     <h3 id="ai-insights-title">AI Insights</h3>
     <div class="quota-card" style="margin-top:12px">
       <div class="quota-card-head">
@@ -734,7 +769,7 @@
     </div>
   </section>
 
-  <section class="settings-section" id="backups" aria-labelledby="backup-title">
+  <section class="settings-section" id="backups" data-view-id="set.backups" aria-labelledby="backup-title">
     <h3 id="backup-title">Database backups</h3>
     <div class="panel backup-panel">
       <div class="backup-grid">

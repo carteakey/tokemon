@@ -74,7 +74,7 @@
     }
   </style>
 </head>
-<body>{{template "topbar" .}}
+<body{{if .ShowViewIDs}} data-show-view-ids="1"{{end}}>{{template "topbar" .}}
   <section class="detail-heading">
     <div>
       <div class="eyebrow">{{if .Detail.Cataloged}}Cataloged model{{else}}Uncataloged model{{end}}</div>
@@ -98,7 +98,8 @@
     </div>
   </section>
 
-  <section class="summary-grid" aria-label="Model usage summary">
+  {{if .ViewEnabled "dex.detail-summary"}}
+  <section class="summary-grid" data-view-id="dex.detail-summary" aria-label="Model usage summary">
     {{$totalUnknown := or (eq .Detail.Events 0) (and (eq .Detail.Tokens 0) (gt .Detail.UnknownEvents 0))}}
     {{$ioUnknown := and (eq .Detail.InputTokens 0) (eq .Detail.OutputTokens 0) (or (eq .Detail.Events 0) (gt .Detail.UnknownEvents 0))}}
     <article class="stat"><div class="stat-label">Total tokens</div><div class="stat-value{{if $totalUnknown}} unknown-value{{end}}">{{if $totalUnknown}}—{{else}}{{commas .Detail.Tokens}}{{end}}</div><div class="stat-meta">{{if eq .Detail.Events 0}}No usage recorded yet{{else}}{{commas .Detail.Events}} event{{if ne .Detail.Events 1}}s{{end}} · {{commas .Detail.Sessions}} session{{if ne .Detail.Sessions 1}}s{{end}}{{if .Detail.UnknownEvents}} · {{commas .Detail.UnknownEvents}} unknown{{end}}{{end}}</div></article>
@@ -107,8 +108,10 @@
     <article class="stat"><div class="stat-label">Est. API cost</div><div class="stat-value{{if not .Detail.HasCost}} unknown-value{{end}}">{{if .Detail.HasCost}}{{formatDetailCost .Detail.EstimatedCost.Amount}}{{else}}Unknown{{end}}</div><div class="stat-meta">{{if .Detail.HasCost}}{{compact .Detail.EstimatedCost.PricedTokens}} priced{{if .Detail.EstimatedCost.UnpricedTokens}} · {{compact .Detail.EstimatedCost.UnpricedTokens}} unpriced{{end}}{{else if not .Detail.Priced}}Rates not published yet{{else}}No priced usage yet{{end}}</div></article>
     <article class="stat"><div class="stat-label">Effective $/1M</div><div class="stat-value{{if not .Detail.EffectiveCostPerMillion}} unknown-value{{end}}">{{if .Detail.EffectiveCostPerMillion}}{{formatRatePtr .Detail.EffectiveCostPerMillion}}{{else}}Unknown{{end}}</div><div class="stat-meta">Blended rate across priced tokens</div></article>
   </section>
+  {{end}}
 
-  <section class="panel meta-panel" aria-labelledby="model-meta-title">
+  {{if .ViewEnabled "dex.detail-meta"}}
+  <section class="panel meta-panel" data-view-id="dex.detail-meta" aria-labelledby="model-meta-title">
     <div class="section-head"><h2 class="section-title" id="model-meta-title">Pricing &amp; provenance</h2><div class="section-meta">{{.Detail.Context}}{{if .Detail.ContextWindow}} · {{$.ContextLabel .Detail.ContextWindow}} context{{end}}</div></div>
     <div class="meta-grid">
       <div class="meta-item"><div class="meta-label">Pricing status</div><div class="meta-value">{{if .Detail.Priced}}Standard ({{if .Detail.Pricing.Currency}}{{.Detail.Pricing.Currency}}{{else}}USD{{end}}){{else if .Detail.Cataloged}}Rates not published yet{{else}}Uncataloged{{end}}</div><div class="meta-sub">Unknown pricing stays Unknown, never zero</div></div>
@@ -119,8 +122,10 @@
       <div class="meta-item"><div class="meta-label">Observed span</div><div class="meta-value">{{if .Detail.LastSeen}}{{analyticsTime .Detail.LastSeen}}{{else}}No usage recorded yet{{end}}</div><div class="meta-sub">{{if .Detail.FirstSeen}}First seen {{analyticsTime .Detail.FirstSeen}}{{else}}Metadata-only record{{end}}</div></div>
     </div>
   </section>
+  {{end}}
 
-  <section class="panel detail-panel" aria-labelledby="weekly-trend-title">
+  {{if .ViewEnabled "dex.detail-trend"}}
+  <section class="panel detail-panel" data-view-id="dex.detail-trend" aria-labelledby="weekly-trend-title">
     <div class="section-head"><h2 class="section-title" id="weekly-trend-title">12-week usage trend</h2><div class="section-meta">{{if .Detail.WeeklyTrend}}Sunday-start local weeks{{else}}No recent activity{{end}}</div></div>
     {{if .Detail.WeeklyTrend}}
     <div class="weekly-chart" aria-hidden="true">
@@ -141,8 +146,10 @@
     <p class="empty-note">No usage recorded in the last 12 weeks.</p>
     {{end}}
   </section>
+  {{end}}
 
-  <section class="panel detail-panel" aria-labelledby="machines-title">
+  {{if .ViewEnabled "dex.detail-machines"}}
+  <section class="panel detail-panel" data-view-id="dex.detail-machines" aria-labelledby="machines-title">
     <div class="section-head"><h2 class="section-title" id="machines-title">Machine distribution</h2><div class="section-meta">{{len .Detail.Machines}} machine{{if ne (len .Detail.Machines) 1}}s{{end}}</div></div>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Model machine distribution table, scrollable">
       <table aria-label="Model machine distribution"><caption class="sr-only">Model machine distribution</caption><thead><tr><th scope="col">Machine</th><th scope="col">Tokens</th><th scope="col">Share</th><th scope="col">Sessions</th><th scope="col">Events</th><th scope="col">Est. Cost</th><th scope="col">Last seen</th></tr></thead><tbody>
@@ -152,8 +159,10 @@
       </tbody></table>
     </div>
   </section>
+  {{end}}
 
-  <section class="panel detail-panel" aria-labelledby="model-sessions-title">
+  {{if .ViewEnabled "dex.detail-sessions"}}
+  <section class="panel detail-panel" data-view-id="dex.detail-sessions" aria-labelledby="model-sessions-title">
     <div class="section-head"><h2 class="section-title" id="model-sessions-title">Recent sessions</h2><div class="section-meta">Metadata only · latest {{len .Detail.RecentSessions}}</div></div>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Recent sessions using this model, scrollable">
       <table aria-label="Recent sessions using this model"><caption class="sr-only">Recent sessions using this model</caption><thead><tr><th scope="col">Session</th><th scope="col">When</th><th scope="col">Project / machine</th><th scope="col">Harness</th><th scope="col">Total</th><th scope="col">Cost (Est.)</th><th scope="col">Accuracy</th></tr></thead><tbody>
@@ -163,6 +172,7 @@
       </tbody></table>
     </div>
   </section>
+  {{end}}
 
   {{template "footer" .}}
 {{copyIDScript}}</body></html>{{end}}

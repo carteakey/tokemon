@@ -477,7 +477,7 @@
     }
   </style>
 </head>
-<body>{{template "topbar" .}}
+<body{{if .ShowViewIDs}} data-show-view-ids="1"{{end}}>{{template "topbar" .}}
 
   <section class="heading">
     <div>
@@ -525,7 +525,8 @@
     </div>
   </div>
 
-  <section class="panel filter-panel" aria-label="Insights filters">
+  {{if .ViewEnabled "ins.filters"}}
+  <section class="panel filter-panel" data-view-id="ins.filters" aria-label="Insights filters">
     <div class="filter-toolbar">
       <details class="filter-details"{{if .ActiveFilterCount}} open{{end}}>
         <summary class="filter-summary">Filters{{if .ActiveFilterCount}} <span class="filter-count">({{.ActiveFilterCount}})</span>{{end}}</summary>
@@ -562,6 +563,7 @@
       </div>
     </div>
   </section>
+  {{end}}
 
   {{if .ShowUnknownAlertBar}}<div class="state unknown" role="status">{{.UnknownEventsMessage}}. They remain unknown and are not treated as zero.</div>{{end}}
   {{if and (eq .ActiveTab "patterns") (eq .Filter.Period "all")}}<div class="state baseline" role="status">No comparable baseline for the all-time window; growth signals are intentionally omitted.</div>{{end}}
@@ -571,10 +573,10 @@
 
   {{$hasPatterns := or (and (gt .DataQuality.KnownEvents 0) (or .Hourly .Weekdays)) (and .Forensics .Forensics.SessionArchetypes) .Cards}}
   {{if $hasPatterns}}
-    {{if and (gt .DataQuality.KnownEvents 0) (or .Hourly .Weekdays)}}
+    {{if and (gt .DataQuality.KnownEvents 0) (or (and .Hourly (.ViewEnabled "ins.rhythm-24h")) (and .Weekdays (.ViewEnabled "ins.weekday")))}}
     <section class="distribution-grid" aria-label="Usage rhythm">
-      {{if .Hourly}}
-      <article class="panel distribution" aria-labelledby="rhythm-24h-title">
+      {{if and .Hourly (.ViewEnabled "ins.rhythm-24h")}}
+      <article class="panel distribution" data-view-id="ins.rhythm-24h" aria-labelledby="rhythm-24h-title">
         <div class="section-head"><h2 class="section-title" id="rhythm-24h-title">24-hour rhythm</h2><span class="section-meta">{{.Timezone}}</span></div>
         {{$hourStop := -1}}{{range $index, $bucket := .Hourly}}{{if and (lt $hourStop 0) (ne $.PeakHour "") (eq $bucket.Label $.PeakHour)}}{{$hourStop = $index}}{{end}}{{end}}{{if lt $hourStop 0}}{{$hourStop = 0}}{{end}}{{$initialHour := index .Hourly $hourStop}}
         <div class="rhythm-readout" aria-live="polite"><span class="readout-kicker" id="rhythm-readout-kicker">{{if $.PeakHour}}Peak hour{{else}}Selected hour{{end}}</span><strong class="readout-value" id="rhythm-readout-value">{{$initialHour.Label}} · {{commas $initialHour.Tokens}} tokens</strong><span class="readout-mix" id="rhythm-readout-mix">{{commas $initialHour.Events}} event{{if ne $initialHour.Events 1}}s{{end}} · {{printf "%.1f%%" (mul $initialHour.Share 100)}} of window</span></div>
@@ -590,8 +592,8 @@
       </article>
       {{end}}
 
-      {{if .Weekdays}}
-      <article class="panel distribution" aria-labelledby="weekday-dist-title">
+      {{if and .Weekdays (.ViewEnabled "ins.weekday")}}
+      <article class="panel distribution" data-view-id="ins.weekday" aria-labelledby="weekday-dist-title">
         <div class="section-head"><h2 class="section-title" id="weekday-dist-title">Weekday distribution</h2><span class="section-meta">Tokens</span></div>
         <div class="weekday-list">{{range $idx, $w := .Weekdays}}<div class="weekday-row"><span>{{$w.Label}}</span><span class="weekday-track"><span class="weekday-bar" style="--i:{{$idx}}; width: {{insightBar $w.Tokens $.WeekdayMax}}%"></span></span><span class="weekday-value">{{printf "%.1f%%" (mul $w.Share 100)}}</span></div>{{end}}</div>
         <div class="peak-note">Peak weekday <strong>{{if .PeakWeekday}}{{.PeakWeekday}}{{else}}—{{end}}</strong></div>
@@ -606,10 +608,10 @@
     </section>
     {{end}}
 
-    {{if and .Forensics .Forensics.SessionArchetypes}}
+    {{if and (.ViewEnabled "ins.session-types") .Forensics .Forensics.SessionArchetypes}}
     {{$f := .Forensics}}
     <section class="forensics-grid" aria-label="Session patterns">
-      <article class="panel forensic-panel wide" aria-labelledby="archetypes-title">
+      <article class="panel forensic-panel wide" data-view-id="ins.session-types" aria-labelledby="archetypes-title">
         <div class="section-head"><h2 class="section-title" id="archetypes-title">Session types</h2><span class="section-meta">{{commas $f.ModelSwitches.TotalSessions}} threads</span></div>
         <div class="forensic-body">
           <div class="forensic-kpis">
@@ -639,8 +641,8 @@
     </section>
     {{end}}
 
-    {{if .Cards}}
-    <section class="insight-cards" role="list" aria-label="Evidence-backed insights">
+    {{if and (.ViewEnabled "ins.evidence-cards") .Cards}}
+    <section class="insight-cards" data-view-id="ins.evidence-cards" role="list" aria-label="Evidence-backed insights">
       {{range .Cards}}
       <article class="insight-card" role="listitem">
         <div class="card-category">{{.Category}}</div>
@@ -668,10 +670,10 @@
   {{else if eq .ActiveTab "efficiency"}}
 
   {{$f := .Forensics}}
-  {{if and $f (or (hasCacheSurvival $f) $f.ContextGrowth $f.ModelEconomics (and $f.RateLimits $f.RateLimits.ModelBurn))}}
+  {{if and $f (or (and (hasCacheSurvival $f) (.ViewEnabled "ins.cache-survival")) (and $f.ContextGrowth (.ViewEnabled "ins.context-bloat")) (and $f.ModelEconomics (.ViewEnabled "ins.reasoning-cost")) (and $f.RateLimits $f.RateLimits.ModelBurn (.ViewEnabled "ins.quota-burn")))}}
   <section class="forensics-grid" aria-label="Efficiency forensics">
-    {{if hasCacheSurvival $f}}
-    <article class="panel forensic-panel wide" aria-labelledby="cache-survival-title">
+    {{if and (hasCacheSurvival $f) (.ViewEnabled "ins.cache-survival")}}
+    <article class="panel forensic-panel wide" data-view-id="ins.cache-survival" aria-labelledby="cache-survival-title">
       <div class="section-head">
         <h2 class="section-title" id="cache-survival-title">Cache survival</h2>
         <span class="section-meta">Idle gap curve</span>
@@ -692,8 +694,8 @@
     </article>
     {{end}}
 
-    {{if $f.ContextGrowth}}
-    <article class="panel forensic-panel{{if not $f.ModelEconomics}} wide{{end}}" aria-labelledby="context-depth-title">
+    {{if and $f.ContextGrowth (.ViewEnabled "ins.context-bloat")}}
+    <article class="panel forensic-panel{{if not $f.ModelEconomics}} wide{{end}}" data-view-id="ins.context-bloat" aria-labelledby="context-depth-title">
       <div class="section-head"><h2 class="section-title" id="context-depth-title">Context bloat</h2><span class="section-meta">Avg prompt K / turn</span></div>
       <div class="forensic-body">
         {{renderContextGrowth $f.ContextGrowth}}
@@ -705,8 +707,8 @@
     </article>
     {{end}}
 
-    {{if $f.ModelEconomics}}
-    <article class="panel forensic-panel{{if not $f.ContextGrowth}} wide{{end}}" aria-labelledby="model-econ-title">
+    {{if and $f.ModelEconomics (.ViewEnabled "ins.reasoning-cost")}}
+    <article class="panel forensic-panel{{if not $f.ContextGrowth}} wide{{end}}" data-view-id="ins.reasoning-cost" aria-labelledby="model-econ-title">
       <div class="section-head"><h2 class="section-title" id="model-econ-title">Reasoning cost</h2><span class="section-meta">Top models</span></div>
       <div class="forensic-body">
         <div class="table-scroll" tabindex="0" role="region" aria-label="Reasoning cost table, scrollable">
@@ -734,9 +736,9 @@
     </article>
     {{end}}
 
-    {{if and $f.RateLimits $f.RateLimits.ModelBurn}}
+    {{if and (.ViewEnabled "ins.quota-burn") $f.RateLimits $f.RateLimits.ModelBurn}}
     {{$maxBurn := maxModelBurnPct $f.RateLimits.ModelBurn}}
-    <article class="panel forensic-panel wide" aria-labelledby="model-quota-burn-title">
+    <article class="panel forensic-panel wide" data-view-id="ins.quota-burn" aria-labelledby="model-quota-burn-title">
       <div class="section-head">
         <h2 class="section-title" id="model-quota-burn-title">Quota burn</h2>
         <span class="section-meta">% of 5h / 1M tok</span>
@@ -795,8 +797,8 @@
   {{$f := .Forensics}}
   {{$fs := .FleetSummary}}
   {{if and $f (or (hasSubscriptionUtilization $f) (hasHarnessEconomicsRows $f))}}
-    {{if hasSubscriptionUtilization $f}}
-    <section class="fleet-summary-grid" aria-label="Fleet completion and value summary">
+    {{if and (.ViewEnabled "ins.fleet-summary") (hasSubscriptionUtilization $f)}}
+    <section class="fleet-summary-grid" data-view-id="ins.fleet-summary" aria-label="Fleet completion and value summary">
       <article class="fleet-kpi">
         <div class="fleet-kpi-label">Avg Weekly Completion</div>
         <div class="fleet-kpi-val">
@@ -826,9 +828,10 @@
     </section>
     {{end}}
 
+    {{if or (and (hasSubscriptionUtilization $f) (.ViewEnabled "ins.plan-value")) (and (hasHarnessEconomicsRows $f) (.ViewEnabled "ins.harness-roi"))}}
     <section class="plans-stack" aria-label="Plan value and harness ROI">
-      {{if hasSubscriptionUtilization $f}}
-      <article class="panel forensic-panel" aria-labelledby="sub-util-title" data-sub-util-panel>
+      {{if and (hasSubscriptionUtilization $f) (.ViewEnabled "ins.plan-value")}}
+      <article class="panel forensic-panel" data-view-id="ins.plan-value" aria-labelledby="sub-util-title" data-sub-util-panel>
         <div class="section-head">
           <h2 class="section-title" id="sub-util-title">Plan value</h2>
           <div class="section-head-controls">
@@ -1218,8 +1221,8 @@
       </article>
       {{end}}
 
-      {{if hasHarnessEconomicsRows $f}}
-      <article class="panel forensic-panel" aria-labelledby="harness-roi-title" data-mult-panel>
+      {{if and (hasHarnessEconomicsRows $f) (.ViewEnabled "ins.harness-roi")}}
+      <article class="panel forensic-panel" data-view-id="ins.harness-roi" aria-labelledby="harness-roi-title" data-mult-panel>
         <div class="section-head">
           <h2 class="section-title" id="harness-roi-title">Harness ROI</h2>
           <span class="section-meta">Monthly estimator</span>
@@ -1274,6 +1277,7 @@
       </article>
       {{end}}
     </section>
+    {{end}}
   {{else}}
     <p class="compact-empty" role="status">No subscription plans or quota telemetry in this window. <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Configure plans in Settings &rarr;</a></p>
   {{end}}
@@ -1281,7 +1285,8 @@
   {{/* ==================== TAB 4: REPORTS ==================== */}}
   {{else if eq .ActiveTab "reports"}}
 
-  <section class="panel ai-recap" aria-labelledby="ai-recap-title" data-ai-status="{{.Recap.Status}}">
+  {{if .ViewEnabled "ins.ai-recap"}}
+  <section class="panel ai-recap" data-view-id="ins.ai-recap" aria-labelledby="ai-recap-title" data-ai-status="{{.Recap.Status}}">
     <div class="section-head"><h2 class="section-title" id="ai-recap-title">AI recap</h2><span class="ai-status {{.Recap.Status}}">{{insightRecapLabel .Recap.Status}}</span></div>
     <div class="ai-recap-body">
       {{if eq .Recap.Status "generated"}}<p class="ai-status generated">Optional AI interpretation of aggregate evidence</p><p>{{.Recap.Text}}</p>{{else if eq .Recap.Status "unavailable"}}<p>The recap service is temporarily unavailable. Deterministic Insights remain available.</p>{{else}}<p>AI recap is disabled or unconfigured. Configure an OpenAI-compatible endpoint in <a class="analytics-deep-link" style="margin-top:0" href="/settings#ai-insights">Settings</a>.</p>{{end}}
@@ -1291,8 +1296,10 @@
       </details>
     </div>
   </section>
+  {{end}}
 
-  <section class="panel report-studio" aria-labelledby="report-studio-title">
+  {{if .ViewEnabled "ins.reports"}}
+  <section class="panel report-studio" data-view-id="ins.reports" aria-labelledby="report-studio-title">
     <div class="report-topbar">
       <h2 class="section-title" id="report-studio-title">Generated reports</h2>
       <div class="heading-cta-row">
@@ -1434,11 +1441,12 @@
       </div>
     </details>
   </section>
+  {{end}}
 
-  {{if or .PinnedReports .SavedViews}}
+  {{if or (and .PinnedReports (.ViewEnabled "ins.pinned-reports")) (and .SavedViews (.ViewEnabled "ins.saved-views"))}}
   <section class="saved-grid" aria-label="Pinned reports and saved views">
-    {{if .PinnedReports}}
-    <article class="panel">
+    {{if and .PinnedReports (.ViewEnabled "ins.pinned-reports")}}
+    <article class="panel" data-view-id="ins.pinned-reports">
       <div class="section-head"><h2 class="section-title">Pinned reports</h2><span class="section-meta">{{len .PinnedReports}}</span></div>
       <div class="saved-list">
         {{range .PinnedReports}}
@@ -1463,8 +1471,8 @@
     </article>
     {{end}}
 
-    {{if .SavedViews}}
-    <article class="panel">
+    {{if and .SavedViews (.ViewEnabled "ins.saved-views")}}
+    <article class="panel" data-view-id="ins.saved-views">
       <div class="section-head"><h2 class="section-title">Saved views</h2><span class="section-meta">{{len .SavedViews}}</span></div>
       <div class="saved-list">
         {{range .SavedViews}}

@@ -48,6 +48,9 @@ type Server struct {
 	trustedProxyNetworks []*net.IPNet
 	loginThrottle        *loginThrottle
 	oidc                 *oidcClient
+	viewsMu              sync.RWMutex
+	viewsLoaded          bool
+	viewsPrefs           database.ViewPreferences
 	template             *template.Template
 	static               http.Handler
 	assetVersion         string
@@ -185,20 +188,25 @@ type evolutionResponse struct {
 var templateFS embed.FS
 
 type PageChrome struct {
-	Title       string
-	ActiveNav   string
-	CanLogout   bool
-	CSRFToken   string
-	ShowRefresh bool
+	Title         string
+	ActiveNav     string
+	CanLogout     bool
+	CSRFToken     string
+	ShowRefresh   bool
+	ShowViewIDs   bool
+	DisabledViews map[string]bool
 }
 
 func (s *Server) pageChrome(title, activeNav string, showRefresh bool) PageChrome {
+	prefs := s.currentViewPreferences(context.Background())
 	return PageChrome{
-		Title:       title,
-		ActiveNav:   activeNav,
-		CanLogout:   s.loginEnabled(),
-		CSRFToken:   s.csrfToken(),
-		ShowRefresh: showRefresh,
+		Title:         title,
+		ActiveNav:     activeNav,
+		CanLogout:     s.loginEnabled(),
+		CSRFToken:     s.csrfToken(),
+		ShowRefresh:   showRefresh,
+		ShowViewIDs:   prefs.ShowIDs,
+		DisabledViews: prefs.Disabled,
 	}
 }
 
@@ -418,6 +426,10 @@ type settingsPage struct {
 	AuthMode                string
 	TokenSource             string
 	MachineTokens           []database.MachineToken
+	ViewGroups              []settingsViewGroup
+	ViewsNotice             string
+	ViewsDisabledCount      int
+	ViewsShowIDs            bool
 }
 
 type activeFilterPill struct {
@@ -2951,7 +2963,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /settings/machines/delete", dashboard(http.HandlerFunc(s.deleteMachine)))
 	mux.Handle("POST /settings/quotas", dashboard(http.HandlerFunc(s.saveQuota)))
 	mux.Handle("POST /settings/subscriptions", dashboard(http.HandlerFunc(s.saveSubscription)))
+	mux.Handle("POST /settings/views", dashboard(http.HandlerFunc(s.saveViewSettings)))
 	mux.Handle("POST /settings/ai", dashboard(http.HandlerFunc(s.saveInsightsAI)))
+	mux.Handle("GET /api/v1/views", dashboard(http.HandlerFunc(s.viewsAPI)))
+	mux.Handle("POST /api/v1/views/inspector", dashboard(http.HandlerFunc(s.viewsInspectorAPI)))
 	mux.Handle("POST /api/v1/events/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingest)))
 	mux.Handle("POST /api/v1/ratelimits/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingestRateLimits)))
 	mux.Handle("POST /api/v1/transcripts/batch", s.withDeadline(s.config.IngestTimeout, http.HandlerFunc(s.ingestTranscripts)))
@@ -5379,6 +5394,8 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	untrackedDetected := settingsDetectedUntrackedRows(detected, todayDate)
 	subsSummary := buildSettingsSubsSummary(activeSubs, untrackedDetected)
 	authMode, tokenSource := s.authSummary()
+	viewPrefs := s.currentViewPreferences(ctx)
+	viewGroups, viewsDisabledCount := buildSettingsViewGroups(viewPrefs)
 	return settingsPage{
 		PageChrome:              s.pageChrome("Tokemon · Settings", "settings", false),
 		Models:                  modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex),
@@ -5404,6 +5421,9 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 		AuthMode:                authMode,
 		TokenSource:             tokenSource,
 		MachineTokens:           machineTokens,
+		ViewGroups:              viewGroups,
+		ViewsDisabledCount:      viewsDisabledCount,
+		ViewsShowIDs:            viewPrefs.ShowIDs,
 	}, nil
 }
 
@@ -5428,6 +5448,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	page.ViewsNotice = viewsNoticeMessage(r.URL.Query().Get("views_saved"))
 	if err := s.template.ExecuteTemplate(w, "settings", page); err != nil {
 		return
 	}

@@ -226,7 +226,7 @@
     @media (max-width:420px) { .filter-form { grid-template-columns:1fr; } .filter-form label:first-child { grid-column: auto; } .filter-actions { grid-column: auto; } }
   </style>
 </head>
-<body>{{template "topbar" .}}
+<body{{if .ShowViewIDs}} data-show-view-ids="1"{{end}}>{{template "topbar" .}}
   <section class="dex-header">
     <div class="dex-title-group">
       <h1>Tokedex</h1>
@@ -235,10 +235,11 @@
     <a class="catalog-help" href="/settings">Manage display aliases in Settings &rarr;</a>
   </section>
 
-  {{if .ModelCount}}<section class="panel filter-panel" aria-label="Catalog filters"><form class="filter-form" method="get" action="/tokedex" role="search" aria-label="Filter and sort catalog models" data-tokedex-filters><label for="tokedex-search">Search<input id="tokedex-search" name="q" type="search" placeholder="Name, ID, or alias" autocomplete="off" spellcheck="false"></label><label for="tokedex-sort">Sort<select id="tokedex-sort" name="sort"><option value="catalog">Catalog order</option><option value="tokens">Tokens (high to low)</option><option value="events">Events (high to low)</option><option value="name">Name (A–Z)</option><option value="whatif">30d what-if (low to high)</option></select></label><label for="tokedex-tier">Tier<select id="tokedex-tier" name="tier"><option value="">All tiers</option>{{range .Tiers}}<option value="{{.Name}}">{{.Name}}</option>{{end}}{{if .Uncataloged}}<option value="Uncataloged">Uncataloged</option>{{end}}</select></label><label for="tokedex-provider">Provider<select id="tokedex-provider" name="provider"><option value="">All providers</option>{{range .Providers}}<option value="{{.}}">{{.}}</option>{{end}}</select></label><label for="tokedex-pricing">Pricing<select id="tokedex-pricing" name="pricing"><option value="">All pricing</option><option value="priced">Priced</option><option value="unknown">Unknown</option></select></label><div class="filter-actions"><a href="/tokedex" data-filter-reset>Reset</a></div></form><div class="filter-meta-row"><p class="filter-status" role="status" data-filter-status>Showing all {{.ModelCount}} model{{if ne .ModelCount 1}}s{{end}}.</p><div class="filter-extras">{{if .ArchivedModels}}<label class="archived-toggle" for="tokedex-include-archived"><input id="tokedex-include-archived" type="checkbox"> Include archived ({{len .ArchivedModels}})</label>{{end}}<button class="tier-reset-btn" type="button" id="tokedex-reset-tiers" hidden>Reset custom tiers</button></div></div><noscript><p class="filter-note">Sorting, filtering, and search need JavaScript. The full catalog is listed below.</p></noscript></section>{{end}}
+  {{if and (.ViewEnabled "dex.filters") .ModelCount}}<section class="panel filter-panel" aria-label="Catalog filters" data-view-id="dex.filters"><form class="filter-form" method="get" action="/tokedex" role="search" aria-label="Filter and sort catalog models" data-tokedex-filters><label for="tokedex-search">Search<input id="tokedex-search" name="q" type="search" placeholder="Name, ID, or alias" autocomplete="off" spellcheck="false"></label><label for="tokedex-sort">Sort<select id="tokedex-sort" name="sort"><option value="catalog">Catalog order</option><option value="tokens">Tokens (high to low)</option><option value="events">Events (high to low)</option><option value="name">Name (A–Z)</option><option value="whatif">30d what-if (low to high)</option></select></label><label for="tokedex-tier">Tier<select id="tokedex-tier" name="tier"><option value="">All tiers</option>{{range .Tiers}}<option value="{{.Name}}">{{.Name}}</option>{{end}}{{if .Uncataloged}}<option value="Uncataloged">Uncataloged</option>{{end}}</select></label><label for="tokedex-provider">Provider<select id="tokedex-provider" name="provider"><option value="">All providers</option>{{range .Providers}}<option value="{{.}}">{{.}}</option>{{end}}</select></label><label for="tokedex-pricing">Pricing<select id="tokedex-pricing" name="pricing"><option value="">All pricing</option><option value="priced">Priced</option><option value="unknown">Unknown</option></select></label><div class="filter-actions"><a href="/tokedex" data-filter-reset>Reset</a></div></form><div class="filter-meta-row"><p class="filter-status" role="status" data-filter-status>Showing all {{.ModelCount}} model{{if ne .ModelCount 1}}s{{end}}.</p><div class="filter-extras">{{if .ArchivedModels}}<label class="archived-toggle" for="tokedex-include-archived"><input id="tokedex-include-archived" type="checkbox"> Include archived ({{len .ArchivedModels}})</label>{{end}}<button class="tier-reset-btn" type="button" id="tokedex-reset-tiers" hidden>Reset custom tiers</button></div></div><noscript><p class="filter-note">Sorting, filtering, and search need JavaScript. The full catalog is listed below.</p></noscript></section>{{end}}
 
+  {{if .ViewEnabled "dex.tier-board"}}
   {{if .Tiers}}
-  <div class="panel tier-board" id="tier-board">
+  <div class="panel tier-board" id="tier-board" data-view-id="dex.tier-board">
     {{range .Tiers}}
     <section class="tier-row tier-{{$.TierSlug .Name}}" aria-labelledby="tier-{{.Name}}" data-filter-section data-tier-row="{{.Name}}">
       <div class="tier-rail" title="Tier {{.Name}}">
@@ -285,11 +286,12 @@
   {{else if not .ArchivedModels}}
   <p class="empty-note">No catalog models are configured. Add entries to <code>catalog/models.yaml</code> to populate the Tokedex.</p>
   {{end}}
+  {{end}}
 
   {{if .ModelCount}}<p class="empty-note" data-filter-empty hidden>No models match these filters. Clear or adjust the controls above.</p>{{end}}
 
-  {{if .ArchivedModels}}
-  <details class="panel drawer archived-section" data-archived-drawer data-filter-section>
+  {{if and (.ViewEnabled "dex.archived") .ArchivedModels}}
+  <details class="panel drawer archived-section" data-view-id="dex.archived" data-archived-drawer data-filter-section>
     <summary>
       <span class="drawer-title"><span class="section-title">Archived &amp; superseded models ({{len .ArchivedModels}})</span></span>
       <span class="drawer-meta"><span data-tier-count data-total="{{len .ArchivedModels}}">{{len .ArchivedModels}}</span> retained for historical pricing</span>
@@ -331,8 +333,9 @@
   </details>
   {{end}}
 
+  {{if .ViewEnabled "dex.uncataloged"}}
   {{if .Uncataloged}}
-  <section class="panel uncataloged-panel" aria-labelledby="uncataloged-title" data-filter-section>
+  <section class="panel uncataloged-panel" data-view-id="dex.uncataloged" aria-labelledby="uncataloged-title" data-filter-section>
     <div class="uncataloged-head">
       <h2 id="uncataloged-title" class="unknown-value">Uncataloged models</h2>
       <span class="model-meta">seen in usage · no pricing available · <a class="catalog-help" href="https://github.com/carteakey/tokemon/blob/main/docs/tokemon-spec-v0.2.md#16-model-catalog-and-tokedex" target="_blank" rel="noopener">how to add a model to catalog/models.yaml</a></span>
@@ -357,8 +360,10 @@
   {{else}}
   <p class="empty-note">{{if .ObservedTokens}}Every observed model resolves to a bundled catalog entry; nothing is uncataloged.{{else}}No usage has been observed yet, so there is nothing to reconcile against the catalog.{{end}}</p>
   {{end}}
+  {{end}}
 
-  {{if and .ModelCount .WhatIfRows}}
+  {{if and (.ViewEnabled "dex.whatif") .ModelCount .WhatIfRows}}
+  <div data-view-id="dex.whatif">
   <details class="panel drawer whatif-panel">
     <summary>
       <span class="drawer-title"><span class="section-title" id="whatif-title">30-day what-if comparison</span></span>
@@ -379,10 +384,11 @@
       </div>
     </div>
   </details>
+  </div>
   {{end}}
 
-  {{if .TierLegend}}
-  <details class="panel drawer tier-legend">
+  {{if and (.ViewEnabled "dex.legend") .TierLegend}}
+  <details class="panel drawer tier-legend" data-view-id="dex.legend">
     <summary>
       <span class="drawer-title"><span class="section-title">Tier legend</span></span>
       <span class="drawer-meta">editorial grouping · catalog/models.yaml</span>
