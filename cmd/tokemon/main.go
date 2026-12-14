@@ -164,6 +164,14 @@ func runServe(args []string) error {
 	dashboardToken := flags.String("dashboard-token", os.Getenv("TOKEMON_DASHBOARD_TOKEN"), "token for dashboard and read API access (defaults to ingest token)")
 	dashboardUsername := flags.String("dashboard-username", os.Getenv("TOKEMON_DASHBOARD_USERNAME"), "dashboard login username for password authentication")
 	dashboardPasswordHash := flags.String("dashboard-password-hash", os.Getenv("TOKEMON_DASHBOARD_PASSWORD_HASH"), "bcrypt hash of the dashboard login password (generate with: tokemon passwd)")
+	oidcIssuerURL := flags.String("oidc-issuer-url", os.Getenv("TOKEMON_OIDC_ISSUER_URL"), "OIDC issuer URL for dashboard SSO (e.g. Pocket ID)")
+	oidcClientID := flags.String("oidc-client-id", os.Getenv("TOKEMON_OIDC_CLIENT_ID"), "OIDC client ID for dashboard SSO")
+	oidcClientSecret := flags.String("oidc-client-secret", os.Getenv("TOKEMON_OIDC_CLIENT_SECRET"), "optional OIDC client secret for confidential clients")
+	oidcRedirectURL := flags.String("oidc-redirect-url", os.Getenv("TOKEMON_OIDC_REDIRECT_URL"), "optional explicit OIDC callback URL (defaults to request origin + /auth/oidc/callback)")
+	oidcProviderName := flags.String("oidc-provider-name", os.Getenv("TOKEMON_OIDC_PROVIDER_NAME"), "display name for the OIDC sign-in button (defaults to SSO)")
+	oidcScopes := flags.String("oidc-scopes", os.Getenv("TOKEMON_OIDC_SCOPES"), "space- or comma-separated OIDC scopes (defaults to openid profile email)")
+	oidcAllowedEmails := flags.String("oidc-allowed-emails", os.Getenv("TOKEMON_OIDC_ALLOWED_EMAILS"), "comma-separated allowlist of verified OIDC email addresses")
+	oidcAllowedGroups := flags.String("oidc-allowed-groups", os.Getenv("TOKEMON_OIDC_ALLOWED_GROUPS"), "comma-separated allowlist of OIDC group names")
 	devLoopback := flags.Bool("dev-loopback", envBool("TOKEMON_DEV_LOOPBACK"), "allow empty ingest token only on an explicit loopback listener")
 	enableTokedex := flags.Bool("enable-tokedex", envBool("TOKEMON_ENABLE_TOKEDEX"), "expose the /tokedex catalog page and its navigation link (default off; see docs/tokedex-roadmap.md)")
 	enableMCP := flags.Bool("enable-mcp", envBool("TOKEMON_ENABLE_MCP"), "expose the opt-in read-only MCP endpoint at POST /mcp (default off)")
@@ -201,6 +209,7 @@ func runServe(args []string) error {
 	applyServerConfig(flags, configValues, addr, databasePath, ingestToken, catalogPath, timezone, quotasPath, backupDir, backupRetention, backupInterval)
 	applyServerAlertConfig(flags, configValues, alertWebhookURL, alertNtfyURL)
 	applyServerSecurityConfig(flags, configValues, dashboardToken, devLoopback, enableTokedex, trustedProxyCIDRs, dashboardUsername, dashboardPasswordHash)
+	applyServerOIDCConfig(flags, configValues, oidcIssuerURL, oidcClientID, oidcClientSecret, oidcRedirectURL, oidcProviderName, oidcScopes, oidcAllowedEmails, oidcAllowedGroups)
 	// TOKEMON_ENABLE_MCP may also come from the server config file; the flag
 	// default already covers the process environment.
 	if !flagWasSet(flags, "enable-mcp") && strings.TrimSpace(os.Getenv("TOKEMON_ENABLE_MCP")) == "" {
@@ -260,6 +269,14 @@ func runServe(args []string) error {
 		DashboardTokenFallback: dashboardTokenFallback,
 		DashboardUsername:      *dashboardUsername,
 		DashboardPasswordHash:  []byte(*dashboardPasswordHash),
+		OIDCIssuerURL:          *oidcIssuerURL,
+		OIDCClientID:           *oidcClientID,
+		OIDCClientSecret:       *oidcClientSecret,
+		OIDCRedirectURL:        *oidcRedirectURL,
+		OIDCProviderName:       *oidcProviderName,
+		OIDCScopes:             splitConfiguredScopes(*oidcScopes),
+		OIDCAllowedEmails:      splitConfiguredPaths(*oidcAllowedEmails),
+		OIDCAllowedGroups:      splitConfiguredPaths(*oidcAllowedGroups),
 		AllowLoopbackDev:       *devLoopback,
 		EnableTokedex:          *enableTokedex,
 		EnableMCP:              *enableMCP,
@@ -1098,6 +1115,48 @@ func applyServerSecurityConfig(flags *flag.FlagSet, values map[string]string, da
 // applyServerTranscriptsConfig lets the server dotenv file supply the
 // transcript vault opt-in when neither the flag nor the environment did.
 // Both stay off/empty unless explicitly configured somewhere.
+func applyServerOIDCConfig(flags *flag.FlagSet, values map[string]string, issuerURL, clientID, clientSecret, redirectURL, providerName, scopes, allowedEmails, allowedGroups *string) {
+	items := []struct {
+		flagName string
+		envName  string
+		trim     bool
+		target   *string
+	}{
+		{"oidc-issuer-url", "TOKEMON_OIDC_ISSUER_URL", true, issuerURL},
+		{"oidc-client-id", "TOKEMON_OIDC_CLIENT_ID", true, clientID},
+		{"oidc-client-secret", "TOKEMON_OIDC_CLIENT_SECRET", false, clientSecret},
+		{"oidc-redirect-url", "TOKEMON_OIDC_REDIRECT_URL", true, redirectURL},
+		{"oidc-provider-name", "TOKEMON_OIDC_PROVIDER_NAME", true, providerName},
+		{"oidc-scopes", "TOKEMON_OIDC_SCOPES", true, scopes},
+		{"oidc-allowed-emails", "TOKEMON_OIDC_ALLOWED_EMAILS", true, allowedEmails},
+		{"oidc-allowed-groups", "TOKEMON_OIDC_ALLOWED_GROUPS", true, allowedGroups},
+	}
+	for _, item := range items {
+		if item.target == nil || flagWasSet(flags, item.flagName) || os.Getenv(item.envName) != "" {
+			continue
+		}
+		value := values[item.envName]
+		if item.trim {
+			value = strings.TrimSpace(value)
+		}
+		if value != "" {
+			*item.target = value
+		}
+	}
+}
+
+func splitConfiguredScopes(value string) []string {
+	var result []string
+	for _, item := range strings.FieldsFunc(value, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	}) {
+		if item = strings.TrimSpace(item); item != "" {
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
 func applyServerTranscriptsConfig(flags *flag.FlagSet, values map[string]string, enableTranscripts *bool, transcriptsDatabase *string) {
 	if !flagWasSet(flags, "enable-transcripts") && os.Getenv("TOKEMON_ENABLE_TRANSCRIPTS") == "" {
 		if value := strings.TrimSpace(values["TOKEMON_ENABLE_TRANSCRIPTS"]); value != "" {

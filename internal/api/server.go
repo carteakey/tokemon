@@ -47,6 +47,7 @@ type Server struct {
 	sessionSecret        []byte
 	trustedProxyNetworks []*net.IPNet
 	loginThrottle        *loginThrottle
+	oidc                 *oidcClient
 	template             *template.Template
 	static               http.Handler
 	assetVersion         string
@@ -195,7 +196,7 @@ func (s *Server) pageChrome(title, activeNav string, showRefresh bool) PageChrom
 	return PageChrome{
 		Title:       title,
 		ActiveNav:   activeNav,
-		CanLogout:   s.passwordAccountConfigured(),
+		CanLogout:   s.loginEnabled(),
 		CSRFToken:   s.csrfToken(),
 		ShowRefresh: showRefresh,
 	}
@@ -2419,6 +2420,9 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 	if err := config.validateAlertConfig(); err != nil {
 		return nil, err
 	}
+	if err := config.validateOIDCConfig(); err != nil {
+		return nil, err
+	}
 	if config.EnableTranscripts {
 		if err := transcripts.ValidateDistinctPaths(config.DatabasePath, config.TranscriptsDatabase); err != nil {
 			return nil, err
@@ -2435,6 +2439,10 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 	sessionSecret, err := newSessionSecret(config.DashboardToken)
 	if err != nil {
 		return nil, err
+	}
+	var oidcClient *oidcClient
+	if config.oidcEnabled() {
+		oidcClient = newOIDCClient(config, sessionSecret)
 	}
 	staticFiles, err := fs.Sub(web.StaticFS, "static")
 	if err != nil {
@@ -2840,6 +2848,7 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		sessionSecret:        sessionSecret,
 		trustedProxyNetworks: trustedProxyNetworks,
 		loginThrottle:        newLoginThrottle(),
+		oidc:                 oidcClient,
 		template:             page,
 		static:               http.FileServer(http.FS(staticFiles)),
 		assetVersion:         assetVersion,
@@ -2904,6 +2913,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /login", s.withDeadline(s.config.RequestTimeout, http.HandlerFunc(s.loginPage)))
 	mux.Handle("POST /login", s.withDeadline(s.config.RequestTimeout, http.HandlerFunc(s.loginSubmit)))
 	mux.Handle("POST /logout", s.withDeadline(s.config.RequestTimeout, http.HandlerFunc(s.logout)))
+	mux.Handle("GET /auth/oidc/login", s.withDeadline(s.config.RequestTimeout, http.HandlerFunc(s.oidcLogin)))
+	mux.Handle("GET /auth/oidc/callback", s.withDeadline(s.config.RequestTimeout, http.HandlerFunc(s.oidcCallback)))
 	mux.Handle("GET /", dashboard(http.HandlerFunc(s.dashboard)))
 	mux.Handle("GET /analytics", dashboard(http.HandlerFunc(s.analyticsPage)))
 	mux.Handle("GET /data", dashboard(http.HandlerFunc(s.analyticsPage)))
@@ -3367,18 +3378,42 @@ func (s *Server) quotasAPI(w http.ResponseWriter, r *http.Request) {
 
 type loginPageData struct {
 	PageChrome
-	Next  string
-	Error string
+	Next             string
+	Error            string
+	PasswordEnabled  bool
+	OIDCEnabled      bool
+	OIDCProviderName string
+	OIDCLoginURL     string
+}
+
+func oidcLoginTarget(next string) string {
+	safe := safeRedirectPath(next)
+	if safe == "/" {
+		return "/auth/oidc/login"
+	}
+	return "/auth/oidc/login?next=" + url.QueryEscape(safe)
+}
+
+func (s *Server) newLoginPageData(next, errMsg string) loginPageData {
+	safeNext := safeRedirectPath(next)
+	return loginPageData{
+		PageChrome:       s.pageChrome("Tokemon · Sign in", "login", false),
+		Next:             safeNext,
+		Error:            errMsg,
+		PasswordEnabled:  s.passwordAccountConfigured(),
+		OIDCEnabled:      s.oidcConfigured(),
+		OIDCProviderName: s.oidcProviderName(),
+		OIDCLoginURL:     oidcLoginTarget(safeNext),
+	}
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
-	if !s.passwordAccountConfigured() {
+	if !s.loginEnabled() {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	page := loginPageData{PageChrome: s.pageChrome("Tokemon · Sign in", "login", false), Next: safeRedirectPath(r.URL.Query().Get("next"))}
-	s.renderLogin(w, http.StatusOK, page)
+	s.renderLogin(w, http.StatusOK, s.newLoginPageData(r.URL.Query().Get("next"), ""))
 }
 
 func (s *Server) renderLogin(w http.ResponseWriter, status int, page loginPageData) {
@@ -3391,9 +3426,9 @@ func (s *Server) renderLogin(w http.ResponseWriter, status int, page loginPageDa
 // next target from the query — used before the POST body has been parsed.
 func (s *Server) renderLoginMessage(w http.ResponseWriter, status int, csrfToken, next, message string) {
 	w.WriteHeader(status)
-	chrome := s.pageChrome("Tokemon · Sign in", "login", false)
-	chrome.CSRFToken = csrfToken
-	s.renderLogin(w, status, loginPageData{PageChrome: chrome, Next: safeRedirectPath(next), Error: message})
+	page := s.newLoginPageData(next, message)
+	page.CSRFToken = csrfToken
+	s.renderLogin(w, status, page)
 }
 
 // maxLoginFormBytes bounds the login/logout POST bodies; the forms carry a
@@ -3420,7 +3455,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		s.renderLoginMessage(w, http.StatusBadRequest, s.csrfToken(), r.URL.Query().Get("next"), "Could not read the sign-in form.")
 		return
 	}
-	page := loginPageData{PageChrome: s.pageChrome("Tokemon · Sign in", "login", false), Next: safeRedirectPath(r.Form.Get("next"))}
+	page := s.newLoginPageData(r.Form.Get("next"), "")
 	render := func(status int, message string) {
 		page.Error = message
 		w.WriteHeader(status)
@@ -3463,7 +3498,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if !s.passwordAccountConfigured() {
+	if !s.loginEnabled() {
 		http.NotFound(w, r)
 		return
 	}

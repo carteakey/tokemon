@@ -117,6 +117,39 @@ the Basic Auth prompt:
   redirect to `/login`; API callers without credentials still get `401` with
   the Basic challenge.
 
+## Single sign-on (OIDC / Pocket ID)
+
+Tokemon supports standard OpenID Connect Authorization Code flow with PKCE
+(`S256`), including [Pocket ID](https://pocket-id.org/), Authelia, Authentik,
+and Keycloak. Both confidential clients (`client_secret`) and public PKCE-only
+clients are supported:
+
+| Setting | Flag | Purpose |
+| --- | --- | --- |
+| `TOKEMON_OIDC_ISSUER_URL` | `--oidc-issuer-url` | Provider issuer URL (serves `/.well-known/openid-configuration`) |
+| `TOKEMON_OIDC_CLIENT_ID` | `--oidc-client-id` | OIDC client ID (must be set with issuer URL) |
+| `TOKEMON_OIDC_CLIENT_SECRET` | `--oidc-client-secret` | Optional client secret for confidential clients |
+| `TOKEMON_OIDC_REDIRECT_URL` | `--oidc-redirect-url` | Optional explicit callback URL (defaults to `<scheme>://<host>/auth/oidc/callback`) |
+| `TOKEMON_OIDC_PROVIDER_NAME` | `--oidc-provider-name` | Button label on `/login` (defaults to `SSO`) |
+| `TOKEMON_OIDC_SCOPES` | `--oidc-scopes` | Space- or comma-separated scopes (defaults to `openid profile email`; `groups` is added automatically when `TOKEMON_OIDC_ALLOWED_GROUPS` is set) |
+| `TOKEMON_OIDC_ALLOWED_EMAILS` | `--oidc-allowed-emails` | Optional comma-separated list of allowed verified emails |
+| `TOKEMON_OIDC_ALLOWED_GROUPS` | `--oidc-allowed-groups` | Optional comma-separated list of allowed group names |
+
+Pocket ID setup:
+
+1. Create an OIDC client in Pocket ID and register the callback URL
+   `<tokemon-url>/auth/oidc/callback` (for example,
+   `https://tokemon.example.ts.net/auth/oidc/callback` or your private-network URL).
+2. Set `TOKEMON_OIDC_ISSUER_URL`, `TOKEMON_OIDC_CLIENT_ID`, optionally
+   `TOKEMON_OIDC_CLIENT_SECRET`, and `TOKEMON_OIDC_PROVIDER_NAME=Pocket ID` in
+   `.env` (or `server.env`), plus `TOKEMON_OIDC_ALLOWED_EMAILS` or
+   `TOKEMON_OIDC_ALLOWED_GROUPS` if your IdP exposes shared accounts.
+3. Restart the hub (`docker compose --env-file .env -f deploy/docker-compose.yml up -d`).
+
+OIDC can be used alone (hiding the username/password form) or alongside a
+password account; `POST /logout` and Basic/Bearer API tokens keep working as
+before.
+
 ## Usage quotas
 
 Optional: define monthly usage budgets and the dashboard plots the current

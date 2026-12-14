@@ -1220,3 +1220,77 @@ func TestRunClaudeStatusline(t *testing.T) {
 		t.Fatalf("stdout on FS error = %q, want %q", got, "5h 24% · 7d 41%")
 	}
 }
+
+func TestApplyServerOIDCConfigPrecedence(t *testing.T) {
+	envs := []string{
+		"TOKEMON_OIDC_ISSUER_URL",
+		"TOKEMON_OIDC_CLIENT_ID",
+		"TOKEMON_OIDC_CLIENT_SECRET",
+		"TOKEMON_OIDC_REDIRECT_URL",
+		"TOKEMON_OIDC_PROVIDER_NAME",
+		"TOKEMON_OIDC_SCOPES",
+		"TOKEMON_OIDC_ALLOWED_EMAILS",
+		"TOKEMON_OIDC_ALLOWED_GROUPS",
+	}
+	for _, key := range envs {
+		t.Setenv(key, "")
+	}
+
+	values := map[string]string{
+		"TOKEMON_OIDC_ISSUER_URL":     "https://id.file.example",
+		"TOKEMON_OIDC_CLIENT_ID":      "file-client",
+		"TOKEMON_OIDC_CLIENT_SECRET":  "file-secret",
+		"TOKEMON_OIDC_REDIRECT_URL":   "https://tokemon.file.example/auth/oidc/callback",
+		"TOKEMON_OIDC_PROVIDER_NAME":  "Pocket ID",
+		"TOKEMON_OIDC_SCOPES":         "openid profile email",
+		"TOKEMON_OIDC_ALLOWED_EMAILS": "a@example.com",
+		"TOKEMON_OIDC_ALLOWED_GROUPS": "ops",
+	}
+
+	newFlagSet := func() (*flag.FlagSet, [8]*string) {
+		fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+		ptrs := [8]*string{
+			fs.String("oidc-issuer-url", os.Getenv("TOKEMON_OIDC_ISSUER_URL"), ""),
+			fs.String("oidc-client-id", os.Getenv("TOKEMON_OIDC_CLIENT_ID"), ""),
+			fs.String("oidc-client-secret", os.Getenv("TOKEMON_OIDC_CLIENT_SECRET"), ""),
+			fs.String("oidc-redirect-url", os.Getenv("TOKEMON_OIDC_REDIRECT_URL"), ""),
+			fs.String("oidc-provider-name", os.Getenv("TOKEMON_OIDC_PROVIDER_NAME"), ""),
+			fs.String("oidc-scopes", os.Getenv("TOKEMON_OIDC_SCOPES"), ""),
+			fs.String("oidc-allowed-emails", os.Getenv("TOKEMON_OIDC_ALLOWED_EMAILS"), ""),
+			fs.String("oidc-allowed-groups", os.Getenv("TOKEMON_OIDC_ALLOWED_GROUPS"), ""),
+		}
+		return fs, ptrs
+	}
+
+	// 1. Config file supplies unset env/flags.
+	fs, p := newFlagSet()
+	applyServerOIDCConfig(fs, values, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7])
+	if *p[0] != "https://id.file.example" || *p[1] != "file-client" || *p[4] != "Pocket ID" {
+		t.Fatalf("config-file values lost: issuer=%q client=%q provider=%q", *p[0], *p[1], *p[4])
+	}
+
+	// 2. Environment overrides config file.
+	t.Setenv("TOKEMON_OIDC_ISSUER_URL", "https://id.env.example")
+	t.Setenv("TOKEMON_OIDC_PROVIDER_NAME", "Env SSO")
+	fs, p = newFlagSet()
+	applyServerOIDCConfig(fs, values, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7])
+	if *p[0] != "https://id.env.example" || *p[4] != "Env SSO" {
+		t.Fatalf("env did not override config file: issuer=%q provider=%q", *p[0], *p[4])
+	}
+	if *p[1] != "file-client" {
+		t.Fatalf("unset env clobbered config-file client id: %q", *p[1])
+	}
+
+	// 3. Explicit CLI flag overrides both env and config file.
+	fs, p = newFlagSet()
+	if err := fs.Set("oidc-issuer-url", "https://id.flag.example"); err != nil {
+		t.Fatal(err)
+	}
+	if err := fs.Set("oidc-client-id", "flag-client"); err != nil {
+		t.Fatal(err)
+	}
+	applyServerOIDCConfig(fs, values, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7])
+	if *p[0] != "https://id.flag.example" || *p[1] != "flag-client" {
+		t.Fatalf("flag did not override env/config: issuer=%q client=%q", *p[0], *p[1])
+	}
+}

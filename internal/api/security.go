@@ -89,6 +89,15 @@ type Config struct {
 	InsightsModel         string
 	InsightsBaseURL       string
 	InsightsAPIMode       string
+	OIDCIssuerURL         string
+	OIDCClientID          string
+	OIDCClientSecret      string
+	OIDCRedirectURL       string
+	OIDCProviderName      string
+	OIDCScopes            []string
+	OIDCAllowedEmails     []string
+	OIDCAllowedGroups     []string
+	OIDCHTTPClient        *http.Client
 }
 
 const (
@@ -130,6 +139,16 @@ func (c Config) normalized() Config {
 	}
 	c.AlertWebhookURL = strings.TrimSpace(c.AlertWebhookURL)
 	c.AlertNtfyURL = strings.TrimSpace(c.AlertNtfyURL)
+	c.OIDCIssuerURL = strings.TrimSpace(c.OIDCIssuerURL)
+	c.OIDCClientID = strings.TrimSpace(c.OIDCClientID)
+	c.OIDCRedirectURL = strings.TrimSpace(c.OIDCRedirectURL)
+	c.OIDCProviderName = strings.TrimSpace(c.OIDCProviderName)
+	if c.OIDCProviderName == "" {
+		c.OIDCProviderName = "SSO"
+	}
+	c.OIDCAllowedEmails = normalizeLowerList(c.OIDCAllowedEmails)
+	c.OIDCAllowedGroups = normalizeTrimmedList(c.OIDCAllowedGroups)
+	c.OIDCScopes = normalizeOIDCScopes(c.OIDCScopes, c.OIDCAllowedGroups)
 	return c
 }
 
@@ -235,6 +254,10 @@ func dashboardPasswordAuthorized(r *http.Request, username string, hash []byte) 
 // settings page: which mode is active and where the dashboard token came from.
 func (s *Server) authSummary() (mode, tokenSource string) {
 	switch {
+	case s.passwordAccountConfigured() && s.oidcConfigured():
+		mode = fmt.Sprintf("Password / %s (OIDC)", s.oidcProviderName())
+	case s.oidcConfigured():
+		mode = fmt.Sprintf("%s (OIDC)", s.oidcProviderName())
 	case s.config.DashboardUsername != "" && len(s.config.DashboardPasswordHash) > 0:
 		mode = "Password account"
 	case s.config.DashboardToken != "":
@@ -744,9 +767,7 @@ func (s *Server) dashboardAuth(next http.Handler) http.Handler {
 		// password earlier) is still served instead of 429'd. Invalid or
 		// expired means clear + treat as anonymous — never a throttle failure.
 		if cookie, err := r.Cookie(sessionCookieName); err == nil && cookie.Value != "" {
-			fingerprint := credentialFingerprint(s.config.DashboardUsername, s.config.DashboardPasswordHash)
-			if s.passwordAccountConfigured() &&
-				validSessionCookie(cookie.Value, s.sessionSecret, time.Now(), fingerprint) {
+			if s.validActiveSessionCookie(cookie.Value, time.Now()) {
 				s.loginThrottle.recordSuccess(remote)
 				ctx := context.WithValue(r.Context(), authMethodKey, authMethodSession)
 				next.ServeHTTP(w, r.WithContext(ctx))
@@ -785,7 +806,7 @@ func (s *Server) dashboardAuth(next http.Handler) http.Handler {
 			// in the URL (and API clients) keep working — Chrome answers the
 			// challenge automatically, which is how the smoke and scripted
 			// readers authenticate.
-			if wantsHTML(r) && s.passwordAccountConfigured() {
+			if wantsHTML(r) && s.loginEnabled() {
 				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 				return
 			}
@@ -816,6 +837,25 @@ func (s *Server) cookieSecure(r *http.Request) bool {
 // configured; the login form and session cookies only exist for it.
 func (s *Server) passwordAccountConfigured() bool {
 	return s.config.DashboardUsername != "" && len(s.config.DashboardPasswordHash) > 0
+}
+
+func (s *Server) loginEnabled() bool {
+	return s.passwordAccountConfigured() || s.oidcConfigured()
+}
+
+func (s *Server) validActiveSessionCookie(value string, now time.Time) bool {
+	if s.passwordAccountConfigured() {
+		fingerprint := credentialFingerprint(s.config.DashboardUsername, s.config.DashboardPasswordHash)
+		if validSessionCookie(value, s.sessionSecret, now, fingerprint) {
+			return true
+		}
+	}
+	if s.oidcConfigured() {
+		if validSessionCookie(value, s.sessionSecret, now, s.oidc.fingerprint) {
+			return true
+		}
+	}
+	return false
 }
 
 // verifyDashboardPassword checks a username/password pair against the
