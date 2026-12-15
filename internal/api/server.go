@@ -2975,6 +2975,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/v1/agents/heartbeat", s.withDeadline(s.config.HeartbeatTimeout, http.HandlerFunc(s.heartbeat)))
 	mux.Handle("GET /api/v1/machines", dashboard(http.HandlerFunc(s.machines)))
 	mux.Handle("GET /api/v1/quotas", dashboard(http.HandlerFunc(s.quotasAPI)))
+	mux.Handle("GET /api/v1/limits/available", dashboard(http.HandlerFunc(s.availableLimitsAPI)))
 	mux.Handle("GET /api/v1/catalog", dashboard(http.HandlerFunc(s.catalogAPI)))
 	mux.Handle("GET /api/v1/models", dashboard(http.HandlerFunc(s.modelsAPI)))
 	mux.Handle("GET /api/v1/sessions", dashboard(http.HandlerFunc(s.sessionsAPI)))

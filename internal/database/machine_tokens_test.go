@@ -161,8 +161,8 @@ func TestMachineTokensSchemaV11AndMigrationFromV10(t *testing.T) {
 
 	fresh := openMachineTokenTestStore(t)
 	ver, err := schemaVersion(ctx, fresh.db)
-	if err != nil || ver != 11 {
-		t.Fatalf("fresh schemaVersion = %d err=%v, want 11", ver, err)
+	if err != nil || ver != databaseSchemaVersion {
+		t.Fatalf("fresh schemaVersion = %d err=%v, want %d", ver, err, databaseSchemaVersion)
 	}
 	var table string
 	if err := fresh.db.QueryRowContext(ctx,
@@ -190,8 +190,8 @@ func TestMachineTokensSchemaV11AndMigrationFromV10(t *testing.T) {
 	}
 	defer store.Close()
 	ver, err = schemaVersion(ctx, store.db)
-	if err != nil || ver != 11 {
-		t.Fatalf("migrated schemaVersion = %d err=%v, want 11", ver, err)
+	if err != nil || ver != databaseSchemaVersion {
+		t.Fatalf("migrated schemaVersion = %d err=%v, want %d", ver, err, databaseSchemaVersion)
 	}
 	var value string
 	if err := store.db.QueryRowContext(ctx, `SELECT value FROM sentinel`).Scan(&value); err != nil || value != "preserved" {

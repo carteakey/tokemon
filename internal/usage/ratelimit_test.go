@@ -29,6 +29,11 @@ func TestRateLimitSampleValidate(t *testing.T) {
 	if err := valid.validateAt(now); err != nil {
 		t.Fatalf("expected valid sample, got %v", err)
 	}
+	estimated := valid
+	estimated.DataConfidence = DataConfidenceEstimated
+	if err := estimated.validateAt(now); err != nil {
+		t.Fatalf("expected estimated-confidence sample to validate, got %v", err)
+	}
 
 	over := 105.0
 	nanVal := math.NaN()
@@ -45,6 +50,7 @@ func TestRateLimitSampleValidate(t *testing.T) {
 		{"percent > 100", func(s *RateLimitSample) { s.PrimaryUsedPercent = &over }, false},
 		{"percent NaN", func(s *RateLimitSample) { s.PrimaryUsedPercent = &nanVal }, false},
 		{"bad hit_window", func(s *RateLimitSample) { s.HitWindow = "daily" }, false},
+		{"bad data_confidence", func(s *RateLimitSample) { s.DataConfidence = "guessed" }, false},
 		{"empty signal", func(s *RateLimitSample) {
 			s.PrimaryUsedPercent = nil
 			s.SecondaryUsedPercent = nil

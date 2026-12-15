@@ -41,8 +41,8 @@ func (s *Store) IngestRateLimits(ctx context.Context, samples []usage.RateLimitS
 sample_id, observed_at, machine_id, provider, account_key, tool, model, limit_id, plan_type,
 primary_window_minutes, primary_used_percent, primary_resets_at,
 secondary_window_minutes, secondary_used_percent, secondary_resets_at,
-is_hit, hit_window, source
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+is_hit, hit_window, source, data_confidence
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return RateLimitIngestResult{}, err
 	}
@@ -87,6 +87,7 @@ is_hit, hit_window, source
 			isHit,
 			strings.ToLower(strings.TrimSpace(sample.HitWindow)),
 			strings.TrimSpace(sample.Source),
+			normalizeDataConfidence(sample.DataConfidence),
 		)
 		if err != nil {
 			return RateLimitIngestResult{}, fmt.Errorf("insert rate_limit_sample: %w", err)
