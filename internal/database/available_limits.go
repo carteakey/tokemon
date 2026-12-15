@@ -93,6 +93,15 @@ func classifyAvailableWindow(windowMinutes int, hitSide bool, hitWindow string) 
 	return "", 0, false
 }
 
+// hitMatchesAvailableWindow reports whether a sample-level hit_window label
+// attributes the hit to a window classified with the given label. Attribution
+// follows the window each side actually classifies as — not its primary /
+// secondary position — so a weekly-only sample whose 7d window rides in the
+// primary columns still claims the "weekly" hit.
+func hitMatchesAvailableWindow(hitWindow, label string) bool {
+	return (hitWindow == "5h" && label == "5h") || (hitWindow == "weekly" && label == "7d")
+}
+
 func availableWindowLabel(windowMinutes int) string {
 	switch {
 	case windowMinutes == 300:
@@ -149,7 +158,11 @@ func betterAvailableCandidate(cand, current availableLimitCandidate) bool {
 // A window whose resets_at is not after now is reset-due: its percentages
 // are reported as unknown (null) rather than a fabricated post-reset 0%.
 // A hit-only observation (no percentage, attributed hit) reports used=100 /
-// remaining=0, which is the observed exhaustion at that moment. Detected
+// remaining=0, which is the observed exhaustion at that moment. Hit
+// attribution follows the window each side classifies as (a weekly-only
+// primary claims the "weekly" hit); a zero-length fallback window is only
+// synthesized when neither side classified as the hit window, and rows with
+// no classifiable side at all are skipped. Detected
 // accounts without a sample are appended as hint entries (see
 // AvailableLimitAccount); detected plan names and user display aliases are
 // merged onto sampled accounts too.
@@ -237,27 +250,68 @@ ORDER BY observed_at ASC`)
 		observedAt = observedAt.UTC()
 		hitWindow = strings.ToLower(strings.TrimSpace(hitWindow))
 		isHit := hitInt != 0
+
+		type side struct {
+			winMin       int
+			pct          sql.NullFloat64
+			resets       sql.NullInt64
+			label        string
+			minutes      int
+			classifiable bool
+			hitSide      bool
+		}
+		sides := []side{
+			{winMin: pWin, pct: pPct, resets: pResets},
+			{winMin: sWin, pct: sPct, resets: sResets},
+		}
+		for i := range sides {
+			if label, minutes, ok := classifyAvailableWindow(sides[i].winMin, false, ""); ok {
+				sides[i].label, sides[i].minutes, sides[i].classifiable = label, minutes, ok
+			}
+			if isHit && sides[i].classifiable && hitMatchesAvailableWindow(hitWindow, sides[i].label) {
+				sides[i].hitSide = true
+			}
+		}
+		// Zero-length fallback: only synthesize a window for an attributed
+		// hit when neither side already classified as the hit window, so a
+		// weekly-only primary hit never spawns a duplicate reset-less 7d
+		// candidate that clobbers resets_at / reset_due. The positional
+		// convention (5h → primary, weekly → secondary) applies only here.
+		if isHit && !sides[0].hitSide && !sides[1].hitSide {
+			for i := range sides {
+				if sides[i].classifiable {
+					continue
+				}
+				wantHit := "weekly"
+				if i == 0 {
+					wantHit = "5h"
+				}
+				if hitWindow != wantHit {
+					continue
+				}
+				if label, minutes, ok := classifyAvailableWindow(0, true, hitWindow); ok {
+					sides[i].label, sides[i].minutes, sides[i].classifiable, sides[i].hitSide = label, minutes, ok, true
+				}
+				break
+			}
+		}
+		// Skip rows where no side classifies (e.g. hit_window="unknown"
+		// with zero-length windows): they must not create ghost accounts
+		// with no windows or machines. Detected accounts for the same
+		// account still surface below as clean hint entries.
+		if !sides[0].classifiable && !sides[1].classifiable {
+			continue
+		}
 		acc := ensure(provider, accountKey, machineID)
 		if planType != "" && !observedAt.Before(acc.planObservedAt) {
 			acc.latestPlanType = strings.TrimSpace(planType)
 			acc.planObservedAt = observedAt
 		}
-
-		type side struct {
-			winMin  int
-			pct     sql.NullFloat64
-			resets  sql.NullInt64
-			hitSide bool
-		}
-		sides := []side{
-			{pWin, pPct, pResets, isHit && hitWindow == "5h"},
-			{sWin, sPct, sResets, isHit && hitWindow == "weekly"},
-		}
 		for _, sd := range sides {
-			label, minutes, ok := classifyAvailableWindow(sd.winMin, sd.hitSide, hitWindow)
-			if !ok {
+			if !sd.classifiable {
 				continue
 			}
+			label, minutes := sd.label, sd.minutes
 			resetDue := sd.resets.Valid && sd.resets.Int64 > 0 && sd.resets.Int64 <= nowUnix
 			var used, remaining *float64
 			switch {

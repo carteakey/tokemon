@@ -27,6 +27,7 @@ func availTestSample(machine, source, provider, accountKey, limitID string, obse
 }
 
 func f64p(v float64) *float64 { return &v }
+func i64p(v int64) *int64     { return &v }
 
 func findAvailableAccount(t *testing.T, accounts []AvailableLimitAccount, provider, accountKey string) AvailableLimitAccount {
 	t.Helper()
@@ -393,6 +394,156 @@ PRAGMA user_version = 11;`); err != nil {
 	bad.DataConfidence = "guessed"
 	if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{bad}); err == nil {
 		t.Fatal("invalid data_confidence must be rejected at ingest")
+	}
+}
+
+// Regression (review round 1, fix 1): a weekly-only hit sample carries its
+// 7d window in the primary columns with HitWindow="weekly". The hit must
+// attach to that classified side — not synthesize a duplicate reset-less 7d
+// candidate from the empty secondary side that clobbers resets_at and, once
+// reset-due, overwrites null percentages with a stuck 100/0.
+func TestAvailableLimitsWeeklyOnlyPrimaryHit(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	futureReset := now.Add(72 * time.Hour).Unix()
+	pastReset := now.Add(-time.Hour).Unix()
+
+	mk := func(accountKey string, observed time.Time, reset int64, extra string) usage.RateLimitSample {
+		s := availTestSample("m1", "codex-rollout", "openai", accountKey, "codex", observed, extra)
+		// Weekly-only shape from classifyCodexHitWindow: 7d in primary,
+		// empty secondary, hit attributed to "weekly".
+		s.PrimaryWindowMinutes, s.PrimaryUsedPercent, s.PrimaryResetsAt = 10080, f64p(100), i64p(reset)
+		s.IsHit, s.HitWindow = true, "weekly"
+		return s
+	}
+	if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{
+		mk("openai-weekhit1", now.Add(-5*time.Minute), futureReset, "1"),
+		mk("openai-weekhit2", now.Add(-5*time.Minute), pastReset, "2"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	accounts, err := store.AvailableLimits(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	live := findAvailableAccount(t, accounts, "openai", "openai-weekhit1")
+	if len(live.Windows) != 1 {
+		t.Fatalf("weekly-only hit windows = %+v, want exactly one 7d (no synthesized duplicate)", live.Windows)
+	}
+	w := live.Windows[0]
+	if w.Window != "7d" || w.WindowMinutes != 10080 || !w.IsHit {
+		t.Fatalf("weekly-only hit window = %+v, want 7d/10080 attributed hit", w)
+	}
+	if w.ResetsAt == nil || *w.ResetsAt != futureReset {
+		t.Fatalf("weekly-only hit resets_at = %v, want %d preserved", w.ResetsAt, futureReset)
+	}
+	if w.ResetDue || w.UsedPct == nil || *w.UsedPct != 100 || w.RemainingPct == nil || *w.RemainingPct != 0 {
+		t.Fatalf("weekly-only hit window = %+v, want used 100 remaining 0, not reset-due", w)
+	}
+
+	due := findAvailableAccount(t, accounts, "openai", "openai-weekhit2")
+	if len(due.Windows) != 1 {
+		t.Fatalf("reset-due weekly hit windows = %+v, want exactly one 7d", due.Windows)
+	}
+	dw := due.Windows[0]
+	if !dw.ResetDue || dw.UsedPct != nil || dw.RemainingPct != nil {
+		t.Fatalf("reset-due weekly hit = %+v, want reset_due with null percentages", dw)
+	}
+	if dw.ResetsAt == nil || *dw.ResetsAt != pastReset || !dw.IsHit {
+		t.Fatalf("reset-due weekly hit resets_at/is_hit = %+v, want %d/true", dw, pastReset)
+	}
+}
+
+// Hit attribution follows the classified window, not the column position: a
+// "5h" hit whose 5h window rides in the secondary columns claims the hit
+// there, with its resets_at preserved.
+func TestAvailableLimitsHitAttributionFollowsClassifiedWindow(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	reset := now.Add(2 * time.Hour).Unix()
+	s := availTestSample("m1", "codex-rollout", "openai", "openai-sechit1", "codex", now.Add(-5*time.Minute), "1")
+	s.SecondaryWindowMinutes, s.SecondaryUsedPercent, s.SecondaryResetsAt = 300, f64p(100), i64p(reset)
+	s.IsHit, s.HitWindow = true, "5h"
+	if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{s}); err != nil {
+		t.Fatal(err)
+	}
+
+	accounts, err := store.AvailableLimits(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acct := findAvailableAccount(t, accounts, "openai", "openai-sechit1")
+	if len(acct.Windows) != 1 {
+		t.Fatalf("windows = %+v, want exactly one 5h", acct.Windows)
+	}
+	w := acct.Windows[0]
+	if w.Window != "5h" || !w.IsHit || w.ResetsAt == nil || *w.ResetsAt != reset {
+		t.Fatalf("secondary-position 5h hit = %+v, want attributed hit with resets_at preserved", w)
+	}
+}
+
+// Regression (review round 1, fix 2): valid adapters emit hit_window="unknown"
+// rows with zero-length windows. Such unclassifiable rows must not create
+// ghost accounts with empty machines; a detected account for the same key
+// still surfaces as a clean hint entry.
+func TestAvailableLimitsUnknownHitRowCreatesNoGhostAccount(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+
+	ghost := availTestSample("m1", "claude-transcript", "anthropic", "anthropic-ghost1", "claude", now.Add(-5*time.Minute), "1")
+	ghost.Tool = "claude-code"
+	ghost.IsHit, ghost.HitWindow = true, "unknown" // both window lengths 0, no percentages
+
+	emptyKeyGhost := availTestSample("m9", "antigravity-log", "google", "", "gemini", now.Add(-5*time.Minute), "2")
+	emptyKeyGhost.IsHit, emptyKeyGhost.HitWindow = true, "unknown"
+
+	if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{ghost, emptyKeyGhost}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertDetectedAccounts(ctx, "m9", []usage.DetectedAccount{
+		{Provider: "anthropic", Tool: "claude-code", AccountKey: "anthropic-ghost1", PlanName: "Claude Pro"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	accounts, err := store.AvailableLimits(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range accounts {
+		if a.Provider == "google" {
+			t.Fatalf("unclassifiable empty-key unknown-hit row created ghost account: %+v", a)
+		}
+		if len(a.Windows) == 0 && len(a.Machines) == 0 {
+			t.Fatalf("ghost account with no windows and no machines: %+v", a)
+		}
+	}
+	hint := findAvailableAccount(t, accounts, "anthropic", "anthropic-ghost1")
+	if hint.HasSample || len(hint.Windows) != 0 || len(hint.Machines) != 1 || hint.Machines[0] != "m9" || hint.PlanName != "Claude Pro" {
+		t.Fatalf("detected hint for unknown-hit account = %+v, want has_sample=false with detected machine/plan", hint)
+	}
+	if len(accounts) != 1 {
+		t.Fatalf("accounts = %+v, want only the detected hint entry", accounts)
 	}
 }
 
