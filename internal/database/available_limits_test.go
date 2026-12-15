@@ -1,0 +1,414 @@
+package database
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tokemon/tokemon/internal/catalog"
+	"github.com/tokemon/tokemon/internal/usage"
+)
+
+func availTestSample(machine, source, provider, accountKey, limitID string, observed time.Time, extra string) usage.RateLimitSample {
+	return usage.RateLimitSample{
+		SampleID:   usage.DeterministicRateLimitID(machine, source, provider, accountKey, limitID, observed.Format(time.RFC3339Nano), extra),
+		ObservedAt: observed,
+		MachineID:  machine,
+		Provider:   provider,
+		AccountKey: accountKey,
+		Tool:       "codex",
+		LimitID:    limitID,
+		Source:     source,
+	}
+}
+
+func f64p(v float64) *float64 { return &v }
+
+func findAvailableAccount(t *testing.T, accounts []AvailableLimitAccount, provider, accountKey string) AvailableLimitAccount {
+	t.Helper()
+	for _, a := range accounts {
+		if a.Provider == provider && a.AccountKey == accountKey {
+			return a
+		}
+	}
+	t.Fatalf("account %s/%s not found in %+v", provider, accountKey, accounts)
+	return AvailableLimitAccount{}
+}
+
+func findAvailableWindow(t *testing.T, a AvailableLimitAccount, label string) AvailableLimitWindow {
+	t.Helper()
+	for _, w := range a.Windows {
+		if w.Window == label {
+			return w
+		}
+	}
+	t.Fatalf("window %q not found for %+v", label, a)
+	return AvailableLimitWindow{}
+}
+
+func TestAvailableLimitsMultiMachineMergeWeeklyOnlyHitOnlyAndNil(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	reset5h := now.Add(2 * time.Hour).Unix()
+	reset7d := now.Add(72 * time.Hour).Unix()
+
+	// Same OpenAI account from two machines: newer m2 sample carries only a
+	// 5h window, so the weekly window must survive from the older m1 sample.
+	s1 := availTestSample("m1", "codex-rollout", "openai", "openai-aaaa1111", "codex", now.Add(-10*time.Minute), "1")
+	s1.PrimaryWindowMinutes, s1.PrimaryUsedPercent, s1.PrimaryResetsAt = 300, f64p(10), &reset5h
+	s1.SecondaryWindowMinutes, s1.SecondaryUsedPercent, s1.SecondaryResetsAt = 10080, f64p(20), &reset7d
+	s1.PlanType = "plus"
+	s2 := availTestSample("m2", "codex-rollout", "openai", "openai-aaaa1111", "codex", now.Add(-5*time.Minute), "2")
+	s2.PrimaryWindowMinutes, s2.PrimaryUsedPercent, s2.PrimaryResetsAt = 299, f64p(40), &reset5h
+
+	// Weekly-only account: 7d as the primary window, no secondary.
+	s3 := availTestSample("m1", "codex-rollout", "openai", "openai-bbbb2222", "codex", now.Add(-5*time.Minute), "3")
+	s3.PrimaryWindowMinutes, s3.PrimaryUsedPercent, s3.PrimaryResetsAt = 10080, f64p(30), &reset7d
+
+	// Hit-only Claude sample: no percentages, attributed 5h hit.
+	s4 := availTestSample("m1", "claude-transcript", "anthropic", "anthropic-cccc3333", "claude", now.Add(-5*time.Minute), "4")
+	s4.Tool = "claude-code"
+	s4.PrimaryWindowMinutes, s4.PrimaryResetsAt = 300, &reset5h
+	s4.IsHit, s4.HitWindow = true, "5h"
+
+	// Nil weekly percentage (not a hit) must stay unknown, never 0.
+	s5 := availTestSample("m1", "antigravity-cli", "google", "google-dddd4444", "gemini", now.Add(-5*time.Minute), "5")
+	s5.PrimaryWindowMinutes, s5.PrimaryUsedPercent, s5.PrimaryResetsAt = 300, f64p(15), &reset5h
+	s5.SecondaryWindowMinutes, s5.SecondaryResetsAt = 10080, &reset7d
+
+	if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{s1, s2, s3, s4, s5}); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+
+	accounts, err := store.AvailableLimits(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	merged := findAvailableAccount(t, accounts, "openai", "openai-aaaa1111")
+	if !merged.HasSample {
+		t.Fatalf("merged account must have sample: %+v", merged)
+	}
+	if len(merged.Machines) != 2 || merged.Machines[0] != "m1" || merged.Machines[1] != "m2" {
+		t.Fatalf("merged machines = %v, want [m1 m2]", merged.Machines)
+	}
+	w5h := findAvailableWindow(t, merged, "5h")
+	if w5h.UsedPct == nil || *w5h.UsedPct != 40 || w5h.RemainingPct == nil || *w5h.RemainingPct != 60 {
+		t.Fatalf("merged 5h = %+v, want used 40 remaining 60 (latest wins)", w5h)
+	}
+	w7d := findAvailableWindow(t, merged, "7d")
+	if w7d.UsedPct == nil || *w7d.UsedPct != 20 || w7d.RemainingPct == nil || *w7d.RemainingPct != 80 {
+		t.Fatalf("merged 7d = %+v, want used 20 remaining 80 (kept from older m1 sample)", w7d)
+	}
+	if merged.PlanName != "plus" {
+		t.Fatalf("merged plan = %q, want sample plan_type fallback %q", merged.PlanName, "plus")
+	}
+
+	weekly := findAvailableAccount(t, accounts, "openai", "openai-bbbb2222")
+	if len(weekly.Windows) != 1 || weekly.Windows[0].Window != "7d" {
+		t.Fatalf("weekly-only windows = %+v, want single 7d", weekly.Windows)
+	}
+	if weekly.Windows[0].RemainingPct == nil || *weekly.Windows[0].RemainingPct != 70 {
+		t.Fatalf("weekly-only remaining = %+v, want 70", weekly.Windows[0])
+	}
+
+	hit := findAvailableAccount(t, accounts, "anthropic", "anthropic-cccc3333")
+	hw := findAvailableWindow(t, hit, "5h")
+	if hw.UsedPct == nil || *hw.UsedPct != 100 || hw.RemainingPct == nil || *hw.RemainingPct != 0 || !hw.IsHit {
+		t.Fatalf("hit-only window = %+v, want used 100 remaining 0 is_hit", hw)
+	}
+
+	nilAcct := findAvailableAccount(t, accounts, "google", "google-dddd4444")
+	nw := findAvailableWindow(t, nilAcct, "7d")
+	if nw.UsedPct != nil || nw.RemainingPct != nil {
+		t.Fatalf("nil-pct 7d = %+v, want used/remaining null (unknown, never 0)", nw)
+	}
+	blob, err := json.Marshal(nilAcct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(blob), `"used_pct":null`) || !strings.Contains(string(blob), `"remaining_pct":null`) {
+		t.Fatalf("nil-pct JSON must encode nulls, got %s", blob)
+	}
+}
+
+func TestAvailableLimitsStaleResetDueAndDataConfidence(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	futureReset := now.Add(2 * time.Hour).Unix()
+	pastReset := now.Add(-time.Hour).Unix()
+
+	stale := availTestSample("m1", "codex-rollout", "openai", "openai-stale001", "codex", now.Add(-31*time.Minute), "1")
+	stale.PrimaryWindowMinutes, stale.PrimaryUsedPercent, stale.PrimaryResetsAt = 300, f64p(10), &futureReset
+
+	fresh := availTestSample("m1", "codex-rollout", "openai", "openai-fresh001", "codex", now.Add(-29*time.Minute), "2")
+	fresh.PrimaryWindowMinutes, fresh.PrimaryUsedPercent, fresh.PrimaryResetsAt = 300, f64p(10), &futureReset
+	fresh.DataConfidence = usage.DataConfidenceEstimated
+
+	resetDue := availTestSample("m1", "codex-rollout", "openai", "openai-reset001", "codex", now.Add(-5*time.Minute), "3")
+	resetDue.PrimaryWindowMinutes, resetDue.PrimaryUsedPercent, resetDue.PrimaryResetsAt = 300, f64p(55), &pastReset
+
+	if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{stale, fresh, resetDue}); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+
+	accounts, err := store.AvailableLimits(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sw := findAvailableWindow(t, findAvailableAccount(t, accounts, "openai", "openai-stale001"), "5h")
+	if !sw.Stale {
+		t.Fatalf("31m-old sample must be stale: %+v", sw)
+	}
+	if sw.DataConfidence != "exact" {
+		t.Fatalf("default data_confidence = %q, want exact", sw.DataConfidence)
+	}
+
+	fw := findAvailableWindow(t, findAvailableAccount(t, accounts, "openai", "openai-fresh001"), "5h")
+	if fw.Stale {
+		t.Fatalf("29m-old sample must not be stale: %+v", fw)
+	}
+	if fw.DataConfidence != "estimated" {
+		t.Fatalf("data_confidence = %q, want estimated", fw.DataConfidence)
+	}
+
+	rw := findAvailableWindow(t, findAvailableAccount(t, accounts, "openai", "openai-reset001"), "5h")
+	if !rw.ResetDue {
+		t.Fatalf("past resets_at must be reset_due: %+v", rw)
+	}
+	if rw.UsedPct != nil || rw.RemainingPct != nil {
+		t.Fatalf("reset-due window must report unknown percentages, never a fake 0%%: %+v", rw)
+	}
+	if rw.ResetsAt == nil || *rw.ResetsAt != pastReset {
+		t.Fatalf("reset-due resets_at = %v, want %d", rw.ResetsAt, pastReset)
+	}
+}
+
+func TestAvailableLimitsDetectedLeftJoinAndAliases(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	reset := now.Add(2 * time.Hour).Unix()
+
+	sampled := availTestSample("m1", "codex-rollout", "openai", "openai-eeee5555", "codex", now.Add(-5*time.Minute), "1")
+	sampled.PrimaryWindowMinutes, sampled.PrimaryUsedPercent, sampled.PrimaryResetsAt = 300, f64p(25), &reset
+	if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{sampled}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetDisplayAlias(ctx, AliasKindAccount, "openai-eeee5555", "Work Codex"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertDetectedAccounts(ctx, "m1", []usage.DetectedAccount{
+		{Provider: "openai", Tool: "codex", AccountKey: "openai-eeee5555", PlanName: "ChatGPT Pro"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Detected-only account (e.g. a provider with no sample source yet): it
+	// must surface as a hint entry, not disappear.
+	if err := store.UpsertDetectedAccounts(ctx, "m2", []usage.DetectedAccount{
+		{Provider: "github", Tool: "copilot", AccountKey: "github-ffff6666", PlanName: "GitHub Copilot"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	accounts, err := store.AvailableLimits(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	withSample := findAvailableAccount(t, accounts, "openai", "openai-eeee5555")
+	if !withSample.HasSample || withSample.PlanName != "ChatGPT Pro" || withSample.DisplayLabel != "Work Codex" {
+		t.Fatalf("sampled+detected account = %+v, want has_sample, detected plan, user alias", withSample)
+	}
+
+	hint := findAvailableAccount(t, accounts, "github", "github-ffff6666")
+	if hint.HasSample {
+		t.Fatalf("detected-only account must have has_sample=false: %+v", hint)
+	}
+	if len(hint.Windows) != 0 || hint.PlanName != "GitHub Copilot" || len(hint.Machines) != 1 || hint.Machines[0] != "m2" {
+		t.Fatalf("hint entry = %+v, want no windows, plan and machine carried", hint)
+	}
+	blob, err := json.Marshal(hint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(blob), `"windows":[]`) {
+		t.Fatalf("hint windows must encode as [], got %s", blob)
+	}
+}
+
+func TestAvailableLimitsEmptyAccountKeyGroupsByMachine(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	reset := now.Add(2 * time.Hour).Unix()
+	mk := func(machine, extra string, pct float64) usage.RateLimitSample {
+		s := availTestSample(machine, "codex-rollout", "openai", "", "codex", now.Add(-5*time.Minute), extra)
+		s.PrimaryWindowMinutes, s.PrimaryUsedPercent, s.PrimaryResetsAt = 300, f64p(pct), &reset
+		return s
+	}
+	if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{mk("m1", "1", 10), mk("m2", "2", 80)}); err != nil {
+		t.Fatal(err)
+	}
+
+	accounts, err := store.AvailableLimits(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var emptyKey []AvailableLimitAccount
+	for _, a := range accounts {
+		if a.Provider == "openai" && a.AccountKey == "" {
+			emptyKey = append(emptyKey, a)
+		}
+	}
+	if len(emptyKey) != 2 {
+		t.Fatalf("empty account_key must group per machine, got %+v", emptyKey)
+	}
+	for _, a := range emptyKey {
+		if len(a.Machines) != 1 || a.DisplayLabel == "" || !strings.Contains(a.DisplayLabel, a.Machines[0]) {
+			t.Fatalf("per-machine empty-key account = %+v, want single machine reflected in label", a)
+		}
+	}
+}
+
+func TestAvailableLimitsWindowClassificationAndLimitGroups(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	reset := now.Add(2 * time.Hour).Unix()
+
+	short := availTestSample("m1", "some-rollout", "openai", "openai-gggg7777", "short-window", now.Add(-5*time.Minute), "1")
+	short.PrimaryWindowMinutes, short.PrimaryUsedPercent, short.PrimaryResetsAt = 30, f64p(5), &reset
+	monthly := availTestSample("m1", "some-rollout", "openai", "openai-gggg7777", "monthly", now.Add(-5*time.Minute), "2")
+	monthly.PrimaryWindowMinutes, monthly.PrimaryUsedPercent, monthly.PrimaryResetsAt = 43200, f64p(15), &reset
+	// Same 30m length under a different limit_id is a distinct named extra.
+	other := availTestSample("m1", "some-rollout", "openai", "openai-gggg7777", "other-short", now.Add(-5*time.Minute), "3")
+	other.PrimaryWindowMinutes, other.PrimaryUsedPercent, other.PrimaryResetsAt = 30, f64p(9), &reset
+
+	if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{short, monthly, other}); err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := store.AvailableLimits(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acct := findAvailableAccount(t, accounts, "openai", "openai-gggg7777")
+	if len(acct.Windows) != 3 {
+		t.Fatalf("windows = %+v, want 3 (30m x2 limit groups + 30d)", acct.Windows)
+	}
+	if w := findAvailableWindow(t, acct, "30m"); w.LimitID == "" {
+		t.Fatalf("labelled-minutes window missing limit_id: %+v", w)
+	}
+	if w := findAvailableWindow(t, acct, "30d"); w.WindowMinutes != 43200 {
+		t.Fatalf("monthly window = %+v, want 30d/43200", w)
+	}
+}
+
+func TestAvailableLimitsDataConfidenceMigrationFromV11(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "tokemon.db")
+
+	// A v11 database: rate_limit_samples without data_confidence, one row.
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v11Schema := `CREATE TABLE rate_limit_samples (
+  sample_id TEXT PRIMARY KEY, observed_at TEXT NOT NULL, machine_id TEXT NOT NULL,
+  provider TEXT NOT NULL, account_key TEXT NOT NULL DEFAULT '', tool TEXT NOT NULL,
+  model TEXT NOT NULL DEFAULT '', limit_id TEXT NOT NULL DEFAULT '', plan_type TEXT NOT NULL DEFAULT '',
+  primary_window_minutes INTEGER NOT NULL DEFAULT 0, primary_used_percent REAL,
+  primary_resets_at INTEGER, secondary_window_minutes INTEGER NOT NULL DEFAULT 0,
+  secondary_used_percent REAL, secondary_resets_at INTEGER,
+  is_hit INTEGER NOT NULL DEFAULT 0, hit_window TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT ''
+);`
+	obs := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339Nano)
+	if _, err := raw.Exec(v11Schema + `INSERT INTO rate_limit_samples
+(sample_id, observed_at, machine_id, provider, account_key, tool, limit_id, primary_window_minutes, primary_used_percent, source)
+VALUES ('sha256:legacy', '` + obs + `', 'm1', 'openai', 'openai-legacy1', 'codex', 'codex', 300, 42.0, 'codex-rollout');
+PRAGMA user_version = 11;`); err != nil {
+		raw.Close()
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := Open(path, catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ver, err := schemaVersion(ctx, store.db)
+	if err != nil || ver != databaseSchemaVersion {
+		t.Fatalf("migrated schemaVersion = %d err=%v, want %d", ver, err, databaseSchemaVersion)
+	}
+	var confidence string
+	var pct float64
+	if err := store.db.QueryRowContext(ctx,
+		`SELECT data_confidence, primary_used_percent FROM rate_limit_samples WHERE sample_id = 'sha256:legacy'`,
+	).Scan(&confidence, &pct); err != nil {
+		t.Fatalf("legacy row after migration: %v", err)
+	}
+	if confidence != "exact" || pct != 42.0 {
+		t.Fatalf("legacy row = confidence %q pct %v, want exact/42 (preserved + backfilled)", confidence, pct)
+	}
+
+	// Invalid confidence is rejected at ingest before it can be stored.
+	bad := availTestSample("m1", "codex-rollout", "openai", "openai-legacy1", "codex", time.Now().UTC(), "bad")
+	bad.PrimaryWindowMinutes, bad.PrimaryUsedPercent = 300, f64p(1)
+	bad.DataConfidence = "guessed"
+	if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{bad}); err == nil {
+		t.Fatal("invalid data_confidence must be rejected at ingest")
+	}
+}
+
+func TestAvailableLimitsEmptyStore(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	accounts, err := store.AvailableLimits(ctx, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if accounts == nil || len(accounts) != 0 {
+		t.Fatalf("empty store accounts = %+v, want non-nil empty", accounts)
+	}
+}

@@ -43,7 +43,17 @@ type RateLimitSample struct {
 	IsHit                  bool      `json:"is_hit,omitempty"`
 	HitWindow              string    `json:"hit_window,omitempty"` // "", "5h", "weekly", "unknown"
 	Source                 string    `json:"source,omitempty"`
+	// DataConfidence is "exact" (provider-reported) or "estimated" (locally
+	// inferred). Empty means "exact" for backwards compatibility with agents
+	// that predate the field.
+	DataConfidence string `json:"data_confidence,omitempty"`
 }
+
+// DataConfidence values persisted on rate_limit_samples rows.
+const (
+	DataConfidenceExact     = "exact"
+	DataConfidenceEstimated = "estimated"
+)
 
 // DeterministicRateLimitID creates an idempotent content-addressed ID for one
 // rate-limit observation so rescans never duplicate stored rows.
@@ -99,6 +109,11 @@ func (s RateLimitSample) validateAt(now time.Time) error {
 	}
 	if err := validateRateLimitField("source", s.Source, maxRateLimitLabelLen, false); err != nil {
 		return err
+	}
+	switch s.DataConfidence {
+	case "", DataConfidenceExact, DataConfidenceEstimated:
+	default:
+		return fmt.Errorf("invalid data_confidence %q", s.DataConfidence)
 	}
 
 	if s.PrimaryWindowMinutes < 0 || s.PrimaryWindowMinutes > maxWindowMinutes {
