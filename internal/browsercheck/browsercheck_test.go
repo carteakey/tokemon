@@ -497,9 +497,39 @@ const chartRovingInvariantJS = `(() => {
 		return stops(buckets)[0] || buckets[0];
 	};
 
+	// 1. Verify initial state: Totals is active by default, Over time chart is hidden.
+	const totalsBtn = document.querySelector('.usage-mode-btn[data-usage-mode="totals"]');
+	const shareBtn = document.querySelector('.usage-mode-btn[data-usage-mode="share"]');
+	const totalsPane = document.querySelector('[data-usage-panel="totals"]');
+	const sharePane = document.querySelector('[data-usage-panel="share"]');
+	if (!totalsBtn || !shareBtn || !totalsPane || !sharePane) {
+		problems.push('unified usage panel missing Totals/Over time toggle controls or panes');
+	} else {
+		if (totalsBtn.getAttribute('aria-pressed') !== 'true' || shareBtn.getAttribute('aria-pressed') !== 'false') {
+			problems.push('initial Totals | Over time aria-pressed state is wrong');
+		}
+		if (totalsPane.hidden || !sharePane.hidden) {
+			problems.push('initial Totals | Over time panel visibility is wrong');
+		}
+	}
+
 	// ArrowRight moves focus to the next bucket, the roving stop follows, and
 	// the live readout announces the focused bucket.
 	const trendStop = roving('.trend-column', trendColumns);
+	// Switch to Over time before verifying .share-point roving tabindex and
+	// content-visibility reachability.
+	if (shareBtn) {
+		shareBtn.click();
+		if (shareBtn.getAttribute('aria-pressed') !== 'true' || totalsBtn.getAttribute('aria-pressed') !== 'false') {
+			problems.push('Over time toggle did not update aria-pressed state');
+		}
+		if (!totalsPane.hidden || sharePane.hidden) {
+			problems.push('Over time toggle did not switch visible panes');
+		}
+		if (getComputedStyle(sharePane).contentVisibility !== 'auto') {
+			problems.push('.share-panel content-visibility=' + JSON.stringify(getComputedStyle(sharePane).contentVisibility) + ', want "auto"');
+		}
+	}
 	const shareStop = roving('.share-point', sharePoints);
 	// Initial placement: the trend stop is the first peak-selected bucket when
 	// there is one (else the first bucket); the share chart has no
@@ -551,8 +581,14 @@ const chartRovingInvariantJS = `(() => {
 		}
 	}
 
-	// Leave the page as found: focus in the share chart would otherwise keep
-	// the tooltip open for the axe scan.
+	// Leave the page as found: switch back to Totals and blur focus so the
+	// share tooltip stays closed and default mode holds for the axe scan.
+	if (totalsBtn) {
+		totalsBtn.click();
+		if (totalsPane && sharePane && (totalsPane.hidden || !sharePane.hidden)) {
+			problems.push('Totals toggle did not restore Totals pane');
+		}
+	}
 	if (document.activeElement && document.activeElement !== document.body) {
 		document.activeElement.blur();
 	}
@@ -675,6 +711,21 @@ const refreshControlInvariantJS = `(() => {
 // move focus a day and a week with the tab stop following the focus.
 const activityGridInvariantJS = `(() => {
 	const problems = [];
+	const details = document.querySelector('details.activity-panel');
+	if (!details) {
+		return JSON.stringify(['overview lacks details.activity-panel']);
+	}
+	if (details.open) {
+		problems.push('activity calendar should be collapsed by default');
+	}
+	const summary = details.querySelector('summary');
+	if (!summary) {
+		return JSON.stringify(['details.activity-panel lacks summary']);
+	}
+	summary.click();
+	if (!details.open) {
+		problems.push('clicking activity calendar summary did not expand it');
+	}
 	const grid = document.querySelector('.activity-grid');
 	if (!grid) {
 		return JSON.stringify(['overview lacks the .activity-grid']);
@@ -745,6 +796,13 @@ const activityGridInvariantJS = `(() => {
 		if (afterDown.getAttribute('tabindex') !== '0' || afterRight.getAttribute('tabindex') !== '-1') {
 			problems.push('the roving tab stop did not follow ArrowDown');
 		}
+	}
+	if (document.activeElement && document.activeElement !== document.body) {
+		document.activeElement.blur();
+	}
+	summary.click();
+	if (details.open) {
+		problems.push('clicking activity calendar summary did not collapse it back');
 	}
 	return JSON.stringify(problems);
 })()`
@@ -1205,14 +1263,14 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 			quotaAbsentInvariantJS,
 			exportInvariantJS,
 			analyticsToolbarInvariantJS,
-			belowFoldReachabilityJS(".share-panel", ".sessions-panel"),
+			belowFoldReachabilityJS(".breakdown-panel", ".sessions-panel"),
 			chartRovingInvariantJS,
 		}},
 		{path: "/analytics?period=7d&dimension=models", invariants: []string{
 			exportInvariantJS,
 			analyticsToolbarInvariantJS,
 			quotaAbsentInvariantJS,
-			belowFoldReachabilityJS(".share-panel", ".sessions-panel"),
+			belowFoldReachabilityJS(".breakdown-panel", ".sessions-panel"),
 			chartRovingInvariantJS,
 		}},
 		{path: "/tokedex", invariants: []string{tokedexInvariantJS, tokedexFilterInvariantJS, tokedexWhatIfInvariantJS}},
@@ -1987,6 +2045,12 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/")); err != nil {
 			t.Fatalf("navigate / for heatmap: %v", err)
 		}
+		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`details.activity-panel > summary`)); err != nil {
+			t.Fatalf("activity calendar summary missing: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.Click(`details.activity-panel > summary`)); err != nil {
+			t.Fatalf("expand activity calendar: %v", err)
+		}
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`.activity-cell[data-date]`)); err != nil {
 			t.Fatalf("heatmap cell missing data-date: %v", err)
 		}
@@ -2258,9 +2322,15 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 			return JSON.stringify(problems);
 		})()`)
 
-		// Resume auto-refresh, focus active .activity-cell, ingest +400 -> 1,000 (Stage 3 Prompt Imp).
+		// Resume auto-refresh, expand activity calendar, focus active .activity-cell, ingest +400 -> 1,000 (Stage 3 Prompt Imp).
 		if _, err := chromedp.Run(ctx, chromedp.Click("#auto-refresh-toggle")); err != nil {
 			t.Fatalf("resume auto-refresh: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.ScrollIntoView("details.activity-panel > summary")); err != nil {
+			t.Fatalf("scroll activity-panel summary: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.Click("details.activity-panel > summary")); err != nil {
+			t.Fatalf("expand activity-panel: %v", err)
 		}
 		focusedDate, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(() => {
 			const cell = document.querySelector('.activity-cell[tabindex="0"]');
@@ -2296,6 +2366,8 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 			if (!img || !img.getAttribute('src').includes('stage-03.png')) problems.push('creature-art src did not update to stage-03.png');
 			const details = document.querySelector('.trend-panel details.calc-details');
 			if (!details || !details.open) problems.push('.trend-panel details.calc-details lost open state on live update');
+			const actDetails = document.querySelector('details.activity-panel');
+			if (!actDetails || !actDetails.open) problems.push('details.activity-panel lost open state on live update');
 			const active = document.activeElement;
 			if (!active || !active.classList.contains('activity-cell') || active.dataset.date !== %q) {
 				problems.push('activity-cell focus lost on live update');

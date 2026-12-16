@@ -674,7 +674,7 @@ func TestScenario_03_IncidentInvestigationAndDrillDownTriage(t *testing.T) {
 	}
 
 	anHTML := s4GetHTML(t, client, fmt.Sprintf("%s/analytics?from=%s&to=%s&dimension=projects", s.BaseURL, spikeDay, spikeDay))
-	bd := s4SectionBetween(t, anHTML, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+	bd := s4SectionBetween(t, anHTML, `class="panel breakdown-panel"`, `class="share-panel"`)
 	var projHref string
 	for _, h := range s4ExtractHrefs(bd) {
 		if strings.Contains(h, "project=proj-runaway") {
@@ -1307,14 +1307,14 @@ func TestScenario_06_AliasedFleetAnalyticsAndUncatalogedDiscovery(t *testing.T) 
 
 	// Step 3: /analytics?period=30d&dimension=machines.
 	anHTML := s4GetHTML(t, client, s.BaseURL+"/analytics?period=30d&dimension=machines")
-	if !strings.Contains(anHTML, `<h2 class="section-title" id="breakdown-title">Machines</h2>`) && !strings.Contains(anHTML, `id="breakdown-title">Machines</h2>`) {
+	if !strings.Contains(anHTML, `<h2 class="section-title" id="breakdown-title">Usage by machine</h2>`) && !strings.Contains(anHTML, `id="breakdown-title">Usage by machine</h2>`) {
 		t.Fatalf("/analytics?dimension=machines missing Machines breakdown title")
 	}
 	if !strings.Contains(anHTML, `<input type="hidden" name="dimension" value="machines">`) {
 		t.Fatalf("/analytics?dimension=machines missing hidden dimension=machines")
 	}
-	bd := s4SectionBetween(t, anHTML, `class="panel breakdown-panel"`, `class="panel share-panel"`)
-	share := s4SectionBetween(t, anHTML, `class="panel share-panel"`, `class="panel sessions-panel"`)
+	bd := s4SectionBetween(t, anHTML, `class="panel breakdown-panel"`, `class="share-panel"`)
+	share := s4SectionBetween(t, anHTML, `class="share-panel"`, `class="panel sessions-panel"`)
 	for _, want := range []string{`<span class="breakdown-name">Studio Hub</span>`, `<span class="breakdown-name">Build Node</span>`} {
 		if !strings.Contains(bd, want) {
 			t.Fatalf("breakdown missing %q: %s", want, bd)

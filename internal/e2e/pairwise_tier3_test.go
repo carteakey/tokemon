@@ -468,8 +468,8 @@ func TestPairwise_F2_F13_F14_F20_MachineAliasesDrillDownPillsAndCSV(t *testing.T
 		t.Fatalf("expected active filter count 1 in <summary>: %s", summarySeg)
 	}
 
-	bd := p3SectionBetween(t, filteredHTML, `class="panel breakdown-panel"`, `class="panel share-panel"`)
-	share := p3SectionBetween(t, filteredHTML, `class="panel share-panel"`, `class="panel sessions-panel"`)
+	bd := p3SectionBetween(t, filteredHTML, `class="panel breakdown-panel"`, `class="share-panel"`)
+	share := p3SectionBetween(t, filteredHTML, `class="share-panel"`, `class="panel sessions-panel"`)
 	for _, seg := range []string{bd, share} {
 		if !strings.Contains(seg, "Mac Fleet") {
 			t.Fatalf("expected Mac Fleet in section: %s", seg)
@@ -504,7 +504,7 @@ func TestPairwise_F2_F13_F14_F20_MachineAliasesDrillDownPillsAndCSV(t *testing.T
 	}
 
 	unfilteredHTML := p3GetHTML(t, client, s.BaseURL+"/analytics?period=30d&dimension=machines")
-	bdAll := p3SectionBetween(t, unfilteredHTML, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+	bdAll := p3SectionBetween(t, unfilteredHTML, `class="panel breakdown-panel"`, `class="share-panel"`)
 	var macDrillHref string
 	for _, h := range p3ExtractHrefs(bdAll) {
 		u, err := url.Parse(h)
@@ -594,7 +594,7 @@ func TestPairwise_F3_F16_F23_TimezoneLocalizedTimeStreaksAndHeatmapDrill(t *test
 	}
 
 	ovHTML := p3WaitHTMLContains(t, client, s.BaseURL+"/", fmt.Sprintf(`data-date="%s"`, laD1))
-	actHeader := overviewStripActivityLegend(p3SectionBetween(t, ovHTML, `<section class="panel activity-panel"`, `<div class="activity-shell">`))
+	actHeader := overviewStripActivityLegend(p3SectionBetween(t, ovHTML, `<details class="panel activity-panel"`, `<div class="activity-shell">`))
 	if !overviewHasStreakValue(actHeader, 3) || (!strings.Contains(actHeader, "5,000") && !strings.Contains(actHeader, "5K")) {
 		t.Fatalf("activity header missing streak 3 or peak 5,000/5K: %s", actHeader)
 	}
@@ -1776,7 +1776,7 @@ func TestPairwise_B02_CustomFromToProjectSearchPaginationDrillDownPrivacy(t *tes
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 164995)
 
 	anHTML := p3GetHTML(t, client, fmt.Sprintf("%s/analytics?from=%s&to=%s&dimension=projects", s.BaseURL, fromStr, toStr))
-	bd := p3SectionBetween(t, anHTML, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+	bd := p3SectionBetween(t, anHTML, `class="panel breakdown-panel"`, `class="share-panel"`)
 	var projDrill string
 	for _, h := range p3ExtractHrefs(bd) {
 		if strings.Contains(h, "project=proj-incident") && strings.Contains(h, "from="+fromStr) && strings.Contains(h, "to="+toStr) {
@@ -1879,7 +1879,7 @@ func TestPairwise_B03_HeatmapTrendClickThroughTimezoneAndStreaks(t *testing.T) {
 	}
 
 	ovHTML := p3WaitHTMLContains(t, client, s.BaseURL+"/", fmt.Sprintf(`data-date="%s"`, torD1))
-	actHeader := overviewStripActivityLegend(p3SectionBetween(t, ovHTML, `<section class="panel activity-panel"`, `<div class="activity-shell">`))
+	actHeader := overviewStripActivityLegend(p3SectionBetween(t, ovHTML, `<details class="panel activity-panel"`, `<div class="activity-shell">`))
 	if !overviewHasStreakValue(actHeader, 3) || (!strings.Contains(actHeader, "5,000") && !strings.Contains(actHeader, "5K")) {
 		t.Fatalf("activity header missing streak 3 or peak 5,000/5K: %s", actHeader)
 	}
@@ -2701,8 +2701,8 @@ func TestPairwise_B11_MachineAliasesBreakdownLegendUsageSortAndRawCSV(t *testing
 	}
 
 	anHTML := p3GetHTML(t, client, s.BaseURL+"/analytics?period=30d&dimension=machines")
-	bd := p3SectionBetween(t, anHTML, `class="panel breakdown-panel"`, `class="panel share-panel"`)
-	share := p3SectionBetween(t, anHTML, `class="panel share-panel"`, `class="panel sessions-panel"`)
+	bd := p3SectionBetween(t, anHTML, `class="panel breakdown-panel"`, `class="share-panel"`)
+	share := p3SectionBetween(t, anHTML, `class="share-panel"`, `class="panel sessions-panel"`)
 	for _, a := range []string{"Alias1", "Alias2", "Alias3", "Alias4", "Alias5", "Alias6"} {
 		if !strings.Contains(bd, fmt.Sprintf(`<span class="breakdown-name">%s</span>`, a)) {
 			t.Fatalf("breakdown missing %s: %s", a, bd)
