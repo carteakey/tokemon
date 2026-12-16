@@ -1280,14 +1280,16 @@ func TestDashboardRendersEstimatedAPICostWithoutPricingDisclaimer(t *testing.T) 
 	response := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := response.Body.Bytes()
-	for _, want := range []string{"Est. API cost", "$10.00", "1M priced", "500K unpriced"} {
+	// Secondary lifetime cost stat card was removed from ov.stats; Window cost
+	// in the analytics summary still surfaces priced/unpriced coverage cleanly.
+	for _, want := range []string{"Window cost", "$10.00", "Priced: 1M", "unpriced: 500K"} {
 		if !bytes.Contains(body, []byte(want)) {
 			t.Fatalf("dashboard does not contain %q: %s", want, response.Body.String())
 		}
 	}
-	for _, omitted := range []string{"Estimated from API pricing", "pricing coverage", "not your bill"} {
+	for _, omitted := range []string{"Est. API cost", "Estimated from API pricing", "pricing coverage", "not your bill"} {
 		if bytes.Contains(body, []byte(omitted)) {
-			t.Fatalf("dashboard still contains pricing disclaimer %q", omitted)
+			t.Fatalf("dashboard still contains %q", omitted)
 		}
 	}
 }
@@ -1549,20 +1551,28 @@ func TestDashboardRendersCacheHitAndThreads(t *testing.T) {
 	response := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := response.Body.Bytes()
+	// Secondary cache-hit and threads stat cards were removed from ov.stats;
+	// Window cache and Average thread in the analytics summary still surface
+	// cache hit rate and thread counts cleanly.
 	for _, want := range []string{
-		"Cache hit",
+		"Window cache",
 		"80.0%",
-		"Threads",
-		"/static/tokemon/icons/cache-hit.png?v=" + server.assetVersion,
-		"/static/tokemon/icons/threads.png?v=" + server.assetVersion,
+		"Across 1 thread",
 	} {
 		if !bytes.Contains(body, []byte(want)) {
 			t.Fatalf("dashboard does not contain %q: %s", want, response.Body.String())
 		}
 	}
-	for _, omitted := range []string{"cached of", "distinct provider sessions"} {
+	for _, omitted := range []string{
+		"/static/tokemon/icons/cache-hit.png",
+		"/static/tokemon/icons/threads.png",
+		"/static/tokemon/icons/top-machine.png",
+		"/static/tokemon/icons/api-cost.png",
+		"cached of",
+		"distinct provider sessions",
+	} {
 		if bytes.Contains(body, []byte(omitted)) {
-			t.Fatalf("dashboard still contains cache/session detail %q", omitted)
+			t.Fatalf("dashboard still contains removed stat/detail %q", omitted)
 		}
 	}
 }
@@ -1750,12 +1760,14 @@ func TestDashboardOmitsDuplicateAndTechnicalCopy(t *testing.T) {
 	response := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := response.Body.Bytes()
-	for _, want := range []string{"Lifetime tokens", "Next evolution", "Top machine", "Local-first · no conversation content"} {
+	for _, want := range []string{"Lifetime tokens", "all machines", "Today", "This week", "Next evolution", "Local-first · no conversation content"} {
 		if !bytes.Contains(body, []byte(want)) {
 			t.Fatalf("dashboard does not contain concise copy %q", want)
 		}
 	}
 	for _, omitted := range []string{
+		"Top machine",
+		"Est. API cost",
 		"local · live every 2s",
 		"Current form",
 		"Tokemon form",
@@ -2412,7 +2424,8 @@ func TestAnalyticsQuotaPanel(t *testing.T) {
 	}
 	body := page.Body.String()
 	for _, want := range []string{
-		`id="quota-title">Limits`,
+		`id="quota-title">Available now`,
+		`href="/plans">History &rarr;</a>`,
 		"Manage quotas",
 		"OpenAI cap",
 		"60,000,000 tokens / 50,000,000 tokens",
@@ -4711,7 +4724,7 @@ func TestMergedOverviewIncludesLimitsAllowanceAndRouteAliases(t *testing.T) {
 		if regexp.MustCompile(`(?i)\bknown\b`).MatchString(body) {
 			t.Fatalf("GET %s contains standalone word known", path)
 		}
-		for _, forbidden := range []string{`class="context-grid"`, `class="panel health-panel"`, `id="health-title"`, `Machine health`} {
+		for _, forbidden := range []string{`class="context-grid"`, `class="panel health-panel"`, `id="health-title"`, `Machine health`, `Median 5h API equiv`, `data-rl-panel`} {
 			if strings.Contains(body, forbidden) {
 				t.Fatalf("GET %s unexpectedly contains removed section %q", path, forbidden)
 			}
@@ -4719,9 +4732,11 @@ func TestMergedOverviewIncludesLimitsAllowanceAndRouteAliases(t *testing.T) {
 		orderedMarkers := []string{
 			`class="panel creature-panel"`,
 			`class="stat-grid"`,
-			`id="quota-title">Limits</h2>`,
+			`id="quota-title">Available now</h2>`,
+			`href="/plans">History &rarr;</a>`,
+			`data-avail-limits`,
+			`<strong>50%</strong> left`,
 			`OpenAI Monthly`,
-			`Median 5h API equiv`,
 			`id="trend-title">Token trend</h2>`,
 			`id="activity-title">Token activity</h2>`,
 			`id="breakdown-title"`,

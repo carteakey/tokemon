@@ -27,9 +27,9 @@ type ViewSpec struct {
 
 var viewRegistry = []ViewSpec{
 	// Overview (/)
-	{ID: "ov.hero", Page: "overview", PageLabel: "Overview", Title: "Evolution hero", Description: "Tokenmon stage sprite, evolution progress, and 7-day activity summary.", Template: "dashboard.html", Handler: "dashboard", DefaultOn: true},
-	{ID: "ov.stats", Page: "overview", PageLabel: "Overview", Title: "Usage summary", Description: "KPI stat cards for total tokens, cache share, estimated cost, and sessions.", Template: "dashboard.html", Handler: "dashboard", DefaultOn: true},
-	{ID: "ov.limits", Page: "overview", PageLabel: "Overview", Title: "Limits & pace", Description: "Quota pacing bars and active provider rate-limit utilization.", Template: "dashboard.html", Handler: "dashboard", DefaultOn: true},
+	{ID: "ov.hero", Page: "overview", PageLabel: "Overview", Title: "Evolution hero", Description: "Tokemon stage sprite, lifetime tokens across all machines, and evolution progress.", Template: "dashboard.html", Handler: "dashboard", DefaultOn: true},
+	{ID: "ov.stats", Page: "overview", PageLabel: "Overview", Title: "Usage summary", Description: "Today and This week period token cards across all machines.", Template: "dashboard.html", Handler: "dashboard", DefaultOn: true},
+	{ID: "ov.limits", Page: "overview", PageLabel: "Overview", Title: "Available now", Description: "Live per-account rate-limit headroom, reset countdowns, and monthly budget history.", Template: "dashboard.html", Handler: "dashboard", DefaultOn: true},
 	{ID: "ov.filters", Page: "overview", PageLabel: "Overview", Title: "Analytics filters", Description: "Date range, dimension, provider, model, harness, and machine filter controls.", Template: "dashboard.html", Handler: "dashboard", DefaultOn: true},
 	{ID: "ov.insights-strip", Page: "overview", PageLabel: "Overview", Title: "Usage insights strip", Description: "Compact trend and top-contributor summary strip above the trend chart.", Template: "dashboard.html", Handler: "dashboard", DefaultOn: true},
 	{ID: "ov.trend", Page: "overview", PageLabel: "Overview", Title: "Token trend", Description: "Time-series token volume chart (hourly, daily, or monthly buckets).", Template: "dashboard.html", Handler: "dashboard", DefaultOn: true},

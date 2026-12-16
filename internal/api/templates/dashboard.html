@@ -15,7 +15,10 @@
     .form-name { margin-top: 2px; color: var(--text); font-family: var(--font-display); font-size: clamp(24px, 3vw, 34px); font-weight: 700; letter-spacing: .02em; }
     .stage-chip { padding: 4px 9px; border: 1px solid var(--warm); border-radius: 5px; color: var(--warm); font: 600 10px/1 var(--font-data); letter-spacing: .08em; white-space: nowrap; }
     .power-panel { display: flex; min-height: 320px; flex-direction: column; padding: 12px 15px; }
-    .power-kicker { color: var(--accent); font: 700 12px/1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .power-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; }
+    .power-kicker { color: var(--accent); font: 700 12px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .power-scope { color: var(--muted); font-weight: 600; }
+    .scope-chip { display: inline-flex; align-items: center; padding: 2px 7px; border: 1px solid rgba(210, 164, 119, .45); border-radius: 4px; background: rgba(210, 164, 119, .08); color: var(--warm); font: 700 9.5px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
     .power-value { display: flex; align-items: center; width: 100%; min-width: 0; height: 1.14em; margin: 9px 0 0; overflow: hidden; column-gap: 3px; color: var(--text); font: 700 clamp(30px, 6vw, 90px)/1 var(--font-data); font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
     .odometer-static { white-space: nowrap; }
     .odometer-reel { position: relative; display: block; flex: 0 0 .82em; height: 1em; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 4px; background: linear-gradient(180deg, #292c26 0 49%, #1d201b 50% 100%); box-shadow: inset 0 1px rgba(255,255,255,.035), inset 0 -8px 18px rgba(0,0,0,.16); line-height: 1; }
@@ -57,22 +60,60 @@
     .progress { height: 18px; margin: 6px 0 0; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 4px; background: #11130f; }
     .progress span { display: block; width: {{percent .Evolution.Progress}}%; height: 100%; border-radius: 2px; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); box-shadow: 0 0 18px rgba(155, 187, 160, .2); }
 
-    /* Unified top stat row: Today, This week, Lifetime summary */
-    .stat-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 0 0 8px; }
-    .stat { display: grid; min-width: 0; min-height: 64px; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 9px; padding: 9px 11px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .02); transition: border-color 150ms ease-out, background-color 150ms ease-out; }
-    .stat.stat-period { grid-template-columns: minmax(0, 1fr); align-content: center; }
+    /* Top period stat row: Today and This week (all machines) */
+    .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 0 8px; }
+    .stat { display: grid; min-width: 0; min-height: 64px; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 6px; padding: 9px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .02); transition: border-color 150ms ease-out, background-color 150ms ease-out; }
     .stat:hover { border-color: rgba(155, 187, 160, .42); background: var(--surface-raised); }
-    .stat-icon { display: block; width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; }
     .stat-copy { min-width: 0; }
     .stat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 6px; }
     .stat-label { color: var(--accent); font: 700 10px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
+    .stat-scope { color: var(--muted); font-weight: 600; }
     .stat-value { margin-top: 5px; overflow: hidden; color: var(--text); font: 700 18px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
     .stat-value.muted { color: var(--muted); font-size: 13px; font-weight: 500; }
     .stat-detail { display: block; margin-top: 2px; overflow: hidden; color: var(--faint); font: 9px/1.2 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
 
-    /* Limits panel (Quotas + 5h/weekly allowance) */
+    /* Available now panel (per-account headroom + monthly budget history) */
     .quota-pace-panel { margin-bottom: 8px; padding: 10px 13px; }
-    .section-head-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .section-head-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .avail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin-top: 10px; }
+    .avail-card { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
+    .avail-card.avail-card-hint { border-style: dashed; background: var(--surface); }
+    .avail-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; }
+    .avail-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+    .avail-label { min-width: 0; color: var(--text); font: 700 12px/1.2 var(--font-data); overflow-wrap: anywhere; }
+    .harness-chip { padding: 2px 6px; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; color: var(--muted); font: 600 9px/1.1 var(--font-data); }
+    .harness-chip.tier-chip { border-color: rgba(155, 187, 160, .45); color: var(--accent); }
+    .avail-machines { color: var(--faint); font: 10px/1.2 var(--font-data); overflow-wrap: anywhere; }
+    .avail-windows { display: grid; gap: 8px; }
+    .avail-window { display: grid; gap: 4px; min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
+    .avail-window.is-stale { border-color: rgba(210, 164, 119, .38); }
+    .avail-window.is-hit { border-color: rgba(216, 139, 126, .48); }
+    .avail-win-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
+    .avail-win-label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; color: var(--text); font: 700 11px/1.2 var(--font-data); }
+    .avail-limit-id { color: var(--faint); font-weight: 500; font-size: 10px; }
+    .avail-badge { display: inline-flex; align-items: center; padding: 1px 5px; border: 1px solid var(--line-bright); border-radius: 3px; font: 700 8.5px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+    .avail-badge-exact { border-color: rgba(155, 187, 160, .4); color: var(--accent); }
+    .avail-badge-est { border-color: rgba(210, 164, 119, .48); color: var(--warm); }
+    .avail-badge-stale { border-color: rgba(210, 164, 119, .55); background: rgba(210, 164, 119, .1); color: var(--warm); }
+    .avail-badge-reset { border-color: rgba(155, 187, 160, .48); background: rgba(155, 187, 160, .09); color: var(--accent); }
+    .avail-badge-hit { border-color: rgba(216, 139, 126, .58); background: rgba(216, 139, 126, .12); color: var(--danger); }
+    .avail-win-pct { color: var(--muted); font: 11px/1.1 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .avail-win-pct strong { color: var(--accent); font-size: 13px; }
+    .avail-win-pct.mid strong { color: var(--warm); }
+    .avail-win-pct.low strong,
+    .avail-window.is-hit .avail-win-pct strong { color: var(--danger); }
+    .avail-track { height: 7px; overflow: hidden; border-radius: 999px; background: var(--line); }
+    .avail-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 300ms cubic-bezier(.2, .75, .25, 1); }
+    .avail-fill.mid { background: var(--warm); }
+    .avail-fill.low { background: var(--danger); }
+    .avail-fill.stale { opacity: .65; }
+    .avail-fill.unknown { width: 100%; background: repeating-linear-gradient(135deg, rgba(162, 166, 155, .2) 0 4px, transparent 4px 8px); }
+    .avail-win-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 10px; color: var(--faint); font: 9.5px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+    .avail-hint { margin: 0; color: var(--muted); font: 11px/1.4 var(--font-data); }
+    .quota-history-details { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+    .quota-history-details > summary { cursor: pointer; color: var(--muted); font: 700 10px/1.2 var(--font-data); letter-spacing: .07em; text-transform: uppercase; list-style-position: inside; }
+    .quota-history-details > summary:hover,
+    .quota-history-details > summary:focus-visible { color: var(--accent); }
     .quota-pace-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 10px; }
     .quota-pace-item { min-width: 0; padding: 10px 12px; border: 1px dashed var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
     .quota-pace-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 10px; }
@@ -82,52 +123,6 @@
     .quota-fill { height: 100%; background: var(--accent-dim); transition: width 300ms cubic-bezier(.2, .75, .25, 1); }
     .quota-fill.over { background: #d88b7e; }
     .quota-pace-detail { margin-top: 6px; color: var(--faint); font: 10px/1.35 var(--font-data); overflow-wrap: anywhere; }
-    .rl-subblock { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-    .rl-subblock:first-child { margin-top: 8px; padding-top: 0; border-top: 0; }
-    .mult-mode-toggle { display: inline-flex; padding: 2px; border: 1px solid var(--line-bright); border-radius: 4px; background: #11130f; gap: 2px; }
-    .mult-mode-btn { padding: 4px 8px; border: 0; border-radius: 3px; background: transparent; color: var(--muted); font: 700 9px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; cursor: pointer; }
-    .mult-mode-btn:hover { color: var(--text); }
-    .mult-mode-btn.active { background: rgba(155, 187, 160, .18); color: var(--accent); }
-    .rl-provider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin-bottom: 10px; }
-    .rl-provider-card { display: grid; gap: 8px; padding: 9px 11px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
-    .rl-provider-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
-    .rl-provider-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .rl-provider-name { color: var(--text); font: 700 12px/1.1 var(--font-data); }
-    .harness-chip { padding: 2px 6px; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; color: var(--muted); font: 600 9px/1.1 var(--font-data); }
-    .harness-chip.tier-chip { border-color: rgba(155, 187, 160, .45); color: var(--accent); }
-    .rl-hit-meta { color: var(--muted); font: 10px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
-    .rl-hit-meta strong { color: var(--warm); }
-    .rl-metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-    .rl-metric { min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: #11130f; }
-    .rl-metric-label { color: var(--faint); font: 700 8px/1.1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
-    .rl-metric-val { margin-top: 4px; color: var(--text); font: 700 14px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
-    .rl-metric-val.accent { color: var(--accent); }
-    .rl-metric-val.warm { color: var(--warm); }
-    .rl-metric-sub { margin-top: 2px; color: var(--muted); font: 9px/1.2 var(--font-data); font-variant-numeric: tabular-nums; }
-    .rl-basis { color: var(--faint); font: 10px/1.25 var(--font-data); }
-    .rl-swatch-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; flex: none; }
-    .rl-swatch-dot.solid { background: var(--text); }
-    .rl-swatch-dot.hollow { background: #11130f; border: 1.8px solid var(--text); }
-    .rl-swatch-dash { display: inline-block; width: 12px; height: 0; border-top: 1.5px dashed var(--muted); flex: none; }
-    .rl-swatch-band { display: inline-block; width: 12px; height: 8px; border: 1px dashed rgba(155, 187, 160, .45); background: rgba(155, 187, 160, .12); border-radius: 2px; flex: none; }
-    .rl-subchart-block { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
-    .rl-subchart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 4px; }
-    .rl-subchart-title { color: var(--text); font: 700 11px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
-    .rl-subchart-meta { color: var(--faint); font: 10px/1.2 var(--font-data); }
-    .rl-hit-dot { cursor: pointer; }
-    .rl-hit-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .viz-chart { margin-top: 6px; }
-    .viz-legend-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 5px; }
-    .viz-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; color: var(--muted); font: 10px/1.1 var(--font-data); }
-    .viz-legend-item { display: inline-flex; align-items: center; gap: 5px; }
-    .viz-swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
-    .viz-svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
-    .viz-hover-col { cursor: crosshair; }
-    .viz-readout { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 26px; margin-top: 5px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-raised); font: 10px/1.25 var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; }
-    .viz-readout-bucket { color: var(--text); font-weight: 700; }
-    .viz-readout-hint { color: var(--faint); }
-    .viz-legend-sep { color: var(--line-bright); }
-    .viz-legend-note { color: var(--faint); font-style: italic; }
 
     /* Analytics filter toolbar + window summary */
     .filter-panel { margin-bottom: 8px; padding: 9px 12px; }
@@ -370,7 +365,6 @@
     @keyframes share-rise { from { opacity: .35; transform: scaleY(.1); } to { opacity: 1; transform: scaleY(1); } }
     @keyframes meter-grow { from { width: 0; } }
     @media (max-width: 1180px) {
-      .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .period-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .filter-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .filter-actions { grid-column: span 2; }
@@ -387,15 +381,7 @@
       .hero { grid-template-columns: 1fr; }
       .power-panel, .creature-panel { min-height: 0; }
       .power-panel { min-height: 350px; }
-      .stat-grid { grid-template-columns: repeat(2, 1fr); }
-      .stat-grid > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
       .activity-panel { padding: 14px; }
-    }
-    @media (min-width: 501px) and (max-width: 820px) {
-      .stat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-      .stat-grid > .stat { grid-column: span 2; }
-      .stat-grid > .stat:nth-child(4),
-      .stat-grid > .stat:nth-child(5) { grid-column: span 3; }
     }
     @media (max-width: 700px) {
       .filter-toolbar { align-items: stretch; }
@@ -408,7 +394,6 @@
       .filter-actions { grid-column: span 2; }
       .filter-actions .action { width: auto; }
       .period-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .rl-metric-grid { grid-template-columns: 1fr; }
       .trend-readout { grid-template-columns: 1fr; gap: 5px; }
       .readout-mix { text-align: left; white-space: normal; }
       .trend-y-axis { width: 39px; }
@@ -430,12 +415,8 @@
       .creature-panel { padding: 16px; }
       .power-panel { padding: 14px 12px; }
       .activity-panel { padding: 12px; }
-      .stat { grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding: 9px 10px; min-height: 56px; }
-      .stat-icon { width: 30px; height: 30px; }
+      .stat { padding: 9px 10px; min-height: 56px; }
       .stat-value { font-size: 17px; }
-      .stat-grid > .stat:last-child:nth-child(odd) { min-height: 44px; padding: 7px 11px; }
-      .stat-grid > .stat:last-child:nth-child(odd) .stat-copy { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-      .stat-grid > .stat:last-child:nth-child(odd) .stat-value { margin-top: 0; }
       .power-value { column-gap: 2px; font-size: clamp(26px, 9vw, 48px); }
       .odometer-reel { flex-basis: .8em; }
       .odometer-separator { flex-basis: .18em; }
@@ -670,9 +651,10 @@
       }
       .power-head {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: 6px 8px;
       }
       .power-kicker { font-size: 10px; letter-spacing: .16em; }
       .power-freshness {
@@ -726,7 +708,9 @@
       }
     }
     @media (prefers-reduced-motion: reduce) {
-      .odometer-strip { transition: none; }
+      .odometer-strip,
+      .avail-fill,
+      .quota-fill { transition: none; }
       .handheld-led,
       .handheld-hud-dot,
       .handheld-halo,
@@ -772,7 +756,8 @@
 
     <article class="panel power-panel">
       <div class="power-head">
-        <div class="power-kicker">Lifetime tokens</div>
+        <div class="power-kicker">Lifetime tokens <span class="power-scope">· all machines</span></div>
+        {{if .ActiveFilterCount}}<span class="scope-chip" title="Lifetime, Today, and This week totals always include all machines; active filters scope the analytics below.">Filters apply below</span>{{end}}
         <div class="power-freshness {{.Freshness.Class}}" title="Newest stored event: {{.Freshness.Age}}">{{.Freshness.State}}</div>
       </div>
       <div class="power-value odometer" id="lifetime-counter" data-display="{{commas .LifetimeTokens}}" data-label="Lifetime tokens" aria-label="Lifetime tokens: {{commas .LifetimeTokens}}"><span class="odometer-static">{{commas .LifetimeTokens}}</span></div>
@@ -799,33 +784,88 @@
 
   {{if .ViewEnabled "ov.stats"}}
   <section class="stat-grid" data-view-id="ov.stats" aria-label="Usage summary">
-    <article class="stat stat-period"><div class="stat-copy"><div class="stat-head"><div class="stat-label">Today</div><span class="status-pill {{.Freshness.Class}}" title="Newest stored event: {{.Freshness.Age}}">{{.Freshness.State}} · {{.Freshness.Age}}</span></div><div class="stat-value">{{commas .Today.Tokens}}</div><small class="stat-detail">{{commas .Today.Events}} events · {{compact .Today.InputTokens}} in · {{compact .Today.OutputTokens}} out{{if .Today.UnknownTokens}} · {{commas .Today.UnknownTokens}} unknown{{end}}</small></div></article>
-    <article class="stat stat-period"><div class="stat-copy"><div class="stat-label">This week</div><div class="stat-value">{{commas .Week.Tokens}}</div><small class="stat-detail">{{commas .Week.Events}} events · {{compact .Week.InputTokens}} in · {{compact .Week.OutputTokens}} out{{if .Week.UnknownTokens}} · {{commas .Week.UnknownTokens}} unknown{{end}}</small></div></article>
-    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/top-machine.png"}}" alt="" width="32" height="32"><div class="stat-copy"><div class="stat-label">Top machine</div>{{if .ByMachine}}<div class="stat-value" title="{{(index .ByMachine 0).Machine}}">{{machineDisplayName $.MachineAliases (index .ByMachine 0).Machine}}</div>{{else}}<div class="stat-value muted">—</div>{{end}}</div></article>
-    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/api-cost.png"}}" alt="" width="32" height="32"><div class="stat-copy"><div class="stat-label">Est. API cost</div>{{if .EstimatedCost.PricedTokens}}<div class="stat-value">{{money .EstimatedCost.Amount}}</div><small class="stat-detail">{{compact .EstimatedCost.PricedTokens}} priced{{if .EstimatedCost.UnpricedTokens}} · {{compact .EstimatedCost.UnpricedTokens}} unpriced{{end}}</small>{{else}}<div class="stat-value muted">—</div>{{end}}</div></article>
-    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/cache-hit.png"}}" alt="" width="32" height="32"><div class="stat-copy"><div class="stat-label">Cache hit</div>{{if .Cache.EligibleTokens}}<div class="stat-value">{{printf "%.1f%%" (mul .Cache.HitRate 100)}}</div><small class="stat-detail">{{compact .Cache.CachedTokens}} cached · {{compact (cacheUncached .Cache)}} uncached</small>{{else}}<div class="stat-value muted">—</div>{{end}}</div></article>
-    <article class="stat"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/threads.png"}}" alt="" width="32" height="32"><div class="stat-copy"><div class="stat-label">Threads</div><div class="stat-value">{{commas .Threads}}</div><small class="stat-detail">{{commas .Activity.ActiveDays}} active days</small></div></article>
+    <article class="stat stat-period"><div class="stat-copy"><div class="stat-head"><div class="stat-label">Today{{if .ActiveFilterCount}} <span class="stat-scope">· all machines</span>{{end}}</div><span class="status-pill {{.Freshness.Class}}" title="Newest stored event: {{.Freshness.Age}}">{{.Freshness.State}} · {{.Freshness.Age}}</span></div><div class="stat-value">{{commas .Today.Tokens}}</div><small class="stat-detail">{{commas .Today.Events}} events · {{compact .Today.InputTokens}} in · {{compact .Today.OutputTokens}} out{{if .Today.UnknownTokens}} · {{commas .Today.UnknownTokens}} unknown{{end}}</small></div></article>
+    <article class="stat stat-period"><div class="stat-copy"><div class="stat-label">This week{{if .ActiveFilterCount}} <span class="stat-scope">· all machines</span>{{end}}</div><div class="stat-value">{{commas .Week.Tokens}}</div><small class="stat-detail">{{commas .Week.Events}} events · {{compact .Week.InputTokens}} in · {{compact .Week.OutputTokens}} out{{if .Week.UnknownTokens}} · {{commas .Week.UnknownTokens}} unknown{{end}}</small></div></article>
   </section>
   {{end}}
 
   {{if .ViewEnabled "ov.limits"}}
-  {{$hasAllowance := and .Forensics .Forensics.RateLimits (gt (len .Forensics.RateLimits.Providers) 0)}}
-  {{if or .Quotas $hasAllowance}}
-  <section class="panel quota-panel quota-pace-panel" data-view-id="ov.limits" aria-labelledby="quota-title"{{if $hasAllowance}} data-rl-panel{{end}}>
+  {{if or .AvailableLimits .Quotas}}
+  <section class="panel quota-panel quota-pace-panel" data-view-id="ov.limits" aria-labelledby="quota-title">
     <div class="section-head">
-      <h2 class="section-title" id="quota-title">Limits</h2>
+      <h2 class="section-title" id="quota-title">Available now</h2>
       <div class="section-head-controls">
-        {{if and $hasAllowance .Forensics.RateLimits.Windows .Forensics.RateLimits.WeeklyWindows}}
-        <div class="mult-mode-toggle" role="group" aria-label="Allowance timeline window">
-          <button type="button" class="mult-mode-btn active" data-rl-mode="5h" aria-pressed="true">5-Hour (5h)</button>
-          <button type="button" class="mult-mode-btn" data-rl-mode="weekly" aria-pressed="false">Weekly (7d)</button>
-        </div>
-        {{end}}
+        <a class="section-link" href="/plans">History &rarr;</a>
         {{if .Quotas}}<a class="section-link" href="/settings#quotas-title">Manage quotas</a>{{end}}
       </div>
     </div>
 
+    {{if .AvailableLimits}}
+    <div class="avail-grid" data-avail-limits>
+      {{range .AvailableLimits}}
+      {{$acct := .}}
+      <article class="avail-card{{if not .HasSample}} avail-card-hint{{end}}" data-provider="{{.Provider}}">
+        <div class="avail-head">
+          <div class="avail-id">
+            {{providerIcon .Provider "" 16}}
+            <strong class="avail-label">{{if .DisplayLabel}}{{.DisplayLabel}}{{else}}{{providerLabel .Provider}}{{end}}</strong>
+            {{if .PlanName}}<span class="harness-chip tier-chip">{{.PlanName}}</span>{{end}}
+          </div>
+          {{if .Machines}}<span class="avail-machines" title="Reporting machines">{{availableMachineNames $.MachineAliases .Machines}}</span>{{end}}
+        </div>
+        {{if .HasSample}}
+        <div class="avail-windows">
+          {{range .Windows}}
+          {{$lvl := availableWindowLevelClass .}}
+          <div class="avail-window{{if .Stale}} is-stale{{end}}{{if .ResetDue}} is-reset-due{{end}}{{if .IsHit}} is-hit{{end}}">
+            <div class="avail-win-head">
+              <span class="avail-win-label">
+                <span>{{.Window}}</span>{{if availableShowLimitID $acct .LimitID}}<span class="avail-limit-id">{{.LimitID}}</span>{{end}}
+                {{if eq .DataConfidence "estimated"}}<span class="avail-badge avail-badge-est" title="Estimated from local usage telemetry">Estimated</span>{{else}}<span class="avail-badge avail-badge-exact" title="Directly reported by provider telemetry">Exact</span>{{end}}
+                {{if .Stale}}<span class="avail-badge avail-badge-stale" title="Last sample is older than 30 minutes">Stale</span>{{end}}
+                {{if .ResetDue}}<span class="avail-badge avail-badge-reset" title="Window reset time has passed; awaiting next sample">Reset due</span>{{else if .IsHit}}<span class="avail-badge avail-badge-hit" title="Rate limit reached in this window">Limit hit</span>{{end}}
+              </span>
+              <span class="avail-win-pct{{if $lvl}} {{$lvl}}{{end}}">
+                {{if .RemainingPct}}<strong>{{printf "%.0f%%" (derefFloat .RemainingPct)}}</strong> left{{else}}<span class="unknown-value">—</span>{{end}}
+              </span>
+            </div>
+            <div class="avail-track" role="img" aria-label="{{availableWindowAriaLabel .}}">
+              {{if .RemainingPct}}
+              <div class="avail-fill{{if .Stale}} stale{{end}}{{if $lvl}} {{$lvl}}{{end}}" style="width: {{printf "%.1f" (availableWindowBarWidth .RemainingPct)}}%"></div>
+              {{else}}
+              <div class="avail-fill unknown"></div>
+              {{end}}
+            </div>
+            <div class="avail-win-meta">
+              <span class="avail-countdown"{{if and .ResetsAt (not .ResetDue)}} data-resets-at="{{derefInt64 .ResetsAt}}"{{end}}>{{availableWindowResetLabel .}}</span>
+              {{if .ObservedAt}}<span class="avail-observed">{{availableWindowObservedLabel .ObservedAt}}</span>{{end}}
+            </div>
+          </div>
+          {{end}}
+        </div>
+        {{else}}
+        <p class="avail-hint">Detected on {{if .Machines}}{{availableMachineNames $.MachineAliases .Machines}}{{else}}your machine{{end}}, with no rate-limit samples yet. Update or enable rate-limit reporting on the Tokemon agent to track live headroom.</p>
+        {{end}}
+      </article>
+      {{end}}
+    </div>
+    {{end}}
+
     {{if .Quotas}}
+    {{if .AvailableLimits}}
+    <details class="quota-history-details">
+      <summary>Monthly budgets ({{len .Quotas}})</summary>
+      <div class="quota-list quota-pace-list">
+        {{range .Quotas}}
+        <div class="quota quota-pace-item">
+          <div class="quota-head quota-pace-head"><strong>{{.DisplayLabel}}</strong><span class="quota-figures quota-pace-figures">{{.UsedLabel}} / {{.BudgetLabel}} ({{printf "%.0f" .Percent}}%)</span></div>
+          <div class="quota-track" role="img" aria-label="{{.DisplayLabel}}: {{printf "%.0f" .Percent}} percent of the quota used"><div class="quota-fill{{if .Over}} over{{end}}" style="width: {{printf "%.1f" .Fill}}%"></div></div>
+          <div class="insight-detail quota-pace-detail">{{.Detail}}</div>
+        </div>
+        {{end}}
+      </div>
+    </details>
+    {{else}}
     <div class="quota-list quota-pace-list">
       {{range .Quotas}}
       <div class="quota quota-pace-item">
@@ -836,78 +876,11 @@
       {{end}}
     </div>
     {{end}}
-
-    {{if $hasAllowance}}
-    {{$rl := .Forensics.RateLimits}}
-    <div class="rl-subblock">
-      <div class="rl-provider-grid">
-        {{range $rl.Providers}}
-        <div class="rl-provider-card">
-          <div class="rl-provider-head">
-            <div class="rl-provider-id">
-              {{providerIcon .Provider "" 16}}
-              <span class="rl-provider-name">{{providerLabel .Provider}}</span>
-              {{if .PlanType}}<span class="harness-chip tier-chip">{{.PlanType}}</span>{{end}}
-            </div>
-            <span class="rl-hit-meta"><strong>{{.Hits5h}}</strong> 5h hit{{if ne .Hits5h 1}}s{{end}}{{if .HitsWeekly}} · <strong>{{.HitsWeekly}}</strong> weekly{{end}} · {{.ObservedWindows}} 5h{{if .ObservedWeeklyWindows}} / {{.ObservedWeeklyWindows}} 7d{{end}}</span>
-          </div>
-          <div class="rl-metric-grid">
-            <div class="rl-metric">
-              <div class="rl-metric-label">Median 5h API equiv</div>
-              <div class="rl-metric-val accent">{{if .Has5hAPIUSD}}{{money .Median5hAPIUSD}}{{else if gt .Median5hTokens 0}}{{compact .Median5hTokens}}{{else}}—{{end}}</div>
-              <div class="rl-metric-sub">{{if and .Has5hAPIUSD (gt .Median5hTokens 0)}}{{compact .Median5hTokens}} tok / 5h{{else}}per 100% 5h limit{{end}}</div>
-            </div>
-            <div class="rl-metric">
-              <div class="rl-metric-label">1 full 5h &rarr; weekly</div>
-              <div class="rl-metric-val warm">{{if .HasWeeklyShare}}{{printf "%.1f%%" .WeeklySharePer5hPct}}{{else}}—{{end}}</div>
-              <div class="rl-metric-sub">{{if and .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}~{{printf "%.1f" .BurstsPerWeek}} bursts / wk{{else}}Needs 5h + weekly signal{{end}}</div>
-            </div>
-            <div class="rl-metric">
-              <div class="rl-metric-label">{{if .HasWeeklyAPIUSD}}Median 7d API equiv{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}Implied 7d ceiling{{else}}Observed 5h windows{{end}}</div>
-              <div class="rl-metric-val">{{if .HasWeeklyAPIUSD}}{{money .MedianWeeklyAPIUSD}}{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}~{{money (mul .Median5hAPIUSD .BurstsPerWeek)}}{{else}}{{.ObservedWindows}}{{end}}</div>
-              <div class="rl-metric-sub">{{if .HasWeeklyAPIUSD}}measured 7d window{{else if and .Has5hAPIUSD .HasWeeklyShare (gt .BurstsPerWeek 0.0)}}at median 5h rate{{else}}quota windows{{end}}</div>
-            </div>
-          </div>
-          <div class="rl-basis">{{.Basis}}</div>
-        </div>
-        {{end}}
-      </div>
-
-      {{if $rl.Windows}}
-      <div class="rl-timeline-view" data-rl-view="5h">
-        <div class="rl-subchart-head">
-          <span class="rl-subchart-title">5h allowance</span>
-          <span class="rl-subchart-meta">{{if $rl.WeeklyOnlySpans}}Shaded band = weekly-only quota (switch to Weekly 7d above to view){{else}}Implied full 5h API-$ per observed window{{end}}</span>
-        </div>
-        {{renderRateLimitTimeline $rl}}
-      </div>
-      {{end}}
-
-      {{if $rl.WeeklyWindows}}
-      <div class="rl-timeline-view" data-rl-view="weekly"{{if $rl.Windows}} hidden{{end}}>
-        <div class="rl-subchart-head">
-          <span class="rl-subchart-title">Weekly allowance</span>
-          <span class="rl-subchart-meta">Includes both 5h+7d secondary windows and weekly-only quota periods</span>
-        </div>
-        {{renderRateLimitWeeklyTimeline $rl}}
-      </div>
-      {{end}}
-
-      {{if hasRateLimitWeeklyShare $rl}}
-      <div class="rl-subchart-block">
-        <div class="rl-subchart-head">
-          <span class="rl-subchart-title">Weekly share / 5h</span>
-          <span class="rl-subchart-meta">% of 7-day limit burned by 1 full 5h window (&Delta;7d / &Delta;5h) · lower = more bursts/wk</span>
-        </div>
-        {{renderRateLimitWeeklyShare $rl}}
-      </div>
-      {{end}}
-    </div>
     {{end}}
 
     <details class="calc-details">
       <summary>How this is calculated</summary>
-      <p>Configured monthly budgets measure cumulative tokens and estimated API cost across the current reset cycle in your reporting timezone, with linear pace projections once usage spans at least one day. 5-hour and weekly limit allowances estimate implied full-window API-equivalent capacity from observed subscription rate-limit snapshots.</p>
+      <p>Available now shows the latest per-window remaining headroom across reporting machines. Windows whose reset time has passed wait for a fresh sample rather than inventing 100%, and samples older than 30 minutes are marked stale. Configured monthly budgets measure cumulative usage across the current reset cycle.</p>
     </details>
   </section>
   {{end}}
@@ -1332,76 +1305,32 @@
     });
   }
 
-  const wireRateLimitPanel = () => {
-    const rlPanel = document.querySelector('[data-rl-panel]');
-    if (rlPanel && rlPanel.dataset.wired !== '1') {
-      rlPanel.dataset.wired = '1';
-      const rlBtns = Array.from(rlPanel.querySelectorAll('[data-rl-mode]'));
-      const rlViews = Array.from(rlPanel.querySelectorAll('[data-rl-view]'));
-      if (rlBtns.length > 0 && rlViews.length > 0) {
-        const setRlMode = (mode) => {
-          const target = mode === 'weekly' ? 'weekly' : '5h';
-          rlBtns.forEach((btn) => {
-            const on = btn.dataset.rlMode === target;
-            btn.classList.toggle('active', on);
-            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-          });
-          rlViews.forEach((v) => {
-            v.hidden = v.dataset.rlView !== target;
-          });
-        };
-        rlBtns.forEach((btn) => {
-          btn.addEventListener('click', () => setRlMode(btn.dataset.rlMode || '5h'));
-        });
+  const refreshAvailableCountdowns = () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    document.querySelectorAll('[data-avail-limits] [data-resets-at]').forEach((node) => {
+      const target = Number(node.dataset.resetsAt);
+      if (!Number.isFinite(target) || target <= 0) return;
+      const remSec = target - nowSec;
+      if (remSec <= 0) {
+        node.textContent = 'Reset passed · awaiting sample';
+        return;
       }
-    }
-    document.querySelectorAll('[data-rl-timeline]').forEach((wrap) => {
-      if (wrap.dataset.wired === '1') return;
-      wrap.dataset.wired = '1';
-      const svg = wrap.querySelector('.viz-svg');
-      const crosshair = wrap.querySelector('.viz-crosshair');
-      const readout = wrap.querySelector('[data-rl-readout]');
-      const dots = Array.from(wrap.querySelectorAll('.rl-hit-dot'));
-      const defaultHint = wrap.dataset.rlHint || 'Hover or focus any window dot to inspect details';
-      const showDetail = (dot) => {
-        if (crosshair) {
-          const x = dot.dataset.x || '0';
-          crosshair.setAttribute('x1', x);
-          crosshair.setAttribute('x2', x);
-          crosshair.setAttribute('visibility', 'visible');
-        }
-        if (readout) {
-          readout.textContent = '';
-          const span = document.createElement('span');
-          span.className = 'viz-readout-bucket';
-          span.textContent = dot.dataset.detail || '';
-          readout.appendChild(span);
-        }
-      };
-      const clearDetail = () => {
-        if (crosshair) crosshair.setAttribute('visibility', 'hidden');
-        if (readout) {
-          readout.textContent = '';
-          const hint = document.createElement('span');
-          hint.className = 'viz-readout-hint';
-          hint.textContent = defaultHint;
-          readout.appendChild(hint);
-        }
-      };
-      dots.forEach((dot) => {
-        dot.addEventListener('mouseenter', () => showDetail(dot));
-        dot.addEventListener('focus', () => showDetail(dot));
-        dot.addEventListener('click', () => showDetail(dot));
-      });
-      if (svg) {
-        svg.addEventListener('mouseleave', clearDetail);
-        svg.addEventListener('focusout', (ev) => {
-          if (!svg.contains(ev.relatedTarget)) clearDetail();
-        });
+      if (remSec >= 86400) {
+        const days = Math.floor(remSec / 86400);
+        const hours = Math.floor((remSec % 86400) / 3600);
+        node.textContent = 'Resets in ' + days + 'd ' + hours + 'h';
+      } else if (remSec >= 3600) {
+        const hours = Math.floor(remSec / 3600);
+        const mins = Math.floor((remSec % 3600) / 60);
+        node.textContent = 'Resets in ' + hours + 'h ' + mins + 'm';
+      } else {
+        const mins = Math.max(1, Math.ceil(remSec / 60));
+        node.textContent = 'Resets in ' + mins + 'm';
       }
     });
   };
-  wireRateLimitPanel();
+  refreshAvailableCountdowns();
+  window.setInterval(refreshAvailableCountdowns, 30000);
 
   const wireTrendPanel = () => {
     const value = document.getElementById('trend-readout-value');
@@ -1883,15 +1812,20 @@
     } else if (!curQuotaPanel && nxtQuotaPanel) {
       const filterPanel = document.querySelector('.filter-panel');
       if (filterPanel) filterPanel.before(document.importNode(nxtQuotaPanel, true));
-      wireRateLimitPanel();
+      refreshAvailableCountdowns();
     } else if (curQuotaPanel && nxtQuotaPanel && curQuotaPanel.innerHTML !== nxtQuotaPanel.innerHTML) {
       const quotaCalcOpen = Boolean(curQuotaPanel.querySelector('details.calc-details')?.open);
+      const quotaHistoryOpen = Boolean(curQuotaPanel.querySelector('details.quota-history-details')?.open);
       replaceChildrenFrom(curQuotaPanel, nxtQuotaPanel);
       if (quotaCalcOpen) {
         const d = curQuotaPanel.querySelector('details.calc-details');
         if (d) d.open = true;
       }
-      wireRateLimitPanel();
+      if (quotaHistoryOpen) {
+        const h = curQuotaPanel.querySelector('details.quota-history-details');
+        if (h) h.open = true;
+      }
+      refreshAvailableCountdowns();
     }
 
     const curTrend = document.querySelector('.trend-panel');
