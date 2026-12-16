@@ -985,23 +985,29 @@
     <div class="trend-legend" aria-label="Token trend legend"><span class="legend-item"><i class="legend-swatch"></i>Input</span><span class="legend-item"><i class="legend-swatch cached"></i>Cached</span><span class="legend-item"><i class="legend-swatch output"></i>Output</span><span class="legend-item"><i class="legend-swatch unknown"></i>Unknown total</span></div>
     {{if .Analytics.Points}}
     <div class="trend-readout" aria-live="polite">
+      {{if gt .PeakPoint.Tokens 0}}
       <span class="readout-kicker" id="trend-readout-kicker">Peak bucket</span>
-      <strong class="readout-value" id="trend-readout-value">{{.PeakPoint.Label}} · {{commas .PeakPoint.Tokens}} tokens</strong>
+      <strong class="readout-value" id="trend-readout-value">{{.PeakPoint.Label}} · {{commas .PeakPoint.Tokens}} tokens{{if .PeakTieLabel}} · {{.PeakTieLabel}}{{end}}</strong>
       <span class="readout-mix" id="trend-readout-mix">Input {{commas .PeakPoint.InputTokens}} · Cached {{commas .PeakPoint.CachedTokens}} · Output {{commas .PeakPoint.OutputTokens}}</span>
+      {{else}}
+      <span class="readout-kicker" id="trend-readout-kicker">No activity</span>
+      <strong class="readout-value" id="trend-readout-value">No token activity in this window</strong>
+      <span class="readout-mix" id="trend-readout-mix">Select a bucket to inspect · 0 tokens recorded</span>
+      {{end}}
     </div>
     <div class="trend-visual">
       <div class="trend-y-axis" aria-label="Token scale"><span class="trend-axis-unit">TOKENS</span>{{range .AxisTicks}}<span class="trend-y-tick" style="bottom: {{.Position}}%">{{compact .Value}}</span>{{end}}</div>
       <div class="trend-plot">
         <div class="trend-grid" aria-hidden="true">{{range .AxisTicks}}<i style="bottom: {{.Position}}%"></i>{{end}}</div>
         {{/* Roving tabindex: the buckets are data-duplicated in the sr-only table, so only one is a Tab stop — the first peak bucket (or the first bucket when there is no peak); the rest join via arrow keys. */}}
-        {{$trendStop := -1}}
-        {{range $index, $point := .Analytics.Points}}{{if and (lt $trendStop 0) (gt $.PeakPoint.Tokens 0) (eq $point.Tokens $.PeakPoint.Tokens)}}{{$trendStop = $index}}{{end}}{{end}}
-        {{if lt $trendStop 0}}{{$trendStop = 0}}{{end}}
+        {{$trendStop := 0}}
+        {{if and (gt .PeakPoint.Tokens 0) (ge .PeakIndex 0)}}{{$trendStop = .PeakIndex}}{{end}}
         {{$tickPeriod := analyticsTickPeriod .Analytics.Bucket (len .Analytics.Points)}}
         <div class="trend-chart period-{{.Analytics.Filter.Period}}" tabindex="0" role="region" aria-label="Token volume over the selected window" data-filter-machine="{{.Analytics.Filter.Machine}}" data-filter-provider="{{.Analytics.Filter.Provider}}" data-filter-model="{{.Analytics.Filter.Model}}" data-filter-tool="{{.Analytics.Filter.Tool}}" data-filter-project="{{.Analytics.Filter.Project}}">
           {{range $index, $point := .Analytics.Points}}
-          <button class="trend-column{{if .UnknownEvents}} unknown{{end}}{{analyticsDateTick $index (len $.Analytics.Points) $tickPeriod}}{{if and (gt $.PeakPoint.Tokens 0) (eq .Tokens $.PeakPoint.Tokens)}} peak selected{{end}}" type="button" tabindex="{{if eq $index $trendStop}}0{{else}}-1{{end}}" style="--index: {{$index}}" data-label="{{.Label}}" data-date="{{trendPointDate . $.Analytics.Bucket}}" data-from="{{trendPointFrom . $.Analytics.Bucket}}" data-to="{{trendPointTo . $.Analytics.Bucket}}" data-tokens="{{.Tokens}}" data-input="{{.InputTokens}}" data-cached="{{.CachedTokens}}" data-output="{{.OutputTokens}}" aria-label="{{.Label}} · {{commas .Tokens}} tokens{{if .UnknownEvents}} · unknown totals present{{end}}">
-            {{if and (gt $.PeakPoint.Tokens 0) (eq .Tokens $.PeakPoint.Tokens)}}<span class="trend-annotation" aria-hidden="true">PEAK<strong>{{compact .Tokens}}</strong></span>{{end}}
+          {{$isPeak := and (gt $.PeakPoint.Tokens 0) (eq $index $.PeakIndex)}}
+          <button class="trend-column{{if .UnknownEvents}} unknown{{end}}{{analyticsDateTick $index (len $.Analytics.Points) $tickPeriod}}{{if $isPeak}} peak selected{{end}}" type="button" tabindex="{{if eq $index $trendStop}}0{{else}}-1{{end}}" style="--index: {{$index}}" data-label="{{.Label}}" data-date="{{trendPointDate . $.Analytics.Bucket}}" data-from="{{trendPointFrom . $.Analytics.Bucket}}" data-to="{{trendPointTo . $.Analytics.Bucket}}" data-tokens="{{.Tokens}}" data-input="{{.InputTokens}}" data-cached="{{.CachedTokens}}" data-output="{{.OutputTokens}}"{{if and $isPeak $.PeakTieLabel}} data-peak-tie="{{$.PeakTieLabel}}"{{end}} aria-label="{{.Label}} · {{commas .Tokens}} tokens{{if and $isPeak $.PeakTieLabel}} · {{$.PeakTieLabel}}{{end}}{{if .UnknownEvents}} · unknown totals present{{end}}">
+            {{if $isPeak}}<span class="trend-annotation" aria-hidden="true">PEAK<strong>{{compact .Tokens}}</strong></span>{{end}}
             <span class="trend-track"><span class="trend-bar" style="height: {{analyticsBar .Tokens $.AxisMax}}%"><span class="trend-part input" style="height: {{analyticsPart .InputTokens .Tokens}}%"></span><span class="trend-part cached" style="height: {{analyticsPart .CachedTokens .Tokens}}%"></span><span class="trend-part output" style="height: {{analyticsPart .OutputTokens .Tokens}}%"></span></span></span>
             <span class="trend-label">{{analyticsDateLabel . $tickPeriod}}</span>
           </button>
@@ -1123,7 +1129,7 @@
 
   {{if .ViewEnabled "ov.recent-sessions"}}
   <section class="panel sessions-panel" data-view-id="ov.recent-sessions" aria-labelledby="sessions-title">
-    <div class="section-head"><h2 class="section-title" id="sessions-title">Recent sessions</h2><a class="section-link" href="/sessions">All sessions</a></div>
+    <div class="section-head"><h2 class="section-title" id="sessions-title">Recent sessions</h2><a class="section-link" href="{{if .SessionsURL}}{{.SessionsURL}}{{else}}{{sessionsPageURL .Analytics.Filter "when" "desc" 1 0}}{{end}}">View matching sessions</a></div>
     <div class="sessions-scroll" tabindex="0" role="region" aria-label="Recent sessions table, scrollable"><table class="sessions-table" aria-label="Recent sessions"><caption class="sr-only">Recent sessions</caption><thead><tr><th scope="col">Session</th><th scope="col">When</th><th scope="col">Provider / model</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Total</th><th scope="col">Cost (Est.)</th><th scope="col">Duration</th><th scope="col">Accuracy</th></tr></thead><tbody>{{range .Sessions}}<tr><td title="{{.SessionID}}"><a class="session-link" href="{{sessionDetailURL .SessionID}}" title="Inspect session {{.SessionID}}"><span class="session-name">{{sessionDisplayName .SessionID}}</span></a>{{copyID .SessionID "session"}}<span class="table-muted">{{if .Project}}{{.Project}}{{else}}Unknown project{{end}} · {{machineDisplayName $.MachineAliases .Machine}}</span></td><td data-label="When">{{analyticsTime .Timestamp}}</td><td data-label="Provider / model"><span class="model-with-icon">{{providerIcon .Provider .Model 16}}<span>{{providerLabel .Provider}} / {{modelDisplayName $.ModelAliases .Model}}</span></span><span class="table-muted">{{harnessName .Tool}}</span></td><td data-label="Input"{{if .InputTokens}} title="{{commasPtr .InputTokens}} tokens" aria-label="{{commasPtr .InputTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .InputTokens}}</td><td data-label="Output"{{if .OutputTokens}} title="{{commasPtr .OutputTokens}} tokens" aria-label="{{commasPtr .OutputTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .OutputTokens}}</td><td data-label="Total"{{if .TotalTokens}} title="{{commasPtr .TotalTokens}} tokens" aria-label="{{commasPtr .TotalTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .TotalTokens}}</td><td data-label="Cost (Est.)"{{if not .Cost}} class="unknown-value"{{end}} title="{{costTitle .Cost .CostEstimated}}">{{costValue .Cost .CostEstimated}}</td><td data-label="Duration" title="{{sessionDurationTitle .}}">{{sessionDurationDisplay .}}</td><td data-label="Accuracy">{{.Accuracy}}</td></tr>{{else}}<tr class="empty-row"><td colspan="9">No sessions match these filters.</td></tr>{{end}}</tbody></table></div>
   </section>
   {{end}}
@@ -1341,7 +1347,8 @@
       document.querySelectorAll('.trend-column.selected').forEach((selected) => selected.classList.remove('selected'));
       column.classList.add('selected');
       if (kicker) kicker.textContent = column.classList.contains('peak') ? 'Peak bucket' : 'Selected bucket';
-      value.textContent = column.dataset.label + ' · ' + number.format(Number(column.dataset.tokens)) + ' tokens';
+      const tieNote = column.classList.contains('peak') && column.dataset.peakTie ? ' · ' + column.dataset.peakTie : '';
+      value.textContent = column.dataset.label + ' · ' + number.format(Number(column.dataset.tokens)) + ' tokens' + tieNote;
       mix.textContent = 'Input ' + number.format(Number(column.dataset.input)) + ' · Cached ' + number.format(Number(column.dataset.cached)) + ' · Output ' + number.format(Number(column.dataset.output));
     };
     const openTrendSessions = (column) => {
