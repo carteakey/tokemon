@@ -441,7 +441,7 @@ func TestDashboardRendersDailyTokenActivityField(t *testing.T) {
 		t.Fatalf("dashboard status = %d, want %d", response.Code, http.StatusOK)
 	}
 	body := response.Body.String()
-	for _, want := range []string{"Token activity", "last 53 weeks", "activity-cell", "grid-template-rows: 12px repeat(7, 12px)", "height: 12px", "42 tokens", "BY MODEL", "BY PROVIDER", "model · 42 tokens", "provider · 42 tokens"} {
+	for _, want := range []string{"Activity calendar", "last 53 weeks", "activity-cell", "grid-template-rows: 12px repeat(7, 12px)", "height: 12px", "42 tokens", "BY MODEL", "BY PROVIDER", "model · 42 tokens", "provider · 42 tokens"} {
 		if !bytes.Contains(response.Body.Bytes(), []byte(want)) {
 			t.Fatalf("dashboard does not contain %q: %s", want, body)
 		}
@@ -1878,7 +1878,7 @@ func TestAnalyticsPageAndJSONExport(t *testing.T) {
 	if pageResponse.Code != http.StatusOK {
 		t.Fatalf("analytics page status = %d, want %d: %s", pageResponse.Code, http.StatusOK, pageResponse.Body.String())
 	}
-	for _, want := range []string{"<title>Tokemon · Overview</title>", "Export analytics JSON", "Token trend", "Usage share", "Models · top 5", "share-bars", "share-column", "share-stack", "share-segment", "share-hit-grid", "aria-label=\"Share scale\"", "share-tooltip", "role=\"tooltip\"", "data-share-tooltip-date", "data-share-tooltip-total", "data-share-tooltip-series", "Unknown totals present", "data-share-value", "aria-describedby=\"share-tooltip\"", "point.addEventListener('pointerenter'", "point.addEventListener('focus'", "point.addEventListener('click'", "Recent sessions", "name=\"period\"", "All machines", ">24H</a>", ">Providers</a>", "data-count=", "data-label=", "prefers-reduced-motion", "trend-y-axis", "trend-annotation", "Peak bucket", "tick-start"} {
+	for _, want := range []string{"<title>Tokemon · Overview</title>", "Export analytics JSON", "Token trend", "Usage by model", "Totals", "Over time", `aria-pressed="true"`, `aria-pressed="false"`, "Usage share", "Models · top 5", "share-bars", "share-column", "share-stack", "share-segment", "share-hit-grid", "aria-label=\"Share scale\"", "share-tooltip", "role=\"tooltip\"", "data-share-tooltip-date", "data-share-tooltip-total", "data-share-tooltip-series", "Unknown totals present", "data-share-value", "aria-describedby=\"share-tooltip\"", "point.addEventListener('pointerenter'", "point.addEventListener('focus'", "point.addEventListener('click'", "Recent sessions", "name=\"period\"", "All machines", ">24H</a>", ">Providers</a>", "data-count=", "data-label=", "prefers-reduced-motion", "trend-y-axis", "trend-annotation", "Peak bucket", "tick-start"} {
 		if !bytes.Contains(pageResponse.Body.Bytes(), []byte(want)) {
 			t.Fatalf("analytics page does not contain %q: %s", want, pageResponse.Body.String())
 		}
@@ -4781,10 +4781,13 @@ func TestMergedOverviewIncludesLimitsAllowanceAndRouteAliases(t *testing.T) {
 			`<strong>50%</strong> left`,
 			`OpenAI Monthly`,
 			`id="trend-title">Token trend</h2>`,
-			`id="activity-title">Token activity</h2>`,
-			`id="breakdown-title"`,
-			`id="share-title">Usage share</h2>`,
+			`id="breakdown-title">Usage by `,
+			`data-usage-mode="totals"`,
+			`data-usage-mode="share"`,
+			`data-view-id="ov.share"`,
 			`id="sessions-title">Recent sessions</h2>`,
+			`<details class="panel activity-panel" data-view-id="ov.activity">`,
+			`id="activity-title">Activity calendar</h2>`,
 		}
 		lastIdx := -1
 		for _, marker := range orderedMarkers {

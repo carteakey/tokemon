@@ -16,14 +16,14 @@ Template: `internal/api/templates/dashboard.html` · Handler: `Server.dashboard`
 | --- | --- | --- | --- | --- |
 | `ov.hero` | Evolution hero | `Store.Overview` / `evolution.Evaluate` | `GET /api/v1/evolution` | Yes |
 | `ov.stats` | Usage summary | `Store.Overview` (today, week, month, cost, cache, threads) | `GET /api/v1/analytics/overview` | Yes |
-| `ov.limits` | Limits & pace | `Store.QuotaStatus`, `Store.InsightsForensics` (rate limits) | `GET /api/v1/quotas` | Yes |
+| `ov.limits` | Available now | `Store.AvailableLimits`, `Store.QuotaStatus` | `GET /api/v1/limits/available`, `GET /api/v1/quotas` | Yes |
 | `ov.filters` | Analytics filters | `AnalyticsQuery`, `AnalyticsFacets` | `GET /api/v1/analytics` | Yes |
 | `ov.insights-strip` | Usage insights strip | `buildAnalyticsInsights` from `Store.Analytics` | `GET /api/v1/analytics` | Yes |
 | `ov.trend` | Token trend | `Store.Analytics` time-series points & period KPIs | `GET /api/v1/analytics` | Yes |
-| `ov.activity` | Token activity | `Overview.Activity` 53-week heatmap & streaks | `GET /api/v1/analytics/overview` | Yes |
-| `ov.breakdown` | Dimension breakdown | `Analytics.Breakdown` (projects, harnesses, providers, models, machines) | `GET /api/v1/analytics` | Yes |
-| `ov.share` | Usage share | `Analytics.ShareSeries`, `Analytics.SharePoints` | `GET /api/v1/analytics` | Yes |
-| `ov.recent-sessions` | Recent sessions | `Store.Sessions` (latest 8 rows) | `GET /api/v1/sessions` | Yes |
+| `ov.breakdown` | Usage by dimension (Totals) | `Analytics.Breakdown` (projects, harnesses, providers, models, machines) | `GET /api/v1/analytics` | Yes |
+| `ov.share` | Usage by dimension (Over time) | `Analytics.ShareSeries`, `Analytics.SharePoints` (toggled inside unified Usage panel) | `GET /api/v1/analytics` | Yes |
+| `ov.recent-sessions` | Recent sessions | `Store.Sessions` (latest 5 rows) | `GET /api/v1/sessions` | Yes |
+| `ov.activity` | Activity calendar | `Overview.Activity` 53-week heatmap & streaks (collapsed disclosure) | `GET /api/v1/analytics/overview` | Yes |
 
 ## Insights (`/insights` and `/plans`)
 

@@ -3120,7 +3120,7 @@ func TestOverview_F23_T1_ConsecutiveStreakEndingToday(t *testing.T) {
 	}
 
 	html := overviewWaitHTMLContains(t, client, s.BaseURL, "8,000")
-	actPanel := overviewStripActivityLegend(overviewSectionBetween(t, html, `<section class="panel activity-panel"`, `<div class="activity-shell">`))
+	actPanel := overviewStripActivityLegend(overviewSectionBetween(t, html, `<details class="panel activity-panel"`, `<div class="activity-shell">`))
 	if !overviewHasStreakValue(actPanel, 3) || (!strings.Contains(actPanel, "5,000") && !strings.Contains(actPanel, "5K")) {
 		t.Fatalf("activity-panel header missing streak (3) or peak (5,000 / 5K): %s", actPanel)
 	}
@@ -3164,7 +3164,7 @@ func TestOverview_F23_T1_BrokenStreakDistinguishesCurrentFromLongest(t *testing.
 		t.Fatalf("expected current_streak=1, longest_streak=4; got %+v", ov.Activity)
 	}
 	html := overviewWaitHTMLContains(t, client, s.BaseURL, "1,100")
-	actHeader := overviewStripActivityLegend(overviewSectionBetween(t, html, `<section class="panel activity-panel"`, `<div class="activity-shell">`))
+	actHeader := overviewStripActivityLegend(overviewSectionBetween(t, html, `<details class="panel activity-panel"`, `<div class="activity-shell">`))
 	if !overviewHasStreakValue(actHeader, 4) || !overviewHasStreakValue(actHeader, 1) {
 		t.Fatalf("activity header should show both current (1) and longest (4) streaks: %s", actHeader)
 	}
@@ -3309,7 +3309,7 @@ func TestOverview_F23_T2_EmptyDatabaseZeroStreaksAndNoFakePeakDay(t *testing.T) 
 		t.Fatalf("empty DB fabricated peak_day %q", peak)
 	}
 	html := overviewGetHTML(t, client, s.BaseURL+"/")
-	actPanel := overviewSectionBetween(t, html, `<section class="panel activity-panel"`, `</section>`)
+	actPanel := overviewSectionBetween(t, html, `<details class="panel activity-panel"`, `</details>`)
 	if !strings.Contains(actPanel, "No token activity in this field yet.") {
 		t.Fatalf("expected empty field message in activity panel")
 	}
@@ -3347,7 +3347,7 @@ func TestOverview_F23_T2_GapEndsCurrentStreakAtZero(t *testing.T) {
 		t.Fatalf("expected current_streak=0, longest_streak=3 after 2-day gap; got %+v", ov.Activity)
 	}
 	html := overviewWaitHTMLContains(t, client, s.BaseURL, "300")
-	actHeader := overviewStripActivityLegend(overviewSectionBetween(t, html, `<section class="panel activity-panel"`, `<div class="activity-shell">`))
+	actHeader := overviewStripActivityLegend(overviewSectionBetween(t, html, `<details class="panel activity-panel"`, `<div class="activity-shell">`))
 	if !overviewHasStreakValue(actHeader, 3) {
 		t.Fatalf("expected longest streak 3 in activity header: %s", actHeader)
 	}

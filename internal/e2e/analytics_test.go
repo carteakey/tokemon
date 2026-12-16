@@ -311,8 +311,8 @@ func TestAnalytics_F2_T1_MachineAliasesDoNotCollideWithModelAliases(t *testing.T
 	}
 
 	html := analyticsGetHTML(t, client, s.BaseURL+"/analytics?period=30d&dimension=machines")
-	breakdown := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="panel share-panel"`)
-	share := analyticsSectionBetween(t, html, `class="panel share-panel"`, `class="panel sessions-panel"`)
+	breakdown := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="share-panel"`)
+	share := analyticsSectionBetween(t, html, `class="share-panel"`, `class="panel sessions-panel"`)
 	for _, seg := range []string{breakdown, share} {
 		if !strings.Contains(seg, "RIGHT-MACHINE-ALIAS") {
 			t.Fatalf("expected RIGHT-MACHINE-ALIAS in section; got %s", seg)
@@ -535,7 +535,7 @@ func TestAnalytics_F2_T2_SixMachinesOtherGroupingWithAliases(t *testing.T) {
 	if strings.Contains(legend, "Alias6") {
 		t.Fatalf("legend should fold Alias6 into Other: %s", legend)
 	}
-	breakdown := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+	breakdown := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="share-panel"`)
 	if !strings.Contains(breakdown, "Alias6") {
 		t.Fatalf("breakdown table should still include Alias6")
 	}
@@ -1311,7 +1311,7 @@ func TestAnalytics_F13_T1_BreakdownRowsLinkToFilteredAnalytics(t *testing.T) {
 	}
 	for _, d := range dims {
 		html := analyticsGetHTML(t, client, s.BaseURL+"/analytics?period=7d&dimension="+d.dim)
-		bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+		bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="share-panel"`)
 		var target string
 		for _, h := range analyticsExtractHrefs(bd) {
 			if strings.HasPrefix(h, "/analytics?") && strings.Contains(h, d.param+url.QueryEscape(d.val)) && strings.Contains(h, "period=7d") {
@@ -1341,7 +1341,7 @@ func TestAnalytics_F13_T1_ProjectsBreakdownRowsLinkToFilteredSessions(t *testing
 	analyticsWaitTokens(t, client, s.BaseURL+"/api/v1/analytics?period=30d&dimension=projects", 700)
 
 	html := analyticsGetHTML(t, client, s.BaseURL+"/analytics?period=30d&dimension=projects")
-	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="share-panel"`)
 	var target string
 	for _, h := range analyticsExtractHrefs(bd) {
 		if (strings.HasPrefix(h, "/sessions?") || strings.HasPrefix(h, "/analytics?")) && strings.Contains(h, "project=proj-target") {
@@ -1411,7 +1411,7 @@ func TestAnalytics_F13_T1_BreakdownDrillDownPreservesActiveSecondaryFilters(t *t
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 400)
 
 	html := analyticsGetHTML(t, client, s.BaseURL+"/analytics?period=30d&dimension=models&machine=box-1")
-	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="share-panel"`)
 	found := false
 	for _, h := range analyticsExtractHrefs(bd) {
 		if strings.Contains(h, "model=gpt-5.4") && strings.Contains(h, "machine=box-1") && strings.Contains(h, "period=30d") {
@@ -1490,7 +1490,7 @@ func TestAnalytics_F13_T2_UnknownBreakdownBucketDoesNotDrillToAllFilter(t *testi
 		{"models", "model="},
 	} {
 		html := analyticsGetHTML(t, client, s.BaseURL+"/analytics?period=30d&dimension="+check.dim)
-		bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+		bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="share-panel"`)
 		if !strings.Contains(bd, `class="unknown-value"`) {
 			t.Fatalf("expected unknown-value row in %s", check.dim)
 		}
@@ -1525,7 +1525,7 @@ func TestAnalytics_F13_T2_BreakdownDrillDownURLEscapesSpecialCharacters(t *testi
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 333)
 
 	html := analyticsGetHTML(t, client, s.BaseURL+"/analytics?period=30d&dimension=models")
-	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="share-panel"`)
 	var target string
 	for _, h := range analyticsExtractHrefs(bd) {
 		if strings.Contains(h, "model=") {
@@ -1731,7 +1731,7 @@ func TestAnalytics_F14_T1_ActiveFilterPillsRenderAndRemoveSingleFilter(t *testin
 	}
 	afterHTML := analyticsGetHTML(t, client, s.BaseURL+removeMachineHref)
 	if !strings.Contains(afterHTML, `<input type="hidden" name="dimension" value="models">`) &&
-		!strings.Contains(afterHTML, `<h2 class="section-title" id="breakdown-title">Models</h2>`) {
+		!strings.Contains(afterHTML, `<h2 class="section-title" id="breakdown-title">Usage by model</h2>`) {
 		t.Fatalf("following remove pill link lost active dimension=models")
 	}
 }
@@ -1810,7 +1810,7 @@ func TestAnalytics_F14_T2_FilterFormSubmitPreservesDimensionAndWindow(t *testing
 	if !strings.Contains(filterForm, `<input type="hidden" name="dimension" value="harnesses">`) {
 		t.Fatalf("hidden dimension input missing harnesses")
 	}
-	if !strings.Contains(html, `<h2 class="section-title" id="breakdown-title">Harnesses</h2>`) {
+	if !strings.Contains(html, `<h2 class="section-title" id="breakdown-title">Usage by harness</h2>`) {
 		t.Fatalf("breakdown title did not keep Harnesses")
 	}
 }
@@ -2051,7 +2051,7 @@ func TestAnalytics_F20_T1_PerHarnessCacheHitRateAndSavingsBreakdown(t *testing.T
 	if !strings.Contains(html, "$2.35") || !strings.Contains(html, "/1M") {
 		t.Fatalf("/analytics missing combined '$2.35/1M'")
 	}
-	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="share-panel"`)
 	codexRow := analyticsSectionBetween(t, bd, "Codex", "</tr>")
 	claudeRow := analyticsSectionBetween(t, bd, "Claude Code", "</tr>")
 	if !strings.Contains(codexRow, "80.0%") || strings.Contains(codexRow, "10.0%") {
@@ -2088,7 +2088,7 @@ func TestAnalytics_F20_T1_PerModelCacheHitRateAndEffectiveRateBreakdown(t *testi
 	if !strings.Contains(html, "$2.07 saved") || (!strings.Contains(html, "$1.72") && !strings.Contains(html, "$1.71")) || !strings.Contains(html, "/1M") {
 		t.Fatalf("/analytics missing combined $2.07 saved or $1.72/1M")
 	}
-	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="share-panel"`)
 	if !strings.Contains(bd, "Cache") && !strings.Contains(bd, "Hit") {
 		t.Fatalf("models breakdown missing cache column header; got %s", bd)
 	}
@@ -2313,7 +2313,7 @@ func TestAnalytics_F20_T2_BreakdownRowWithoutEligibleCacheInputShowsUnknownDash(
 	analyticsWaitTokens(t, client, s.BaseURL+"/api/v1/analytics?period=30d&dimension=harnesses", 1000)
 
 	html := analyticsGetHTML(t, client, s.BaseURL+"/analytics?period=30d&dimension=harnesses")
-	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="panel share-panel"`)
+	bd := analyticsSectionBetween(t, html, `class="panel breakdown-panel"`, `class="share-panel"`)
 	codexRow := analyticsSectionBetween(t, bd, "Codex", "</tr>")
 	if !strings.Contains(codexRow, "33.3%") {
 		t.Fatalf("expected Codex row 33.3%% per-row cache hit rate in %s", codexRow)

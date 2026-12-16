@@ -260,3 +260,85 @@ func TestViewInspectorToggleAndCSRF(t *testing.T) {
 		t.Error("/ still has data-show-view-ids=\"1\" after disabling")
 	}
 }
+
+func TestUnifiedUsageBreakdownAndShareBackwardCompatibility(t *testing.T) {
+	store, err := database.Open(filepath.Join(t.TempDir(), "views-usage-compat.db"), catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	if _, err := store.Ingest(context.Background(), []usage.Event{{
+		SchemaVersion: usage.SchemaVersion,
+		EventID:       "compat-ev-1",
+		Timestamp:     time.Now().UTC(),
+		MachineID:     "box-1",
+		Project:       "tokemon",
+		Provider:      "openai",
+		Model:         "gpt-5",
+		Tool:          "codex",
+		TotalTokens:   usage.Int64(1200),
+		TokenAccuracy: usage.AccuracyReported,
+		Source:        usage.Source{Adapter: "codex", AdapterVersion: "1"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	srv, err := NewWithConfig(store, Config{
+		IngestToken:    "views-compat",
+		DashboardToken: testDashboardToken,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	handler := testHandler(srv)
+
+	// 1. Disabling ov.share only keeps Totals visible and hides Over time toggle & share pane.
+	if _, err := store.SaveViewPreferences(context.Background(), []string{"ov.share"}, false); err != nil {
+		t.Fatal(err)
+	}
+	srv.setCachedViewPreferences(database.ViewPreferences{Disabled: map[string]bool{"ov.share": true}})
+	srv.dropOverviewHTMLCache()
+
+	rec1 := httptest.NewRecorder()
+	handler.ServeHTTP(rec1, httptest.NewRequest(http.MethodGet, "/", nil))
+	body1 := rec1.Body.String()
+	if !strings.Contains(body1, `data-view-id="ov.breakdown"`) || !strings.Contains(body1, `data-usage-panel="totals"`) {
+		t.Fatal("expected ov.breakdown totals pane when only ov.share is disabled")
+	}
+	if strings.Contains(body1, `data-view-id="ov.share"`) || strings.Contains(body1, `data-usage-mode="share"`) {
+		t.Fatal("expected ov.share and Over time toggle to be hidden when ov.share is disabled")
+	}
+
+	// 2. Disabling ov.breakdown only renders Over time share pane directly without hidden attribute.
+	if _, err := store.SaveViewPreferences(context.Background(), []string{"ov.breakdown"}, false); err != nil {
+		t.Fatal(err)
+	}
+	srv.setCachedViewPreferences(database.ViewPreferences{Disabled: map[string]bool{"ov.breakdown": true}})
+	srv.dropOverviewHTMLCache()
+
+	rec2 := httptest.NewRecorder()
+	handler.ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/", nil))
+	body2 := rec2.Body.String()
+	if strings.Contains(body2, `data-view-id="ov.breakdown"`) || strings.Contains(body2, `<table aria-label="Analytics breakdown">`) {
+		t.Fatal("expected ov.breakdown totals pane to be hidden when ov.breakdown is disabled")
+	}
+	if !strings.Contains(body2, `data-view-id="ov.share" data-usage-panel="share" aria-label="Usage share over time">`) {
+		t.Fatalf("expected ov.share pane visible by default when ov.breakdown is disabled")
+	}
+
+	// 3. Disabling both hides the unified Usage panel completely.
+	if _, err := store.SaveViewPreferences(context.Background(), []string{"ov.breakdown", "ov.share"}, false); err != nil {
+		t.Fatal(err)
+	}
+	srv.setCachedViewPreferences(database.ViewPreferences{Disabled: map[string]bool{"ov.breakdown": true, "ov.share": true}})
+	srv.dropOverviewHTMLCache()
+
+	rec3 := httptest.NewRecorder()
+	handler.ServeHTTP(rec3, httptest.NewRequest(http.MethodGet, "/", nil))
+	body3 := rec3.Body.String()
+	if strings.Contains(body3, `class="panel breakdown-panel"`) || strings.Contains(body3, `data-view-id="ov.share"`) {
+		t.Fatal("expected unified usage panel to be completely hidden when both ov.breakdown and ov.share are disabled")
+	}
+}

@@ -209,8 +209,17 @@
     .trend-annotation strong { color: var(--text); font-size: 9px; letter-spacing: 0; }
     .empty-chart { display: grid; min-height: 180px; place-items: center; color: var(--faint); font: 12px var(--font-data); }
 
-    /* 53-week Token activity heatmap */
-    .activity-panel { margin-bottom: 8px; padding: 10px 13px; border-radius: 7px; }
+    /* 53-week Activity calendar (collapsed by default) */
+    .activity-panel { margin-top: 8px; margin-bottom: 0; padding: 10px 13px; border-radius: 7px; }
+    .activity-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding-bottom: 0; border-bottom: 0; cursor: pointer; list-style: none; }
+    .activity-summary::-webkit-details-marker { display: none; }
+    .activity-summary:hover .section-title, .activity-summary:focus-visible .section-title { color: var(--text); }
+    .activity-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+    .activity-summary-left { display: inline-flex; align-items: center; gap: 8px; }
+    .activity-caret { display: inline-block; color: var(--accent); font: 700 12px/1 var(--font-data); transition: transform 140ms ease-out; }
+    details.activity-panel[open] .activity-caret { transform: rotate(90deg); }
+    details.activity-panel[open] .activity-summary { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+    .activity-body { padding-top: 2px; }
     .activity-panel .section-head { flex-wrap: wrap; align-items: center; gap: 8px 14px; }
     .activity-header-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-left: auto; }
     .activity-streaks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font: 10px/1.2 var(--font-data); }
@@ -245,9 +254,16 @@
     .activity-tooltip-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0 4px; border-bottom: 1px dotted var(--line); font: 12px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace; }
     .activity-tooltip-row span:first-child { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
     .activity-tooltip-row span:last-child { flex: 0 0 auto; color: var(--accent); white-space: nowrap; }
-    /* Tabbed Breakdown card + Usage Share */
-    .breakdown-panel { min-width: 0; overflow: hidden; padding: 10px 12px; }
+    /* Unified Usage by dimension card (Totals | Over time) */
+    .breakdown-panel { min-width: 0; overflow: hidden; padding: 10px 12px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }
     .breakdown-panel .section-head { padding: 0 0 7px; }
+    .breakdown-head { flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+    .breakdown-title-group { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; min-width: 0; }
+    .usage-mode-toggle { display: inline-flex; align-items: center; padding: 3px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); flex-shrink: 0; }
+    .usage-mode-btn { padding: 6px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--faint); font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; cursor: pointer; transition: color 140ms ease-out, background-color 140ms ease-out; }
+    .usage-mode-btn:hover { background: rgba(155, 187, 160, .07); color: var(--text); }
+    .usage-mode-btn:focus-visible { color: var(--text); outline: 2px solid var(--accent); outline-offset: 1px; }
+    .usage-mode-btn.active, .usage-mode-btn[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
     .dimension-nav { display: flex; gap: 6px; padding: 9px 0 4px; overflow-x: auto; }
     .dimension-link { padding: 6px 9px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font: 10px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
     .dimension-link:hover { border-color: var(--line-bright); color: var(--text); }
@@ -710,7 +726,8 @@
     @media (prefers-reduced-motion: reduce) {
       .odometer-strip,
       .avail-fill,
-      .quota-fill { transition: none; }
+      .quota-fill,
+      .activity-caret { transition: none; }
       .handheld-led,
       .handheld-hud-dot,
       .handheld-halo,
@@ -1023,45 +1040,24 @@
   </article>
   {{end}}
 
-  {{if .ViewEnabled "ov.activity"}}
-  <section class="panel activity-panel" data-view-id="ov.activity" aria-labelledby="activity-title">
-    <div class="section-head">
-      <h2 class="section-title" id="activity-title">Token activity</h2>
-      {{if .Activity.ActiveDays}}
-      <div class="activity-header-meta">
-        <div class="activity-streaks" aria-label="Activity streaks">
-          <span class="streak-stat">Streak <strong>{{.Activity.CurrentStreak}}d</strong></span>
-          <span class="streak-stat">Best <strong>{{.Activity.LongestStreak}}d</strong></span>
-          {{if .Activity.PeakDay}}<span class="streak-stat" title="{{.Activity.PeakDay.Label}} · {{commas .Activity.PeakDay.Tokens}} tokens">Peak <strong>{{compact .Activity.PeakDay.Tokens}}</strong> ({{.Activity.PeakDay.Date}})</span>{{else}}<span class="streak-stat">Peak <strong class="unknown-value">—</strong></span>{{end}}
-        </div>
-        <div class="activity-legend"><span>LOW</span><span class="activity-cell level-0" aria-hidden="true"></span><span class="activity-cell level-1" aria-hidden="true"></span><span class="activity-cell level-2" aria-hidden="true"></span><span class="activity-cell level-3" aria-hidden="true"></span><span class="activity-cell level-4" aria-hidden="true"></span><span>HIGH</span></div>
+  {{$activeDim := .Analytics.Filter.Dimension}}{{if eq $activeDim ""}}{{$activeDim = "projects"}}{{end}}
+  {{$showBreakdown := .ViewEnabled "ov.breakdown"}}
+  {{$showShare := .ViewEnabled "ov.share"}}
+  {{if or $showBreakdown $showShare}}
+  <article class="panel breakdown-panel"{{if $showBreakdown}} data-view-id="ov.breakdown"{{end}} aria-labelledby="breakdown-title">
+    <div class="section-head breakdown-head">
+      <div class="breakdown-title-group">
+        <h2 class="section-title" id="breakdown-title">Usage by {{if eq $activeDim "projects"}}project{{else if eq $activeDim "harnesses"}}harness{{else if eq $activeDim "providers"}}provider{{else if eq $activeDim "models"}}model{{else}}machine{{end}}</h2>
+        {{if $showBreakdown}}<div class="section-meta" data-usage-meta="totals">Token share · {{len .Analytics.Breakdown}} rows</div>{{end}}
+        {{if $showShare}}<div class="section-meta" data-usage-meta="share"{{if $showBreakdown}} hidden{{end}}>{{dimensionLabel $activeDim}} · top 5{{if gt (len .Analytics.ShareSeries) 5}} + Other{{end}} · {{if eq .Analytics.Bucket "month"}}monthly{{else if eq .Analytics.Bucket "hour"}}hourly{{else}}daily{{end}}</div>{{end}}
+      </div>
+      {{if and $showBreakdown $showShare}}
+      <div class="usage-mode-toggle" role="group" aria-label="Usage view mode">
+        <button type="button" class="usage-mode-btn active" data-usage-mode="totals" aria-pressed="true">Totals</button>
+        <button type="button" class="usage-mode-btn" data-usage-mode="share" aria-pressed="false">Over time</button>
       </div>
       {{end}}
     </div>
-    <div class="activity-shell">
-      <div class="activity-weekday-labels" aria-hidden="true"><span></span><span>MON</span><span></span><span>WED</span><span></span><span>FRI</span><span></span></div>
-      <div class="activity-scroll" tabindex="0" role="region" aria-label="Daily token activity, scrollable">
-        <div class="activity-grid" role="grid" aria-label="Daily token activity for the last 53 weeks">
-          {{$initialTab := activityInitialTab .Activity}}
-          {{range .Activity.Weeks}}
-          <div class="activity-week" role="row">
-            <span class="activity-month" role="presentation">{{.MonthLabel}}</span>
-            {{range .Days}}<span class="activity-cell level-{{.Level}}{{if .UnknownTokens}} unknown{{end}}{{if .Future}} future{{end}}" role="gridcell" {{if .Future}}aria-hidden="true"{{else}}data-date="{{.Date}}" data-tooltip="{{activityTooltip .}}" aria-label="{{activityTooltip .}}" tabindex="{{activityTabStop . $initialTab}}"{{end}}></span>{{end}}
-          </div>
-          {{end}}
-        </div>
-      </div>
-    </div>
-    {{if not .Activity.ActiveDays}}
-    <div class="activity-empty">No token activity in this field yet. Your Tokemon is waiting for its first training session.</div>
-    {{end}}
-  </section>
-  {{end}}
-
-  {{$activeDim := .Analytics.Filter.Dimension}}{{if eq $activeDim ""}}{{$activeDim = "projects"}}{{end}}
-  {{if .ViewEnabled "ov.breakdown"}}
-  <article class="panel breakdown-panel" data-view-id="ov.breakdown" aria-labelledby="breakdown-title">
-    <div class="section-head"><h2 class="section-title" id="breakdown-title">{{if eq $activeDim "projects"}}Projects{{else if eq $activeDim "harnesses"}}Harnesses{{else if eq $activeDim "providers"}}Providers{{else if eq $activeDim "models"}}Models{{else}}Machines{{end}}</h2><div class="section-meta">Token share · {{len .Analytics.Breakdown}} rows</div></div>
     <nav class="dimension-nav" tabindex="0" aria-label="Breakdown dimension">
       <a class="dimension-link{{if eq $activeDim "projects"}} active{{end}}" href="{{analyticsURL .Analytics.Filter "projects"}}"{{if eq $activeDim "projects"}} aria-current="page"{{end}}>Projects</a>
       <a class="dimension-link{{if eq $activeDim "harnesses"}} active{{end}}" href="{{analyticsURL .Analytics.Filter "harnesses"}}"{{if eq $activeDim "harnesses"}} aria-current="page"{{end}}>Harnesses</a>
@@ -1069,7 +1065,8 @@
       <a class="dimension-link{{if eq $activeDim "models"}} active{{end}}" href="{{analyticsURL .Analytics.Filter "models"}}"{{if eq $activeDim "models"}} aria-current="page"{{end}}>Models</a>
       <a class="dimension-link{{if eq $activeDim "machines"}} active{{end}}" href="{{analyticsURL .Analytics.Filter "machines"}}"{{if eq $activeDim "machines"}} aria-current="page"{{end}}>Machines</a>
     </nav>
-    <div class="table-scroll breakdown-scroll" tabindex="0" role="region" aria-label="Analytics breakdown table, scrollable">
+    {{if $showBreakdown}}
+    <div class="table-scroll breakdown-scroll" data-usage-panel="totals" tabindex="0" role="region" aria-label="Analytics breakdown table, scrollable">
       <table aria-label="Analytics breakdown"><caption class="sr-only">Analytics breakdown</caption><thead><tr><th scope="col">Name</th><th scope="col">Tokens</th><th scope="col">Share</th><th scope="col">Threads</th><th scope="col">Cache hit</th><th scope="col">Cost</th><th scope="col">$/1M</th><th scope="col">Saved</th></tr></thead><tbody>
         {{range .Analytics.Breakdown}}
         {{$href := breakdownDrillURL $.Analytics.Filter .Name}}
@@ -1077,54 +1074,53 @@
         {{else}}<tr class="empty-row"><td colspan="8">No usage matches these filters.</td></tr>{{end}}
       </tbody></table>
     </div>
-  </article>
-  {{end}}
-
-  {{if .ViewEnabled "ov.share"}}
-  <section class="panel share-panel" data-view-id="ov.share" aria-labelledby="share-title">
-    <div class="section-head"><h2 class="section-title" id="share-title">Usage share</h2><div class="section-meta">{{dimensionLabel $activeDim}} · top 5{{if gt (len .Analytics.ShareSeries) 5}} + Other{{end}} · {{if eq .Analytics.Bucket "month"}}monthly{{else if eq .Analytics.Bucket "hour"}}hourly{{else}}daily{{end}}</div></div>
-    {{if .Analytics.SharePoints}}
-    <div class="share-legend" aria-label="Usage share legend">
-      {{range $index, $series := .Analytics.ShareSeries}}<span class="legend-item{{if eq $series.Name "Other"}} other{{end}}"><i class="share-swatch series-{{$index}}"></i><strong>{{if isUnknownName $series.Name}}<span class="unknown-value">{{unknownLabel $activeDim}}</span>{{else}}{{breakdownName $activeDim $.ModelAliases $.MachineAliases $series.Name}}{{end}}</strong> {{printf "%.1f%%" (mul $series.Share 100)}}</span>{{end}}
-    </div>
-    <div class="share-visual">
-      <div class="share-y-axis" aria-label="Share scale"><span style="bottom: 100%">100%</span><span style="bottom: 50%">50%</span><span style="bottom: 0">0%</span></div>
-      <div class="share-scroll" tabindex="0" role="region" aria-label="Usage share chart, scrollable">
-        <div class="share-chart" style="--points: {{len .Analytics.SharePoints}}">
-          <div class="share-grid" aria-hidden="true"><i style="bottom: 100%"></i><i style="bottom: 50%"></i><i style="bottom: 0"></i></div>
-          <div class="share-bars" aria-hidden="true">
-            {{range $index, $point := .Analytics.SharePoints}}<div class="share-column{{if eq .Tokens 0}} empty{{end}}{{if .UnknownEvents}} unknown{{end}}" style="--index: {{$index}}">
-              <div class="share-stack">
-                {{range $seriesIndex, $value := .Values}}<span class="share-segment series-{{$seriesIndex}}" style="height: {{mul $value.Share 100}}%"></span>{{end}}
-              </div>
-            </div>{{end}}
-          </div>
-          <div class="share-tooltip" id="share-tooltip" role="tooltip" aria-live="polite" aria-atomic="true" hidden>
-            <div class="share-tooltip-date" data-share-tooltip-date></div>
-            <div class="share-tooltip-total" data-share-tooltip-total></div>
-            <div class="share-tooltip-warning" data-share-tooltip-warning hidden>Unknown totals present</div>
-            <div class="share-tooltip-series" data-share-tooltip-series role="list"></div>
-          </div>
-          <div class="share-hit-grid">
-            {{/* Same roving tabindex as the trend chart, tracked independently: the first bucket is the Tab stop, the rest join via arrow keys. */}}
-            {{$shareTickPeriod := analyticsTickPeriod .Analytics.Bucket (len .Analytics.SharePoints)}}
-            {{range $index, $point := .Analytics.SharePoints}}
-            <button class="share-point{{if .UnknownEvents}} unknown{{end}}{{analyticsDateTick $index (len $.Analytics.SharePoints) $shareTickPeriod}}" type="button" tabindex="{{if eq $index 0}}0{{else}}-1{{end}}" data-label="{{.Label}}" data-tokens="{{.Tokens}}" data-unknown="{{.UnknownEvents}}" aria-describedby="share-tooltip" aria-label="{{.Label}} · {{commas .Tokens}} tokens{{range .Values}} · {{if eq $activeDim "models"}}{{modelDisplayName $.ModelAliases .Name}}{{else if eq $activeDim "machines"}}{{machineDisplayName $.MachineAliases .Name}}{{else if eq $activeDim "harnesses"}}{{harnessName .Name}}{{else}}{{.Name}}{{end}} {{printf "%.1f%%" (mul .Share 100)}}{{end}}{{if .UnknownEvents}} · unknown totals present{{end}}">
-              {{range $seriesIndex, $value := .Values}}<span class="share-point-data" data-share-value data-series="{{$seriesIndex}}" data-name="{{if eq $activeDim "models"}}{{modelDisplayName $.ModelAliases $value.Name}}{{else if eq $activeDim "machines"}}{{machineDisplayName $.MachineAliases $value.Name}}{{else if eq $activeDim "harnesses"}}{{harnessName $value.Name}}{{else}}{{$value.Name}}{{end}}" data-tokens="{{$value.Tokens}}" data-share="{{printf "%.1f" (mul $value.Share 100)}}"></span>{{end}}
-              <span class="share-label">{{shareDateLabel . $shareTickPeriod}}</span>
-            </button>
-            {{end}}
+    {{end}}
+    {{if $showShare}}
+    <section class="share-panel" data-view-id="ov.share" data-usage-panel="share" aria-label="Usage share over time"{{if $showBreakdown}} hidden{{end}}>
+      {{if .Analytics.SharePoints}}
+      <div class="share-legend" aria-label="Usage share legend">
+        {{range $index, $series := .Analytics.ShareSeries}}<span class="legend-item{{if eq $series.Name "Other"}} other{{end}}"><i class="share-swatch series-{{$index}}"></i><strong>{{if isUnknownName $series.Name}}<span class="unknown-value">{{unknownLabel $activeDim}}</span>{{else}}{{breakdownName $activeDim $.ModelAliases $.MachineAliases $series.Name}}{{end}}</strong> {{printf "%.1f%%" (mul $series.Share 100)}}</span>{{end}}
+      </div>
+      <div class="share-visual">
+        <div class="share-y-axis" aria-label="Share scale"><span style="bottom: 100%">100%</span><span style="bottom: 50%">50%</span><span style="bottom: 0">0%</span></div>
+        <div class="share-scroll" tabindex="0" role="region" aria-label="Usage share chart, scrollable">
+          <div class="share-chart" style="--points: {{len .Analytics.SharePoints}}">
+            <div class="share-grid" aria-hidden="true"><i style="bottom: 100%"></i><i style="bottom: 50%"></i><i style="bottom: 0"></i></div>
+            <div class="share-bars" aria-hidden="true">
+              {{range $index, $point := .Analytics.SharePoints}}<div class="share-column{{if eq .Tokens 0}} empty{{end}}{{if .UnknownEvents}} unknown{{end}}" style="--index: {{$index}}">
+                <div class="share-stack">
+                  {{range $seriesIndex, $value := .Values}}<span class="share-segment series-{{$seriesIndex}}" style="height: {{mul $value.Share 100}}%"></span>{{end}}
+                </div>
+              </div>{{end}}
+            </div>
+            <div class="share-tooltip" id="share-tooltip" role="tooltip" aria-live="polite" aria-atomic="true" hidden>
+              <div class="share-tooltip-date" data-share-tooltip-date></div>
+              <div class="share-tooltip-total" data-share-tooltip-total></div>
+              <div class="share-tooltip-warning" data-share-tooltip-warning hidden>Unknown totals present</div>
+              <div class="share-tooltip-series" data-share-tooltip-series role="list"></div>
+            </div>
+            <div class="share-hit-grid">
+              {{/* Same roving tabindex as the trend chart, tracked independently: the first bucket is the Tab stop, the rest join via arrow keys. */}}
+              {{$shareTickPeriod := analyticsTickPeriod .Analytics.Bucket (len .Analytics.SharePoints)}}
+              {{range $index, $point := .Analytics.SharePoints}}
+              <button class="share-point{{if .UnknownEvents}} unknown{{end}}{{analyticsDateTick $index (len $.Analytics.SharePoints) $shareTickPeriod}}" type="button" tabindex="{{if eq $index 0}}0{{else}}-1{{end}}" data-label="{{.Label}}" data-tokens="{{.Tokens}}" data-unknown="{{.UnknownEvents}}" aria-describedby="share-tooltip" aria-label="{{.Label}} · {{commas .Tokens}} tokens{{range .Values}} · {{if eq $activeDim "models"}}{{modelDisplayName $.ModelAliases .Name}}{{else if eq $activeDim "machines"}}{{machineDisplayName $.MachineAliases .Name}}{{else if eq $activeDim "harnesses"}}{{harnessName .Name}}{{else}}{{.Name}}{{end}} {{printf "%.1f%%" (mul .Share 100)}}{{end}}{{if .UnknownEvents}} · unknown totals present{{end}}">
+                {{range $seriesIndex, $value := .Values}}<span class="share-point-data" data-share-value data-series="{{$seriesIndex}}" data-name="{{if eq $activeDim "models"}}{{modelDisplayName $.ModelAliases $value.Name}}{{else if eq $activeDim "machines"}}{{machineDisplayName $.MachineAliases $value.Name}}{{else if eq $activeDim "harnesses"}}{{harnessName $value.Name}}{{else}}{{$value.Name}}{{end}}" data-tokens="{{$value.Tokens}}" data-share="{{printf "%.1f" (mul $value.Share 100)}}"></span>{{end}}
+                <span class="share-label">{{shareDateLabel . $shareTickPeriod}}</span>
+              </button>
+              {{end}}
+            </div>
           </div>
         </div>
       </div>
-    </div>
-    <div class="sr-only" id="share-data-table">
-      <table aria-label="Usage share data table"><caption>Usage share data by date</caption><thead><tr><th scope="col">Date</th><th scope="col">Tokens</th>{{range .Analytics.ShareSeries}}{{if isUnknownName .Name}}<th scope="col">{{unknownLabel $activeDim}} share</th>{{else}}<th scope="col">{{breakdownName $activeDim $.ModelAliases $.MachineAliases .Name}} share</th>{{end}}{{end}}</tr></thead><tbody>
-        {{range .Analytics.SharePoints}}<tr><th scope="row">{{.Label}}</th><td>{{commas .Tokens}}</td>{{range .Values}}<td>{{printf "%.1f%%" (mul .Share 100)}}</td>{{end}}</tr>{{end}}
-      </tbody></table>
-    </div>
-    {{else}}<div class="empty-chart">No token totals to compare in this window.</div>{{end}}
-  </section>
+      <div class="sr-only" id="share-data-table">
+        <table aria-label="Usage share data table"><caption>Usage share data by date</caption><thead><tr><th scope="col">Date</th><th scope="col">Tokens</th>{{range .Analytics.ShareSeries}}{{if isUnknownName .Name}}<th scope="col">{{unknownLabel $activeDim}} share</th>{{else}}<th scope="col">{{breakdownName $activeDim $.ModelAliases $.MachineAliases .Name}} share</th>{{end}}{{end}}</tr></thead><tbody>
+          {{range .Analytics.SharePoints}}<tr><th scope="row">{{.Label}}</th><td>{{commas .Tokens}}</td>{{range .Values}}<td>{{printf "%.1f%%" (mul .Share 100)}}</td>{{end}}</tr>{{end}}
+        </tbody></table>
+      </div>
+      {{else}}<div class="empty-chart">No token totals to compare in this window.</div>{{end}}
+    </section>
+    {{end}}
+  </article>
   {{end}}
 
   {{if .ViewEnabled "ov.recent-sessions"}}
@@ -1132,6 +1128,46 @@
     <div class="section-head"><h2 class="section-title" id="sessions-title">Recent sessions</h2><a class="section-link" href="{{if .SessionsURL}}{{.SessionsURL}}{{else}}{{sessionsPageURL .Analytics.Filter "when" "desc" 1 0}}{{end}}">View matching sessions</a></div>
     <div class="sessions-scroll" tabindex="0" role="region" aria-label="Recent sessions table, scrollable"><table class="sessions-table" aria-label="Recent sessions"><caption class="sr-only">Recent sessions</caption><thead><tr><th scope="col">Session</th><th scope="col">When</th><th scope="col">Provider / model</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Total</th><th scope="col">Cost (Est.)</th><th scope="col">Duration</th><th scope="col">Accuracy</th></tr></thead><tbody>{{range .Sessions}}<tr><td title="{{.SessionID}}"><a class="session-link" href="{{sessionDetailURL .SessionID}}" title="Inspect session {{.SessionID}}"><span class="session-name">{{sessionDisplayName .SessionID}}</span></a>{{copyID .SessionID "session"}}<span class="table-muted">{{if .Project}}{{.Project}}{{else}}Unknown project{{end}} · {{machineDisplayName $.MachineAliases .Machine}}</span></td><td data-label="When">{{analyticsTime .Timestamp}}</td><td data-label="Provider / model"><span class="model-with-icon">{{providerIcon .Provider .Model 16}}<span>{{providerLabel .Provider}} / {{modelDisplayName $.ModelAliases .Model}}</span></span><span class="table-muted">{{harnessName .Tool}}</span></td><td data-label="Input"{{if .InputTokens}} title="{{commasPtr .InputTokens}} tokens" aria-label="{{commasPtr .InputTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .InputTokens}}</td><td data-label="Output"{{if .OutputTokens}} title="{{commasPtr .OutputTokens}} tokens" aria-label="{{commasPtr .OutputTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .OutputTokens}}</td><td data-label="Total"{{if .TotalTokens}} title="{{commasPtr .TotalTokens}} tokens" aria-label="{{commasPtr .TotalTokens}} tokens"{{else}} class="unknown-value" title="Token count unavailable" aria-label="Unknown"{{end}}>{{compactTokenValue .TotalTokens}}</td><td data-label="Cost (Est.)"{{if not .Cost}} class="unknown-value"{{end}} title="{{costTitle .Cost .CostEstimated}}">{{costValue .Cost .CostEstimated}}</td><td data-label="Duration" title="{{sessionDurationTitle .}}">{{sessionDurationDisplay .}}</td><td data-label="Accuracy">{{.Accuracy}}</td></tr>{{else}}<tr class="empty-row"><td colspan="9">No sessions match these filters.</td></tr>{{end}}</tbody></table></div>
   </section>
+  {{end}}
+
+  {{if .ViewEnabled "ov.activity"}}
+  <details class="panel activity-panel" data-view-id="ov.activity">
+    <summary class="section-head activity-summary">
+      <span class="activity-summary-left">
+        <span class="activity-caret" aria-hidden="true">&#9656;</span>
+        <h2 class="section-title" id="activity-title">Activity calendar</h2>
+      </span>
+      {{if .Activity.ActiveDays}}
+      <span class="activity-header-meta">
+        <span class="activity-streaks" aria-label="Activity streaks">
+          <span class="streak-stat">Streak <strong>{{.Activity.CurrentStreak}}d</strong></span>
+          <span class="streak-stat">Best <strong>{{.Activity.LongestStreak}}d</strong></span>
+          {{if .Activity.PeakDay}}<span class="streak-stat" title="{{.Activity.PeakDay.Label}} · {{commas .Activity.PeakDay.Tokens}} tokens">Peak <strong>{{compact .Activity.PeakDay.Tokens}}</strong> ({{.Activity.PeakDay.Date}})</span>{{else}}<span class="streak-stat">Peak <strong class="unknown-value">—</strong></span>{{end}}
+        </span>
+        <span class="activity-legend"><span>LOW</span><span class="activity-cell level-0" aria-hidden="true"></span><span class="activity-cell level-1" aria-hidden="true"></span><span class="activity-cell level-2" aria-hidden="true"></span><span class="activity-cell level-3" aria-hidden="true"></span><span class="activity-cell level-4" aria-hidden="true"></span><span>HIGH</span></span>
+      </span>
+      {{end}}
+    </summary>
+    <div class="activity-body">
+      <div class="activity-shell">
+        <div class="activity-weekday-labels" aria-hidden="true"><span></span><span>MON</span><span></span><span>WED</span><span></span><span>FRI</span><span></span></div>
+        <div class="activity-scroll" tabindex="0" role="region" aria-label="Daily token activity, scrollable">
+          <div class="activity-grid" role="grid" aria-label="Daily token activity for the last 53 weeks">
+            {{$initialTab := activityInitialTab .Activity}}
+            {{range .Activity.Weeks}}
+            <div class="activity-week" role="row">
+              <span class="activity-month" role="presentation">{{.MonthLabel}}</span>
+              {{range .Days}}<span class="activity-cell level-{{.Level}}{{if .UnknownTokens}} unknown{{end}}{{if .Future}} future{{end}}" role="gridcell" {{if .Future}}aria-hidden="true"{{else}}data-date="{{.Date}}" data-tooltip="{{activityTooltip .}}" aria-label="{{activityTooltip .}}" tabindex="{{activityTabStop . $initialTab}}"{{end}}></span>{{end}}
+            </div>
+            {{end}}
+          </div>
+        </div>
+      </div>
+      {{if not .Activity.ActiveDays}}
+      <div class="activity-empty">No token activity in this field yet. Your Tokemon is waiting for its first training session.</div>
+      {{end}}
+    </div>
+  </details>
   {{end}}
 
   {{if eq .LifetimeTokens 0}}
@@ -1474,6 +1510,59 @@
       });
     });
   };
+  let activeUsageMode = 'totals';
+  const setUsageMode = (panel, mode) => {
+    if (!panel) return;
+    const totalsPane = panel.querySelector('[data-usage-panel="totals"]');
+    const sharePane = panel.querySelector('[data-usage-panel="share"]');
+    const hasBoth = Boolean(totalsPane && sharePane);
+    const resolved = !hasBoth ? (totalsPane ? 'totals' : 'share') : (mode === 'share' ? 'share' : 'totals');
+    activeUsageMode = resolved;
+    panel.dataset.usageMode = resolved;
+    if (totalsPane) totalsPane.hidden = resolved !== 'totals';
+    if (sharePane) sharePane.hidden = resolved !== 'share';
+    const totalsMeta = panel.querySelector('[data-usage-meta="totals"]');
+    const shareMeta = panel.querySelector('[data-usage-meta="share"]');
+    if (totalsMeta) totalsMeta.hidden = resolved !== 'totals';
+    if (shareMeta) shareMeta.hidden = resolved !== 'share';
+    panel.querySelectorAll('.usage-mode-btn').forEach((btn) => {
+      const isActive = btn.dataset.usageMode === resolved;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+    if (resolved !== 'share') {
+      const shareTooltip = document.getElementById('share-tooltip');
+      if (shareTooltip) shareTooltip.hidden = true;
+      panel.querySelectorAll('.share-point.active').forEach((pt) => pt.classList.remove('active'));
+    } else {
+      wireSharePanel();
+    }
+  };
+
+  const wireUsageModeToggle = () => {
+    const panel = document.querySelector('.breakdown-panel');
+    if (!panel) return;
+    setUsageMode(panel, activeUsageMode);
+    const buttons = Array.from(panel.querySelectorAll('.usage-mode-btn'));
+    buttons.forEach((btn, index) => {
+      if (btn.dataset.wired === '1') return;
+      btn.dataset.wired = '1';
+      btn.addEventListener('click', () => {
+        setUsageMode(panel, btn.dataset.usageMode || 'totals');
+      });
+      btn.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+          const next = buttons[(index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length];
+          if (next) {
+            event.preventDefault();
+            setUsageMode(panel, next.dataset.usageMode || 'totals');
+            next.focus();
+          }
+        }
+      });
+    });
+  };
+  wireUsageModeToggle();
   wireSharePanel();
   window.addEventListener('resize', () => {
     const shareTooltip = document.getElementById('share-tooltip');
@@ -1593,7 +1682,7 @@
     if (curEmpty && !nxtEmpty) {
       curEmpty.remove();
     } else if (!curEmpty && nxtEmpty) {
-      curPanel.append(document.importNode(nxtEmpty, true));
+      (curPanel.querySelector('.activity-body') || curPanel).append(document.importNode(nxtEmpty, true));
     } else if (curEmpty && nxtEmpty && curEmpty.textContent !== nxtEmpty.textContent) {
       curEmpty.textContent = nxtEmpty.textContent;
     }
@@ -1852,23 +1941,24 @@
     const curBreakdown = document.querySelector('.breakdown-panel');
     const nxtBreakdown = doc.querySelector('.breakdown-panel');
     if (curBreakdown && nxtBreakdown && curBreakdown.innerHTML !== nxtBreakdown.innerHTML) {
+      const activeModeBtn = document.activeElement && curBreakdown.contains(document.activeElement) && document.activeElement.matches('.usage-mode-btn[data-usage-mode]')
+        ? document.activeElement.dataset.usageMode
+        : null;
       const activeRowLink = document.activeElement && curBreakdown.contains(document.activeElement) && document.activeElement.matches('.breakdown-panel a[href]')
         ? document.activeElement.getAttribute('href')
         : null;
       replaceChildrenFrom(curBreakdown, nxtBreakdown);
-      if (activeRowLink) {
+      wireUsageModeToggle();
+      wireSharePanel();
+      if (activeModeBtn) {
+        const matchBtn = curBreakdown.querySelector(`.usage-mode-btn[data-usage-mode="${activeModeBtn}"]`);
+        if (matchBtn) matchBtn.focus({ preventScroll: true });
+      } else if (activeRowLink) {
         const match = Array.from(curBreakdown.querySelectorAll('.breakdown-panel a[href]')).find(
           (link) => link.getAttribute('href') === activeRowLink
         );
         if (match) match.focus({ preventScroll: true });
       }
-    }
-
-    const curShare = document.querySelector('.share-panel');
-    const nxtShare = doc.querySelector('.share-panel');
-    if (curShare && nxtShare && curShare.innerHTML !== nxtShare.innerHTML) {
-      replaceChildrenFrom(curShare, nxtShare);
-      wireSharePanel();
     }
 
     const curSessionsPanel = document.querySelector('.sessions-panel');
@@ -2220,6 +2310,16 @@
 })();
 
 (() => {
+  const activityDetails = document.querySelector('details.activity-panel');
+  if (activityDetails) {
+    activityDetails.addEventListener('toggle', () => {
+      if (!activityDetails.open) return;
+      const scrollWrap = activityDetails.querySelector('.activity-scroll');
+      if (scrollWrap && scrollWrap.scrollWidth > scrollWrap.clientWidth && scrollWrap.scrollLeft === 0) {
+        scrollWrap.scrollLeft = scrollWrap.scrollWidth;
+      }
+    });
+  }
   const grid = document.querySelector('.activity-grid');
   if (!grid) return;
   const scrollWrap = document.querySelector('.activity-scroll');

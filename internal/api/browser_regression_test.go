@@ -26,7 +26,7 @@ func TestAnalyticsDesktopBrowserRegression(t *testing.T) {
 		`<meta name="viewport" content="width=device-width, initial-scale=1">`,
 		`<details class="export-menu">`, `<details class="filter-details">`,
 		`<input type="hidden" name="period"`, `<input type="hidden" name="dimension"`, `<select id="project-filter" name="project">`, `<select id="machine-filter" name="machine">`, `<select id="provider-filter" name="provider">`, `<select id="model-filter" name="model">`, `<select id="harness-filter" name="tool">`,
-		"Apply filters", "Reset", "Token trend", "Usage share", "Recent sessions",
+		"Apply filters", "Reset", "Token trend", "Usage by model", "Totals", "Over time", "Recent sessions", "Activity calendar",
 		`<table aria-label="Analytics breakdown">`, `class="trend-column`, `class="share-point`, `type="button"`,
 		`aria-describedby="share-tooltip"`, `role="tooltip"`,
 		`point.addEventListener('focus'`, `column.addEventListener('focus'`,
