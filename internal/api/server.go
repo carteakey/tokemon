@@ -220,6 +220,7 @@ type dashboardPage struct {
 	Sessions          []database.SessionRecord
 	Freshness         dataFreshness
 	Quotas            []quotaView
+	AvailableLimits   []database.AvailableLimitAccount
 	ExportURL         string
 	CSVURL            string
 	PeakPoint         database.AnalyticsPoint
@@ -229,7 +230,6 @@ type dashboardPage struct {
 	AnalyticsInsights []analyticsInsight
 	ActiveFilters     []activeFilterPill
 	ActiveFilterCount int
-	Forensics         *database.InsightsForensics
 }
 
 // dataFreshness describes how recent the newest persisted event is, using the
@@ -2589,10 +2589,19 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			}
 			return false
 		},
-		"formatResetCountdown": formatResetCountdown,
-		"quotaBasisLabel":      quotaBasisLabel,
-		"quotaBasisShortLabel": quotaBasisShortLabel,
-		"taskBasisLabel":       taskBasisLabel,
+		"formatResetCountdown":         formatResetCountdown,
+		"availableWindowResetLabel":    availableWindowResetLabel,
+		"availableWindowObservedLabel": availableWindowObservedLabel,
+		"availableWindowBarWidth":      availableWindowBarWidth,
+		"availableWindowLevelClass":    availableWindowLevelClass,
+		"availableWindowAriaLabel":     availableWindowAriaLabel,
+		"availableShowLimitID":         availableShowLimitID,
+		"availableMachineNames":        availableMachineNames,
+		"derefFloat":                   derefFloat,
+		"derefInt64":                   derefInt64,
+		"quotaBasisLabel":              quotaBasisLabel,
+		"quotaBasisShortLabel":         quotaBasisShortLabel,
+		"taskBasisLabel":               taskBasisLabel,
 		"utilBarWidth": func(pct float64) float64 {
 			if pct <= 0 {
 				return 0
@@ -4339,12 +4348,12 @@ func (s *Server) buildDashboardHTML(ctx context.Context, result database.Overvie
 	return html, nil
 }
 
-func (s *Server) buildDashboardPage(overview database.Overview, analytics database.Analytics, forensics *database.InsightsForensics, sessions []database.SessionRecord, modelAliases, machineAliases map[string]string, quotas []quotaView) dashboardPage {
+func (s *Server) buildDashboardPage(chrome PageChrome, overview database.Overview, analytics database.Analytics, availableLimits []database.AvailableLimitAccount, sessions []database.SessionRecord, modelAliases, machineAliases map[string]string, quotas []quotaView) dashboardPage {
 	axisMax := analyticsNiceMax(analytics.MaxTokens)
 	activeFilters := analyticsActiveFilters(analytics.Filter, modelAliases, machineAliases)
 	now := time.Now()
 	return dashboardPage{
-		PageChrome:        s.pageChrome("Tokemon · Overview", "overview", true),
+		PageChrome:        chrome,
 		Overview:          overview,
 		Analytics:         analytics,
 		ModelAliases:      modelAliases,
@@ -4353,6 +4362,7 @@ func (s *Server) buildDashboardPage(overview database.Overview, analytics databa
 		Sessions:          sessions,
 		Freshness:         dataFreshnessFor(overview.NewestEvent, now),
 		Quotas:            quotas,
+		AvailableLimits:   availableLimits,
 		ExportURL:         analyticsExportURL(analytics.Filter, "json"),
 		CSVURL:            analyticsExportURL(analytics.Filter, "csv"),
 		PeakPoint:         analyticsPeakPoint(analytics.Points),
@@ -4362,7 +4372,6 @@ func (s *Server) buildDashboardPage(overview database.Overview, analytics databa
 		AnalyticsInsights: analyticsInsightsWithTokedex(analytics, now, modelAliases, machineAliases, s.config.EnableTokedex),
 		ActiveFilters:     activeFilters,
 		ActiveFilterCount: len(activeFilters),
-		Forensics:         forensics,
 	}
 }
 
@@ -4370,12 +4379,14 @@ func (s *Server) buildDashboardPage(overview database.Overview, analytics databa
 // deliberately does not publish the bytes: the caller owns the entry they
 // belong to, which is what keeps the page and its overview from diverging.
 func (s *Server) renderDashboardHTML(ctx context.Context, result database.Overview) ([]byte, time.Time, error) {
+	chrome := s.pageChrome("Tokemon · Overview", "overview", true)
 	aliases, err := s.store.DisplayAliases(ctx)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
 	modelAliases, machineAliases := aliasMaps(aliases)
-	defaultQuery := database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: time.Now().UTC()}
+	now := time.Now()
+	defaultQuery := database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: now.UTC()}
 	sessions, err := s.store.SessionsWithLimit(ctx, defaultQuery, "when", "desc", 5)
 	if err != nil {
 		return nil, time.Time{}, err
@@ -4384,17 +4395,24 @@ func (s *Server) renderDashboardHTML(ctx context.Context, result database.Overvi
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	var forensics *database.InsightsForensics
-	if ins, err := s.store.Insights(ctx, defaultQuery); err == nil {
-		forensics = ins.Forensics
+	var availableLimits []database.AvailableLimitAccount
+	var quotas []quotaView
+	if chrome.ViewEnabled("ov.limits") {
+		if avail, err := s.store.AvailableLimits(ctx, now); err != nil {
+			if clientGone(err) {
+				return nil, time.Time{}, err
+			}
+		} else {
+			availableLimits = avail
+		}
+		quotas = quotaViews(s.store.QuotaStatus(ctx, now))
 	}
-	quotas := quotaViews(s.store.QuotaStatus(ctx, time.Now()))
 	quotaFetched := s.store.QuotaCacheFetched()
 	// The pre-rendered page is served to every authenticated user, so the
 	// logout affordance keys on the password account being configured, not
 	// on the per-request auth method. POST /logout is a no-op redirect for
 	// credentials-authenticated users.
-	page := s.buildDashboardPage(result, analyticsResult, forensics, sessions, modelAliases, machineAliases, quotas)
+	page := s.buildDashboardPage(chrome, result, analyticsResult, availableLimits, sessions, modelAliases, machineAliases, quotas)
 	var buffer bytes.Buffer
 	if err := s.template.ExecuteTemplate(&buffer, "dashboard", page); err != nil {
 		return nil, time.Time{}, err
@@ -4583,15 +4601,25 @@ func (s *Server) analyticsPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	insightsQuery := query
-	insightsQuery.Dimension = "projects"
-	var forensics *database.InsightsForensics
-	if ins, err := s.cachedInsights(r.Context(), insightsQuery); err == nil {
-		forensics = ins.Forensics
+	chrome := s.pageChrome("Tokemon · Overview", "overview", true)
+	now := time.Now()
+	var availableLimits []database.AvailableLimitAccount
+	var quotas []quotaView
+	if chrome.ViewEnabled("ov.limits") {
+		started = time.Now()
+		avail, err := s.store.AvailableLimits(r.Context(), now)
+		s.metrics.observeDB(started)
+		if err != nil {
+			if clientGone(err) {
+				return
+			}
+		} else {
+			availableLimits = avail
+		}
+		quotas = quotaViews(s.store.QuotaStatus(r.Context(), now))
 	}
 	modelAliases, machineAliases := aliasMaps(aliases)
-	quotas := quotaViews(s.store.QuotaStatus(r.Context(), time.Now()))
-	page := s.buildDashboardPage(overviewEntry.result, result, forensics, sessionsRes.Rows, modelAliases, machineAliases, quotas)
+	page := s.buildDashboardPage(chrome, overviewEntry.result, result, availableLimits, sessionsRes.Rows, modelAliases, machineAliases, quotas)
 	if err := s.template.ExecuteTemplate(w, "dashboard", page); err != nil {
 		return
 	}
