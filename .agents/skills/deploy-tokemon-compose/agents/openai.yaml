@@ -1,0 +1,4 @@
+interface:
+  display_name: "Deploy Tokemon Compose"
+  short_description: "Rebuild and verify the local Tokemon stack"
+  default_prompt: "Use $deploy-tokemon-compose to rebuild and deploy the current Tokemon changes."
