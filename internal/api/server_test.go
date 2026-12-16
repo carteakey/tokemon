@@ -2689,31 +2689,74 @@ func TestAnalyticsInsightsStripRender(t *testing.T) {
 	}
 
 	page := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/analytics?period=7d", nil))
+	testHandler(server).ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/analytics?period=7d&dimension=models", nil))
 	if page.Code != http.StatusOK {
 		t.Fatalf("analytics page status = %d: %s", page.Code, page.Body.String())
 	}
+	body := page.Body.String()
+	// Overview's ov.insights-strip renders at most one strongest supported
+	// observation (Catalog coverage here because 25% of tokens are unpriced
+	// and Tokedex is enabled), rather than a multi-card strip.
+	if got := strings.Count(body, `<article class="insight">`); got != 1 {
+		t.Fatalf("expected exactly 1 insight card in ov.insights-strip, got %d", got)
+	}
 	for _, want := range []string{
 		`aria-label="Usage insights"`,
-		"Spend burn rate",
-		"/day",
-		"Top mover",
-		" pts",
-		"Cache efficiency",
 		"Catalog coverage",
-		"unpriced",
+		"25.0%",
+		`href="/tokedex#uncataloged-title"`,
 	} {
-		if !bytes.Contains(page.Body.Bytes(), []byte(want)) {
+		if !strings.Contains(body, want) {
 			t.Errorf("analytics page insights strip missing %q", want)
 		}
 	}
-	// The previous window's cache rate is lower than the current one, so the
-	// efficiency card must carry the falling direction with a visible arrow
-	// and a screen-reader word.
-	for _, want := range []string{`comparison down`, "▼", "falling"} {
-		if !bytes.Contains(page.Body.Bytes(), []byte(want)) {
-			t.Errorf("analytics page insights strip missing %q", want)
+
+	// With Tokedex disabled, Top mover becomes the single strongest supported
+	// observation and carries the directional pill and screen-reader label.
+	noTokedexServer, err := NewWithConfig(store, Config{IngestToken: "", DashboardToken: testDashboardToken, EnableTokedex: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer noTokedexServer.Close()
+	moverPage := httptest.NewRecorder()
+	testHandler(noTokedexServer).ServeHTTP(moverPage, httptest.NewRequest(http.MethodGet, "/analytics?period=7d&dimension=models", nil))
+	if moverPage.Code != http.StatusOK {
+		t.Fatalf("no-tokedex analytics page status = %d: %s", moverPage.Code, moverPage.Body.String())
+	}
+	moverBody := moverPage.Body.String()
+	if got := strings.Count(moverBody, `<article class="insight">`); got != 1 {
+		t.Fatalf("expected exactly 1 insight card when Tokedex disabled, got %d", got)
+	}
+	for _, want := range []string{`aria-label="Usage insights"`, "Top mover", " pts"} {
+		if !strings.Contains(moverBody, want) {
+			t.Errorf("mover insights strip missing %q", want)
 		}
+	}
+	hasDirection := (strings.Contains(moverBody, `comparison up`) && strings.Contains(moverBody, "▲") && strings.Contains(moverBody, "rising")) ||
+		(strings.Contains(moverBody, `comparison down`) && strings.Contains(moverBody, "▼") && strings.Contains(moverBody, "falling"))
+	if !hasDirection {
+		t.Errorf("mover insights strip missing directional comparison indicator")
+	}
+
+	// An empty/unsupported window omits .insights-strip cleanly rather than
+	// rendering Unknown placeholders.
+	emptyStore, err := database.Open(t.TempDir()+"/empty.db", catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer emptyStore.Close()
+	emptyServer, err := newTestServer(emptyStore, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer emptyServer.Close()
+	emptyPage := httptest.NewRecorder()
+	testHandler(emptyServer).ServeHTTP(emptyPage, httptest.NewRequest(http.MethodGet, "/analytics?period=7d", nil))
+	if emptyPage.Code != http.StatusOK {
+		t.Fatalf("empty analytics page status = %d", emptyPage.Code)
+	}
+	if strings.Contains(emptyPage.Body.String(), `class="insights-strip"`) {
+		t.Errorf("empty window rendered ov.insights-strip instead of omitting it")
 	}
 
 	// The comparison rides along in the JSON API for the same window.
@@ -4760,5 +4803,296 @@ func TestMergedOverviewIncludesLimitsAllowanceAndRouteAliases(t *testing.T) {
 		if strings.Contains(body, `<details class="calc-details" open`) {
 			t.Fatalf("GET %s calculation details should be collapsed by default", path)
 		}
+	}
+}
+
+func TestAnalyticsPeakSelectionAndOverviewTrendTiesAndEmptyState(t *testing.T) {
+	// Unit checks on analyticsPeakSelection + analyticsPeakTieLabel.
+	if got := analyticsPeakSelection(nil); got.Index != -1 || got.TieCount != 0 {
+		t.Fatalf("empty peak selection = %+v, want Index=-1 TieCount=0", got)
+	}
+	allZero := []database.AnalyticsPoint{{Label: "Nov 1", Tokens: 0}, {Label: "Nov 2", Tokens: 0}}
+	if got := analyticsPeakSelection(allZero); got.Index != -1 || got.TieCount != 0 || got.Point.Tokens != 0 {
+		t.Fatalf("all-zero peak selection = %+v, want Index=-1 TieCount=0 Tokens=0", got)
+	}
+	tied := []database.AnalyticsPoint{
+		{Label: "Nov 1", Tokens: 100},
+		{Label: "Nov 2", Tokens: 500},
+		{Label: "Nov 3", Tokens: 200},
+		{Label: "Nov 4", Tokens: 500},
+		{Label: "Nov 5", Tokens: 500},
+	}
+	gotTied := analyticsPeakSelection(tied)
+	if gotTied.Index != 1 || gotTied.TieCount != 3 || gotTied.Point.Label != "Nov 2" || gotTied.Point.Tokens != 500 {
+		t.Fatalf("tied peak selection = %+v, want Index=1 TieCount=3 Label=Nov 2 Tokens=500", gotTied)
+	}
+	if got := analyticsPeakTieLabel("day", 3); got != "3 days tied" {
+		t.Fatalf("day tie label = %q, want %q", got, "3 days tied")
+	}
+	if got := analyticsPeakTieLabel("hour", 3); got != "3 buckets tied" {
+		t.Fatalf("hour tie label = %q, want %q", got, "3 buckets tied")
+	}
+	if got := analyticsPeakTieLabel("month", 2); got != "2 buckets tied" {
+		t.Fatalf("month tie label = %q, want %q", got, "2 buckets tied")
+	}
+	if got := analyticsPeakTieLabel("day", 1); got != "" {
+		t.Fatalf("single peak tie label = %q, want empty", got)
+	}
+
+	// Superseded early tie resets TieCount to 1.
+	superseded := []database.AnalyticsPoint{
+		{Label: "Nov 1", Tokens: 200},
+		{Label: "Nov 2", Tokens: 200},
+		{Label: "Nov 3", Tokens: 400},
+	}
+	if got := analyticsPeakSelection(superseded); got.Index != 2 || got.TieCount != 1 {
+		t.Fatalf("superseded peak selection = %+v, want Index=2 TieCount=1", got)
+	}
+
+	// Render checks: daily tied peak, hourly tied peak, and empty period.
+	store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	server, err := newTestServer(store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	handler := testHandler(server)
+
+	// Completely empty store renders the empty chart state without any Peak badge.
+	emptyRec := httptest.NewRecorder()
+	handler.ServeHTTP(emptyRec, httptest.NewRequest(http.MethodGet, "/analytics?period=7d", nil))
+	if emptyRec.Code != http.StatusOK {
+		t.Fatalf("empty GET /analytics = %d", emptyRec.Code)
+	}
+	emptyBody := emptyRec.Body.String()
+	if strings.Contains(emptyBody, `class="trend-annotation"`) || strings.Contains(emptyBody, ` peak selected`) {
+		t.Fatalf("empty store rendered peak highlight or badge")
+	}
+	if !strings.Contains(emptyBody, `class="empty-chart"`) {
+		t.Errorf("empty store missing empty-chart fallback")
+	}
+
+	// Daily tied peak across two days in 7d window.
+	now := time.Now().UTC().Truncate(time.Hour)
+	dayA := now.AddDate(0, 0, -3)
+	dayB := now.AddDate(0, 0, -1)
+	events := []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "tie-day-a", Timestamp: dayA,
+			MachineID: "m1", SessionID: "s-day-a", Provider: "openai", Model: "gpt-5", Tool: "codex",
+			InputTokens: usage.Int64(300), OutputTokens: usage.Int64(200), TotalTokens: usage.Int64(500),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "codex", AdapterVersion: "test"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "tie-day-b", Timestamp: dayB,
+			MachineID: "m1", SessionID: "s-day-b", Provider: "openai", Model: "gpt-5", Tool: "codex",
+			InputTokens: usage.Int64(250), OutputTokens: usage.Int64(250), TotalTokens: usage.Int64(500),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "codex", AdapterVersion: "test"},
+		},
+		// Two tied hours within the last 24h (distinct from the 500-token daily peak if filtered by machine=m2).
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "tie-hr-a", Timestamp: now.Add(-4 * time.Hour),
+			MachineID: "m2", SessionID: "s-hr-a", Provider: "openai", Model: "gpt-5", Tool: "codex",
+			InputTokens: usage.Int64(150), OutputTokens: usage.Int64(100), TotalTokens: usage.Int64(250),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "codex", AdapterVersion: "test"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "tie-hr-b", Timestamp: now.Add(-2 * time.Hour),
+			MachineID: "m2", SessionID: "s-hr-b", Provider: "openai", Model: "gpt-5", Tool: "codex",
+			InputTokens: usage.Int64(150), OutputTokens: usage.Int64(100), TotalTokens: usage.Int64(250),
+			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "codex", AdapterVersion: "test"},
+		},
+		// Unknown-total event produces non-empty zero-token buckets (PeakPoint.Tokens == 0).
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "zero-tok-a", Timestamp: dayB,
+			MachineID: "m-zero", SessionID: "s-zero-a", Provider: "openai", Model: "gpt-5", Tool: "codex",
+			TokenAccuracy: usage.AccuracyUnknown, Source: usage.Source{Adapter: "codex", AdapterVersion: "test"},
+		},
+	}
+	if _, err := store.Ingest(context.Background(), events); err != nil {
+		t.Fatal(err)
+	}
+
+	// Period with non-empty all-zero buckets (PeakPoint.Tokens == 0): no Peak badge,
+	// no peak/selected bar, roving tabindex starts on bucket 0, and empty readout.
+	zeroPeriodRec := httptest.NewRecorder()
+	handler.ServeHTTP(zeroPeriodRec, httptest.NewRequest(http.MethodGet, "/analytics?period=7d&machine=m-zero", nil))
+	if zeroPeriodRec.Code != http.StatusOK {
+		t.Fatalf("zero-period GET /analytics = %d", zeroPeriodRec.Code)
+	}
+	zeroBody := zeroPeriodRec.Body.String()
+	if strings.Contains(zeroBody, `class="trend-annotation"`) || strings.Contains(zeroBody, ` peak selected`) {
+		t.Fatalf("all-zero period rendered peak highlight or badge")
+	}
+	for _, want := range []string{
+		`id="trend-readout-kicker">No activity</span>`,
+		`id="trend-readout-value">No token activity in this window</strong>`,
+	} {
+		if !strings.Contains(zeroBody, want) {
+			t.Errorf("all-zero period missing %q", want)
+		}
+	}
+	// Verify roving tabindex still has exactly one tabindex="0" among trend columns.
+	if got := strings.Count(zeroBody, `class="trend-column`); got != 7 {
+		t.Errorf("all-zero 7d period trend-column count = %d, want 7", got)
+	}
+	if got := len(regexp.MustCompile(`class="trend-column[^"]*"[^>]*tabindex="0"`).FindAllString(zeroBody, -1)); got != 1 {
+		t.Errorf("all-zero period trend-column tabindex=0 count = %d, want 1", got)
+	}
+
+	dayRec := httptest.NewRecorder()
+	handler.ServeHTTP(dayRec, httptest.NewRequest(http.MethodGet, "/analytics?period=7d&machine=m1", nil))
+	if dayRec.Code != http.StatusOK {
+		t.Fatalf("daily tie GET /analytics = %d", dayRec.Code)
+	}
+	dayBody := dayRec.Body.String()
+	if got := strings.Count(dayBody, `class="trend-annotation"`); got != 1 {
+		t.Fatalf("daily tie peak badge count = %d, want 1", got)
+	}
+	if got := strings.Count(dayBody, ` peak selected"`); got != 1 {
+		t.Fatalf("daily tie peak selected count = %d, want 1", got)
+	}
+	if !strings.Contains(dayBody, "500 tokens · 2 days tied") {
+		t.Fatalf("daily tie readout missing %q", "500 tokens · 2 days tied")
+	}
+
+	hrRec := httptest.NewRecorder()
+	handler.ServeHTTP(hrRec, httptest.NewRequest(http.MethodGet, "/analytics?period=24h&machine=m2", nil))
+	if hrRec.Code != http.StatusOK {
+		t.Fatalf("hourly tie GET /analytics = %d", hrRec.Code)
+	}
+	hrBody := hrRec.Body.String()
+	if got := strings.Count(hrBody, `class="trend-annotation"`); got != 1 {
+		t.Fatalf("hourly tie peak badge count = %d, want 1", got)
+	}
+	if got := strings.Count(hrBody, ` peak selected"`); got != 1 {
+		t.Fatalf("hourly tie peak selected count = %d, want 1", got)
+	}
+	if !strings.Contains(hrBody, "250 tokens · 2 buckets tied") {
+		t.Fatalf("hourly tie readout missing %q", "250 tokens · 2 buckets tied")
+	}
+}
+
+func TestSelectOverviewAnalyticsInsights(t *testing.T) {
+	// Unknown and empty entries are ignored, returning nil when none are supported.
+	unsupported := []analyticsInsight{
+		{ID: "burn_rate", Label: "Spend burn rate", Value: "Unknown"},
+		{ID: "cache_efficiency", Label: "Cache efficiency", Value: "Unknown"},
+		{ID: "empty", Label: "Empty", Value: "   "},
+	}
+	if got := selectOverviewAnalyticsInsights(unsupported); len(got) != 0 {
+		t.Fatalf("unsupported insights = %+v, want empty", got)
+	}
+
+	// Strongest supported observation wins (top_mover > cache delta > burn_rate > unpriced > plain cache).
+	all := []analyticsInsight{
+		{ID: "burn_rate", Label: "Spend burn rate", Value: "$3.00/day"},
+		{ID: "top_mover", Label: "Top mover", Value: "+20.0 pts", State: "up"},
+		{ID: "cache_efficiency", Label: "Cache efficiency", Value: "65.0%", State: "up"},
+		{ID: "unpriced_share", Label: "Catalog coverage", Value: "15.0%"},
+	}
+	got := selectOverviewAnalyticsInsights(all)
+	if len(got) != 1 || got[0].ID != "top_mover" {
+		t.Fatalf("strongest insight = %+v, want [top_mover]", got)
+	}
+
+	// Without top_mover, directional cache efficiency beats burn rate.
+	noMover := []analyticsInsight{all[0], all[2], all[3]}
+	got = selectOverviewAnalyticsInsights(noMover)
+	if len(got) != 1 || got[0].ID != "cache_efficiency" {
+		t.Fatalf("no-mover insight = %+v, want [cache_efficiency]", got)
+	}
+
+	// Without directional cache efficiency, burn rate beats flat cache efficiency.
+	burnVsFlatCache := []analyticsInsight{
+		{ID: "burn_rate", Label: "Spend burn rate", Value: "$3.00/day"},
+		{ID: "cache_efficiency", Label: "Cache efficiency", Value: "65.0%"},
+	}
+	got = selectOverviewAnalyticsInsights(burnVsFlatCache)
+	if len(got) != 1 || got[0].ID != "burn_rate" {
+		t.Fatalf("burn vs flat cache = %+v, want [burn_rate]", got)
+	}
+}
+
+func TestOverviewRecentSessionsDrillLinkAndFiveRowCap(t *testing.T) {
+	store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	now := time.Now().UTC()
+	var events []usage.Event
+	for i := 0; i < 7; i++ {
+		events = append(events, usage.Event{
+			SchemaVersion: usage.SchemaVersion,
+			EventID:       fmt.Sprintf("ov-sess-%d", i),
+			Timestamp:     now.Add(-time.Duration(i+1) * time.Minute),
+			MachineID:     "mac-one",
+			Project:       "tokemon",
+			Provider:      "anthropic",
+			Model:         "claude-sonnet-4",
+			Tool:          "claude-code",
+			SessionID:     fmt.Sprintf("sess-%d", i),
+			InputTokens:   usage.Int64(100),
+			OutputTokens:  usage.Int64(50),
+			TotalTokens:   usage.Int64(150),
+			TokenAccuracy: usage.AccuracyReported,
+			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "test"},
+		})
+	}
+	if _, err := store.Ingest(context.Background(), events); err != nil {
+		t.Fatal(err)
+	}
+	server, err := newTestServer(store, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	handler := testHandler(server)
+
+	// Unfiltered Overview caps at 5 rows and links with default period=30d.
+	rootRec := httptest.NewRecorder()
+	handler.ServeHTTP(rootRec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rootRec.Code != http.StatusOK {
+		t.Fatalf("GET / = %d", rootRec.Code)
+	}
+	rootBody := rootRec.Body.String()
+	if got := strings.Count(rootBody, `class="session-link"`); got != 5 {
+		t.Fatalf("GET / recent session row count = %d, want 5", got)
+	}
+	if !strings.Contains(rootBody, `href="/sessions?period=30d">View matching sessions</a>`) {
+		t.Fatalf("GET / missing default 'View matching sessions' drill link")
+	}
+	if strings.Contains(rootBody, `>All sessions</a>`) {
+		t.Fatalf("GET / still renders legacy 'All sessions' label")
+	}
+
+	// Filtered Overview caps at 5 rows and preserves all active filters.
+	filtURL := "/?period=7d&project=tokemon&machine=mac-one&provider=anthropic&model=claude-sonnet-4&tool=claude-code"
+	filtRec := httptest.NewRecorder()
+	handler.ServeHTTP(filtRec, httptest.NewRequest(http.MethodGet, filtURL, nil))
+	if filtRec.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d", filtURL, filtRec.Code)
+	}
+	filtBody := filtRec.Body.String()
+	if got := strings.Count(filtBody, `class="session-link"`); got != 5 {
+		t.Fatalf("filtered GET recent session row count = %d, want 5", got)
+	}
+	wantHref := sessionsPageURL(database.AnalyticsQuery{
+		Period:   "7d",
+		Project:  "tokemon",
+		Machine:  "mac-one",
+		Provider: "anthropic",
+		Model:    "claude-sonnet-4",
+		Tool:     "claude-code",
+	}, "when", "desc", 1, 0)
+	wantEscaped := strings.ReplaceAll(wantHref, "&", "&amp;")
+	wantLink := fmt.Sprintf(`href="%s">View matching sessions</a>`, wantEscaped)
+	if !strings.Contains(filtBody, wantLink) {
+		t.Fatalf("filtered Overview missing drill link %q", wantLink)
 	}
 }

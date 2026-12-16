@@ -223,7 +223,11 @@ type dashboardPage struct {
 	AvailableLimits   []database.AvailableLimitAccount
 	ExportURL         string
 	CSVURL            string
+	SessionsURL       string
 	PeakPoint         database.AnalyticsPoint
+	PeakIndex         int
+	PeakTieCount      int
+	PeakTieLabel      string
 	AverageThread     int64
 	AxisMax           int64
 	AxisTicks         []analyticsAxisTick
@@ -1218,17 +1222,53 @@ func breakdownDisplayName(dimension string, modelAliases, machineAliases map[str
 	}
 }
 
-func analyticsPeakPoint(points []database.AnalyticsPoint) database.AnalyticsPoint {
+type analyticsPeak struct {
+	Point    database.AnalyticsPoint
+	Index    int
+	TieCount int
+}
+
+// analyticsPeakSelection finds the first highest positive-token bucket along
+// with its index and how many buckets tie at that peak token count. Empty or
+// all-zero slices yield Index -1 and TieCount 0.
+func analyticsPeakSelection(points []database.AnalyticsPoint) analyticsPeak {
 	if len(points) == 0 {
-		return database.AnalyticsPoint{}
+		return analyticsPeak{Index: -1}
 	}
-	peak := points[0]
-	for _, point := range points[1:] {
-		if point.Tokens > peak.Tokens {
-			peak = point
+	best := analyticsPeak{
+		Point: points[0],
+		Index: -1,
+	}
+	for i, point := range points {
+		if point.Tokens <= 0 {
+			continue
+		}
+		if best.Index < 0 || point.Tokens > best.Point.Tokens {
+			best = analyticsPeak{
+				Point:    point,
+				Index:    i,
+				TieCount: 1,
+			}
+		} else if point.Tokens == best.Point.Tokens {
+			best.TieCount++
 		}
 	}
-	return peak
+	return best
+}
+
+func analyticsPeakPoint(points []database.AnalyticsPoint) database.AnalyticsPoint {
+	return analyticsPeakSelection(points).Point
+}
+
+func analyticsPeakTieLabel(bucket string, tieCount int) string {
+	if tieCount <= 1 {
+		return ""
+	}
+	unit := "days"
+	if bucket == "hour" || bucket == "month" {
+		unit = "buckets"
+	}
+	return fmt.Sprintf("%d %s tied", tieCount, unit)
 }
 
 func analyticsAverageThread(summary database.AnalyticsSummary) int64 {
@@ -1251,6 +1291,7 @@ type analyticsInsight struct {
 	Detail    string
 	LinkURL   string
 	LinkLabel string
+	strength  int
 }
 
 // analyticsMoverShareThreshold keeps the mover card honest: sub-0.1pt share
@@ -1274,11 +1315,11 @@ func analyticsInsightsWithTokedex(result database.Analytics, now time.Time, mode
 			daysInMonth := time.Date(year, month+1, 0, 0, 0, 0, 0, now.Location()).Day()
 			projected := daily * float64(daysInMonth)
 			insights = append(insights, analyticsInsight{
-				ID:    "burn_rate",
-				Label: "Spend burn rate",
-				Value: money(daily) + "/day",
-				Detail: fmt.Sprintf("At this window's pace, %s lands around %s.",
-					now.Format("January"), money(projected)),
+				ID:       "burn_rate",
+				Label:    "Spend burn rate",
+				Value:    money(daily) + "/day",
+				Detail:   fmt.Sprintf("At this window's pace, %s lands around %s.", now.Format("January"), money(projected)),
+				strength: 30,
 			})
 		} else {
 			insights = append(insights, analyticsInsight{
@@ -1329,12 +1370,12 @@ func analyticsInsightsWithTokedex(result database.Analytics, now time.Time, mode
 				direction = "up"
 			}
 			insights = append(insights, analyticsInsight{
-				ID:    "top_mover",
-				Label: "Top mover",
-				Value: fmt.Sprintf("%+.1f pts", bestDelta),
-				State: direction,
-				Detail: fmt.Sprintf("%s held %.0f%% of the window's first half and %.0f%% of the second half.",
-					detailName, bestFirst*100, bestSecond*100),
+				ID:       "top_mover",
+				Label:    "Top mover",
+				Value:    fmt.Sprintf("%+.1f pts", bestDelta),
+				State:    direction,
+				Detail:   fmt.Sprintf("%s held %.0f%% of the window's first half and %.0f%% of the second half.", detailName, bestFirst*100, bestSecond*100),
+				strength: 50,
 			})
 		}
 	}
@@ -1345,18 +1386,21 @@ func analyticsInsightsWithTokedex(result database.Analytics, now time.Time, mode
 	if result.Summary.Cache.EligibleTokens > 0 {
 		current := result.Summary.Cache.HitRate * 100
 		insight := analyticsInsight{
-			ID:     "cache_efficiency",
-			Label:  "Cache efficiency",
-			Value:  fmt.Sprintf("%.1f%%", current),
-			Detail: fmt.Sprintf("%s of eligible input tokens were served from cache.", commas(result.Summary.Cache.CachedTokens)),
+			ID:       "cache_efficiency",
+			Label:    "Cache efficiency",
+			Value:    fmt.Sprintf("%.1f%%", current),
+			Detail:   fmt.Sprintf("%s of eligible input tokens were served from cache.", commas(result.Summary.Cache.CachedTokens)),
+			strength: 10,
 		}
 		if result.Comparison != nil && result.Comparison.PreviousCacheHitRate != nil {
 			delta := current - *result.Comparison.PreviousCacheHitRate*100
 			insight.State = "flat"
 			if delta > 0 {
 				insight.State = "up"
+				insight.strength = 40
 			} else if delta < 0 {
 				insight.State = "down"
+				insight.strength = 40
 			}
 			insight.Detail = fmt.Sprintf("%s of eligible input tokens were served from cache, %+.1f pts vs the previous window.",
 				commas(result.Summary.Cache.CachedTokens), delta)
@@ -1379,19 +1423,78 @@ func analyticsInsightsWithTokedex(result database.Analytics, now time.Time, mode
 	if result.Summary.EstimatedCost.UnpricedTokens > 0 && total > 0 {
 		unpriced := float64(result.Summary.EstimatedCost.UnpricedTokens) * 100 / float64(total)
 		insight := analyticsInsight{
-			ID:    "unpriced_share",
-			Label: "Catalog coverage",
-			Value: fmt.Sprintf("%.1f%%", unpriced),
-			Detail: fmt.Sprintf("%s of %s window tokens lack catalog pricing and contribute no cost estimate.",
-				commas(result.Summary.EstimatedCost.UnpricedTokens), commas(total)),
+			ID:       "unpriced_share",
+			Label:    "Catalog coverage",
+			Value:    fmt.Sprintf("%.1f%%", unpriced),
+			Detail:   fmt.Sprintf("%s of %s window tokens lack catalog pricing and contribute no cost estimate.", commas(result.Summary.EstimatedCost.UnpricedTokens), commas(total)),
+			strength: 20,
 		}
 		if tokedex {
 			insight.LinkURL = "/tokedex#uncataloged-title"
 			insight.LinkLabel = "Inspect in Tokedex"
+			if unpriced >= 10 {
+				insight.strength = 60
+			}
 		}
 		insights = append(insights, insight)
 	}
 	return insights
+}
+
+// selectOverviewAnalyticsInsights reduces candidate analytics insights to at
+// most one strongest supported observation for Overview's ov.insights-strip.
+// Empty and "Unknown" placeholders are omitted so unsupported windows hide the
+// strip cleanly.
+func selectOverviewAnalyticsInsights(candidates []analyticsInsight) []analyticsInsight {
+	bestIndex := -1
+	bestScore := -1
+	for i, insight := range candidates {
+		if !isSupportedAnalyticsInsight(insight) {
+			continue
+		}
+		score := overviewInsightStrength(insight)
+		if score > bestScore {
+			bestScore = score
+			bestIndex = i
+		}
+	}
+	if bestIndex < 0 {
+		return nil
+	}
+	return []analyticsInsight{candidates[bestIndex]}
+}
+
+func isSupportedAnalyticsInsight(insight analyticsInsight) bool {
+	label := strings.TrimSpace(insight.Label)
+	value := strings.TrimSpace(insight.Value)
+	return label != "" && value != "" && !strings.EqualFold(value, "Unknown")
+}
+
+func overviewInsightStrength(insight analyticsInsight) int {
+	if insight.strength > 0 {
+		return insight.strength
+	}
+	switch insight.ID {
+	case "top_mover":
+		return 50
+	case "cache_efficiency":
+		if insight.State == "up" || insight.State == "down" {
+			return 40
+		}
+		return 10
+	case "burn_rate":
+		return 30
+	case "unpriced_share":
+		if insight.LinkURL != "" {
+			return 25
+		}
+		return 20
+	default:
+		if insight.State == "up" || insight.State == "down" {
+			return 15
+		}
+		return 5
+	}
 }
 
 func abs64(value float64) float64 {
@@ -4352,6 +4455,7 @@ func (s *Server) buildDashboardPage(chrome PageChrome, overview database.Overvie
 	axisMax := analyticsNiceMax(analytics.MaxTokens)
 	activeFilters := analyticsActiveFilters(analytics.Filter, modelAliases, machineAliases)
 	now := time.Now()
+	peak := analyticsPeakSelection(analytics.Points)
 	return dashboardPage{
 		PageChrome:        chrome,
 		Overview:          overview,
@@ -4365,11 +4469,15 @@ func (s *Server) buildDashboardPage(chrome PageChrome, overview database.Overvie
 		AvailableLimits:   availableLimits,
 		ExportURL:         analyticsExportURL(analytics.Filter, "json"),
 		CSVURL:            analyticsExportURL(analytics.Filter, "csv"),
-		PeakPoint:         analyticsPeakPoint(analytics.Points),
+		SessionsURL:       sessionsPageURL(analytics.Filter, "when", "desc", 1, 0),
+		PeakPoint:         peak.Point,
+		PeakIndex:         peak.Index,
+		PeakTieCount:      peak.TieCount,
+		PeakTieLabel:      analyticsPeakTieLabel(analytics.Bucket, peak.TieCount),
 		AverageThread:     analyticsAverageThread(analytics.Summary),
 		AxisMax:           axisMax,
 		AxisTicks:         analyticsAxisTicks(axisMax),
-		AnalyticsInsights: analyticsInsightsWithTokedex(analytics, now, modelAliases, machineAliases, s.config.EnableTokedex),
+		AnalyticsInsights: selectOverviewAnalyticsInsights(analyticsInsightsWithTokedex(analytics, now, modelAliases, machineAliases, s.config.EnableTokedex)),
 		ActiveFilters:     activeFilters,
 		ActiveFilterCount: len(activeFilters),
 	}
