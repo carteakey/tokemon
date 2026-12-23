@@ -759,16 +759,12 @@ func runAgent(args []string) error {
 		if err := client.Health(ctx); err != nil {
 			return fmt.Errorf("hub health check: %w", err)
 		}
-		if rlSamples, rlSigs, rlErr := rlCollector.Collect(ctx, *machineID); rlErr != nil {
+		if samples, signatures, err := rlCollector.Collect(ctx, *machineID); err != nil {
 			slog.Default().Warn("ratelimit_collect_error")
-		} else if len(rlSamples) > 0 {
-			if _, upErr := client.IngestRateLimits(ctx, rlSamples); upErr != nil {
-				slog.Default().Warn("ratelimit_upload_error")
-			} else {
-				rlCollector.Commit(rlSigs)
-			}
+		} else if _, err := client.IngestRateLimits(ctx, samples); err != nil {
+			slog.Default().Warn("ratelimit_upload_error")
 		} else {
-			rlCollector.Commit(rlSigs)
+			rlCollector.Commit(signatures)
 		}
 		result, err := poller.Poll(ctx)
 		if *verbose {

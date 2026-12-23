@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -232,19 +233,15 @@ func (s *StateStore) Pending(ctx context.Context, machineID string, events []usa
 	}
 	known := make(map[string][sha256.Size]byte, len(events))
 	const lookupChunkSize = 500
-	for start := 0; start < len(events); start += lookupChunkSize {
-		end := min(start+lookupChunkSize, len(events))
-		ids := make([]string, 0, end-start)
-		seen := make(map[string]struct{}, end-start)
-		for _, event := range events[start:end] {
+	for chunk := range slices.Chunk(events, lookupChunkSize) {
+		ids := make([]string, 0, len(chunk))
+		seen := make(map[string]struct{}, len(chunk))
+		for _, event := range chunk {
 			if _, ok := seen[event.EventID]; ok {
 				continue
 			}
 			seen[event.EventID] = struct{}{}
 			ids = append(ids, event.EventID)
-		}
-		if len(ids) == 0 {
-			continue
 		}
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
 		args := make([]any, 0, len(ids)+1)
@@ -267,9 +264,7 @@ func (s *StateStore) Pending(ctx context.Context, machineID string, events []usa
 				rows.Close()
 				return nil, fmt.Errorf("event %q has invalid fingerprint length %d", eventID, len(fingerprint))
 			}
-			var digest [sha256.Size]byte
-			copy(digest[:], fingerprint)
-			known[eventID] = digest
+			known[eventID] = [sha256.Size]byte(fingerprint)
 		}
 		if err := rows.Err(); err != nil {
 			rows.Close()
@@ -310,29 +305,16 @@ func (s *StateStore) Commit(ctx context.Context, machineID string, committed Sta
 	if strings.TrimSpace(machineID) == "" {
 		return errors.New("machine ID is required")
 	}
-	type dirtyReport struct {
-		adapter  string
-		path     string
-		identity string
-		cursor   adapters.Cursor
-	}
-	dirtyReports := make([]dirtyReport, 0, len(reports))
+	var dirtyReports []adapters.SourceReport
 	for _, report := range reports {
 		if report.Err != nil {
 			continue
 		}
-		identity := reportIdentity(report)
-		cursor := report.Cursor
-		cursor.Identity = identity
-		if existing, ok := committed.Cursors[SourceKey(report.Adapter, report.Path)]; ok && existing == cursor {
+		report.Cursor.Identity = reportIdentity(report)
+		if existing, ok := committed.Cursors[SourceKey(report.Adapter, report.Path)]; ok && existing == report.Cursor {
 			continue
 		}
-		dirtyReports = append(dirtyReports, dirtyReport{
-			adapter:  report.Adapter,
-			path:     report.Path,
-			identity: identity,
-			cursor:   cursor,
-		})
+		dirtyReports = append(dirtyReports, report)
 	}
 	// Read before the transaction: the store has a single connection.
 	sources, err := s.sourceSyncs(ctx, machineID)
@@ -345,10 +327,7 @@ func (s *StateStore) Commit(ctx context.Context, machineID string, committed Sta
 	if err != nil {
 		return fmt.Errorf("begin agent state commit: %w", err)
 	}
-	rollback := func(commitErr error) error {
-		_ = tx.Rollback()
-		return commitErr
-	}
+	defer tx.Rollback() // no-op once committed
 	for _, r := range dirtyReports {
 		_, err := tx.ExecContext(ctx, `
 INSERT INTO source_state (
@@ -362,26 +341,26 @@ ON CONFLICT(machine_id, adapter, source_path) DO UPDATE SET
     cursor_line = excluded.cursor_line,
     cursor_state = excluded.cursor_state,
     last_successful_sync = excluded.last_successful_sync`,
-			machineID, r.adapter, r.path, r.identity,
-			r.cursor.Identity, r.cursor.Offset, r.cursor.Line, r.cursor.State, synced)
+			machineID, r.Adapter, r.Path, r.Cursor.Identity,
+			r.Cursor.Identity, r.Cursor.Offset, r.Cursor.Line, r.Cursor.State, synced)
 		if err != nil {
-			return rollback(fmt.Errorf("save cursor for %s: %w", r.path, err))
+			return fmt.Errorf("save cursor for %s: %w", r.Path, err)
 		}
 	}
 	for key, heldAt := range holds {
 		if _, err := tx.ExecContext(ctx, `UPDATE source_state SET held_sync = ? WHERE machine_id = ? AND adapter = ? AND source_path = ?`,
 			heldAt, machineID, key.adapter, key.path); err != nil {
-			return rollback(fmt.Errorf("save source sync state: %w", err))
+			return fmt.Errorf("save source sync state: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO delivery_state (machine_id, delivered_at) VALUES (?, ?)
 ON CONFLICT(machine_id) DO UPDATE SET delivered_at = excluded.delivered_at`, machineID, synced); err != nil {
-		return rollback(fmt.Errorf("save delivery time: %w", err))
+		return fmt.Errorf("save delivery time: %w", err)
 	}
 	for _, event := range events {
 		if strings.TrimSpace(event.EventID) == "" {
-			return rollback(errors.New("cannot save agent state for event without an ID"))
+			return errors.New("cannot save agent state for event without an ID")
 		}
 		fingerprint := eventFingerprint(event)
 		_, err := tx.ExecContext(ctx, `
@@ -393,7 +372,7 @@ ON CONFLICT(machine_id, event_id) DO UPDATE SET
 WHERE event_state.fingerprint != excluded.fingerprint`,
 			machineID, event.EventID, fingerprint[:], synced)
 		if err != nil {
-			return rollback(fmt.Errorf("save event state for %s: %w", event.EventID, err))
+			return fmt.Errorf("save event state for %s: %w", event.EventID, err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
