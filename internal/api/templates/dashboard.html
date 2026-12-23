@@ -1108,6 +1108,15 @@
     return label ? label + ': ' + display : display;
   };
 
+  const fitOdometer = (odometer) => {
+    const length = (odometer.dataset.display || '').length;
+    const mini = odometer.classList.contains('mini-odometer');
+    const gaps = (parseFloat(getComputedStyle(odometer).columnGap) || 0) * Math.max(length - 1, 0);
+    const width = Math.max(odometer.getBoundingClientRect().width - gaps, 1);
+    const size = width / Math.max(length * (mini ? .95 : .82), 1);
+    odometer.style.fontSize = Math.max(mini ? 10 : 20, Math.min(mini ? 28 : 80, size)) + 'px';
+  };
+
   const renderOdometer = (odometer, display, animate = true) => {
     odometer.dataset.display = display;
     odometer.setAttribute('role', 'img');
@@ -1117,15 +1126,6 @@
     fallback.className = 'odometer-static';
     fallback.textContent = display;
     odometer.append(fallback);
-    const fit = () => {
-      const width = odometer.getBoundingClientRect().width;
-      const mini = odometer.classList.contains('mini-odometer');
-      const spacing = mini ? Math.max(display.length - 1, 0) : 0;
-      const scale = mini ? .95 : .82;
-      const size = Math.max(mini ? 10 : 20, Math.min(mini ? 28 : 80, Math.max(width - spacing, 1) / Math.max(display.length * scale, 1)));
-      odometer.style.fontSize = size + 'px';
-    };
-    fit();
 
     const visual = document.createDocumentFragment();
     let digitIndex = 0;
@@ -1173,7 +1173,7 @@
     });
     odometer.append(visual);
     odometer.classList.add('is-ready');
-    fit();
+    fitOdometer(odometer);
   };
 
   const rollOdometerReel = (reel, digit, delay) => {
@@ -1241,14 +1241,7 @@
     renderOdometer(odometer, odometer.dataset.display || '', true);
   });
   window.addEventListener('resize', () => {
-    document.querySelectorAll('.odometer, .mini-odometer').forEach((odometer) => {
-      const display = odometer.dataset.display || '';
-      const width = odometer.getBoundingClientRect().width;
-      const mini = odometer.classList.contains('mini-odometer');
-      const spacing = mini ? Math.max(display.length - 1, 0) : 0;
-      const scale = mini ? .95 : .82;
-      odometer.style.fontSize = Math.max(mini ? 10 : 20, Math.min(mini ? 28 : 80, Math.max(width - spacing, 1) / Math.max(display.length * scale, 1))) + 'px';
-    });
+    document.querySelectorAll('.odometer, .mini-odometer').forEach(fitOdometer);
   }, { passive: true });
 
   const number = new Intl.NumberFormat('en-US');
