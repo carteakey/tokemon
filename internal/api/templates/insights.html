@@ -629,7 +629,7 @@
       </div>
       <div class="rhythm-readout" aria-live="polite"><span class="readout-kicker" id="rhythm-readout-kicker">{{if $first.Initial.Peak}}Busiest{{else}}Selected{{end}} {{$first.Key}}</span><strong class="readout-value" id="rhythm-readout-value">{{$first.Initial.Label}} · {{commas $first.Initial.Tokens}} tokens</strong><span class="readout-mix"><span id="rhythm-readout-mix">{{commas $first.Initial.Events}} event{{if ne $first.Initial.Events 1}}s{{end}} · {{printf "%.1f%%" (mul $first.Initial.Share 100)}} of window</span> · {{.Timezone}}</span></div>
       {{if $hour}}<div data-view-id="ins.rhythm-24h" data-when="hour">{{template "whenBars" $hour}}</div>{{end}}
-      <noscript><style>[data-when][hidden] { display: block; }</style></noscript>
+      <noscript><style>[data-when][hidden] { display: block !important; }</style></noscript>
       {{if $day}}<div data-view-id="ins.weekday" data-when="day"{{if $hour}} hidden{{end}}>{{template "whenBars" $day}}</div>{{end}}
       <div class="when-foot">
         <details class="calc-details">

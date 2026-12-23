@@ -1356,6 +1356,25 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 	if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(1280, 800)); err != nil {
 		t.Fatalf("could not restore the desktop viewport: %v", err)
 	}
+	t.Run("insights-without-scripts", func(t *testing.T) {
+		setScripts := func(disabled bool) {
+			if _, err := chromedp.Call(ctx, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: disabled}); err != nil {
+				t.Fatalf("set script execution disabled=%v: %v", disabled, err)
+			}
+		}
+		setScripts(true)
+		defer setScripts(false)
+		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/insights")); err != nil {
+			t.Fatalf("navigate /insights: %v", err)
+		}
+		display, err := chromedp.Run(ctx, chromedp.Evaluate[string](`getComputedStyle(document.querySelector('[data-when="day"]')).display`))
+		if err != nil {
+			t.Fatalf("read Day pane display: %v", err)
+		}
+		if display != "block" {
+			t.Errorf("Day pane display without scripts = %q, want block", display)
+		}
+	})
 
 	// The sign-in form is outside the authenticated page list: it only
 	// renders when a password account is configured, so it gets its own
