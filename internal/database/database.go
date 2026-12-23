@@ -1441,10 +1441,7 @@ func (s *Store) Ingest(ctx context.Context, events []usage.Event) (IngestResult,
 			if err != nil {
 				return result, err
 			}
-			residual := *event.TotalTokens - detailed
-			if residual < 0 {
-				residual = 0
-			}
+			residual := max(*event.TotalTokens-detailed, 0)
 			if residual == 0 {
 				// Detailed rollout events cover the whole thread. Drop the
 				// aggregate row so it cannot appear as a zero-token session.
@@ -1502,8 +1499,7 @@ AND cache_read_tokens IS NULL`, event.MachineID, event.Timestamp.UTC().Format("2
 			cost = estimatedCost
 			costEstimated = 1
 		}
-		machineName := event.MachineID
-		if err := upsertMachine(ctx, tx, event, machineName); err != nil {
+		if err := upsertMachine(ctx, tx, event); err != nil {
 			return result, err
 		}
 		args := usageEventArgs(event, canonicalModel, cost, costEstimated)
@@ -1669,8 +1665,7 @@ func refreshUsageEvent(ctx context.Context, tx *sql.Tx, event usage.Event, effec
 		return false, false, err
 	}
 
-	updateArgs := append([]any{args[0]}, args[1:]...)
-	updateArgs = append(updateArgs, event.EventID)
+	updateArgs := append(slices.Clone(args), event.EventID)
 	res, err := tx.ExecContext(ctx, `UPDATE OR IGNORE usage_events SET
 event_id=?, timestamp=?, machine_id=?, project=?, account_key=?, provider=?, raw_model=?, canonical_model=?, tool=?,
 input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, reasoning_tokens=?,
@@ -1718,8 +1713,7 @@ WHERE event_id=?`, updateArgs...)
 	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_events WHERE event_id = ?`, event.EventID); err != nil {
 		return false, false, err
 	}
-	updateArgs = append([]any{args[0]}, args[1:]...)
-	updateArgs = append(updateArgs, duplicateID)
+	updateArgs = append(slices.Clone(args), duplicateID)
 	res, err = tx.ExecContext(ctx, `UPDATE usage_events SET
 event_id=?, timestamp=?, machine_id=?, project=?, account_key=?, provider=?, raw_model=?, canonical_model=?, tool=?,
 input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, reasoning_tokens=?,
@@ -1811,15 +1805,10 @@ func refreshCodexResidual(ctx context.Context, tx *sql.Tx, machineID, sessionID 
 	if err != nil {
 		return false, err
 	}
-	residual := sourceTotal - detailed
-	if residual < 0 {
-		residual = 0
-	}
+	residual := max(sourceTotal-detailed, 0)
 	if residual == 0 {
 		res, err := tx.ExecContext(ctx, `DELETE FROM usage_events
-WHERE machine_id = ? AND session_id = ? AND adapter = 'codex'
-AND input_tokens IS NULL AND output_tokens IS NULL
-AND cache_read_tokens IS NULL AND cache_write_tokens IS NULL
+WHERE machine_id = ? AND session_id = ? AND `+codexAggregateRows+`
 AND reasoning_tokens IS NULL`, machineID, sessionID)
 		if err != nil {
 			return false, fmt.Errorf("drop Codex residual: %w", err)
@@ -1828,9 +1817,7 @@ AND reasoning_tokens IS NULL`, machineID, sessionID)
 		return deleted > 0, err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE usage_events SET total_tokens = ?
-WHERE machine_id = ? AND session_id = ? AND adapter = 'codex'
-AND input_tokens IS NULL AND output_tokens IS NULL
-AND cache_read_tokens IS NULL AND cache_write_tokens IS NULL
+WHERE machine_id = ? AND session_id = ? AND `+codexAggregateRows+`
 AND reasoning_tokens IS NULL`, residual, machineID, sessionID)
 	if err != nil {
 		return false, fmt.Errorf("refresh Codex residual: %w", err)
@@ -1839,13 +1826,13 @@ AND reasoning_tokens IS NULL`, residual, machineID, sessionID)
 	return updated > 0, err
 }
 
-func upsertMachine(ctx context.Context, tx *sql.Tx, event usage.Event, name string) error {
+func upsertMachine(ctx context.Context, tx *sql.Tx, event usage.Event) error {
 	now := event.Timestamp.UTC().Format("2006-01-02T15:04:05.999999999Z07:00")
 	_, err := tx.ExecContext(ctx, `INSERT INTO machines (id, name, first_seen_at, last_seen_at)
 VALUES (?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     name = excluded.name,
-    last_seen_at = CASE WHEN excluded.last_seen_at > machines.last_seen_at THEN excluded.last_seen_at ELSE machines.last_seen_at END`, event.MachineID, name, now, now)
+    last_seen_at = CASE WHEN excluded.last_seen_at > machines.last_seen_at THEN excluded.last_seen_at ELSE machines.last_seen_at END`, event.MachineID, event.MachineID, now, now)
 	return err
 }
 
@@ -3884,6 +3871,11 @@ func (s *Store) invalidateFacetsCache() {
 	s.facetsMu.Unlock()
 }
 
+// codexAggregateRows is the SQL form of isAggregateCodexEvent.
+const codexAggregateRows = `adapter = 'codex'
+AND input_tokens IS NULL AND output_tokens IS NULL
+AND cache_read_tokens IS NULL AND cache_write_tokens IS NULL`
+
 // codexDetailedRows selects the rows that rollout events wrote, as opposed to
 // thread aggregates.
 const codexDetailedRows = `adapter = 'codex'
@@ -3896,9 +3888,7 @@ AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL OR cache_read_tokens 
 // the thread, because a purge can remove detailed rows and leave the total.
 func (s *Store) ExportEvents(ctx context.Context) ([]usage.Event, error) {
 	// One statement, so residual rows and thread totals share a snapshot.
-	return s.queryEvents(ctx, `CASE WHEN adapter = 'codex'
-AND input_tokens IS NULL AND output_tokens IS NULL
-AND cache_read_tokens IS NULL AND cache_write_tokens IS NULL
+	return s.queryEvents(ctx, `CASE WHEN `+codexAggregateRows+`
 AND total_tokens IS NOT NULL
 THEN COALESCE((SELECT MIN(t.source_total, usage_events.total_tokens + (
   SELECT COALESCE(SUM(total_tokens), 0) FROM usage_events AS detail

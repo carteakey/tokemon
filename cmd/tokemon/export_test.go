@@ -129,21 +129,18 @@ func TestExportReplaysIntoAnEmptyHub(t *testing.T) {
 // purged, must not replay as more than the source hub counts.
 func TestExportDoesNotInflateTotals(t *testing.T) {
 	for name, tc := range map[string]struct {
+		ingest []usage.Event
 		damage string
 		total  int64
 	}{
-		"no thread total": {`DELETE FROM codex_thread_totals`, 400},
-		"purged detail":   {`DELETE FROM usage_events WHERE event_id = 'det-1'`, 400},
+		"no thread total": {[]usage.Event{codexEvent("thread-snapshot", 400)}, `DELETE FROM codex_thread_totals`, 400},
+		"purged detail":   {[]usage.Event{codexEvent("thread-snapshot", 1000), codexDetail("det-1", 600)}, `DELETE FROM usage_events WHERE event_id = 'det-1'`, 400},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			source, target := filepath.Join(dir, "source.db"), filepath.Join(dir, "target.db")
 			input, exported := filepath.Join(dir, "input.jsonl"), filepath.Join(dir, "export.jsonl")
-			events := []usage.Event{codexEvent("thread-snapshot", 1000), codexDetail("det-1", 600)}
-			if name == "no thread total" {
-				events = []usage.Event{codexEvent("thread-snapshot", 400)}
-			}
-			writeJSONL(t, input, events...)
+			writeJSONL(t, input, tc.ingest...)
 			runCLI(t, "import", "--database", source, input)
 			execSQL(t, source, tc.damage)
 			runCLI(t, "export", "--database", source, exported)
