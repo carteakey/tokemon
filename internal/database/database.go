@@ -25,6 +25,8 @@ import (
 )
 
 type Store struct {
+	readObserver func(string)
+
 	db       *sql.DB
 	readDB   *sql.DB
 	catalog  *catalog.Catalog
@@ -637,6 +639,18 @@ func sqliteFileDSN(absPath string, readOnly bool) string {
 		RawQuery: q.Encode(),
 	}
 	return u.String()
+}
+
+// SetReadObserverForTest reports each Analytics and session-list query, so tests
+// can prove how many a page render runs. Set it before the store is read.
+func (s *Store) SetReadObserverForTest(observe func(name string)) {
+	s.readObserver = observe
+}
+
+func (s *Store) observeRead(name string) {
+	if s.readObserver != nil {
+		s.readObserver(name)
+	}
 }
 
 func (s *Store) readHandle() *sql.DB {
@@ -2375,6 +2389,21 @@ FROM usage_events GROUP BY project ORDER BY 2 DESC`)
 }
 
 func (s *Store) Analytics(ctx context.Context, query AnalyticsQuery) (Analytics, error) {
+	result, err := s.AnalyticsWithoutSessions(ctx, query)
+	if err != nil {
+		return Analytics{}, err
+	}
+	result.Sessions, err = s.AnalyticsSessions(ctx, query)
+	if err != nil {
+		return Analytics{}, err
+	}
+	return result, nil
+}
+
+// AnalyticsWithoutSessions is Analytics minus the recent-sessions list, for
+// readers that do not show it.
+func (s *Store) AnalyticsWithoutSessions(ctx context.Context, query AnalyticsQuery) (Analytics, error) {
+	s.observeRead("analytics")
 	query, start, end := s.normalizeAnalyticsQuery(query)
 	bucketPeriod := query.Period
 	if query.From != "" || query.To != "" {
@@ -2433,10 +2462,6 @@ FROM usage_events WHERE `+previousWhere, previousArgs...).Scan(&previousTokens, 
 	}
 	if bucketPeriod == "all" && len(result.Points) > 0 {
 		result.StartDate = result.Points[0].Date
-	}
-	result.Sessions, err = s.analyticsSessions(ctx, where, args)
-	if err != nil {
-		return Analytics{}, err
 	}
 	result.Facets, err = s.Facets(ctx)
 	if err != nil {
@@ -2516,7 +2541,7 @@ func (s *Store) InsightsWithOptions(ctx context.Context, query AnalyticsQuery, o
 		if opts.Analytics != nil {
 			analytics = *opts.Analytics
 		} else {
-			analytics, err = s.Analytics(ctx, query)
+			analytics, err = s.AnalyticsWithoutSessions(ctx, query)
 			if err != nil {
 				return Insights{}, err
 			}
@@ -3695,6 +3720,14 @@ func (s *Store) fillAnalyticsSharePoints(byDate map[string]AnalyticsSharePoint, 
 		result = append(result, point)
 	}
 	return result
+}
+
+// AnalyticsSessions returns the recent sessions matching query.
+func (s *Store) AnalyticsSessions(ctx context.Context, query AnalyticsQuery) ([]AnalyticsSession, error) {
+	s.observeRead("analytics-sessions")
+	query, start, end := s.normalizeAnalyticsQuery(query)
+	where, args := analyticsWhere(query, start, end)
+	return s.analyticsSessions(ctx, where, args)
 }
 
 func (s *Store) analyticsSessions(ctx context.Context, where string, args []any) ([]AnalyticsSession, error) {

@@ -4290,7 +4290,7 @@ func (s *Server) cachedAnalytics(ctx context.Context, query database.AnalyticsQu
 		s.analyticsMu.Unlock()
 
 		computeCtx, cancel := detachedComputeContext(ctx)
-		result, err := s.store.Analytics(computeCtx, query)
+		result, err := s.store.AnalyticsWithoutSessions(computeCtx, query)
 		cancel()
 
 		s.analyticsMu.Lock()
@@ -4314,6 +4314,17 @@ func (s *Server) cachedAnalytics(ctx context.Context, query database.AnalyticsQu
 	}
 }
 
+// analyticsWithSessions adds the recent-sessions list that the JSON responses
+// carry and the cache leaves out, since no page renders it.
+func (s *Server) analyticsWithSessions(ctx context.Context, query database.AnalyticsQuery) (database.Analytics, error) {
+	result, err := s.cachedAnalytics(ctx, query)
+	if err != nil {
+		return database.Analytics{}, err
+	}
+	result.Sessions, err = s.store.AnalyticsSessions(ctx, query)
+	return result, err
+}
+
 // startAnalyticsRefreshLocked starts one background analytics refresh for one
 // filter key. The caller holds analyticsMu; readers keep serving the cached
 // result while it runs, and the generation guard drops a result that an
@@ -4332,7 +4343,7 @@ func (s *Server) startAnalyticsRefreshLocked(key string, entry *analyticsCacheEn
 		defer s.bgWG.Done()
 		ctx, cancel := context.WithTimeout(s.backgroundContext(), sharedComputeTimeout)
 		defer cancel()
-		result, err := s.store.Analytics(ctx, query)
+		result, err := s.store.AnalyticsWithoutSessions(ctx, query)
 
 		s.analyticsMu.Lock()
 		if s.analyticsGeneration == generation && !clientGone(err) {
@@ -4499,10 +4510,40 @@ func (s *Server) buildDashboardHTML(ctx context.Context, result database.Overvie
 	return html, nil
 }
 
-func (s *Server) buildDashboardPage(chrome PageChrome, overview database.Overview, analytics database.Analytics, availableLimits []database.AvailableLimitAccount, sessions []database.SessionRecord, modelAliases, machineAliases map[string]string, quotas []quotaView) dashboardPage {
+// dashboardSessions is the length of the Recent sessions panel.
+const dashboardSessions = 5
+
+// loadDashboardPage reads what the dashboard's visible panels need and
+// assembles the page. recentSessions runs only when its panel is shown.
+func (s *Server) loadDashboardPage(ctx context.Context, overview database.Overview, query database.AnalyticsQuery, recentSessions func() ([]database.SessionRecord, error)) (dashboardPage, error) {
+	chrome := s.pageChrome("Tokemon · Overview", "overview", true)
+	analytics, err := s.cachedAnalytics(ctx, query)
+	if err != nil {
+		return dashboardPage{}, err
+	}
+	aliases, err := s.store.DisplayAliases(ctx)
+	if err != nil {
+		return dashboardPage{}, err
+	}
+	modelAliases, machineAliases := aliasMaps(aliases)
+	var sessions []database.SessionRecord
+	if chrome.ViewEnabled("ov.recent-sessions") {
+		if sessions, err = recentSessions(); err != nil {
+			return dashboardPage{}, err
+		}
+	}
+	now := time.Now()
+	var availableLimits []database.AvailableLimitAccount
+	var quotas []quotaView
+	if chrome.ViewEnabled("ov.limits") {
+		// A failed limits read leaves the panel empty instead of failing the page.
+		if availableLimits, err = s.store.AvailableLimits(ctx, now); clientGone(err) {
+			return dashboardPage{}, err
+		}
+		quotas = quotaViews(s.store.QuotaStatus(ctx, now))
+	}
 	axisMax := analyticsNiceMax(analytics.MaxTokens)
 	activeFilters := analyticsActiveFilters(analytics.Filter, modelAliases, machineAliases)
-	now := time.Now()
 	peak := analyticsPeakSelection(analytics.Points)
 	return dashboardPage{
 		PageChrome:        chrome,
@@ -4528,47 +4569,28 @@ func (s *Server) buildDashboardPage(chrome PageChrome, overview database.Overvie
 		AnalyticsInsights: selectOverviewAnalyticsInsights(analyticsInsightsWithTokedex(analytics, now, modelAliases, machineAliases, s.config.EnableTokedex)),
 		ActiveFilters:     activeFilters,
 		ActiveFilterCount: len(activeFilters),
-	}
+	}, nil
 }
 
-// renderDashboardHTML assembles the dashboard page from a computed overview. It
-// deliberately does not publish the bytes: the caller owns the entry they
-// belong to, which is what keeps the page and its overview from diverging.
+// renderDashboardHTML renders the unfiltered dashboard from a computed
+// overview. It deliberately does not publish the bytes: the caller owns the
+// entry they belong to, which is what keeps the page and its overview from
+// diverging.
 func (s *Server) renderDashboardHTML(ctx context.Context, result database.Overview) ([]byte, time.Time, error) {
-	chrome := s.pageChrome("Tokemon · Overview", "overview", true)
-	aliases, err := s.store.DisplayAliases(ctx)
+	query := database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: time.Now().UTC()}
+	// Sessions are read from the store, not the session cache: a post-ingest
+	// refresh must not pre-render a stale list.
+	page, err := s.loadDashboardPage(ctx, result, query, func() ([]database.SessionRecord, error) {
+		return s.store.SessionsWithLimit(ctx, query, "when", "desc", dashboardSessions)
+	})
 	if err != nil {
 		return nil, time.Time{}, err
-	}
-	modelAliases, machineAliases := aliasMaps(aliases)
-	now := time.Now()
-	defaultQuery := database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: now.UTC()}
-	sessions, err := s.store.SessionsWithLimit(ctx, defaultQuery, "when", "desc", 5)
-	if err != nil {
-		return nil, time.Time{}, err
-	}
-	analyticsResult, err := s.cachedAnalytics(ctx, defaultQuery)
-	if err != nil {
-		return nil, time.Time{}, err
-	}
-	var availableLimits []database.AvailableLimitAccount
-	var quotas []quotaView
-	if chrome.ViewEnabled("ov.limits") {
-		if avail, err := s.store.AvailableLimits(ctx, now); err != nil {
-			if clientGone(err) {
-				return nil, time.Time{}, err
-			}
-		} else {
-			availableLimits = avail
-		}
-		quotas = quotaViews(s.store.QuotaStatus(ctx, now))
 	}
 	quotaFetched := s.store.QuotaCacheFetched()
 	// The pre-rendered page is served to every authenticated user, so the
 	// logout affordance keys on the password account being configured, not
 	// on the per-request auth method. POST /logout is a no-op redirect for
 	// credentials-authenticated users.
-	page := s.buildDashboardPage(chrome, result, analyticsResult, availableLimits, sessions, modelAliases, machineAliases, quotas)
 	var buffer bytes.Buffer
 	if err := s.template.ExecuteTemplate(&buffer, "dashboard", page); err != nil {
 		return nil, time.Time{}, err
@@ -4730,7 +4752,9 @@ func (s *Server) analyticsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	started := time.Now()
-	result, err := s.cachedAnalytics(r.Context(), query)
+	page, err := s.loadDashboardPage(r.Context(), overviewEntry.result, query, func() ([]database.SessionRecord, error) {
+		return s.cachedRecentSessions(r.Context(), query)
+	})
 	s.metrics.observeDB(started)
 	if err != nil {
 		if clientGone(err) {
@@ -4739,43 +4763,6 @@ func (s *Server) analyticsPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	started = time.Now()
-	aliases, err := s.store.DisplayAliases(r.Context())
-	s.metrics.observeDB(started)
-	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	sessionsRes, err := s.cachedSessionsPage(r.Context(), query, "when", "desc", 1, 5)
-	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	chrome := s.pageChrome("Tokemon · Overview", "overview", true)
-	now := time.Now()
-	var availableLimits []database.AvailableLimitAccount
-	var quotas []quotaView
-	if chrome.ViewEnabled("ov.limits") {
-		started = time.Now()
-		avail, err := s.store.AvailableLimits(r.Context(), now)
-		s.metrics.observeDB(started)
-		if err != nil {
-			if clientGone(err) {
-				return
-			}
-		} else {
-			availableLimits = avail
-		}
-		quotas = quotaViews(s.store.QuotaStatus(r.Context(), now))
-	}
-	modelAliases, machineAliases := aliasMaps(aliases)
-	page := s.buildDashboardPage(chrome, overviewEntry.result, result, availableLimits, sessionsRes.Rows, modelAliases, machineAliases, quotas)
 	if err := s.template.ExecuteTemplate(w, "dashboard", page); err != nil {
 		return
 	}
@@ -4783,7 +4770,7 @@ func (s *Server) analyticsPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) analyticsAPI(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
-	result, err := s.cachedAnalytics(r.Context(), analyticsQueryFromRequest(r))
+	result, err := s.analyticsWithSessions(r.Context(), analyticsQueryFromRequest(r))
 	s.metrics.observeDB(started)
 	if err != nil {
 		if clientGone(err) {
@@ -5092,9 +5079,24 @@ func (s *Server) cachedSessions(ctx context.Context, query database.AnalyticsQue
 	return result.Rows, err
 }
 
+// cachedRecentSessions serves the dashboard's list through the session cache.
+// Page 0 marks a rows-only entry: the panel shows no total, so no count runs.
+func (s *Server) cachedRecentSessions(ctx context.Context, query database.AnalyticsQuery) ([]database.SessionRecord, error) {
+	result, err := s.cachedSessionsPage(ctx, query, "when", "desc", 0, dashboardSessions)
+	return result.Rows, err
+}
+
+func (s *Server) readSessionsPage(ctx context.Context, query database.AnalyticsQuery, sort, dir string, page, pageSize int) (database.SessionsPageResult, error) {
+	if page == 0 {
+		rows, err := s.store.SessionsWithLimit(ctx, query, sort, dir, pageSize)
+		return database.SessionsPageResult{Rows: rows}, err
+	}
+	return s.store.SessionsPage(ctx, query, sort, dir, page, pageSize)
+}
+
 func (s *Server) cachedSessionsPage(ctx context.Context, query database.AnalyticsQuery, sort, dir string, page, pageSize int) (database.SessionsPageResult, error) {
 	sort, dir = database.NormalizeSessionSort(sort, dir)
-	if page < 1 {
+	if page < 0 {
 		page = 1
 	}
 	if pageSize <= 0 {
@@ -5136,7 +5138,7 @@ func (s *Server) cachedSessionsPage(ctx context.Context, query database.Analytic
 		s.sessionsMu.Unlock()
 
 		computeCtx, cancel := detachedComputeContext(ctx)
-		result, err := s.store.SessionsPage(computeCtx, query, sort, dir, page, pageSize)
+		result, err := s.readSessionsPage(computeCtx, query, sort, dir, page, pageSize)
 		cancel()
 
 		s.sessionsMu.Lock()
@@ -5170,7 +5172,7 @@ func (s *Server) startSessionsRefreshLocked(key string, entry *sessionsCacheEntr
 		defer s.bgWG.Done()
 		ctx, cancel := context.WithTimeout(s.backgroundContext(), sharedComputeTimeout)
 		defer cancel()
-		result, err := s.store.SessionsPage(ctx, query, sort, dir, page, pageSize)
+		result, err := s.readSessionsPage(ctx, query, sort, dir, page, pageSize)
 
 		s.sessionsMu.Lock()
 		if s.sessionsGeneration == generation && !clientGone(err) {
@@ -5476,6 +5478,14 @@ func (s *Server) analyticsExport(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Query().Get("format") == "csv" {
 		writeAnalyticsCSV(w, result)
+		return
+	}
+	result.Sessions, err = s.store.AnalyticsSessions(r.Context(), analyticsQueryFromRequest(r))
+	if err != nil {
+		if clientGone(err) {
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	payload, err := json.MarshalIndent(result, "", "  ")
