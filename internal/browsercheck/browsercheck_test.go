@@ -943,6 +943,7 @@ const sessionsPhoneInvariantJS = `(() => {
 	const navTop = document.querySelector('.nav').getBoundingClientRect().top;
 	const rows = Array.from(document.querySelectorAll('.session-panel tbody tr')).slice(0, 2);
 	if (rows.length !== 2) return JSON.stringify(['want at least two results, got ' + rows.length]);
+	if (document.getElementById('sessions-search').offsetWidth < 180) problems.push('search field is squeezed to ' + document.getElementById('sessions-search').offsetWidth + 'px');
 	rows.forEach((row, i) => {
 		const box = row.getBoundingClientRect();
 		if (window.scrollY !== 0 || box.bottom > navTop) problems.push('result ' + (i + 1) + ' ends at ' + box.bottom + ', below the navigation at ' + navTop);

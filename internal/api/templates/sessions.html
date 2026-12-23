@@ -50,10 +50,10 @@
     @media (max-width:900px) { .filter-fields { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @media (max-width:640px) {
       .heading { padding:8px 6px; }
-      .search-field { flex-basis:0; }
+      .search-field { flex-basis:calc(100% - 104px); }
       table { min-width:0; }
       thead { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
-      tbody tr { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; padding:9px 0; border-bottom:1px solid var(--line); }
+      tbody tr { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 12px; padding:9px 0; border-bottom:1px solid var(--line); }
       tbody td,tbody td:not(:first-child) { display:none; width:auto; min-width:0; padding:0; border:0; }
       tbody td:first-child,tbody td.col-when,tbody td.col-model,tbody td.col-total { display:block; }
       tbody td.col-model { text-align:left; }
