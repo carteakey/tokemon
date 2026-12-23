@@ -21,9 +21,9 @@ import (
 )
 
 const (
-	adapterID      = "hermes-agent"
-	adapterVersion = "0.1.0"
-	cursorVersion  = "1"
+	adapterID     = "hermes-agent"
+	Version       = "0.1.0"
+	cursorVersion = "1"
 )
 
 type Adapter struct {
@@ -366,7 +366,7 @@ func (a *Adapter) event(machineID, identity, rowKey, sessionID string, timestamp
 		TotalTokens:      usage.Int64(tokens.total()),
 		Currency:         "USD",
 		TokenAccuracy:    usage.AccuracyDerived,
-		Source:           usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: identity},
+		Source:           usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: identity},
 	}
 	if actualCost > 0 {
 		event.Cost = usage.Float64(actualCost)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -740,6 +741,7 @@ func runAgent(args []string) error {
 		return cachedDetected
 	}
 	rlCollector := ratelimits.NewCollector(*home)
+	rlCollector.EnableMistralBudget(cmp.Or(os.Getenv("TOKEMON_MISTRAL_API_KEY"), configValues["TOKEMON_MISTRAL_API_KEY"]))
 	pass := func(ctx context.Context) error {
 		if err := client.Health(ctx); err != nil {
 			return fmt.Errorf("hub health check: %w", err)

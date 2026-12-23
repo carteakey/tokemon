@@ -37,9 +37,26 @@ type Store struct {
 	facetsFetched    time.Time
 	facetsGeneration uint64
 
+	observedMu         sync.RWMutex
+	observedCache      map[observedUsageKey]observedUsageAgg
+	observedFetched    time.Time
+	observedGeneration uint64
+	observedFromWarmup bool
+
+	recentMu         sync.RWMutex
+	recentCache      *RecentActiveDimensions
+	recentSince      time.Time
+	recentFetched    time.Time
+	recentGeneration uint64
+	recentFromWarmup bool
+
 	aliasesMu     sync.Mutex
 	aliasesCache  []DisplayAlias
 	aliasesCached bool
+
+	aiSettingsMu     sync.Mutex
+	aiSettingsCache  InsightsAISettings
+	aiSettingsCached bool
 
 	quotaMu           sync.Mutex
 	quotaConfigLoaded bool
@@ -170,7 +187,7 @@ type TokenComposition struct {
 const activityWeeks = 53
 
 const (
-	databaseSchemaVersion = 12
+	databaseSchemaVersion = 13
 	backupRetention       = 10
 )
 
@@ -879,7 +896,9 @@ CREATE TABLE IF NOT EXISTS rate_limit_samples (
   is_hit                   INTEGER NOT NULL DEFAULT 0,
   hit_window               TEXT NOT NULL DEFAULT '',
   source                   TEXT NOT NULL DEFAULT '',
-  data_confidence          TEXT NOT NULL DEFAULT 'exact'
+  data_confidence          TEXT NOT NULL DEFAULT 'exact',
+  limit_amount             REAL,
+  currency                 TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_rate_limit_samples_time ON rate_limit_samples (provider, observed_at);
 CREATE INDEX IF NOT EXISTS idx_rate_limit_samples_resets ON rate_limit_samples (provider, limit_id, primary_resets_at);
@@ -1011,6 +1030,8 @@ WHERE adapter = 'codex'
 		{table: "subscriptions", column: "weekly_window", definition: "TEXT NOT NULL DEFAULT 'calendar'"},
 		{table: "subscriptions", column: "monthly_budget_usd", definition: "REAL NOT NULL DEFAULT 0"},
 		{table: "rate_limit_samples", column: "data_confidence", definition: "TEXT NOT NULL DEFAULT 'exact'"},
+		{table: "rate_limit_samples", column: "limit_amount", definition: "REAL"},
+		{table: "rate_limit_samples", column: "currency", definition: "TEXT NOT NULL DEFAULT ''"},
 	} {
 		exists, err := hasColumn(ctx, s.db, migration.table, migration.column)
 		if err != nil {
@@ -1372,6 +1393,8 @@ func (s *Store) Ingest(ctx context.Context, events []usage.Event) (IngestResult,
 	}
 	result := IngestResult{PreviousTotal: before, PreviousStage: evolution.Stage(before)}
 	facetsGen := s.currentFacetsGeneration()
+	observedGen := s.currentObservedGeneration()
+	recentGen := s.currentRecentGeneration()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return result, err
@@ -1379,12 +1402,15 @@ func (s *Store) Ingest(ctx context.Context, events []usage.Event) (IngestResult,
 	defer tx.Rollback()
 
 	var (
-		facetsNeedInvalidate bool
-		addedMachines        map[string]struct{}
-		addedProviders       map[string]struct{}
-		addedModels          map[string]struct{}
-		addedTools           map[string]struct{}
-		addedProjects        map[string]struct{}
+		facetsNeedInvalidate   bool
+		observedNeedInvalidate bool
+		addedMachines          map[string]struct{}
+		addedProviders         map[string]struct{}
+		addedModels            map[string]struct{}
+		addedTools             map[string]struct{}
+		addedProjects          map[string]struct{}
+		addedObserved          []observedUsageDelta
+		addedRecent            []recentDimDelta
 	)
 	addFacet := func(dst *map[string]struct{}, val string) {
 		if val == "" {
@@ -1510,6 +1536,7 @@ adapter, adapter_version, user_turns, tool_calls
 			if facetsChanged {
 				facetsNeedInvalidate = true
 			}
+			observedNeedInvalidate = true
 			result.Duplicates++
 		} else {
 			result.Accepted++
@@ -1518,6 +1545,20 @@ adapter, adapter_version, user_turns, tool_calls
 			addFacet(&addedModels, effectiveModel)
 			addFacet(&addedTools, event.Tool)
 			addFacet(&addedProjects, event.Project)
+			addedRecent = append(addedRecent, recentDimDelta{
+				model:     effectiveModel,
+				machineID: event.MachineID,
+				timestamp: event.Timestamp.UTC(),
+			})
+			if strings.TrimSpace(event.AccountKey) != "" {
+				addedObserved = append(addedObserved, observedUsageDelta{
+					accountKey: strings.TrimSpace(event.AccountKey),
+					provider:   event.Provider,
+					machineID:  event.MachineID,
+					tokens:     event.TotalTokens,
+					timestamp:  event.Timestamp.UTC().Format(time.RFC3339Nano),
+				})
+			}
 		}
 		if event.Source.Adapter == "codex" && event.SessionID != "" && !isAggregateCodexEvent(event) {
 			changed, err := refreshCodexResidual(ctx, tx, event.MachineID, event.SessionID)
@@ -1534,8 +1575,18 @@ adapter, adapter_version, user_turns, tool_calls
 	}
 	if facetsNeedInvalidate {
 		s.invalidateFacetsCache()
-	} else if result.Accepted > 0 {
-		s.mergeFacetsCache(facetsGen, addedMachines, addedProviders, addedModels, addedTools, addedProjects)
+		s.invalidateObservedCache()
+		s.invalidateRecentCache()
+	} else {
+		if result.Accepted > 0 {
+			s.mergeFacetsCache(facetsGen, addedMachines, addedProviders, addedModels, addedTools, addedProjects)
+			s.mergeRecentCache(recentGen, addedRecent)
+		}
+		if observedNeedInvalidate {
+			s.invalidateObservedCache()
+		} else if len(addedObserved) > 0 {
+			s.mergeObservedCache(observedGen, addedObserved)
+		}
 	}
 	if result.Accepted > 0 || result.Duplicates > 0 || facetsNeedInvalidate {
 		s.invalidateQuotaCache()
@@ -2423,39 +2474,98 @@ type insightAggregate struct {
 	accuracy        map[usage.Accuracy]int64
 }
 
+// InsightsOptions controls which sections Store.InsightsWithOptions computes.
+type InsightsOptions struct {
+	// Analytics optionally supplies a pre-computed (e.g. cached) Analytics result
+	// for the same query to avoid re-scanning usage_events when cards are needed.
+	Analytics         *Analytics
+	IncludeCards      bool
+	IncludeArchetypes bool
+	IncludeEfficiency bool
+	IncludeValue      bool
+}
+
 // Insights computes deterministic, privacy-safe cards over the same window
 // and filters used by Analytics. It intentionally does not use an all-time
 // prior for the "all" period: without an equal prior window, growth is not a
 // defensible conclusion.
 func (s *Store) Insights(ctx context.Context, query AnalyticsQuery) (Insights, error) {
-	analytics, err := s.Analytics(ctx, query)
-	if err != nil {
-		return Insights{}, err
-	}
+	return s.InsightsWithOptions(ctx, query, InsightsOptions{
+		IncludeCards:      true,
+		IncludeArchetypes: true,
+		IncludeEfficiency: true,
+		IncludeValue:      true,
+	})
+}
+
+// InsightsWithOptions computes only the requested Insights sections for query.
+func (s *Store) InsightsWithOptions(ctx context.Context, query AnalyticsQuery, opts InsightsOptions) (Insights, error) {
 	canonical, start, end := s.normalizeAnalyticsQuery(query)
 	where, args := analyticsWhere(canonical, start, end)
-	aggregate, err := s.insightsAggregate(ctx, where, args)
-	if err != nil {
-		return Insights{}, err
-	}
-	forensicsQuery := canonical
-	forensicsQuery.Now = query.Now
-	forensics, err := s.insightsForensics(ctx, where, args, forensicsQuery, start, end)
-	if err != nil {
-		return Insights{}, err
+
+	var (
+		analytics Analytics
+		aggregate insightAggregate
+		quality   InsightDataQuality
+		startDate string
+		endDate   string
+		err       error
+	)
+
+	if opts.IncludeCards {
+		if opts.Analytics != nil {
+			analytics = *opts.Analytics
+		} else {
+			analytics, err = s.Analytics(ctx, query)
+			if err != nil {
+				return Insights{}, err
+			}
+		}
+		aggregate, err = s.insightsAggregate(ctx, where, args)
+		if err != nil {
+			return Insights{}, err
+		}
+		quality = insightQuality(analytics.Summary.Events, analytics.Summary.Tokens, aggregate.unknownEvents, aggregate.accuracy)
+		startDate = analytics.StartDate
+		endDate = analytics.EndDate
+	} else {
+		quality, err = s.insightsDataQuality(ctx, where, args)
+		if err != nil {
+			return Insights{}, err
+		}
+		if !canonical.invalidRange {
+			endDate = s.dateOnly(end.Add(-time.Nanosecond)).Format("2006-01-02")
+			startDate = endDate
+			if !start.IsZero() {
+				startDate = start.In(s.reportingLocation()).Format("2006-01-02")
+			}
+		}
 	}
 
-	quality := insightQuality(analytics.Summary.Events, analytics.Summary.Tokens, aggregate.unknownEvents, aggregate.accuracy)
+	var forensics *InsightsForensics
+	if opts.IncludeArchetypes || opts.IncludeEfficiency || opts.IncludeValue {
+		forensicsQuery := canonical
+		forensicsQuery.Now = query.Now
+		forensics, err = s.insightsForensicsWithOptions(ctx, where, args, forensicsQuery, start, end, opts)
+		if err != nil {
+			return Insights{}, err
+		}
+	}
+
 	result := Insights{
 		Period:      canonical.Period,
 		Timezone:    s.Timezone(),
 		Scope:       canonical,
 		Filter:      canonical,
-		StartDate:   analytics.StartDate,
-		EndDate:     analytics.EndDate,
+		StartDate:   startDate,
+		EndDate:     endDate,
 		DataQuality: quality,
 		Forensics:   forensics,
 	}
+	if !opts.IncludeCards {
+		return result, nil
+	}
+
 	result.Qualifiers = insightQualifiers(quality, aggregate, analytics.Summary)
 	result.Hourly, result.PeakHour = insightHourly(aggregate, aggregate.knownTokens, s.reportingLocation())
 	result.Weekdays, result.PeakWeekday = insightWeekdays(aggregate, aggregate.knownTokens)
@@ -2494,6 +2604,34 @@ func (s *Store) Insights(ctx context.Context, query AnalyticsQuery) (Insights, e
 		result.Cards[index] = candidate.card
 	}
 	return result, nil
+}
+
+func (s *Store) insightsDataQuality(ctx context.Context, where string, args []any) (InsightDataQuality, error) {
+	accuracy := make(map[usage.Accuracy]int64)
+	rows, err := s.readHandle().QueryContext(ctx, `SELECT token_accuracy, COUNT(*),
+COALESCE(SUM(CASE WHEN total_tokens IS NOT NULL THEN total_tokens ELSE 0 END), 0),
+COALESCE(SUM(CASE WHEN total_tokens IS NULL THEN 1 ELSE 0 END), 0)
+FROM usage_events WHERE `+where+` GROUP BY token_accuracy`, args...)
+	if err != nil {
+		return InsightDataQuality{}, err
+	}
+	defer rows.Close()
+	var totalEvents, totalTokens, unknownEvents int64
+	for rows.Next() {
+		var acc string
+		var cnt, tok, unk int64
+		if err := rows.Scan(&acc, &cnt, &tok, &unk); err != nil {
+			return InsightDataQuality{}, err
+		}
+		accuracy[usage.Accuracy(acc)] += cnt
+		totalEvents += cnt
+		totalTokens += tok
+		unknownEvents += unk
+	}
+	if err := rows.Err(); err != nil {
+		return InsightDataQuality{}, err
+	}
+	return insightQuality(totalEvents, totalTokens, unknownEvents, accuracy), nil
 }
 
 func (s *Store) insightsAggregate(ctx context.Context, where string, args []any) (insightAggregate, error) {
@@ -3925,6 +4063,8 @@ func (s *Store) PurgeBefore(ctx context.Context, before string) (int64, error) {
 	if deleted > 0 {
 		s.invalidateFacetsCache()
 		s.invalidateQuotaCache()
+		s.invalidateObservedCache()
+		s.invalidateRecentCache()
 	}
 	return deleted, nil
 }

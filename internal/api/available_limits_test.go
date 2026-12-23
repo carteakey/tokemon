@@ -207,8 +207,8 @@ func TestOverviewAvailableNowTopFoldAndFilterScope(t *testing.T) {
 	defer srv.Close()
 	handler := testHandler(srv)
 
-	// Unfiltered Overview (/): Available now renders sampled accounts, badges,
-	// reset countdown, reset-due without fake 100%, and detected-account hint.
+	// Unfiltered Overview (/): Available now renders one row per live pool and
+	// folds reset-due and unsampled accounts into the no-live-data list.
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {
@@ -223,16 +223,15 @@ func TestOverviewAvailableNowTopFoldAndFilterScope(t *testing.T) {
 		`id="quota-title">Available now</h2>`,
 		`href="/plans">History &rarr;</a>`,
 		`data-avail-limits`,
-		`65%`,
-		`Estimated`,
-		`Exact`,
-		`Stale`,
-		`Reset due`,
-		`Reset passed · awaiting sample`,
+		`1 ready`,
+		`<strong>65%</strong> left`,
+		`estimated`,
+		`No live data (2)`,
+		`Last seen 2h ago`,
 		`data-resets-at=`,
 		`Resets in 2h`,
 		`GitHub Copilot`,
-		`no rate-limit samples yet`,
+		`No quota reported`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET / missing %q", want)
@@ -294,24 +293,67 @@ func TestAvailableWindowHelpers(t *testing.T) {
 	if got := availableWindowResetLabelAt(database.AvailableLimitWindow{ResetsAt: &past, ResetDue: true}, now); got != "Reset passed · awaiting sample" {
 		t.Errorf("reset-due label = %q", got)
 	}
-	if got := availableWindowResetLabelAt(database.AvailableLimitWindow{}, now); got != "Reset time unavailable" {
+	if got := availableWindowResetLabelAt(database.AvailableLimitWindow{}, now); got != "" {
 		t.Errorf("missing reset label = %q", got)
 	}
+}
 
-	if got := availableWindowObservedLabelAt(now.Add(-5*time.Minute).Format(time.RFC3339Nano), now); got != "Updated 5m 00s ago" {
-		t.Errorf("observed label = %q", got)
+func TestBuildLimitsPanel(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	seen := func(ago time.Duration) string { return now.Add(-ago).Format(time.RFC3339Nano) }
+	at := func(in time.Duration) *int64 { v := now.Add(in).Unix(); return &v }
+	pct := func(v float64) *float64 { return &v }
+	accounts := []database.AvailableLimitAccount{
+		{Provider: "google", DisplayLabel: "Google", Windows: []database.AvailableLimitWindow{
+			// A spent week makes the untouched 5h window irrelevant.
+			{Window: "5h", WindowMinutes: 300, LimitID: "gemini", RemainingPct: pct(100), ObservedAt: seen(time.Minute)},
+			{Window: "7d", LimitID: "gemini", RemainingPct: pct(0), ResetsAt: at(48 * time.Hour), ObservedAt: seen(time.Minute)},
+			{Window: "5h", WindowMinutes: 300, LimitID: "antigravity-third-party", RemainingPct: pct(100), ObservedAt: seen(time.Minute)},
+			{Window: "7d", WindowMinutes: 10080, LimitID: "antigravity-third-party", RemainingPct: pct(98), ObservedAt: seen(time.Minute)},
+			// Older than the window itself, with no reset time: not live.
+			{Window: "5h", WindowMinutes: 300, LimitID: "expired", RemainingPct: pct(100), ObservedAt: seen(24 * time.Hour)},
+		}},
+		{Provider: "openai", DisplayLabel: "OpenAI", Windows: []database.AvailableLimitWindow{
+			{Window: "5h", LimitID: "codex", ResetDue: true, ObservedAt: seen(3 * time.Hour)},
+			{Window: "7d", WindowMinutes: 10080, LimitID: "codex", RemainingPct: pct(30), ObservedAt: seen(3 * time.Hour), Stale: true},
+			{Window: "30d", LimitID: "codex", ResetDue: true, ObservedAt: seen(40 * 24 * time.Hour)},
+		}},
+		{Provider: "mistral", AccountKey: "mistral-11934362", DisplayLabel: "Mistral", Windows: []database.AvailableLimitWindow{
+			{Window: "30d", LimitID: "vibe", RemainingPct: pct(62), LimitAmount: pct(30), RemainingAmount: pct(18.6), Currency: "USD", ResetsAt: at(8 * 24 * time.Hour), ObservedAt: seen(time.Minute)},
+		}},
+		{Provider: "mistral", AccountKey: "mistral-22222222", DisplayLabel: "Other Mistral"},
+		{Provider: "anthropic", DisplayLabel: "anthropic", Windows: []database.AvailableLimitWindow{
+			{Window: "5h", LimitID: "claude", ResetDue: true, ObservedAt: seen(13 * 24 * time.Hour)},
+		}},
 	}
+	panel := buildLimitsPanel(accounts, nil, now)
+	if panel.Ready != 3 || panel.Spent != 1 || len(panel.Rows) != 4 {
+		t.Fatalf("panel = %+v, want 3 ready and 1 spent", panel)
+	}
+	if row := panel.Rows[0]; row.Pool != "Claude & GPT models" || row.Window != "Week" || row.Value != "98%" || row.Others != "5h 100%" {
+		t.Errorf("third-party pool = %+v", row)
+	}
+	if row := panel.Rows[1]; row.Window != "Week" || row.Level != "mid" || row.Others != "5h —" || row.Note != "seen 3h ago" {
+		t.Errorf("codex row = %+v, want the recent 5h unknown kept and the old 30d dropped", row)
+	}
+	if row := panel.Rows[2]; row.Pool != "Vibe Code" || row.Window != "Month" || row.Value != "$18.60" || row.Of != "$30.00" || row.Reset != "Resets in 8d 0h" {
+		t.Errorf("vibe credits row = %+v", row)
+	}
+	if row := panel.Rows[3]; !row.Spent || row.Window != "Week" || row.Others != "" || row.Level != "low" {
+		t.Errorf("spent gemini row = %+v, want it last with no moot windows", row)
+	}
+	if len(panel.Waiting) == 2 && (panel.Waiting[1].Label != "Anthropic" || !strings.Contains(panel.Waiting[1].Note, "claude-statusline") || !strings.Contains(panel.Waiting[1].Note, "13d")) {
+		t.Errorf("anthropic waiting = %+v", panel.Waiting[1])
+	}
+	if len(panel.Waiting) != 2 || !strings.Contains(panel.Waiting[0].Note, "TOKEMON_MISTRAL_API_KEY") {
+		t.Errorf("waiting = %+v", panel.Waiting)
+	}
+}
 
-	acctSingle := database.AvailableLimitAccount{
-		Windows: []database.AvailableLimitWindow{{LimitID: "codex"}, {LimitID: "codex"}},
-	}
-	if availableShowLimitID(acctSingle, "codex") {
-		t.Error("expected single limit_id account to hide duplicate limit_id")
-	}
-	acctMulti := database.AvailableLimitAccount{
-		Windows: []database.AvailableLimitWindow{{LimitID: "codex"}, {LimitID: "codex_spark"}},
-	}
-	if !availableShowLimitID(acctMulti, "codex_spark") {
-		t.Error("expected multi limit_id account to show limit_id")
+func TestCurrencyAmount(t *testing.T) {
+	for currency, want := range map[string]string{"USD": "$18.60", "EUR": "€18.60", "CHF": "18.60 CHF"} {
+		if got := currencyAmount(18.6, currency); got != want {
+			t.Errorf("currencyAmount(%s) = %q, want %q", currency, got, want)
+		}
 	}
 }

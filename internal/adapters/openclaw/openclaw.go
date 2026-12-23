@@ -24,8 +24,8 @@ import (
 )
 
 const (
-	adapterID      = "openclaw"
-	adapterVersion = "0.1.0"
+	adapterID = "openclaw"
+	Version   = "0.1.0"
 )
 
 // Adapter reads OpenClaw's per-agent session transcripts. OpenClaw keeps
@@ -327,7 +327,7 @@ func normalize(raw *tokenUsage, machineID, identity string, lineNumber int64, re
 		TotalTokens:      total,
 		Currency:         "USD",
 		TokenAccuracy:    accuracy,
-		Source:           usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: identity, Offset: lineNumber},
+		Source:           usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: identity, Offset: lineNumber},
 	}
 	if raw.Cost != nil && raw.Cost.Total != nil && *raw.Cost.Total > 0 {
 		cost := *raw.Cost.Total

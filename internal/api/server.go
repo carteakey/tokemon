@@ -129,6 +129,7 @@ type sessionsCacheEntry struct {
 }
 
 type insightsCacheEntry struct {
+	scope      string
 	query      database.AnalyticsQuery
 	result     database.Insights
 	err        error
@@ -137,6 +138,7 @@ type insightsCacheEntry struct {
 	hasResult  bool
 	lastUse    time.Time
 	refreshDue time.Time
+	fromWarmup bool
 }
 
 type overviewCacheEntry struct {
@@ -220,7 +222,7 @@ type dashboardPage struct {
 	Sessions          []database.SessionRecord
 	Freshness         dataFreshness
 	Quotas            []quotaView
-	AvailableLimits   []database.AvailableLimitAccount
+	Limits            limitsPanel
 	ExportURL         string
 	CSVURL            string
 	SessionsURL       string
@@ -357,11 +359,13 @@ type insightsPageData struct {
 }
 
 type aliasRow struct {
+	Index         int
 	Identity      string
 	Alias         string
 	Default       string
 	Provider      string
 	Machines      []string
+	MachineLabels []string
 	PlanName      string
 	Tokens        int64
 	Events        int64
@@ -408,9 +412,15 @@ type settingsBackupInfo struct {
 type settingsPage struct {
 	PageChrome
 	Models                  []aliasRow
+	PrimaryModels           []aliasRow
+	MoreModels              []aliasRow
 	Machines                []aliasRow
+	PrimaryMachines         []aliasRow
+	MoreMachines            []aliasRow
 	MachineHealth           []database.MachineInfo
 	Accounts                []aliasRow
+	PrimaryAccounts         []aliasRow
+	MoreAccounts            []aliasRow
 	MachineAliases          map[string]string
 	Quotas                  []settingsQuotaRow
 	Subscriptions           []settingsSubscriptionRow
@@ -1254,10 +1264,6 @@ func analyticsPeakSelection(points []database.AnalyticsPoint) analyticsPeak {
 		}
 	}
 	return best
-}
-
-func analyticsPeakPoint(points []database.AnalyticsPoint) database.AnalyticsPoint {
-	return analyticsPeakSelection(points).Point
 }
 
 func analyticsPeakTieLabel(bucket string, tieCount int) string {
@@ -2333,7 +2339,7 @@ func defaultAccountLabel(provider, identity string) string {
 	return providerDisplayLabel(trimmed)
 }
 
-func accountAliasRows(observed []database.ObservedAccount, aliases map[string]string) []aliasRow {
+func accountAliasRows(observed []database.ObservedAccount, aliases, machineAliases map[string]string) []aliasRow {
 	rows := make([]aliasRow, 0, len(observed)+len(aliases))
 	seen := make(map[string]struct{}, len(observed))
 	for _, item := range observed {
@@ -2342,12 +2348,17 @@ func accountAliasRows(observed []database.ObservedAccount, aliases map[string]st
 			continue
 		}
 		seen[normKey] = struct{}{}
+		machineLabels := make([]string, 0, len(item.Machines))
+		for _, m := range item.Machines {
+			machineLabels = append(machineLabels, machineDisplayName(machineAliases, m))
+		}
 		rows = append(rows, aliasRow{
 			Identity:      item.AccountKey,
 			Alias:         aliases[normKey],
 			Default:       defaultAccountLabel(item.Provider, item.AccountKey),
 			Provider:      item.Provider,
 			Machines:      item.Machines,
+			MachineLabels: machineLabels,
 			PlanName:      item.PlanName,
 			Tokens:        item.Tokens,
 			Events:        item.Events,
@@ -2485,6 +2496,45 @@ func machineAliasRows(values []database.MachineTotal, machines []database.Machin
 	}
 	sort.SliceStable(rows, func(left, right int) bool { return compareAliasRows(rows[left], rows[right]) })
 	return rows
+}
+
+func recentActiveSince(now time.Time) time.Time {
+	return now.UTC().AddDate(0, 0, -30).Truncate(24 * time.Hour)
+}
+
+func recentAccountSet(observed []database.ObservedAccount, since time.Time) map[string]struct{} {
+	out := make(map[string]struct{})
+	for _, acct := range observed {
+		if acct.LastUsedAt == "" {
+			continue
+		}
+		if ts, err := time.Parse(time.RFC3339Nano, acct.LastUsedAt); err == nil && !ts.Before(since) {
+			out[strings.ToLower(strings.TrimSpace(acct.AccountKey))] = struct{}{}
+		}
+	}
+	return out
+}
+
+func partitionAliasRows(rows []aliasRow, active map[string]struct{}, collapseThreshold int, lowercaseKey bool) (primary, more []aliasRow) {
+	for i := range rows {
+		rows[i].Index = i
+	}
+	if collapseThreshold > 0 && len(rows) <= collapseThreshold {
+		return rows, nil
+	}
+	for _, row := range rows {
+		key := row.Identity
+		if lowercaseKey {
+			key = strings.ToLower(strings.TrimSpace(key))
+		}
+		_, isRecent := active[key]
+		if strings.TrimSpace(row.Alias) != "" || isRecent {
+			primary = append(primary, row)
+		} else {
+			more = append(more, row)
+		}
+	}
+	return primary, more
 }
 
 func limitDashboardRows[T any](values []T) []T {
@@ -2654,10 +2704,13 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"insightsPeriodURL": func(query database.AnalyticsQuery, period string) string {
 			return insightsPeriodForViewURL(query, "", period)
 		},
-		"insightsPeriodViewURL":         insightsPeriodForViewURL,
-		"insightsViewTabURL":            insightsViewTabURL,
-		"insightsReportURL":             insightsReportRedirectURL,
-		"savedViewHref":                 savedViewHref,
+		"insightsPeriodViewURL": insightsPeriodForViewURL,
+		"insightsViewTabURL":    insightsViewTabURL,
+		"insightsReportURL":     insightsReportRedirectURL,
+		"savedViewHref":         savedViewHref,
+		"insightsBriefURL": func(query database.AnalyticsQuery) string {
+			return "/api/v1/insights/brief?" + analyticsQueryValues(query).Encode()
+		},
 		"plansPeriodURL":                plansPeriodURL,
 		"renderWeeklyCycleCompletion":   renderWeeklyCycleCompletionHTML,
 		"renderWeeklyPaceCurve":         renderWeeklyPaceCurveHTML,
@@ -2679,6 +2732,8 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"renderRateLimitWeeklyShare":    renderRateLimitWeeklyShareHTML,
 		"renderHourlySparkline":         renderHourlySparklineHTML,
 		"renderWeeklyUtilizationChart":  renderWeeklyUtilizationChartHTML,
+		"partitionPlanValue":            partitionPlanValue,
+		"makeUtilRowData":               makeUtilRowData,
 		"hasSubscriptionUtilization": func(f *database.InsightsForensics) bool {
 			return f != nil && len(f.SubscriptionUtilization) > 0
 		},
@@ -2692,19 +2747,10 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			}
 			return false
 		},
-		"formatResetCountdown":         formatResetCountdown,
-		"availableWindowResetLabel":    availableWindowResetLabel,
-		"availableWindowObservedLabel": availableWindowObservedLabel,
-		"availableWindowBarWidth":      availableWindowBarWidth,
-		"availableWindowLevelClass":    availableWindowLevelClass,
-		"availableWindowAriaLabel":     availableWindowAriaLabel,
-		"availableShowLimitID":         availableShowLimitID,
-		"availableMachineNames":        availableMachineNames,
-		"derefFloat":                   derefFloat,
-		"derefInt64":                   derefInt64,
-		"quotaBasisLabel":              quotaBasisLabel,
-		"quotaBasisShortLabel":         quotaBasisShortLabel,
-		"taskBasisLabel":               taskBasisLabel,
+		"formatResetCountdown": formatResetCountdown,
+		"quotaBasisLabel":      quotaBasisLabel,
+		"quotaBasisShortLabel": quotaBasisShortLabel,
+		"taskBasisLabel":       taskBasisLabel,
 		"utilBarWidth": func(pct float64) float64 {
 			if pct <= 0 {
 				return 0
@@ -4046,20 +4092,6 @@ func (s *Server) freshOverview(ctx context.Context) (database.Overview, error) {
 	return result, nil
 }
 
-func (s *Server) overviewForSettings(ctx context.Context) (database.Overview, error) {
-	s.overviewMu.Lock()
-	cached := s.overviewCache
-	fresh := cached != nil && !cached.fetched.IsZero() && time.Since(cached.fetched) < overviewCacheTTL
-	if fresh {
-		cached.fromWarmup = false
-		result, err := cached.result, cached.err
-		s.overviewMu.Unlock()
-		return result, err
-	}
-	s.overviewMu.Unlock()
-	return s.freshOverview(ctx)
-}
-
 // startOverviewRefreshLocked starts one background overview refresh. The
 // caller holds overviewMu; readers keep serving the cached result while it
 // runs, and the generation guard drops a result that an ingest superseded.
@@ -4145,6 +4177,22 @@ func (s *Server) WarmCaches(_ context.Context) {
 	if _, err := s.cachedEvolution(computeCtx); err != nil {
 		s.logger.Debug("warmup_evolution_failed", "error", err.Error())
 	}
+	if _, err := s.store.ObservedAccounts(computeCtx); err != nil {
+		s.logger.Debug("warmup_observed_accounts_failed", "error", err.Error())
+	}
+	if _, err := s.store.RecentActiveDimensions(computeCtx, recentActiveSince(time.Now())); err != nil {
+		s.logger.Debug("warmup_recent_active_failed", "error", err.Error())
+	}
+	if _, err := s.cachedInsightsForScope(computeCtx, query, "patterns"); err != nil {
+		s.logger.Debug("warmup_insights_failed", "error", err.Error())
+	}
+}
+
+func (s *Server) clearOverviewCache() {
+	s.overviewMu.Lock()
+	s.overviewGeneration++
+	s.overviewCache = nil
+	s.overviewMu.Unlock()
 }
 
 func (s *Server) invalidateOverviewCache() {
@@ -4466,7 +4514,7 @@ func (s *Server) buildDashboardPage(chrome PageChrome, overview database.Overvie
 		Sessions:          sessions,
 		Freshness:         dataFreshnessFor(overview.NewestEvent, now),
 		Quotas:            quotas,
-		AvailableLimits:   availableLimits,
+		Limits:            buildLimitsPanel(availableLimits, machineAliases, now),
 		ExportURL:         analyticsExportURL(analytics.Filter, "json"),
 		CSVURL:            analyticsExportURL(analytics.Filter, "csv"),
 		SessionsURL:       sessionsPageURL(analytics.Filter, "when", "desc", 1, 0),
@@ -4499,7 +4547,7 @@ func (s *Server) renderDashboardHTML(ctx context.Context, result database.Overvi
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	analyticsResult, err := s.store.Analytics(ctx, defaultQuery)
+	analyticsResult, err := s.cachedAnalytics(ctx, defaultQuery)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
@@ -4795,7 +4843,11 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		activeTab = resolveInsightsTab(r)
 	}
 	query := analyticsQueryFromRequest(r)
-	result, err := s.cachedInsights(r.Context(), query)
+	insightsScope := activeTab
+	if activeTab == "reports" && s.currentRecapProvider() != nil {
+		insightsScope = "patterns"
+	}
+	result, err := s.cachedInsightsForScope(r.Context(), query, insightsScope)
 	if err != nil {
 		if clientGone(err) {
 			return
@@ -5166,10 +5218,96 @@ func (s *Server) invalidateSessionsCache() {
 	s.sessionsMu.Unlock()
 }
 
-func (s *Server) cachedInsights(ctx context.Context, query database.AnalyticsQuery) (database.Insights, error) {
+func insightsScopeCacheKey(scope string, query database.AnalyticsQuery) string {
+	base := analyticsCacheKey(query)
+	if scope == "" || scope == "full" {
+		return base
+	}
+	return "scope:" + scope + "\x1f" + base
+}
+
+func (s *Server) freshCachedAnalytics(query database.AnalyticsQuery) (database.Analytics, bool) {
 	key := analyticsCacheKey(query)
+	s.analyticsMu.Lock()
+	defer s.analyticsMu.Unlock()
+	entry, ok := s.analyticsCache[key]
+	if !ok || !entry.hasResult || entry.err != nil {
+		return database.Analytics{}, false
+	}
+	stale := time.Since(entry.fetched) >= analyticsCacheTTL ||
+		(!entry.refreshDue.IsZero() && !time.Now().Before(entry.refreshDue))
+	if stale {
+		return database.Analytics{}, false
+	}
+	return entry.result, true
+}
+
+func (s *Server) insightsOptionsForScope(ctx context.Context, query database.AnalyticsQuery, scope string) database.InsightsOptions {
+	switch scope {
+	case "patterns":
+		opts := database.InsightsOptions{
+			IncludeCards:      true,
+			IncludeArchetypes: true,
+		}
+		if analyticsRes, ok := s.freshCachedAnalytics(query); ok {
+			opts.Analytics = &analyticsRes
+		} else if database.IsWarmupContext(ctx) {
+			if analyticsRes, err := s.cachedAnalytics(ctx, query); err == nil {
+				opts.Analytics = &analyticsRes
+			}
+		}
+		return opts
+	case "efficiency":
+		return database.InsightsOptions{IncludeEfficiency: true}
+	case "value":
+		return database.InsightsOptions{IncludeValue: true}
+	case "reports":
+		return database.InsightsOptions{}
+	default:
+		opts := database.InsightsOptions{
+			IncludeCards:      true,
+			IncludeArchetypes: true,
+			IncludeEfficiency: true,
+			IncludeValue:      true,
+		}
+		if analyticsRes, ok := s.freshCachedAnalytics(query); ok {
+			opts.Analytics = &analyticsRes
+		}
+		return opts
+	}
+}
+
+func (s *Server) cachedInsights(ctx context.Context, query database.AnalyticsQuery) (database.Insights, error) {
+	return s.cachedInsightsForScope(ctx, query, "")
+}
+
+func (s *Server) cachedInsightsForScope(ctx context.Context, query database.AnalyticsQuery, scope string) (database.Insights, error) {
+	if scope == "full" {
+		scope = ""
+	}
+	key := insightsScopeCacheKey(scope, query)
+	fullKey := analyticsCacheKey(query)
 	for {
 		s.insightsMu.Lock()
+		// If a full Insights entry is already cached for this query, reuse it
+		// directly instead of computing a tab-scoped slice (unless a refresh is
+		// specifically requested or the full entry is stale without a result).
+		if scope != "" {
+			if fullEntry, ok := s.insightsCache[fullKey]; ok && fullEntry.hasResult {
+				if !database.IsWarmupContext(ctx) {
+					fullEntry.fromWarmup = false
+				}
+				stale := time.Since(fullEntry.fetched) >= insightsCacheTTL ||
+					(!fullEntry.refreshDue.IsZero() && !time.Now().Before(fullEntry.refreshDue))
+				if stale && fullEntry.ready == nil {
+					s.startInsightsRefreshLocked(fullKey, fullEntry)
+				}
+				fullEntry.lastUse = time.Now()
+				result, err := fullEntry.result, fullEntry.err
+				s.insightsMu.Unlock()
+				return result, err
+			}
+		}
 		if entry, ok := s.insightsCache[key]; ok && entry.ready != nil && !entry.hasResult {
 			s.insightsMu.Unlock()
 			select {
@@ -5180,6 +5318,9 @@ func (s *Server) cachedInsights(ctx context.Context, query database.AnalyticsQue
 			}
 		}
 		if entry, ok := s.insightsCache[key]; ok && entry.hasResult {
+			if !database.IsWarmupContext(ctx) {
+				entry.fromWarmup = false
+			}
 			stale := time.Since(entry.fetched) >= insightsCacheTTL ||
 				(!entry.refreshDue.IsZero() && !time.Now().Before(entry.refreshDue))
 			if stale && entry.ready == nil {
@@ -5193,19 +5334,29 @@ func (s *Server) cachedInsights(ctx context.Context, query database.AnalyticsQue
 		if s.insightsCache == nil {
 			s.insightsCache = make(map[string]*insightsCacheEntry)
 		}
-		computing := &insightsCacheEntry{query: query, ready: make(chan struct{})}
+		computing := &insightsCacheEntry{scope: scope, query: query, ready: make(chan struct{})}
 		s.insightsCache[key] = computing
 		s.evictInsightsEntriesLocked()
 		generation := s.insightsGeneration
 		s.insightsMu.Unlock()
 
 		computeCtx, cancel := detachedComputeContext(ctx)
-		result, err := s.store.Insights(computeCtx, query)
+		opts := s.insightsOptionsForScope(computeCtx, query, scope)
+		result, err := s.store.InsightsWithOptions(computeCtx, query, opts)
 		cancel()
 
 		s.insightsMu.Lock()
 		if s.insightsGeneration == generation && !clientGone(err) {
-			s.insightsCache[key] = &insightsCacheEntry{query: query, result: result, err: err, fetched: time.Now(), hasResult: true, lastUse: time.Now()}
+			s.insightsCache[key] = &insightsCacheEntry{
+				scope:      scope,
+				query:      query,
+				result:     result,
+				err:        err,
+				fetched:    time.Now(),
+				hasResult:  true,
+				lastUse:    time.Now(),
+				fromWarmup: database.IsWarmupContext(ctx),
+			}
 		} else {
 			delete(s.insightsCache, key)
 		}
@@ -5222,6 +5373,7 @@ func (s *Server) startInsightsRefreshLocked(key string, entry *insightsCacheEntr
 	}
 	s.insightsRefreshes.Add(1)
 	generation := s.insightsGeneration
+	scope := entry.scope
 	query := entry.query
 	query.Now = time.Now().UTC()
 	ready := make(chan struct{})
@@ -5230,11 +5382,12 @@ func (s *Server) startInsightsRefreshLocked(key string, entry *insightsCacheEntr
 		defer s.bgWG.Done()
 		ctx, cancel := context.WithTimeout(s.backgroundContext(), sharedComputeTimeout)
 		defer cancel()
-		result, err := s.store.Insights(ctx, query)
+		opts := s.insightsOptionsForScope(ctx, query, scope)
+		result, err := s.store.InsightsWithOptions(ctx, query, opts)
 
 		s.insightsMu.Lock()
 		if s.insightsGeneration == generation && !clientGone(err) {
-			s.insightsCache[key] = &insightsCacheEntry{query: query, result: result, err: err, fetched: time.Now(), hasResult: true, lastUse: time.Now()}
+			s.insightsCache[key] = &insightsCacheEntry{scope: scope, query: query, result: result, err: err, fetched: time.Now(), hasResult: true, lastUse: time.Now()}
 		}
 		entry.ready = nil
 		s.insightsMu.Unlock()
@@ -5265,8 +5418,12 @@ func (s *Server) invalidateInsightsCache() {
 	now := time.Now()
 	s.insightsMu.Lock()
 	s.insightsGeneration++
-	for _, entry := range s.insightsCache {
+	for key, entry := range s.insightsCache {
 		if entry.ready != nil {
+			continue
+		}
+		if entry.fromWarmup {
+			delete(s.insightsCache, key)
 			continue
 		}
 		due := now
@@ -5501,7 +5658,7 @@ func (s *Server) settingsBackupStatus() settingsBackupInfo {
 
 func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotice, quotaNotice, subNotice, aiNotice, errMsg string) (settingsPage, error) {
 	started := time.Now()
-	result, err := s.overviewForSettings(ctx)
+	result, _, err := s.cachedOverview(ctx)
 	s.metrics.observeDB(started)
 	if err != nil {
 		return settingsPage{}, err
@@ -5524,9 +5681,17 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	detected, _ := s.store.ListDetectedAccounts(ctx)
 	observedAccounts, _ := s.store.ObservedAccounts(ctx)
 	facets, _ := s.store.Facets(ctx)
+	since30d := recentActiveSince(time.Now())
+	recentActive, _ := s.store.RecentActiveDimensions(ctx, since30d)
 	todayDate := time.Now().In(s.store.Location()).Format("2006-01-02")
 	modelAliases, machineAliases := aliasMaps(aliases)
 	accountAliases := accountAliasMap(aliases)
+	allModels := modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex)
+	primaryModels, moreModels := partitionAliasRows(allModels, recentActive.Models, 0, false)
+	allMachines := machineAliasRows(result.ByMachine, result.Machines, machineAliases)
+	primaryMachines, moreMachines := partitionAliasRows(allMachines, recentActive.Machines, 8, false)
+	allAccounts := accountAliasRows(observedAccounts, accountAliases, machineAliases)
+	primaryAccounts, moreAccounts := partitionAliasRows(allAccounts, recentAccountSet(observedAccounts, since30d), 8, true)
 	allSubs, activeSubs, historySubs := settingsSubscriptionRows(subs, todayDate, accountAliases)
 	untrackedDetected := settingsDetectedUntrackedRows(detected, todayDate)
 	subsSummary := buildSettingsSubsSummary(activeSubs, untrackedDetected)
@@ -5535,10 +5700,16 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	viewGroups, viewsDisabledCount := buildSettingsViewGroups(viewPrefs)
 	return settingsPage{
 		PageChrome:              s.pageChrome("Tokemon · Settings", "settings", false),
-		Models:                  modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex),
-		Machines:                machineAliasRows(result.ByMachine, result.Machines, machineAliases),
+		Models:                  allModels,
+		PrimaryModels:           primaryModels,
+		MoreModels:              moreModels,
+		Machines:                allMachines,
+		PrimaryMachines:         primaryMachines,
+		MoreMachines:            moreMachines,
 		MachineHealth:           result.Machines,
-		Accounts:                accountAliasRows(observedAccounts, accountAliases),
+		Accounts:                allAccounts,
+		PrimaryAccounts:         primaryAccounts,
+		MoreAccounts:            moreAccounts,
 		MachineAliases:          machineAliases,
 		Quotas:                  settingsQuotaRows(configuredQuotas, statuses),
 		Subscriptions:           allSubs,
@@ -5735,46 +5906,32 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		writeAccessibleError(w, http.StatusForbidden, "The settings form could not be verified. Reload the page and try again.")
 		return
 	}
-	started := time.Now()
-	if err := saveAliasGroup(r.Context(), s.store, database.AliasKindModel, r.Form["model_identity"], r.Form["model_alias"]); err != nil {
-		s.metrics.observeDB(started)
-		writeAccessibleError(w, http.StatusBadRequest, "Could not save model aliases. Check each alias and try again.")
-		return
-	}
-	s.metrics.observeDB(started)
-	started = time.Now()
-	if err := saveAliasGroup(r.Context(), s.store, database.AliasKindMachine, r.Form["machine_identity"], r.Form["machine_alias"]); err != nil {
-		s.metrics.observeDB(started)
-		writeAccessibleError(w, http.StatusBadRequest, "Could not save machine aliases. Check each alias and try again.")
-		return
-	}
-	s.metrics.observeDB(started)
-	if len(r.Form["account_identity"]) > 0 || len(r.Form["account_alias"]) > 0 {
-		started = time.Now()
-		if err := saveAliasGroup(r.Context(), s.store, database.AliasKindAccount, r.Form["account_identity"], r.Form["account_alias"]); err != nil {
-			s.metrics.observeDB(started)
-			writeAccessibleError(w, http.StatusBadRequest, "Could not save account aliases. Use friendly names without emails or paths.")
+	var aliases []database.DisplayAlias
+	for _, kind := range []string{database.AliasKindModel, database.AliasKindMachine, database.AliasKindAccount} {
+		identities, names := r.Form[kind+"_identity"], r.Form[kind+"_alias"]
+		if len(identities) != len(names) {
+			writeAccessibleError(w, http.StatusBadRequest, "Invalid settings form.")
 			return
 		}
-		s.metrics.observeDB(started)
-	}
-	// Alias edits change the rendered dashboard and Insights pages; drop
-	// caches so the next view renders with the new names immediately.
-	s.dropOverviewHTMLCache()
-	s.dropInsightsCache()
-	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
-}
-
-func saveAliasGroup(ctx context.Context, store *database.Store, kind string, identities, aliases []string) error {
-	if len(identities) != len(aliases) {
-		return fmt.Errorf("invalid %s alias form", kind)
-	}
-	for index, identity := range identities {
-		if err := store.SetDisplayAlias(ctx, kind, identity, aliases[index]); err != nil {
-			return err
+		for index, identity := range identities {
+			aliases = append(aliases, database.DisplayAlias{Kind: kind, Identity: identity, Alias: names[index]})
 		}
 	}
-	return nil
+	started := time.Now()
+	err := s.store.SetDisplayAliases(r.Context(), aliases)
+	s.metrics.observeDB(started)
+	if err != nil {
+		writeAccessibleError(w, http.StatusBadRequest, "Could not save aliases; nothing was changed. Use names of 48 characters or fewer, and no emails or paths for accounts.")
+		return
+	}
+	// Alias edits change the rendered dashboard immediately; account aliases are
+	// also baked into cached Insights forensics, so drop Insights cache when
+	// account aliases are modified.
+	s.dropOverviewHTMLCache()
+	if len(r.Form["account_identity"]) > 0 || len(r.Form["account_alias"]) > 0 {
+		s.dropInsightsCache()
+	}
+	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

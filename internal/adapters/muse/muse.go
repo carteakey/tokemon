@@ -21,9 +21,9 @@ import (
 )
 
 const (
-	adapterID      = "muse"
-	adapterVersion = "0.1.0"
-	provider       = "meta"
+	adapterID = "muse"
+	Version   = "0.1.0"
+	provider  = "meta"
 	// Muse journals carry model input traces on some lines; observed lines
 	// peak around 150 KiB. Oversized records are skipped, not fatal.
 	maxLineBytes = 8 << 20
@@ -287,7 +287,7 @@ func normalize(line []byte, machineID, identity, fallbackSession string, offset 
 		DurationMS:       duration,
 		Currency:         "USD",
 		TokenAccuracy:    accuracy,
-		Source:           usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: identity, Offset: offset},
+		Source:           usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: identity, Offset: offset},
 	}, true
 }
 

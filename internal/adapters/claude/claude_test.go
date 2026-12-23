@@ -564,3 +564,43 @@ func TestParseStructuralUserTurnsToolCallsAndDurationReplay(t *testing.T) {
 		t.Fatalf("replayed event dropped metadata: %+v", res2.Events[0].Metadata)
 	}
 }
+
+func TestParseSkipsOversizedRecordAndKeepsTheRest(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, ".claude", "projects", "project", "session.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	assistant := func(id string) string {
+		return `{"type":"assistant","uuid":"` + id + `","timestamp":"2026-12-22T12:00:01Z","sessionId":"session","message":{"id":"` + id + `","model":"claude-sonnet","usage":{"input_tokens":10,"output_tokens":20}}}` + "\n"
+	}
+	blob := `{"type":"api-request-blob","data":"` + strings.Repeat("x", maxRecordBytes+100_000) + `"}`
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	parse := func(cursor adapters.Cursor) adapters.ParseResult {
+		t.Helper()
+		result, err := New(home).Parse(context.Background(), adapters.Source{Path: path}, adapters.ParseRequest{MachineID: "machine", Cursor: cursor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+
+	complete := assistant("a") + blob + "\n" + assistant("b")
+	write(complete)
+	result := parse(adapters.Cursor{})
+	if len(result.Events) != 2 || result.Cursor.Offset != int64(len(complete)) || result.Cursor.Line != 3 {
+		t.Fatalf("events = %d cursor = %+v, want both usage records and the full file", len(result.Events), result.Cursor)
+	}
+
+	// A blob still being written is retried from its start on the next poll.
+	write(assistant("a") + blob)
+	result = parse(adapters.Cursor{})
+	if len(result.Events) != 1 || result.Cursor.Offset != int64(len(assistant("a"))) || result.Cursor.Line != 1 {
+		t.Fatalf("partial blob: events = %d cursor = %+v", len(result.Events), result.Cursor)
+	}
+}

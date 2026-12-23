@@ -646,6 +646,10 @@ state:
 
 The local state database stores cursors and machine state only.
 
+The agent contacts a provider's API only when the operator opts in with that
+provider's key. Today that is `TOKEMON_MISTRAL_API_KEY`, which reads the
+account's monthly budget and nothing else. The key never leaves the agent.
+
 The native agent enforces this boundary again at the shared outbound client and
 the `inspect` command. Unknown fields and sensitive metadata are rejected
 before any upload. A working directory may be reduced to a lowercase basename

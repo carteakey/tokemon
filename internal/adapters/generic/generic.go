@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	adapterID      = "generic-jsonl"
-	adapterVersion = "0.2.0"
+	adapterID = "generic-jsonl"
+	Version   = "0.2.0"
 )
 
 // Adapter discovers only the explicit paths and filepath.Glob patterns passed
@@ -156,7 +156,7 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 			event.MachineID = machineID
 			event.Project = usage.ResolveProject(event.Project)
 			event.Model = a.NormalizeModel(event.Model)
-			event.Source = usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: identity, Offset: lineOffset}
+			event.Source = usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: identity, Offset: lineOffset}
 			if strings.TrimSpace(event.EventID) == "" {
 				event.EventID = usage.DeterministicID(machineID, adapterID, identity, lineOffset, event.Timestamp.UTC().Format(timeFormat), event.SessionID)
 			}

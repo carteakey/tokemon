@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	adapterID      = "vibe"
-	adapterVersion = "0.1.0"
+	adapterID = "vibe"
+	Version   = "0.1.0"
 	// Every model Vibe serves, including third-party publishers such as
 	// DeepSeek, is hosted and billed by Mistral against the Vibe plan.
 	provider     = "mistral"
@@ -256,7 +256,7 @@ func normalize(line []byte, machineID, identity, sessionID, model string, offset
 		TotalTokens:      total,
 		Currency:         "USD",
 		TokenAccuracy:    accuracy,
-		Source:           usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: identity, Offset: offset},
+		Source:           usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: identity, Offset: offset},
 	}, true
 }
 

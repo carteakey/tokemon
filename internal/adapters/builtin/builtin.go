@@ -36,37 +36,37 @@ type Definition struct {
 }
 
 var definitions = []Definition{
-	{ID: "claude-code", DisplayName: "Claude Code", Version: "0.2.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+	{ID: "claude-code", DisplayName: "Claude Code", Version: claude.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return claude.New(config.Home)
 	}},
-	{ID: "codex", DisplayName: "Codex", Version: "0.6.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+	{ID: "codex", DisplayName: "Codex", Version: codex.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return codex.New(config.Home)
 	}},
-	{ID: "copilot-cli", DisplayName: "GitHub Copilot CLI", Version: "0.1.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+	{ID: "copilot-cli", DisplayName: "GitHub Copilot CLI", Version: copilot.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return copilot.New(config.Home)
 	}},
-	{ID: "opencode", DisplayName: "OpenCode", Version: "0.2.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+	{ID: "opencode", DisplayName: "OpenCode", Version: opencode.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return opencode.New(config.Home)
 	}},
-	{ID: "antigravity", DisplayName: "Antigravity", Version: "0.2.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+	{ID: "antigravity", DisplayName: "Antigravity", Version: antigravity.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return antigravity.New(config.Home)
 	}},
-	{ID: "openclaw", DisplayName: "OpenClaw", Version: "0.1.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+	{ID: "openclaw", DisplayName: "OpenClaw", Version: openclaw.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return openclaw.New(config.Home)
 	}},
-	{ID: "hermes-agent", DisplayName: "Hermes Agent", Version: "0.1.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+	{ID: "hermes-agent", DisplayName: "Hermes Agent", Version: hermes.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return hermes.New(config.Home)
 	}},
-	{ID: "zcode", DisplayName: "ZCode", Version: "0.1.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+	{ID: "zcode", DisplayName: "ZCode", Version: zcode.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return zcode.New(config.Home)
 	}},
-	{ID: "muse", DisplayName: "Muse Code", Version: "0.1.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+	{ID: "muse", DisplayName: "Muse Code", Version: muse.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return muse.New(config.Home)
 	}},
-	{ID: "vibe", DisplayName: "Mistral Vibe", Version: "0.1.0", DefaultEnabled: true, New: func(config Config) adapters.Adapter {
+	{ID: "vibe", DisplayName: "Mistral Vibe", Version: vibe.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return vibe.New(config.Home)
 	}},
-	{ID: "generic-jsonl", DisplayName: "Generic JSONL", Version: "0.2.0", DefaultEnabled: false, New: func(config Config) adapters.Adapter {
+	{ID: "generic-jsonl", DisplayName: "Generic JSONL", Version: generic.Version, DefaultEnabled: false, New: func(config Config) adapters.Adapter {
 		return generic.New(config.JSONLPaths...)
 	}},
 }

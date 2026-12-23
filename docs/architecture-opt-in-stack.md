@@ -3,8 +3,8 @@
 Tokemon has one small core and several opt-in extensions. The core is a
 hub that stores usage metadata and serves the dashboard, plus native
 agents on each machine that scan local provider logs and upload
-metadata-only batches. Everything beyond that core — an MCP server, a
-transcript vault, an external Postgres database — is opt-in, off by
+metadata-only batches. Everything beyond that core — an MCP server and
+a transcript vault — is opt-in, off by
 default, and wired with Compose profiles in
 [`deploy/docker-compose.profiles.example.yml`](../deploy/docker-compose.profiles.example.yml).
 
@@ -15,8 +15,7 @@ machine A ──tokemon agent (native)──┐
 machine B ──tokemon agent (native)──┼──► hub (Docker Compose) ──► dashboard
 machine C ──tokemon agent (native)──┘         │
                                               ├─ --enable-mcp / --profile mcp ────────► POST /mcp + stdio bridge
-                                              ├─ --enable-transcripts / transcripts  ► isolated /transcripts vault
-                                              └─ --profile postgres ─────────────────► Postgres service (future)
+                                              └─ --enable-transcripts / transcripts  ► isolated /transcripts vault
 ```
 
 The hub is the only component that needs a reachable port, and Compose
@@ -37,7 +36,7 @@ central hub, many lightweight agents.
   `TOKEMON_DASHBOARD_PASSWORD_HASH`), the Tokedex toggle
   (`TOKEMON_ENABLE_TOKEDEX`), and the opt-in extensions
   (`TOKEMON_ENABLE_MCP`, `TOKEMON_ENABLE_TRANSCRIPTS`,
-  `TOKEMON_TRANSCRIPTS_DATABASE`, `TOKEMON_DATABASE_URL`).
+  `TOKEMON_TRANSCRIPTS_DATABASE`).
 - **Agents native.** Each enrolled machine runs the `tokemon` binary
   directly — installed by `deploy/install-agent.sh` under launchd or
   systemd, or in a container with read-only provider mounts
@@ -70,22 +69,6 @@ mode, so an interrupted update never leaves a truncated binary. The
 local cursor state database and agent configuration are untouched;
 only the binary is replaced. `--dry-run` performs the download and
 checksum verification and then stops before the replacement.
-
-## Opt-in database: SQLite or Postgres
-
-The shipped hub uses SQLite (`--database`), and that remains the
-default. The `--profile postgres` service in the reference stack shows
-the Compose wiring for running Postgres alongside Tokemon via
-`TOKEMON_DATABASE_URL`, pending a future hub Postgres storage driver
-(the current binary continues using SQLite `--database`).
-
-| | SQLite (default) | Postgres (opt-in profile) |
-| --- | --- | --- |
-| Topology | One file on the hub host | Database service on the Compose network |
-| Concurrency | One writer process; the file lock serializes access | Concurrent readers and writers |
-| Backup | `tokemon backup create` (`VACUUM INTO`) snapshots, off-host copy | Volume snapshots plus logical dumps; operator-owned |
-| Operations | Nothing extra to run or upgrade | Another service to patch, tune, and monitor |
-| Fit | Single-operator homelab hub (the supported default) | Larger or shared deployments that outgrow a single file |
 
 ## Opt-in MCP server and stdio bridge
 
@@ -125,7 +108,7 @@ This is the Option 1 boundary with Cartebase:
 | Capability | Default | Opt-in |
 | --- | --- | --- |
 | Per-machine ingest tokens | Enabled alongside global `TOKEMON_INGEST_TOKEN` | Create scoped tokens in Settings |
-| Hub database | SQLite file | `--profile postgres` (infra skeleton for future `TOKEMON_DATABASE_URL`) |
+| Hub database | SQLite file | — |
 | MCP server & bridge | Off (`TOKEMON_ENABLE_MCP=false`, `404`) | `--enable-mcp` + `--profile mcp` / `tokemon mcp` |
 | Transcript vault | Off (`TOKEMON_ENABLE_TRANSCRIPTS=false`, `404`) | `TOKEMON_CAPTURE_TRANSCRIPTS=true` + `--enable-transcripts --transcripts-database ...` |
 | Tokedex page | Off (`TOKEMON_ENABLE_TOKEDEX=false`) | Set env var to `true` |

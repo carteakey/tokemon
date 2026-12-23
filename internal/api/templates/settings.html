@@ -3,30 +3,38 @@
 <head>
   {{template "head" .}}
   <style>
-    .settings-body { max-width: 920px; padding: 0 8px 4px; }
-    .eyebrow { margin-top: 14px; }
+    .settings-body { width: 100%; padding: 0 8px 4px; }
+    .settings-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin-top: 10px; }
+    .settings-header-main { min-width: 0; }
+    .eyebrow { margin-top: 0; }
     h1, h2, h3 { margin: 0; font-family: var(--font-data); }
-    h1 { margin-top: 5px; color: var(--text); font: 700 clamp(26px, 3.6vw, 38px)/1 var(--font-display); }
-    .settings-group { margin-top: 24px; }
-    .settings-group-title { padding-bottom: 6px; border-bottom: 1px solid var(--line-bright); color: var(--text); font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-    h3 { margin-top: 16px; padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--accent); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
-    .calc-details { margin-top: 10px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+    h1 { margin-top: 4px; color: var(--text); font: 700 clamp(24px, 3.4vw, 34px)/1 var(--font-display); }
+    .settings-group { margin-top: 14px; }
+    .settings-group-title { padding-bottom: 4px; border-bottom: 1px solid var(--line-bright); color: var(--text); font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    h3 { margin-top: 10px; padding-bottom: 4px; border-bottom: 1px solid var(--line); color: var(--accent); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+    .calc-details { margin-top: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
     .calc-details summary { color: var(--muted); cursor: pointer; font: 700 10px/1.2 var(--font-data); letter-spacing: .07em; text-transform: uppercase; list-style-position: inside; }
     .calc-details summary:hover, .calc-details summary:focus-visible { color: var(--accent); }
-    .calc-details p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
-    .intro { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
-    .notice { margin-top: 10px; padding: 8px 11px; border: 1px solid var(--accent); color: var(--accent); font-family: var(--font-data); font-size: 12px; }
-    .filter-panel { margin-top: 12px; padding: 10px 12px; }
-    .filter-panel label { display: block; color: var(--accent); font: 700 10px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
-    .filter-panel input[type="search"] { margin-top: 6px; }
+    .calc-details p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+    .intro { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+    .notice { margin-top: 8px; padding: 7px 11px; border: 1px solid var(--accent); color: var(--accent); font-family: var(--font-data); font-size: 12px; }
+    .filter-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; padding: 7px 12px; }
+    .filter-panel label { flex: 0 0 auto; color: var(--accent); font: 700 10px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
+    .filter-panel input[type="search"] { flex: 1 1 260px; max-width: 420px; margin-top: 0; }
     .filter-panel input::placeholder { color: var(--faint); opacity: 1; }
-    .filter-status { margin: 6px 0 0; color: var(--faint); font: 11px/1.3 var(--font-data); }
-    .alias-list { display: grid; gap: 6px; margin-top: 8px; }
-    .alias-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, .9fr); align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+    .filter-status { flex: 1 1 auto; margin: 0; text-align: right; color: var(--faint); font: 11px/1.3 var(--font-data); }
+    .alias-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; margin-top: 6px; }
+    .alias-list-models { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .alias-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, .78fr); align-items: center; gap: 6px 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+    .alias-more-details { margin-top: 6px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+    .alias-more-details summary { color: var(--muted); cursor: pointer; font: 700 10px/1.2 var(--font-data); letter-spacing: .07em; text-transform: uppercase; list-style-position: inside; }
+    .alias-more-details summary:hover, .alias-more-details summary:focus-visible { color: var(--accent); }
+    .alias-more-details[open] > summary { margin-bottom: 6px; }
     .alias-meta { min-width: 0; }
-    .identity { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 12px/1.25 var(--font-data); }
-    .default-name { display: block; margin-top: 2px; overflow: hidden; color: var(--faint); font: 10px/1.2 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
-    .alias-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; font: 10px/1.25 var(--font-data); }
+    .alias-head { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+    .identity { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 12px/1.2 var(--font-data); }
+    .default-name { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--faint); font: 10px/1.2 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .alias-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 3px; font: 10px/1.2 var(--font-data); }
     .alias-usage { color: var(--muted); }
     .alias-usage.unknown-value { color: var(--warm); }
     .alias-links { display: inline-flex; align-items: center; gap: 10px; }
@@ -51,12 +59,12 @@
     .subs-kpi-value { margin-top: 4px; color: var(--text); font: 700 17px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
     .subs-kpi-value.accent { color: var(--accent); }
     .subs-kpi-value.warm { color: var(--warm); }
-    .detected-panel { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
-    .detected-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+    .detected-panel { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
+    .detected-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
     .detected-head h3, .detected-head strong { margin: 0; padding: 0; border: 0; color: var(--accent); font: 700 11px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
     .detected-head span { color: var(--faint); font: 10px/1.2 var(--font-data); }
-    .detected-list { display: grid; gap: 8px; margin-top: 8px; }
-    .detected-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #131611; }
+    .detected-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; margin-top: 6px; }
+    .detected-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #131611; }
     .detected-info { min-width: 0; }
     .detected-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 700 12px/1.25 var(--font-data); color: var(--text); }
     .detected-meta { margin-top: 3px; color: var(--muted); font: 10px/1.3 var(--font-data); }
@@ -89,14 +97,14 @@
     .remove-machine { flex: none; min-height: 30px; padding: 5px 9px; border: 1px solid rgba(216, 139, 126, .55); border-radius: 4px; background: transparent; color: var(--danger); cursor: pointer; font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
     .remove-machine:hover, .remove-machine:focus-visible { border-color: var(--danger); background: rgba(216, 139, 126, .12); color: var(--danger); outline: 2px solid var(--danger); outline-offset: 2px; }
     .machine-delete-form { margin: 0; }
-    .actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+    .actions { display: flex; justify-content: flex-end; margin-top: 8px; }
     .save-aliases { padding: 8px 13px; border: 1px solid var(--warm); border-radius: 4px; background: transparent; color: var(--warm); cursor: pointer; font: 700 11px/1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
     .save-aliases:hover, .save-aliases:focus-visible { background: rgba(210, 164, 119, .1); outline: 2px solid var(--warm); outline-offset: 2px; }
     .error { margin-top: 10px; padding: 8px 11px; border: 2px solid var(--warm); color: var(--warm); font-family: var(--font-data); font-size: 12px; }
     .empty { margin: 8px 0 0; color: var(--faint); font-family: var(--font-data); font-size: 12px; }
-    .settings-section { margin-top: 20px; }
-    .quota-list { display: grid; gap: 8px; margin-top: 8px; }
-    .quota-card { padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
+    .settings-section { margin-top: 10px; }
+    .quota-list { display: grid; gap: 6px; margin-top: 6px; }
+    .quota-card { padding: 8px 10px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
     .quota-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
     .quota-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
     .quota-card-title strong { color: var(--text); font: 700 13px/1.2 var(--font-data); }
@@ -111,8 +119,8 @@
     .quota-fill { height: 100%; background: var(--accent-dim); }
     .quota-fill.over { background: #d88b7e; }
     .quota-status-detail { margin-top: 4px; color: var(--faint); font: 10px/1.35 var(--font-data); }
-    .quota-edit-form, .quota-add-form, .machine-token-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 8px; margin-top: 9px; }
-    .quota-add-form, .machine-token-form { padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
+    .quota-edit-form, .quota-add-form, .machine-token-form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; gap: 6px 8px; margin-top: 6px; }
+    .quota-add-form, .machine-token-form { padding: 8px 10px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
     .quota-edit-form label, .quota-add-form label, .machine-token-form label { display: grid; gap: 4px; color: var(--faint); font: 700 10px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
     .quota-form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px; }
     .quota-delete-form, .machine-token-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
@@ -126,24 +134,30 @@
     .backup-label { color: var(--accent); font: 700 10px/1.2 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
     .backup-value { margin-top: 6px; color: var(--text); font: 700 13px/1.3 var(--font-data); overflow-wrap: anywhere; }
     .backup-sub { margin-top: 4px; color: var(--faint); font: 10px/1.3 var(--font-data); }
-    .health-panel { margin-top: 14px; padding: 12px 16px; }
+    .system-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .system-grid .backup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+    .health-panel { margin-top: 12px; padding: 10px 14px; }
     .health-panel .section-title { margin-top: 0; padding-bottom: 0; border-bottom: 0; font-size: 11px; letter-spacing: .08em; }
     .section-link { color: var(--faint); font: 10px/1.2 var(--font-data); }
     .section-link:hover, .section-link:focus-visible { color: var(--accent); }
-    .health-table { min-width: 820px; table-layout: auto; margin-top: 4px; overflow-wrap: anywhere; }
-    .health-table :is(th, td) { width: auto; padding: 6px 0 6px 14px; vertical-align: top; }
-    .health-table :is(th, td):first-child { width: 100%; padding-left: 0; color: var(--text); font-weight: 600; }
-    .health-table th { padding-top: 5px; padding-bottom: 5px; vertical-align: bottom; color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
+    .health-table { width: 100%; min-width: 780px; table-layout: auto; margin-top: 4px; }
+    .health-table :is(th, td) { width: auto; padding: 6px 10px; vertical-align: top; }
+    .health-table :is(th, td):first-child { min-width: 190px; max-width: 280px; padding-left: 0; color: var(--text); font-weight: 600; }
+    .health-table th { padding-top: 5px; padding-bottom: 5px; vertical-align: bottom; color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
     .health-table td { color: var(--muted); font: 12px/1.25 var(--font-data); }
-    .health-table th:not(:first-child), .health-table td:not(:first-child) { text-align: right; white-space: nowrap; }
+    .health-table th:not(:first-child):not(:last-child),
+    .health-table td:not(:first-child):not(:last-child) { text-align: right; white-space: nowrap; }
+    .health-table th:nth-child(2), .health-table td:nth-child(2) { text-align: left; }
     .health-table tbody tr:hover { background: rgba(155, 187, 160, .03); }
     .health-table tbody tr.is-offline td:first-child { color: var(--muted); }
     .health-table td:nth-child(4), .health-table td:nth-child(5), .health-table td:nth-child(6) { font-variant-numeric: tabular-nums; }
-    .health-table :is(th, td):last-child { padding-left: 20px; text-align: left; min-width: 220px; }
-    .health-table td:last-child { overflow: visible; color: var(--muted); font-weight: 400; }
+    .health-table :is(th, td):last-child { padding-left: 14px; text-align: left; min-width: 220px; max-width: 380px; }
+    .health-table td:last-child { overflow: hidden; color: var(--muted); font-weight: 400; }
     .health-table td.sync-error { color: var(--warm); font-weight: 700; }
-    .table-muted { display: block; margin-top: 2px; color: var(--faint); font-size: 10px; font-weight: 400; }
-    .machine-head { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; }
+    .table-muted { display: block; margin-top: 2px; color: var(--faint); font-size: 10px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .machine-head { display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; }
+    .machine-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sync-summary { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pixel-glyph { display: grid; flex: 0 0 17px; width: 17px; height: 17px; grid-template: repeat(5, 2px) / repeat(5, 2px); place-content: center; gap: 1px; border: 1px solid var(--glyph-edge); border-radius: 3px; background: #11130f; image-rendering: pixelated; }
     .pixel-glyph i { display: block; width: 2px; height: 2px; background: transparent; }
     .pixel-glyph i.dim { background: var(--glyph-dim); }
@@ -156,27 +170,44 @@
     .machine-glyph i.dim { background: var(--glyph-edge); }
     .source-health { display: block; margin-top: 4px; }
     .source-health-list { display: grid; gap: 4px; margin-top: 4px; }
-    .source-health-line { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 10px; line-height: 1.35; white-space: nowrap; }
+    .source-health-line { display: flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; color: var(--faint); font-size: 10px; line-height: 1.35; white-space: nowrap; }
     .source-health-line .status-pill { flex: 0 0 auto; }
     .source-health-line .sync-error { color: var(--warm); font-weight: 700; }
+    .source-health-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .source-details { margin-top: 4px; max-width: 340px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
     .source-details-summary { cursor: pointer; color: var(--accent); font: 600 10px/1.35 var(--font-data); }
     .source-details-summary:hover, .source-details-summary:focus-visible { color: var(--text); }
     .source-details-list { display: grid; gap: 4px; margin-top: 6px; padding-left: 10px; border-left: 1px solid var(--line-bright); }
-    .source-detail-line { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 10px; line-height: 1.35; }
+    .source-detail-line { display: flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; color: var(--faint); font-size: 10px; line-height: 1.35; }
     .source-detail-line .status-pill { flex: 0 0 auto; }
     .source-detail-line .sync-error { color: var(--warm); font-weight: 700; }
+    @media (max-width: 1199px) {
+      .alias-list-models { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 1039px) {
+      .detected-list, .system-grid { grid-template-columns: 1fr; }
+      .system-grid .backup-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .quota-edit-form, .quota-add-form { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (max-width: 959px) {
+      .alias-list, .alias-list-models { grid-template-columns: 1fr; }
+    }
     @media (max-width: 720px) {
-      .quota-edit-form, .quota-add-form, .machine-token-form, .backup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .filter-panel { flex-direction: column; align-items: stretch; }
+      .filter-panel input[type="search"] { max-width: none; }
+      .filter-status { text-align: left; }
+      .quota-edit-form, .quota-add-form, .machine-token-form, .backup-grid, .system-grid .backup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 640px) {
       .health-table { min-width: 0; }
       .health-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
       .health-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
       .health-table td { display: block; width: auto; padding: 0; border: 0; text-align: left; white-space: normal; }
-      .health-table :is(th, td):last-child { padding-left: 0; min-width: 0; }
+      .health-table :is(th, td):first-child { min-width: 0; max-width: none; }
+      .health-table :is(th, td):last-child { padding-left: 0; min-width: 0; max-width: none; }
       .health-table td:first-child { grid-column: 1 / -1; }
       .health-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--faint); font: 700 9px/1.2 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
+      .table-muted, .machine-name, .sync-summary, .source-health-text { white-space: normal; overflow: visible; text-overflow: clip; }
       .source-health-line, .source-detail-line { flex-wrap: wrap; white-space: normal; }
       .source-details { max-width: none; margin-left: 0; }
     }
@@ -185,21 +216,25 @@
       .alias-row { grid-template-columns: 1fr; gap: 8px; }
     }
     @media (max-width: 440px) {
-      .quota-edit-form, .quota-add-form, .machine-token-form, .backup-grid { grid-template-columns: 1fr; }
+      .quota-edit-form, .quota-add-form, .machine-token-form, .backup-grid, .system-grid .backup-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body{{if .ShowViewIDs}} data-show-view-ids="1"{{end}}>
   {{template "topbar" .}}
   <div class="settings-body">
-  <div class="eyebrow">Configuration</div>
-  <h1>Settings</h1>
-  <p class="intro">Auth mode: <strong>{{.AuthMode}}</strong> · Dashboard token: <strong>{{.TokenSource}}</strong>.</p>
-  <nav class="settings-jump" aria-label="Settings sections">
-    <a href="#sources">Sources</a>
-    <a href="#limits">Limits &amp; plans</a>
-    <a href="#system">System</a>
-  </nav>
+  <div class="settings-header">
+    <div class="settings-header-main">
+      <div class="eyebrow">Configuration</div>
+      <h1>Settings</h1>
+      <p class="intro">Auth mode: <strong>{{.AuthMode}}</strong> · Dashboard token: <strong>{{.TokenSource}}</strong>.</p>
+    </div>
+    <nav class="settings-jump" aria-label="Settings sections">
+      <a href="#sources">Sources</a>
+      <a href="#limits">Limits &amp; plans</a>
+      <a href="#system">System</a>
+    </nav>
+  </div>
   {{if .Saved}}<div class="notice" role="status">Aliases saved.</div>{{end}}
   {{if .MachineNotice}}<div class="notice" role="status">{{.MachineNotice}}</div>{{end}}
   {{if .QuotaNotice}}<div class="notice" role="status">{{.QuotaNotice}}</div>{{end}}
@@ -218,78 +253,59 @@
   <section class="panel filter-panel" role="search" aria-label="Filter sources">
     <label for="alias-filter">Filter sources</label>
     <input id="alias-filter" type="search" placeholder="Filter by ID, default, or alias" autocomplete="off" spellcheck="false">
-    <p class="filter-status" role="status" aria-live="polite" id="alias-filter-status">Showing {{len .Models}} model{{if ne (len .Models) 1}}s{{end}}, {{len .Machines}} machine{{if ne (len .Machines) 1}}s{{end}}, and {{len .Accounts}} account{{if ne (len .Accounts) 1}}s{{end}}.</p>
+    <p class="filter-status" role="status" aria-live="polite" id="alias-filter-status">Showing {{if .MoreModels}}{{len .PrimaryModels}} of {{end}}{{len .Models}} model{{if ne (len .Models) 1}}s{{end}}, {{if .MoreMachines}}{{len .PrimaryMachines}} of {{end}}{{len .Machines}} machine{{if ne (len .Machines) 1}}s{{end}}, and {{if .MoreAccounts}}{{len .PrimaryAccounts}} of {{end}}{{len .Accounts}} account{{if ne (len .Accounts) 1}}s{{end}}.</p>
   </section>
   <form id="aliases" action="/settings/aliases" method="post" aria-label="Display name aliases">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     {{if .Models}}
     <h3 id="settings-form-title">Models</h3>
-    <div class="alias-list">
-      {{range $index, $row := .Models}}
-      <div class="alias-row" data-alias-row data-kind="model" data-identity="{{$row.Identity}}" data-default="{{$row.Default}}" data-search="{{$row.Identity}} {{$row.Default}} {{$row.Alias}}">
-        <div class="alias-meta">
-          <div class="identity" title="{{$row.Identity}}">{{$row.Identity}}</div>
-          <span class="default-name">Default: {{$row.Default}}</span>
-          <div class="alias-sub">
-            {{if not $row.HasUsage}}<span class="alias-usage">No usage recorded yet</span>{{else if eq $row.UnknownEvents $row.Events}}<span class="alias-usage unknown-value" title="Token totals unavailable · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}" aria-label="Unknown tokens, {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}">Unknown tokens · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}</span>{{else}}<span class="alias-usage" title="{{commas $row.Tokens}} tokens{{if $row.UnknownEvents}} ({{commas $row.UnknownEvents}} unavailable){{end}} · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}" aria-label="{{commas $row.Tokens}} tokens, {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}">{{compact $row.Tokens}} tokens · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}</span>{{end}}
-            {{if or $row.AnalyticsURL (and tokedexEnabled $row.TokedexURL)}}<span class="alias-links">{{if $row.AnalyticsURL}}<a class="alias-link" href="{{$row.AnalyticsURL}}">Analytics</a>{{end}}{{if and tokedexEnabled $row.TokedexURL}}<a class="alias-link" href="{{$row.TokedexURL}}">Tokedex</a>{{end}}</span>{{end}}
-          </div>
-        </div>
-        <div class="alias-control">
-          <input id="model-alias-{{$index}}" name="model_alias" value="{{$row.Alias}}" placeholder="{{$row.Default}}" maxlength="48" aria-label="Alias for {{$row.Identity}}" data-alias-input>
-          <button type="button" class="reset-alias" data-reset-alias aria-label="Reset alias for {{$row.Identity}}"{{if not $row.Alias}} disabled{{end}}>Reset</button>
-          <input type="hidden" name="model_identity" value="{{$row.Identity}}">
-        </div>
-      </div>
-      {{end}}
+    {{if .PrimaryModels}}
+    <div class="alias-list alias-list-models">
+      {{range .PrimaryModels}}{{template "settings-model-row" .}}{{end}}
     </div>
+    {{end}}
+    {{if .MoreModels}}
+    <details class="alias-more-details" data-alias-more="models">
+      <summary>{{len .MoreModels}} more model{{if ne (len .MoreModels) 1}}s{{end}}</summary>
+      <div class="alias-list alias-list-models">
+        {{range .MoreModels}}{{template "settings-model-row" .}}{{end}}
+      </div>
+    </details>
+    {{end}}
     <p class="empty" data-filter-empty="models" hidden>No models match this filter.</p>
     {{end}}
     {{if .Machines}}
     <h3 id="machines-title">Machines</h3>
+    {{if .PrimaryMachines}}
     <div class="alias-list">
-      {{range $index, $row := .Machines}}
-      <div class="alias-row" data-alias-row data-kind="machine" data-identity="{{$row.Identity}}" data-default="{{$row.Default}}" data-search="{{$row.Identity}} {{$row.Default}} {{$row.Alias}}">
-        <div class="alias-meta">
-          <div class="identity" title="{{$row.Identity}}">{{$row.Identity}}</div>
-          <span class="default-name">Default: {{$row.Default}}</span>
-          <div class="alias-sub">
-            {{if not $row.HasUsage}}<span class="alias-usage">No usage recorded yet</span>{{else if eq $row.UnknownEvents $row.Events}}<span class="alias-usage unknown-value" title="Token totals unavailable · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}" aria-label="Unknown tokens, {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}">Unknown tokens · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}</span>{{else}}<span class="alias-usage" title="{{commas $row.Tokens}} tokens{{if $row.UnknownEvents}} ({{commas $row.UnknownEvents}} unavailable){{end}} · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}" aria-label="{{commas $row.Tokens}} tokens, {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}">{{compact $row.Tokens}} tokens · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}</span>{{end}}
-            {{if $row.AnalyticsURL}}<span class="alias-links"><a class="alias-link" href="{{$row.AnalyticsURL}}">Analytics</a></span>{{end}}
-          </div>
-        </div>
-        <div class="alias-control">
-          <input id="machine-alias-{{$index}}" name="machine_alias" value="{{$row.Alias}}" placeholder="{{$row.Default}}" maxlength="48" aria-label="Alias for {{$row.Identity}}" data-alias-input>
-          <button type="button" class="reset-alias" data-reset-alias aria-label="Reset alias for {{$row.Identity}}"{{if not $row.Alias}} disabled{{end}}>Reset</button>
-          {{if and (not $row.HasUsage) $row.CanDelete}}<button type="submit" form="delete-machine-form" name="machine_id" value="{{$row.Identity}}" class="remove-machine" aria-label="Remove machine {{$row.Identity}}">Remove</button>{{end}}
-          <input type="hidden" name="machine_identity" value="{{$row.Identity}}">
-        </div>
-      </div>
-      {{end}}
+      {{range .PrimaryMachines}}{{template "settings-machine-row" .}}{{end}}
     </div>
+    {{end}}
+    {{if .MoreMachines}}
+    <details class="alias-more-details" data-alias-more="machines">
+      <summary>{{len .MoreMachines}} more machine{{if ne (len .MoreMachines) 1}}s{{end}}</summary>
+      <div class="alias-list">
+        {{range .MoreMachines}}{{template "settings-machine-row" .}}{{end}}
+      </div>
+    </details>
+    {{end}}
     <p class="empty" data-filter-empty="machines" hidden>No machines match this filter.</p>
     {{end}}
     {{if .Accounts}}
     <h3 id="accounts-title">Accounts</h3>
+    {{if .PrimaryAccounts}}
     <div class="alias-list">
-      {{range $index, $row := .Accounts}}
-      <div class="alias-row" data-alias-row data-kind="account" data-identity="{{$row.Identity}}" data-default="{{$row.Default}}" data-search="{{$row.Identity}} {{$row.Default}} {{$row.Alias}} {{$row.Provider}} {{$row.PlanName}} {{range $row.Machines}}{{.}} {{machineDisplayName $.MachineAliases .}} {{end}}">
-        <div class="alias-meta">
-          <div class="identity" title="{{$row.Identity}}">{{if $row.Provider}}{{providerIcon $row.Provider "" 14}} {{end}}{{$row.Identity}}</div>
-          <span class="default-name">Default: {{$row.Default}}{{if $row.PlanName}} · {{$row.PlanName}}{{end}}</span>
-          <div class="alias-sub">
-            {{if not $row.HasUsage}}<span class="alias-usage">Detected locally</span>{{else if eq $row.UnknownEvents $row.Events}}<span class="alias-usage unknown-value">Unknown tokens · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}</span>{{else}}<span class="alias-usage" title="{{commas $row.Tokens}} tokens · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}">{{compact $row.Tokens}} tokens · {{commas $row.Events}} event{{if ne $row.Events 1}}s{{end}}</span>{{end}}
-            {{if $row.Machines}}<span class="acct-chips">{{range $row.Machines}}<span class="acct-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}</span>{{end}}
-          </div>
-        </div>
-        <div class="alias-control">
-          <input id="account-alias-{{$index}}" name="account_alias" value="{{$row.Alias}}" placeholder="{{$row.Default}}" maxlength="48" aria-label="Alias for account {{$row.Identity}}" data-alias-input>
-          <button type="button" class="reset-alias" data-reset-alias aria-label="Reset alias for account {{$row.Identity}}"{{if not $row.Alias}} disabled{{end}}>Reset</button>
-          <input type="hidden" name="account_identity" value="{{$row.Identity}}">
-        </div>
-      </div>
-      {{end}}
+      {{range .PrimaryAccounts}}{{template "settings-account-row" .}}{{end}}
     </div>
+    {{end}}
+    {{if .MoreAccounts}}
+    <details class="alias-more-details" data-alias-more="accounts">
+      <summary>{{len .MoreAccounts}} more account{{if ne (len .MoreAccounts) 1}}s{{end}}</summary>
+      <div class="alias-list">
+        {{range .MoreAccounts}}{{template "settings-account-row" .}}{{end}}
+      </div>
+    </details>
+    {{end}}
     <p class="empty" data-filter-empty="accounts" hidden>No accounts match this filter.</p>
     {{end}}
     <div class="actions"><button class="save-aliases" type="submit">Save aliases</button></div>
@@ -344,7 +360,7 @@
   {{if .MachineHealth}}
   <section class="panel health-panel" id="machine-health" data-view-id="set.machine-health" aria-labelledby="health-title">
     <div class="section-head"><h3 class="section-title" id="health-title">Machine health</h3><a class="section-link" href="/api/v1/machines">Read API</a></div>
-    <div class="health-scroll" tabindex="0" role="region" aria-label="Machine health table, scrollable"><table class="health-table" aria-label="Machine health"><caption class="sr-only">Machine health</caption><thead><tr><th scope="col">Machine</th><th scope="col">Status</th><th scope="col">Last seen</th><th scope="col">Today</th><th scope="col">Week</th><th scope="col">Lifetime</th><th scope="col">Sync context</th></tr></thead><tbody>{{range .MachineHealth}}<tr data-machine="{{.Name}}"{{if eq .Status "Offline"}} class="is-offline"{{end}}><td><span class="machine-head">{{with machineGlyph .Name}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}<span>{{machineDisplayName $.MachineAliases .Name}}</span></span><span class="table-muted"{{if .DetectedAdapters}} title="Detected adapters: {{joinAdapters .DetectedAdapters}}"{{end}}>{{.OperatingSystem}} · {{.Architecture}} · {{adapterSummary .DetectedAdapters}}</span></td><td data-label="Status"><span class="status-pill {{statusClass .Status}}">{{.Status}}</span></td><td data-label="Last seen">{{analyticsTime .LastSeenAt}}</td><td data-label="Today">{{commas .TodayTokens}}</td><td data-label="Week">{{commas .WeekTokens}}</td><td data-label="Lifetime">{{commas .LifetimeTokens}}</td><td data-label="Sync context"{{if .SourceErrorCount}} class="sync-error"{{end}}>{{.SyncContext}}{{if .SourceErrorCount}}<span class="table-muted">of {{.SourceCount}} source{{if ne .SourceCount 1}}s{{end}}</span>{{end}}{{if .Sources}}{{$summary := machineSourceGroups .Sources}}<span class="source-health">{{if and $summary.HasDetails (eq $summary.ProblemCount 0)}}<details class="source-details"><summary class="source-details-summary">{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}} · all fresh</summary><div class="source-details-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.SingleAge}}</span>{{else}}<span class="source-health-line"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.Summary}}</span>{{end}}{{end}}</div></details>{{else}}<span class="source-health-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}} · {{.SingleAge}}</span>{{else}}<span class="source-health-line"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}} · {{.Summary}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}}</span>{{end}}{{end}}</span>{{if $summary.HasDetails}}<details class="source-details"><summary class="source-details-summary">{{if $summary.ProblemCount}}{{$summary.ProblemCount}} stale or errored ({{$summary.TotalSources}} total){{else}}{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}}{{end}}</summary><div class="source-details-list">{{if $summary.ProblemSources}}{{range $summary.ProblemSources}}<span class="source-detail-line" title="{{.SourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> {{.Adapter}}{{if .LastErrorClass}} · <span class="sync-error">{{.LastErrorClass}}</span>{{end}} · {{.Age}}</span>{{end}}{{if $summary.OmittedProblems}}<span class="source-detail-line">+ {{$summary.OmittedProblems}} more stale or errored sources</span>{{end}}{{else}}{{range $summary.Groups}}<span class="source-detail-line">{{.Adapter}}: {{.Summary}}</span>{{end}}{{end}}</div></details>{{end}}{{end}}</span>{{end}}</td></tr>{{end}}</tbody></table></div>
+    <div class="health-scroll" tabindex="0" role="region" aria-label="Machine health table, scrollable"><table class="health-table" aria-label="Machine health"><caption class="sr-only">Machine health</caption><thead><tr><th scope="col">Machine</th><th scope="col">Status</th><th scope="col">Last seen</th><th scope="col">Today</th><th scope="col">Week</th><th scope="col">Lifetime</th><th scope="col">Sync context</th></tr></thead><tbody>{{range .MachineHealth}}{{$displayName := machineDisplayName $.MachineAliases .Name}}<tr data-machine="{{.Name}}"{{if eq .Status "Offline"}} class="is-offline"{{end}}><td><span class="machine-head">{{with machineGlyph .Name}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}<span class="machine-name" title="{{$displayName}}">{{$displayName}}</span></span><span class="table-muted" title="{{.OperatingSystem}} · {{.Architecture}} · {{if .DetectedAdapters}}{{joinAdapters .DetectedAdapters}}{{else}}{{adapterSummary .DetectedAdapters}}{{end}}">{{.OperatingSystem}} · {{.Architecture}} · {{adapterSummary .DetectedAdapters}}</span></td><td data-label="Status"><span class="status-pill {{statusClass .Status}}">{{.Status}}</span></td><td data-label="Last seen">{{analyticsTime .LastSeenAt}}</td><td data-label="Today">{{commas .TodayTokens}}</td><td data-label="Week">{{commas .WeekTokens}}</td><td data-label="Lifetime">{{commas .LifetimeTokens}}</td><td data-label="Sync context"{{if .SourceErrorCount}} class="sync-error"{{end}}><span class="sync-summary" title="{{.SyncContext}}{{if .SourceErrorCount}} of {{.SourceCount}} source{{if ne .SourceCount 1}}s{{end}}{{end}}">{{.SyncContext}}</span>{{if .SourceErrorCount}}<span class="table-muted">of {{.SourceCount}} source{{if ne .SourceCount 1}}s{{end}}</span>{{end}}{{if .Sources}}{{$summary := machineSourceGroups .Sources}}<span class="source-health">{{if and $summary.HasDetails (eq $summary.ProblemCount 0)}}<details class="source-details"><summary class="source-details-summary">{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}} · all fresh</summary><div class="source-details-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text" title="{{.Adapter}} · {{.SingleAge}}">{{.Adapter}} · {{.SingleAge}}</span></span>{{else}}<span class="source-health-line" title="{{.Adapter}} · {{.Summary}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}} · {{.Summary}}</span></span>{{end}}{{end}}</div></details>{{else}}<span class="source-health-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{if .SingleSourceHash}}{{.SingleSourceHash}} · {{end}}{{.Adapter}}{{if .ErrorSummary}} · {{.ErrorSummary}}{{end}} · {{.SingleAge}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}} · {{.SingleAge}}</span></span>{{else}}<span class="source-health-line" title="{{.Adapter}} · {{.Summary}}{{if .ErrorSummary}} · {{.ErrorSummary}}{{end}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}} · {{.Summary}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}}</span></span>{{end}}{{end}}</span>{{if $summary.HasDetails}}<details class="source-details"><summary class="source-details-summary">{{if $summary.ProblemCount}}{{$summary.ProblemCount}} stale or errored ({{$summary.TotalSources}} total){{else}}{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}}{{end}}</summary><div class="source-details-list">{{if $summary.ProblemSources}}{{range $summary.ProblemSources}}<span class="source-detail-line" title="{{if .SourceHash}}{{.SourceHash}} · {{end}}{{.Adapter}}{{if .LastErrorClass}} · {{.LastErrorClass}}{{end}} · {{.Age}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}}{{if .LastErrorClass}} · <span class="sync-error">{{.LastErrorClass}}</span>{{end}} · {{.Age}}</span></span>{{end}}{{if $summary.OmittedProblems}}<span class="source-detail-line">+ {{$summary.OmittedProblems}} more stale or errored sources</span>{{end}}{{else}}{{range $summary.Groups}}<span class="source-detail-line" title="{{.Adapter}}: {{.Summary}}">{{.Adapter}}: {{.Summary}}</span>{{end}}{{end}}</div></details>{{end}}{{end}}</span>{{end}}</td></tr>{{end}}</tbody></table></div>
   </section>
   {{end}}
 
@@ -730,6 +746,7 @@
     </form>
   </section>
 
+  <div class="system-grid">
   <section class="settings-section" id="ai-insights" data-view-id="set.ai-insights" aria-labelledby="ai-insights-title">
     <h3 id="ai-insights-title">AI Insights</h3>
     <div class="quota-card" style="margin-top:12px">
@@ -797,6 +814,7 @@
       </div>
     </div>
   </section>
+  </div>
   </section>
   </div>
   {{template "footer" .}}
@@ -805,26 +823,42 @@
     const filter = document.getElementById('alias-filter');
     const status = document.getElementById('alias-filter-status');
     const rows = Array.from(document.querySelectorAll('[data-alias-row]'));
+    const moreDetails = Array.from(document.querySelectorAll('[data-alias-more]'));
     const emptyModels = document.querySelector('[data-filter-empty="models"]');
     const emptyMachines = document.querySelector('[data-filter-empty="machines"]');
     const emptyAccounts = document.querySelector('[data-filter-empty="accounts"]');
     if (!filter) return;
 
     const normalize = (value) => (value || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const formatIdle = (shown, total, singular, plural) => {
+      if (shown < total) return shown + ' of ' + total + ' ' + plural;
+      return total + ' ' + (total === 1 ? singular : plural);
+    };
     const applyFilter = () => {
       const terms = normalize(filter.value).split(' ').filter(Boolean);
       const active = document.activeElement;
       let shownModels = 0;
       let shownMachines = 0;
       let shownAccounts = 0;
+      let defaultModels = 0;
+      let defaultMachines = 0;
+      let defaultAccounts = 0;
       let totalModels = 0;
       let totalMachines = 0;
       let totalAccounts = 0;
       for (const row of rows) {
         const kind = row.dataset.kind;
-        if (kind === 'model') totalModels += 1;
-        else if (kind === 'machine') totalMachines += 1;
-        else if (kind === 'account') totalAccounts += 1;
+        const inDetails = Boolean(row.closest('[data-alias-more]'));
+        if (kind === 'model') {
+          totalModels += 1;
+          if (!inDetails) defaultModels += 1;
+        } else if (kind === 'machine') {
+          totalMachines += 1;
+          if (!inDetails) defaultMachines += 1;
+        } else if (kind === 'account') {
+          totalAccounts += 1;
+          if (!inDetails) defaultAccounts += 1;
+        }
         const haystack = normalize(row.dataset.search);
         const keepFocused = Boolean(active && row.contains(active));
         const match = keepFocused || terms.length === 0 || terms.every((term) => haystack.includes(term));
@@ -835,12 +869,29 @@
           else if (kind === 'account') shownAccounts += 1;
         }
       }
+      for (const details of moreDetails) {
+        const inside = Array.from(details.querySelectorAll('[data-alias-row]'));
+        const hasMatch = inside.some((row) => !row.hidden);
+        if (terms.length === 0) {
+          details.hidden = false;
+          if (details.dataset.autoOpened === '1') {
+            details.open = false;
+            delete details.dataset.autoOpened;
+          }
+        } else {
+          details.hidden = !hasMatch;
+          if (hasMatch && !details.open) {
+            details.open = true;
+            details.dataset.autoOpened = '1';
+          }
+        }
+      }
       if (emptyModels) emptyModels.hidden = totalModels === 0 || shownModels > 0;
       if (emptyMachines) emptyMachines.hidden = totalMachines === 0 || shownMachines > 0;
       if (emptyAccounts) emptyAccounts.hidden = totalAccounts === 0 || shownAccounts > 0;
       if (status) {
         status.textContent = terms.length === 0
-          ? 'Showing ' + totalModels + ' model' + (totalModels === 1 ? '' : 's') + ', ' + totalMachines + ' machine' + (totalMachines === 1 ? '' : 's') + ', and ' + totalAccounts + ' account' + (totalAccounts === 1 ? '' : 's') + '.'
+          ? 'Showing ' + formatIdle(defaultModels, totalModels, 'model', 'models') + ', ' + formatIdle(defaultMachines, totalMachines, 'machine', 'machines') + ', and ' + formatIdle(defaultAccounts, totalAccounts, 'account', 'accounts') + '.'
           : 'Showing ' + shownModels + ' of ' + totalModels + ' model' + (totalModels === 1 ? '' : 's') + ', ' + shownMachines + ' of ' + totalMachines + ' machine' + (totalMachines === 1 ? '' : 's') + ', and ' + shownAccounts + ' of ' + totalAccounts + ' account' + (totalAccounts === 1 ? '' : 's') + '.';
       }
     };
@@ -849,7 +900,7 @@
       const input = row.querySelector('[data-alias-input]');
       const resetBtn = row.querySelector('[data-reset-alias]');
       if (!input) return;
-      row.dataset.search = (row.dataset.identity || '') + ' ' + (row.dataset.default || '') + ' ' + input.value;
+      row.dataset.search = (row.dataset.identity || '') + ' ' + (row.dataset.default || '') + ' ' + input.value + (row.dataset.searchExtra ? ' ' + row.dataset.searchExtra : '');
       if (resetBtn) resetBtn.disabled = input.value.trim() === '';
     };
 
@@ -960,3 +1011,55 @@
 </script>
 </body>
 </html>{{end}}
+
+{{define "settings-model-row"}}
+      <div class="alias-row" data-alias-row data-kind="model" data-identity="{{.Identity}}" data-default="{{.Default}}" data-search="{{.Identity}} {{.Default}} {{.Alias}}">
+        <div class="alias-meta">
+          <div class="alias-head"><span class="identity" title="{{.Identity}}">{{.Identity}}</span><span class="default-name" title="Default: {{.Default}}">· {{.Default}}</span></div>
+          <div class="alias-sub">
+            {{if not .HasUsage}}<span class="alias-usage">No usage recorded yet</span>{{else if eq .UnknownEvents .Events}}<span class="alias-usage unknown-value" title="Token totals unavailable · {{commas .Events}} event{{if ne .Events 1}}s{{end}}" aria-label="Unknown tokens, {{commas .Events}} event{{if ne .Events 1}}s{{end}}">Unknown tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}</span>{{else}}<span class="alias-usage" title="{{commas .Tokens}} tokens{{if .UnknownEvents}} ({{commas .UnknownEvents}} unavailable){{end}} · {{commas .Events}} event{{if ne .Events 1}}s{{end}}" aria-label="{{commas .Tokens}} tokens, {{commas .Events}} event{{if ne .Events 1}}s{{end}}">{{compact .Tokens}} tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}</span>{{end}}
+            {{if or .AnalyticsURL (and tokedexEnabled .TokedexURL)}}<span class="alias-links">{{if .AnalyticsURL}}<a class="alias-link" href="{{.AnalyticsURL}}">Analytics</a>{{end}}{{if and tokedexEnabled .TokedexURL}}<a class="alias-link" href="{{.TokedexURL}}">Tokedex</a>{{end}}</span>{{end}}
+          </div>
+        </div>
+        <div class="alias-control">
+          <input id="model-alias-{{.Index}}" name="model_alias" value="{{.Alias}}" placeholder="{{.Default}}" maxlength="48" aria-label="Alias for {{.Identity}}" data-alias-input>
+          <button type="button" class="reset-alias" data-reset-alias aria-label="Reset alias for {{.Identity}}"{{if not .Alias}} disabled{{end}}>Reset</button>
+          <input type="hidden" name="model_identity" value="{{.Identity}}">
+        </div>
+      </div>
+{{end}}
+
+{{define "settings-machine-row"}}
+      <div class="alias-row" data-alias-row data-kind="machine" data-identity="{{.Identity}}" data-default="{{.Default}}" data-search="{{.Identity}} {{.Default}} {{.Alias}}">
+        <div class="alias-meta">
+          <div class="alias-head"><span class="identity" title="{{.Identity}}">{{.Identity}}</span><span class="default-name" title="Default: {{.Default}}">· {{.Default}}</span></div>
+          <div class="alias-sub">
+            {{if not .HasUsage}}<span class="alias-usage">No usage recorded yet</span>{{else if eq .UnknownEvents .Events}}<span class="alias-usage unknown-value" title="Token totals unavailable · {{commas .Events}} event{{if ne .Events 1}}s{{end}}" aria-label="Unknown tokens, {{commas .Events}} event{{if ne .Events 1}}s{{end}}">Unknown tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}</span>{{else}}<span class="alias-usage" title="{{commas .Tokens}} tokens{{if .UnknownEvents}} ({{commas .UnknownEvents}} unavailable){{end}} · {{commas .Events}} event{{if ne .Events 1}}s{{end}}" aria-label="{{commas .Tokens}} tokens, {{commas .Events}} event{{if ne .Events 1}}s{{end}}">{{compact .Tokens}} tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}</span>{{end}}
+            {{if .AnalyticsURL}}<span class="alias-links"><a class="alias-link" href="{{.AnalyticsURL}}">Analytics</a></span>{{end}}
+          </div>
+        </div>
+        <div class="alias-control">
+          <input id="machine-alias-{{.Index}}" name="machine_alias" value="{{.Alias}}" placeholder="{{.Default}}" maxlength="48" aria-label="Alias for {{.Identity}}" data-alias-input>
+          <button type="button" class="reset-alias" data-reset-alias aria-label="Reset alias for {{.Identity}}"{{if not .Alias}} disabled{{end}}>Reset</button>
+          {{if and (not .HasUsage) .CanDelete}}<button type="submit" form="delete-machine-form" name="machine_id" value="{{.Identity}}" class="remove-machine" aria-label="Remove machine {{.Identity}}">Remove</button>{{end}}
+          <input type="hidden" name="machine_identity" value="{{.Identity}}">
+        </div>
+      </div>
+{{end}}
+
+{{define "settings-account-row"}}
+      <div class="alias-row" data-alias-row data-kind="account" data-identity="{{.Identity}}" data-default="{{.Default}}" data-search-extra="{{.Provider}} {{.PlanName}} {{range .Machines}}{{.}} {{end}}{{range .MachineLabels}}{{.}} {{end}}" data-search="{{.Identity}} {{.Default}} {{.Alias}} {{.Provider}} {{.PlanName}} {{range .Machines}}{{.}} {{end}}{{range .MachineLabels}}{{.}} {{end}}">
+        <div class="alias-meta">
+          <div class="alias-head"><span class="identity" title="{{.Identity}}">{{if .Provider}}{{providerIcon .Provider "" 14}} {{end}}{{.Identity}}</span><span class="default-name" title="Default: {{.Default}}{{if .PlanName}} · {{.PlanName}}{{end}}">· {{.Default}}{{if .PlanName}} · {{.PlanName}}{{end}}</span></div>
+          <div class="alias-sub">
+            {{if not .HasUsage}}<span class="alias-usage">Detected locally</span>{{else if eq .UnknownEvents .Events}}<span class="alias-usage unknown-value">Unknown tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}</span>{{else}}<span class="alias-usage" title="{{commas .Tokens}} tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}">{{compact .Tokens}} tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}</span>{{end}}
+            {{if .MachineLabels}}<span class="acct-chips">{{range .MachineLabels}}<span class="acct-chip">{{.}}</span>{{end}}</span>{{end}}
+          </div>
+        </div>
+        <div class="alias-control">
+          <input id="account-alias-{{.Index}}" name="account_alias" value="{{.Alias}}" placeholder="{{.Default}}" maxlength="48" aria-label="Alias for account {{.Identity}}" data-alias-input>
+          <button type="button" class="reset-alias" data-reset-alias aria-label="Reset alias for account {{.Identity}}"{{if not .Alias}} disabled{{end}}>Reset</button>
+          <input type="hidden" name="account_identity" value="{{.Identity}}">
+        </div>
+      </div>
+{{end}}

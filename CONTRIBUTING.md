@@ -10,7 +10,7 @@ Please open or find an issue before starting anything larger than a small fix.
 
 ## Development setup
 
-- Go 1.26.11 or newer (the version in `go.mod`, used by CI and the Dockerfile).
+- Go 1.26.12 or newer (the version in `go.mod`, used by CI and the Dockerfile).
 - Docker, only if you want to try the Compose hub or run `deploy/release-check.sh`.
 - Headless-capable Chrome or Chromium, only for the browser smoke test.
 

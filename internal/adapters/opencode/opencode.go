@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	adapterID      = "opencode"
-	adapterVersion = "0.2.0"
+	adapterID = "opencode"
+	Version   = "0.2.0"
 )
 
 type Adapter struct {
@@ -225,7 +225,7 @@ ORDER BY time_created, id`)
 			DurationMS:       adapters.DurationMS(createdAt, updatedAt),
 			Currency:         "USD",
 			TokenAccuracy:    usage.AccuracyDerived,
-			Source:           usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: sourceIdentity},
+			Source:           usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: sourceIdentity},
 		}
 		if cost > 0 {
 			event.Cost = usage.Float64(cost)

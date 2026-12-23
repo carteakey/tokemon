@@ -1,8 +1,8 @@
 # Keep the build reproducible across runners. The Go manifest digest was
 # resolved from Docker Hub's official image index with
-# `docker buildx imagetools inspect` on 2026-11-12 (bumped from 1.26.10 for
-# GO-2026-6859, the net/http MaxBytesReader header race fixed in 1.26.11).
-FROM golang:1.26.11@sha256:957952ae74dc010608717144399a59a2c6e82ea03d63be1c7ff6577c5a135f93 AS build
+# `docker buildx imagetools inspect` on 2026-12-23 (1.26.12 fixes five
+# reachable net/http and mime/multipart vulnerabilities; see CHANGELOG.md).
+FROM golang:1.26.12@sha256:32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3 AS build
 
 WORKDIR /src
 COPY go.mod go.sum ./

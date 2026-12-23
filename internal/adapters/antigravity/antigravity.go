@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	adapterID      = "antigravity"
-	adapterVersion = "0.3.0"
+	adapterID = "antigravity"
+	Version   = "0.3.0"
 
 	stepTypeUserInput  int64 = 14
 	stepTypeGeneration int64 = 15
@@ -306,7 +306,7 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 			TotalTokens:     usage.Int64(total),
 			Currency:        "USD",
 			TokenAccuracy:   usage.AccuracyReported,
-			Source:          usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: eventIdentity, Offset: idx},
+			Source:          usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: eventIdentity, Offset: idx},
 		})
 	}
 	result := adapters.ParseResult{Events: events, Cursor: adapters.Cursor{Identity: identity, Offset: nextOffset}}
@@ -329,7 +329,7 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 }
 
 func cursorIdentity(path string) string {
-	return adapters.HashIdentity(adapterID + "\x00" + adapterVersion + "\x00" + path)
+	return adapters.HashIdentity(adapterID + "\x00" + Version + "\x00" + path)
 }
 
 // generationStepsStart decides whether a database needs the steps-based
@@ -526,7 +526,7 @@ func (a *Adapter) parseGenerationSteps(ctx context.Context, db *sql.DB, request 
 			TotalTokens:     usage.Int64(total),
 			Currency:        "USD",
 			TokenAccuracy:   usage.AccuracyReported,
-			Source:          usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: eventIdentity, Offset: current},
+			Source:          usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: eventIdentity, Offset: current},
 		}
 		if structural := structuralMetadata(userTurns, toolCalls); structural != nil {
 			event.Metadata = structural
