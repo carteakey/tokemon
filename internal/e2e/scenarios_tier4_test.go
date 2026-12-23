@@ -281,8 +281,9 @@ func TestScenario_01_MultiMachineDailyCodingWorkflow(t *testing.T) {
 	}
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 5600)
 
-	// Step 4: Verify / overview dashboard, composition, LIMIT 8, health grouping, streaks, and ETag live refresh.
+	// Step 4: Verify / overview dashboard, composition, five recent sessions, health grouping, streaks, and ETag live refresh.
 	ovHTML := s4WaitHTMLContains(t, client, s.BaseURL+"/", "studio-mac")
+	healthSec := overviewMachineHealth(t, client, s.BaseURL, "studio-mac")
 	comp := s4SectionBetween(t, ovHTML, `id="token-composition"`, `class="progress-block"`)
 	if strings.Contains(comp, "—") || !strings.Contains(ovHTML, `data-display="5,600"`) {
 		t.Fatalf("overview composition or lifetime counter not pre-rendered: %s", comp)
@@ -291,10 +292,9 @@ func TestScenario_01_MultiMachineDailyCodingWorkflow(t *testing.T) {
 		t.Fatalf("creature stayed at stage 0 Egg with 5,600 tokens")
 	}
 	sessSec := s4SectionBetween(t, ovHTML, `<section class="panel sessions-panel"`, `</section>`)
-	if got := strings.Count(sessSec, `data-label="When"`); got != 8 {
-		t.Fatalf("overview recent sessions row count = %d, want 8", got)
+	if got := strings.Count(sessSec, `data-label="When"`); got != 5 {
+		t.Fatalf("overview recent sessions row count = %d, want 5", got)
 	}
-	healthSec := s4SectionBetween(t, ovHTML, `<section class="panel health-panel"`, `</section>`)
 	if !strings.Contains(healthSec, "laptop-air") || !strings.Contains(healthSec, "studio-mac") {
 		t.Fatalf("health-panel missing laptop-air or studio-mac: %s", healthSec)
 	}
@@ -504,10 +504,15 @@ quotas:
 
 	s4WaitAnalyticsTokens(t, client, s.BaseURL+"/api/v1/analytics?period=30d&dimension=harnesses", 4_050_000)
 	anHTML := s4GetHTML(t, client, s.BaseURL+"/analytics?period=30d&dimension=harnesses")
-	for _, want := range []string{"$4.77 saved", "/1M", "80.0%", "10.0%", "Catalog coverage", `href="/tokedex#uncataloged-title"`} {
+	for _, want := range []string{"$4.77 saved", "/1M", "80.0%", "10.0%"} {
 		if !strings.Contains(anHTML, want) {
 			t.Fatalf("/analytics missing %q", want)
 		}
+	}
+	// Only the strongest observation is shown; catalog gaps under 10% rank low,
+	// and the catalog check below covers the uncataloged model.
+	if got := strings.Count(anHTML, `<article class="insight">`); got != 1 {
+		t.Fatalf("insight cards = %d, want 1", got)
 	}
 
 	itcWaitCatalog(t, client, s.BaseURL+"/api/v1/catalog", func(c itcCatalogSnapshot) bool {

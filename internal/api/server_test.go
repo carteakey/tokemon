@@ -3308,22 +3308,27 @@ func TestMachineHealthGroupsSourcesByAdapter(t *testing.T) {
 		t.Fatalf("expected /api/v1/machines to keep all 61 raw sources, got %+v", machines)
 	}
 
-	// Overview no longer renders the Machine health panel (T3 moves it into Settings);
-	// /api/v1/machines assertions above remain active.
-	t.Skip("machine health panel moved off / to /settings in T3")
-	page := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
-	if page.Code != http.StatusOK {
-		t.Fatalf("overview status = %d", page.Code)
+	// Overview carries only the compact link; Settings carries the detail.
+	get := func(path string) string {
+		t.Helper()
+		page := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(page, httptest.NewRequest(http.MethodGet, path, nil))
+		if page.Code != http.StatusOK {
+			t.Fatalf("%s status = %d", path, page.Code)
+		}
+		return page.Body.String()
 	}
-	body := page.Body.String()
+	if link := `href="/settings#machine-health">1 machine needs attention`; !strings.Contains(get("/"), link) {
+		t.Errorf("overview missing %q", link)
+	}
+	body := get("/settings")
 	if got := strings.Count(body, `class="source-health-line"`); got != 2 {
 		t.Fatalf("source-health-line count = %d, want 2 (1 per adapter)", got)
 	}
 	// codex (with error & stale) must appear before claude-code (fresh) inside .source-health.
 	shStart := strings.Index(body, `<span class="source-health">`)
 	if shStart < 0 {
-		t.Fatal("overview missing .source-health block")
+		t.Fatal("settings missing .source-health block")
 	}
 	sourceHealth := body[shStart:]
 	codexIdx := strings.Index(sourceHealth, "codex · 58 stale · 2 fresh")
@@ -3338,7 +3343,7 @@ func TestMachineHealthGroupsSourcesByAdapter(t *testing.T) {
 		`timeout`,
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("overview missing %q", want)
+			t.Errorf("settings missing %q", want)
 		}
 	}
 	if got := strings.Count(body, `class="source-detail-line"`); got != maxMachineDetailProblems+1 {
