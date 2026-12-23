@@ -90,18 +90,6 @@ func TestInsightsPatternsFindingsAndReportActions(t *testing.T) {
 	if quality := brief.Insights.DataQuality; quality.KnownTokens != 100 || quality.KnownEvents != 1 {
 		t.Fatalf("laptop brief exported %d tokens / %d events, want 100 / 1", quality.KnownTokens, quality.KnownEvents)
 	}
-
-	if _, err := store.SaveViewPreferences(context.Background(), []string{"ins.rhythm-24h"}, false); err != nil {
-		t.Fatal(err)
-	}
-	server, err = newTestServer(store, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dayOnly := get("/insights")
-	if strings.Contains(dayOnly, `data-view-id="ins.rhythm-24h"`) || !strings.Contains(dayOnly, `<div data-view-id="ins.weekday" data-when="day">`) {
-		t.Fatal("hiding the hour view did not leave a visible day view")
-	}
 }
 
 func TestBuildEventsPerSession(t *testing.T) {

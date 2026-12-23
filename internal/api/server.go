@@ -235,6 +235,7 @@ type dashboardPage struct {
 	AnalyticsInsights []analyticsInsight
 	ActiveFilters     []activeFilterPill
 	ActiveFilterCount int
+	MachineProblems   int
 }
 
 // dataFreshness describes how recent the newest persisted event is, using the
@@ -438,10 +439,8 @@ type settingsPage struct {
 	AuthMode                string
 	TokenSource             string
 	MachineTokens           []database.MachineToken
-	ViewGroups              []settingsViewGroup
+	Views                   settingsViews
 	ViewsNotice             string
-	ViewsDisabledCount      int
-	ViewsShowIDs            bool
 }
 
 type activeFilterPill struct {
@@ -1695,7 +1694,7 @@ func groupMachineSources(sources []database.MachineSourceHealth) machineSourceSu
 			acc.group.SingleAge = source.Age
 			acc.group.SingleSourceHash = source.SourceHash
 		}
-		if source.State != "Fresh" || source.LastErrorClass != "" {
+		if sourceNeedsAttention(source) {
 			allProblems = append(allProblems, source)
 		}
 	}
@@ -1770,6 +1769,22 @@ func groupMachineSources(sources []database.MachineSourceHealth) machineSourceSu
 		ProblemCount:    problemCount,
 		HasDetails:      len(sources) > len(groups),
 	}
+}
+
+// machinesNeedingAttention counts offline machines and machines with a stale,
+// never-synced or errored source.
+func machinesNeedingAttention(machines []database.MachineInfo) int {
+	count := 0
+	for _, machine := range machines {
+		if machine.Status == "Offline" || machine.SourceErrorCount > 0 || slices.ContainsFunc(machine.Sources, sourceNeedsAttention) {
+			count++
+		}
+	}
+	return count
+}
+
+func sourceNeedsAttention(source database.MachineSourceHealth) bool {
+	return source.State != "Fresh" || source.LastErrorClass != ""
 }
 
 func sourceStateRank(state string) int {
@@ -4493,15 +4508,12 @@ func (s *Server) loadDashboardPage(ctx context.Context, overview database.Overvi
 		}
 	}
 	now := time.Now()
-	var availableLimits []database.AvailableLimitAccount
-	var quotas []quotaView
-	if chrome.ViewEnabled("ov.limits") {
-		// A failed limits read leaves the panel empty instead of failing the page.
-		if availableLimits, err = s.store.AvailableLimits(ctx, now); clientGone(err) {
-			return dashboardPage{}, err
-		}
-		quotas = quotaViews(s.store.QuotaStatus(ctx, now))
+	// A failed limits read leaves the panel empty instead of failing the page.
+	availableLimits, err := s.store.AvailableLimits(ctx, now)
+	if clientGone(err) {
+		return dashboardPage{}, err
 	}
+	quotas := quotaViews(s.store.QuotaStatus(ctx, now))
 	axisMax := analyticsNiceMax(analytics.MaxTokens)
 	activeFilters := analyticsActiveFilters(analytics.Filter, modelAliases, machineAliases)
 	peak := analyticsPeakSelection(analytics.Points)
@@ -4528,6 +4540,7 @@ func (s *Server) loadDashboardPage(ctx context.Context, overview database.Overvi
 		AnalyticsInsights: selectOverviewAnalyticsInsights(analyticsInsightsWithTokedex(analytics, now, modelAliases, machineAliases, s.config.EnableTokedex)),
 		ActiveFilters:     activeFilters,
 		ActiveFilterCount: len(activeFilters),
+		MachineProblems:   machinesNeedingAttention(overview.Machines),
 	}, nil
 }
 
@@ -5660,7 +5673,6 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	subsSummary := buildSettingsSubsSummary(activeSubs, untrackedDetected)
 	authMode, tokenSource := s.authSummary()
 	viewPrefs := s.currentViewPreferences(ctx)
-	viewGroups, viewsDisabledCount := buildSettingsViewGroups(viewPrefs)
 	return settingsPage{
 		PageChrome:              s.pageChrome("Tokemon · Settings", "settings", false),
 		Models:                  allModels,
@@ -5692,9 +5704,7 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 		AuthMode:                authMode,
 		TokenSource:             tokenSource,
 		MachineTokens:           machineTokens,
-		ViewGroups:              viewGroups,
-		ViewsDisabledCount:      viewsDisabledCount,
-		ViewsShowIDs:            viewPrefs.ShowIDs,
+		Views:                   buildSettingsViews(viewPrefs, s.config.EnableTokedex),
 	}, nil
 }
 
