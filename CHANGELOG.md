@@ -18,8 +18,7 @@ are below.
 - **Per-machine ingest tokens**, created and revoked in Settings.
 - **`tokemon agent update`** installs a newer release after checking its
   checksum.
-- **Daily summary** of usage metadata, on the dashboard, from the API, or with
-  `tokemon insights daily`.
+- **Daily summary** of usage metadata, from `tokemon insights daily` or the API.
 - **Plan value.** Insights compares what each subscription costs with the work
   it did, and shows how full its 5-hour and weekly limits get.
 - **Transcript vault.** An opt-in, separate database for chat transcripts. Off by
