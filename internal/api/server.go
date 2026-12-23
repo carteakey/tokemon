@@ -1696,7 +1696,7 @@ func groupMachineSources(sources []database.MachineSourceHealth) machineSourceSu
 			acc.group.SingleAge = source.Age
 			acc.group.SingleSourceHash = source.SourceHash
 		}
-		if source.State != "Fresh" || source.LastErrorClass != "" {
+		if sourceNeedsAttention(source) {
 			allProblems = append(allProblems, source)
 		}
 	}
@@ -1778,11 +1778,15 @@ func groupMachineSources(sources []database.MachineSourceHealth) machineSourceSu
 func machinesNeedingAttention(machines []database.MachineInfo) int {
 	count := 0
 	for _, machine := range machines {
-		if machine.Status == "Offline" || machine.SourceErrorCount > 0 || groupMachineSources(machine.Sources).ProblemCount > 0 {
+		if machine.Status == "Offline" || machine.SourceErrorCount > 0 || slices.ContainsFunc(machine.Sources, sourceNeedsAttention) {
 			count++
 		}
 	}
 	return count
+}
+
+func sourceNeedsAttention(source database.MachineSourceHealth) bool {
+	return source.State != "Fresh" || source.LastErrorClass != ""
 }
 
 func sourceStateRank(state string) int {
@@ -4565,16 +4569,14 @@ func (s *Server) renderDashboardHTML(ctx context.Context, result database.Overvi
 	}
 	var availableLimits []database.AvailableLimitAccount
 	var quotas []quotaView
-	if chrome.ViewEnabled("ov.limits") {
-		if avail, err := s.store.AvailableLimits(ctx, now); err != nil {
-			if clientGone(err) {
-				return nil, time.Time{}, err
-			}
-		} else {
-			availableLimits = avail
+	if avail, err := s.store.AvailableLimits(ctx, now); err != nil {
+		if clientGone(err) {
+			return nil, time.Time{}, err
 		}
-		quotas = quotaViews(s.store.QuotaStatus(ctx, now))
+	} else {
+		availableLimits = avail
 	}
+	quotas = quotaViews(s.store.QuotaStatus(ctx, now))
 	quotaFetched := s.store.QuotaCacheFetched()
 	// The pre-rendered page is served to every authenticated user, so the
 	// logout affordance keys on the password account being configured, not

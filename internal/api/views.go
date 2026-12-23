@@ -104,21 +104,9 @@ func ViewRegistry() []ViewSpec {
 	return out
 }
 
-// ViewSpecByID looks up one view by ID.
-func ViewSpecByID(id string) (ViewSpec, bool) {
-	spec, ok := viewRegistryIndex[id]
-	return spec, ok
-}
-
 // ViewEnabled reports whether a view should render for the current request.
 func (p PageChrome) ViewEnabled(id string) bool {
-	if spec, ok := viewRegistryIndex[id]; ok && spec.AlwaysEnabled {
-		return true
-	}
-	if len(p.DisabledViews) == 0 {
-		return true
-	}
-	return !p.DisabledViews[id]
+	return !p.DisabledViews[id] || viewRegistryIndex[id].AlwaysEnabled
 }
 
 // viewGroup is one Settings choice covering optional views.
@@ -276,11 +264,8 @@ func (s *Server) viewsInspectorAPI(w http.ResponseWriter, r *http.Request) {
 			csrf = strings.TrimSpace(r.Form.Get("csrf_token"))
 		}
 		raw := strings.TrimSpace(r.Form.Get("show_view_ids"))
-		if parsed, err := strconv.ParseBool(raw); err == nil {
-			payload.ShowViewIDs = parsed
-		} else {
-			payload.ShowViewIDs = raw == "1" || strings.EqualFold(raw, "on")
-		}
+		parsed, _ := strconv.ParseBool(raw)
+		payload.ShowViewIDs = parsed || strings.EqualFold(raw, "on")
 	} else {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
