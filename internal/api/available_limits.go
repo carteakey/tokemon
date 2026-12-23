@@ -195,14 +195,14 @@ func limitWaitingNote(account database.AvailableLimitAccount, now time.Time) str
 	}
 	switch {
 	case account.Provider == "anthropic" && !latest.IsZero() && now.Sub(latest) > 24*time.Hour:
-		// Without the status line, only limit-hit messages are ever seen.
-		return "Status line not connected (tokemon claude-statusline) · last seen " + coarseAge(now.Sub(latest)) + " ago"
+		// Without a live source, only limit-hit messages are ever seen.
+		return "Set TOKEMON_CLAUDE_LIMITS on one agent for live limits · last seen " + coarseAge(now.Sub(latest)) + " ago"
 	case !latest.IsZero():
 		return "Last seen " + coarseAge(now.Sub(latest)) + " ago"
 	case account.Provider == "mistral" && strings.HasPrefix(account.AccountKey, "mistral-"):
-		return "Set TOKEMON_MISTRAL_API_KEY on one agent to track credits"
+		return "Set TOKEMON_MISTRAL_API_KEY or TOKEMON_MISTRAL_BROWSER on one agent to track credits"
 	case account.Provider == "anthropic":
-		return "Connect tokemon claude-statusline to track limits"
+		return "Set TOKEMON_CLAUDE_LIMITS on one agent to track limits"
 	default:
 		return "No quota reported"
 	}

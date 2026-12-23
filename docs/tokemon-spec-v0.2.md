@@ -646,9 +646,19 @@ state:
 
 The local state database stores cursors and machine state only.
 
-The agent contacts a provider's API only when the operator opts in with that
-provider's key. Today that is `TOKEMON_MISTRAL_API_KEY`, which reads the
-account's monthly budget and nothing else. The key never leaves the agent.
+The agent contacts a provider only when the operator opts in for that provider.
+It reads quota percentages, allowances, and reset times, and nothing else:
+
+- `TOKEMON_CLAUDE_LIMITS` reads the 5-hour and 7-day limits with Claude Code's
+  local sign-in, which is sent only to `api.anthropic.com`.
+- `TOKEMON_MISTRAL_API_KEY` reads the monthly budgets from the billing API.
+- `TOKEMON_MISTRAL_BROWSER` reads the same budgets with a browser's sign-in.
+  Ardia loads the page itself and returns only the budgets. For Zen and
+  Firefox, the agent reads the Mistral session cookie, and no other, and sends
+  it only to `admin.mistral.ai`.
+
+The agent never stores, logs, or uploads these credentials, and never renews
+them. None of them reaches the hub.
 
 The native agent enforces this boundary again at the shared outbound client and
 the `inspect` command. Unknown fields and sensitive metadata are rejected

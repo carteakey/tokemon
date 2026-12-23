@@ -62,6 +62,7 @@ type claudeStatuslineRateLimits struct {
 type claudeStatuslineWindow struct {
 	UsedPercentage      *float64        `json:"used_percentage"`
 	UsedPercent         *float64        `json:"used_percent"`
+	Utilization         *float64        `json:"utilization"` // Anthropic usage API
 	RemainingPercentage *float64        `json:"remaining_percentage"`
 	RemainingPercent    *float64        `json:"remaining_percent"`
 	RemainingFraction   *float64        `json:"remaining_fraction"`
@@ -89,8 +90,14 @@ func ParseClaudeStatuslineInput(raw []byte, now time.Time) (ClaudeStatuslineReco
 		return ClaudeStatuslineRecord{}, false
 	}
 
-	fivePct, fiveReset := parseClaudeStatuslineWindow(in.RateLimits.FiveHour)
-	sevenPct, sevenReset := parseClaudeStatuslineWindow(in.RateLimits.SevenDay)
+	record, ok := newClaudeStatuslineRecord(*in.RateLimits, now)
+	record.Model = extractClaudeStatuslineModel(in.Model)
+	return record, ok
+}
+
+func newClaudeStatuslineRecord(limits claudeStatuslineRateLimits, now time.Time) (ClaudeStatuslineRecord, bool) {
+	fivePct, fiveReset := parseClaudeStatuslineWindow(limits.FiveHour)
+	sevenPct, sevenReset := parseClaudeStatuslineWindow(limits.SevenDay)
 	if fivePct == nil && sevenPct == nil {
 		return ClaudeStatuslineRecord{}, false
 	}
@@ -103,7 +110,6 @@ func ParseClaudeStatuslineInput(raw []byte, now time.Time) (ClaudeStatuslineReco
 
 	return ClaudeStatuslineRecord{
 		ObservedAt:       now.Format(time.RFC3339Nano),
-		Model:            extractClaudeStatuslineModel(in.Model),
 		FiveHourPct:      fivePct,
 		FiveHourResetsAt: fiveReset,
 		SevenDayPct:      sevenPct,
@@ -183,6 +189,9 @@ func parseClaudeStatuslineWindow(w *claudeStatuslineWindow) (*float64, *int64) {
 		pct = &v
 	case w.UsedPercent != nil:
 		v := clampPct(*w.UsedPercent)
+		pct = &v
+	case w.Utilization != nil:
+		v := clampPct(*w.Utilization)
 		pct = &v
 	case w.RemainingPercentage != nil:
 		v := clampPct(100.0 - *w.RemainingPercentage)

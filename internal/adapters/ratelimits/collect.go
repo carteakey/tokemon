@@ -1,6 +1,7 @@
 // Package ratelimits reads local rate-limit metadata from supported coding
 // harnesses (Codex rollout rate_limits snapshots and Claude Code synthetic
-// rate_limit transcript hits), plus the opt-in Mistral plan allowance.
+// rate_limit transcript hits), plus the opt-in live Claude limits and Mistral
+// plan allowance.
 //
 // Strict metadata-only guardrails:
 //   - Never transmits prompt content, response content, raw error banners,
@@ -57,6 +58,9 @@ type Collector struct {
 	nowFunc      func() time.Time
 	localLoc     *time.Location
 
+	claudeProbe    func(ctx context.Context) ([]byte, error)
+	lastClaudePoll time.Time
+
 	mistralProbe     func(ctx context.Context) ([]byte, error)
 	lastMistralPoll  time.Time
 	lastMistralState map[string]mistralBudgetState
@@ -89,6 +93,12 @@ func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.Rate
 	if c == nil || c.home == "" || strings.TrimSpace(machineID) == "" {
 		return nil, CollectCommit{}, nil
 	}
+	now := time.Now().UTC()
+	if c.nowFunc != nil {
+		now = c.nowFunc().UTC()
+	}
+	c.pollClaudeLimits(ctx, now)
+
 	var paths []struct {
 		kind string
 		path string
@@ -152,10 +162,6 @@ func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.Rate
 		updatedSigs[item.path] = sig
 	}
 
-	now := time.Now().UTC()
-	if c.nowFunc != nil {
-		now = c.nowFunc().UTC()
-	}
 	liveSamples, nextAgyState := c.collectAntigravityLive(ctx, machineID, now)
 	all = append(all, liveSamples...)
 	mistralSamples, nextMistralState := c.collectMistralBudget(ctx, machineID, now)

@@ -5,6 +5,11 @@
 - **Mistral credits.** With `TOKEMON_MISTRAL_API_KEY` set on one agent, the
   Overview shows remaining Vibe and API credits for the month. Off by default.
   Quota samples gain an optional allowance and currency (schema v13).
+  Without a key, `TOKEMON_MISTRAL_BROWSER=ardia`, `zen` or `firefox` uses that
+  browser's Mistral sign-in instead.
+- **Live Claude limits.** `TOKEMON_CLAUDE_LIMITS=true` on one agent reads the
+  5-hour and 7-day limits with Claude Code's sign-in, even while Claude Code is
+  idle. Off by default.
 
 ### Fixed
 
