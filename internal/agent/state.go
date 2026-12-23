@@ -28,7 +28,13 @@ CREATE TABLE IF NOT EXISTS source_state (
     cursor_line INTEGER NOT NULL DEFAULT 0,
     cursor_state TEXT NOT NULL DEFAULT '',
     last_successful_sync TEXT NOT NULL,
+    held_sync TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (machine_id, adapter, source_path)
+);
+
+CREATE TABLE IF NOT EXISTS delivery_state (
+    machine_id TEXT PRIMARY KEY,
+    delivered_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS event_state (
@@ -95,39 +101,20 @@ func OpenState(path string) (*StateStore, error) {
 	return &StateStore{db: db}, nil
 }
 
-// migrateStateSchema adds columns that post-date the initial release. The
-// cursor_state column carries the adapter-private resume blob; older state
-// databases simply start with an empty value, which makes the next parse a
-// full re-parse before incremental tail-parsing resumes.
+// migrateStateSchema adds columns that post-date the initial release. An empty
+// cursor_state makes the next parse a full re-parse; an empty held_sync means
+// the source is current as of the machine's last delivery.
 func migrateStateSchema(ctx context.Context, db *sql.DB) error {
-	rows, err := db.QueryContext(ctx, `PRAGMA table_info(source_state)`)
-	if err != nil {
-		return fmt.Errorf("inspect agent state schema: %w", err)
-	}
-	hasCursorState := false
-	for rows.Next() {
-		var cid int
-		var name, kind string
-		var notNull, primaryKey int
-		var defaultValue any
-		if err := rows.Scan(&cid, &name, &kind, &notNull, &defaultValue, &primaryKey); err != nil {
-			rows.Close()
-			return fmt.Errorf("scan agent state schema: %w", err)
+	for _, column := range []string{"cursor_state", "held_sync"} {
+		var present bool
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) > 0 FROM pragma_table_info('source_state') WHERE name = ?`, column).Scan(&present); err != nil {
+			return fmt.Errorf("inspect agent state schema: %w", err)
 		}
-		if name == "cursor_state" {
-			hasCursorState = true
+		if present {
+			continue
 		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return fmt.Errorf("scan agent state schema: %w", err)
-	}
-	if err := rows.Close(); err != nil {
-		return fmt.Errorf("close agent state schema scan: %w", err)
-	}
-	if !hasCursorState {
-		if _, err := db.ExecContext(ctx, `ALTER TABLE source_state ADD COLUMN cursor_state TEXT NOT NULL DEFAULT ''`); err != nil {
-			return fmt.Errorf("add source_state.cursor_state: %w", err)
+		if _, err := db.ExecContext(ctx, `ALTER TABLE source_state ADD COLUMN `+column+` TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add source_state.%s: %w", column, err)
 		}
 	}
 	return nil
@@ -169,36 +156,71 @@ WHERE machine_id = ?`, machineID)
 	return snapshot, nil
 }
 
-// LastSuccessfulSyncs returns the committed last_successful_sync time for
-// every known source of the machine, keyed like cursors (adapter, path). The
-// heartbeat uses it to keep reporting a source's previous successful sync
-// while the source is currently failing. Sources that never committed are
-// simply absent.
+// LastSuccessfulSyncs returns the last confirmed delivery time of every
+// committed source of the machine, keyed like cursors (adapter, path). Sources
+// that never committed are absent.
 func (s *StateStore) LastSuccessfulSyncs(ctx context.Context, machineID string) (map[string]time.Time, error) {
+	sources, err := s.sourceSyncs(ctx, machineID)
+	if err != nil {
+		return nil, err
+	}
+	syncs := make(map[string]time.Time, len(sources))
+	for key, source := range sources {
+		if !source.at.IsZero() {
+			syncs[SourceKey(key.adapter, key.path)] = source.at
+		}
+	}
+	return syncs, nil
+}
+
+type sourceID struct{ adapter, path string }
+
+type sourceSync struct {
+	at   time.Time
+	held bool
+}
+
+// sourceSyncs resolves each committed source's confirmed delivery time. A
+// healthy source is current as of the machine's last delivery, so idle polls
+// write one delivery row instead of every cursor. A source that dropped out of
+// a delivery is held at the time it was last part of one.
+func (s *StateStore) sourceSyncs(ctx context.Context, machineID string) (map[sourceID]sourceSync, error) {
+	var deliveredAt string
+	err := s.db.QueryRowContext(ctx, `SELECT delivered_at FROM delivery_state WHERE machine_id = ?`, machineID).Scan(&deliveredAt)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("read agent delivery state: %w", err)
+	}
+	delivered, _ := time.Parse(time.RFC3339Nano, deliveredAt)
 	rows, err := s.db.QueryContext(ctx, `
-SELECT adapter, source_path, last_successful_sync
+SELECT adapter, source_path, last_successful_sync, held_sync
 FROM source_state
 WHERE machine_id = ?`, machineID)
 	if err != nil {
 		return nil, fmt.Errorf("read agent source syncs: %w", err)
 	}
 	defer rows.Close()
-	syncs := make(map[string]time.Time)
+	sources := make(map[sourceID]sourceSync)
 	for rows.Next() {
-		var adapter, sourcePath, syncedAt string
-		if err := rows.Scan(&adapter, &sourcePath, &syncedAt); err != nil {
+		var key sourceID
+		var committedAt, heldAt string
+		if err := rows.Scan(&key.adapter, &key.path, &committedAt, &heldAt); err != nil {
 			return nil, fmt.Errorf("scan agent source sync: %w", err)
 		}
-		parsed, err := time.Parse(time.RFC3339Nano, syncedAt)
-		if err != nil {
-			continue
+		source := sourceSync{held: heldAt != ""}
+		if source.held {
+			source.at, _ = time.Parse(time.RFC3339Nano, heldAt)
+		} else {
+			source.at, _ = time.Parse(time.RFC3339Nano, committedAt)
+			if delivered.After(source.at) {
+				source.at = delivered
+			}
 		}
-		syncs[SourceKey(adapter, sourcePath)] = parsed
+		sources[key] = source
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read agent source syncs: %w", err)
 	}
-	return syncs, nil
+	return sources, nil
 }
 
 // Pending returns only new or changed events since the last successful sync.
@@ -277,8 +299,9 @@ func (s *StateStore) Pending(ctx context.Context, machineID string, events []usa
 	return pending, nil
 }
 
-// Commit advances successful source cursors and records uploaded event
-// fingerprints atomically. Call it only after the server accepts the batch,
+// Commit records a delivery: it advances successful source cursors, records
+// uploaded event fingerprints and the delivery time, and holds the sync time of
+// failed sources, atomically. Call it only after the server accepts the batch,
 // or when a poll produced no pending events. Cursors that already match the
 // committed snapshot are skipped: re-writing an unchanged cursor row would
 // otherwise churn the state database once per poll cycle for every healthy
@@ -298,13 +321,7 @@ func (s *StateStore) Commit(ctx context.Context, machineID string, committed Sta
 		if report.Err != nil {
 			continue
 		}
-		identity := report.Cursor.Identity
-		if identity == "" {
-			identity = report.Source.Identity
-		}
-		if identity == "" {
-			identity = adapters.HashIdentity(report.Adapter + ":" + report.Path)
-		}
+		identity := reportIdentity(report)
 		cursor := report.Cursor
 		cursor.Identity = identity
 		if existing, ok := committed.Cursors[SourceKey(report.Adapter, report.Path)]; ok && existing == cursor {
@@ -317,9 +334,12 @@ func (s *StateStore) Commit(ctx context.Context, machineID string, committed Sta
 			cursor:   cursor,
 		})
 	}
-	if len(dirtyReports) == 0 && len(events) == 0 {
-		return nil
+	// Read before the transaction: the store has a single connection.
+	sources, err := s.sourceSyncs(ctx, machineID)
+	if err != nil {
+		return err
 	}
+	holds := holdChanges(sources, reports)
 	synced := syncedAt.UTC().Format(time.RFC3339Nano)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -348,6 +368,17 @@ ON CONFLICT(machine_id, adapter, source_path) DO UPDATE SET
 			return rollback(fmt.Errorf("save cursor for %s: %w", r.path, err))
 		}
 	}
+	for key, heldAt := range holds {
+		if _, err := tx.ExecContext(ctx, `UPDATE source_state SET held_sync = ? WHERE machine_id = ? AND adapter = ? AND source_path = ?`,
+			heldAt, machineID, key.adapter, key.path); err != nil {
+			return rollback(fmt.Errorf("save source sync state: %w", err))
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+INSERT INTO delivery_state (machine_id, delivered_at) VALUES (?, ?)
+ON CONFLICT(machine_id) DO UPDATE SET delivered_at = excluded.delivered_at`, machineID, synced); err != nil {
+		return rollback(fmt.Errorf("save delivery time: %w", err))
+	}
 	for _, event := range events {
 		if strings.TrimSpace(event.EventID) == "" {
 			return rollback(errors.New("cannot save agent state for event without an ID"))
@@ -369,6 +400,36 @@ WHERE event_state.fingerprint != excluded.fingerprint`,
 		return fmt.Errorf("commit agent state: %w", err)
 	}
 	return nil
+}
+
+// holdChanges returns the held_sync values a delivery must write: a time for
+// each source that just stopped being readable, empty for each that recovered.
+// A failed discovery (no path) covers all of that adapter's sources.
+func holdChanges(sources map[sourceID]sourceSync, reports []adapters.SourceReport) map[sourceID]string {
+	changes := make(map[sourceID]string)
+	hold := func(key sourceID) {
+		if source, ok := sources[key]; ok && !source.held && !source.at.IsZero() {
+			changes[key] = source.at.UTC().Format(time.RFC3339Nano)
+		}
+	}
+	for _, report := range reports {
+		key := sourceID{report.Adapter, report.Path}
+		switch {
+		case report.Err == nil:
+			if sources[key].held {
+				changes[key] = ""
+			}
+		case report.Path != "":
+			hold(key)
+		default:
+			for known := range sources {
+				if known.adapter == report.Adapter {
+					hold(known)
+				}
+			}
+		}
+	}
+	return changes
 }
 
 // SourceKey is the (adapter, local source path) map key used for cursors and
