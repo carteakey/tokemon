@@ -79,7 +79,6 @@ var (
 	ssSettingsLnkRe = regexp.MustCompile(`(?is)<a\b[^>]*class="[^"]*\bsettings-link\b[^"]*"[^>]*>`)
 	ssActiveWordRe  = regexp.MustCompile(`(?:^|\s)active(?:\s|$)`)
 	ssFooterBlockRe = regexp.MustCompile(`(?s)<footer\b[^>]*>.*?</footer>`)
-	ssHrefRe        = regexp.MustCompile(`href="([^"]+)"`)
 	ssLinkTagRe     = regexp.MustCompile(`<a\b[^>]*>.*?</a>`)
 	ssFormBlockRe   = regexp.MustCompile(`(?is)<form\b([^>]*)>(.*?)</form>`)
 	ssInputTagRe    = regexp.MustCompile(`(?is)<input\b([^>]*)>`)

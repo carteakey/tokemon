@@ -775,7 +775,7 @@ func TestAnalytics_F3_T1_RecentSessionsDSTTransitionSpringForward(t *testing.T) 
 	}
 }
 
-func TestAnalytics_F3_T1_RecentSessionsOrderingAndLatest12Cap(t *testing.T) {
+func TestAnalytics_F3_T1_RecentSessionsOrderingAndLatestFiveCap(t *testing.T) {
 	requireE2E(t)
 	s := startTestServer(t, serverOpts{IngestToken: "an-f3-t1-5", Timezone: "UTC"})
 	base := time.Now().UTC().Add(-20 * time.Hour)
@@ -801,17 +801,17 @@ func TestAnalytics_F3_T1_RecentSessionsOrderingAndLatest12Cap(t *testing.T) {
 	html := analyticsGetHTML(t, client, s.BaseURL+"/analytics?period=30d")
 	sessions := analyticsSectionBetween(t, html, `id="sessions-title"`, `</section>`)
 
-	if got := strings.Count(sessions, `<time datetime="`); got != 12 {
-		t.Fatalf("/analytics Recent sessions rendered %d rows, want 12", got)
+	if got := strings.Count(sessions, `<time datetime="`); got != 5 {
+		t.Fatalf("/analytics Recent sessions rendered %d rows, want 5", got)
 	}
-	for i := 3; i < 15; i++ {
+	for i := 10; i < 15; i++ {
 		if !strings.Contains(sessions, fmt.Sprintf("proj-%02d", i)) {
 			t.Fatalf("missing newest session proj-%02d", i)
 		}
 	}
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 10; i++ {
 		if strings.Contains(sessions, fmt.Sprintf("proj-%02d", i)) {
-			t.Fatalf("older session proj-%02d should be excluded by LIMIT 12", i)
+			t.Fatalf("older session proj-%02d should be excluded by LIMIT 5", i)
 		}
 	}
 
@@ -827,6 +827,50 @@ func TestAnalytics_F3_T1_RecentSessionsOrderingAndLatest12Cap(t *testing.T) {
 		if cur.After(prev) {
 			t.Fatalf("Recent sessions out of descending order: %s before %s", matches[i-1][1], matches[i][1])
 		}
+	}
+}
+
+func TestAnalytics_F3_T1_ViewMatchingSessionsKeepsTheFilter(t *testing.T) {
+	requireE2E(t)
+	s := startTestServer(t, serverOpts{IngestToken: "an-f3-t1-link"})
+	base := time.Now().UTC().Add(-20 * time.Hour)
+
+	events := make([]ingestEvent, 0, 8)
+	for i := 0; i < 8; i++ {
+		project := "proj-match"
+		if i == 7 {
+			project = "proj-other"
+		}
+		events = append(events, ingestEvent{
+			EventID:     fmt.Sprintf("an-f3-link-%d", i),
+			Timestamp:   base.Add(time.Duration(i) * time.Hour).Format(time.RFC3339Nano),
+			MachineID:   "m-link",
+			SessionID:   fmt.Sprintf("s-link-%d", i),
+			Project:     project,
+			Provider:    "openai",
+			Model:       "gpt-5.4",
+			Tool:        "codex",
+			TotalTokens: i64(10),
+		})
+	}
+	s.ingestEvents(t, events)
+
+	client := s.authClient(t)
+	analyticsWaitTokens(t, client, s.BaseURL+"/api/v1/analytics?period=30d", 80)
+	html := analyticsGetHTML(t, client, s.BaseURL+"/analytics?project=proj-match")
+	sessions := analyticsSectionBetween(t, html, `id="sessions-title"`, `</section>`)
+	link := overviewSectionBetween(t, sessions, `<a class="section-link"`, `</a>`)
+	if !strings.Contains(link, "View matching sessions") {
+		t.Fatalf("missing View matching sessions link: %s", link)
+	}
+	list := overviewStripForms(overviewGetHTML(t, client, s.BaseURL+overviewExtractHrefs(link)[0]))
+	for i := 0; i < 7; i++ {
+		if id := fmt.Sprintf("s-link-%d", i); !strings.Contains(list, id) {
+			t.Fatalf("filtered session list missing %s", id)
+		}
+	}
+	if strings.Contains(list, "s-link-7") {
+		t.Fatalf("filtered session list includes the other project's session")
 	}
 }
 
@@ -1191,8 +1235,7 @@ func TestAnalytics_F8_T2_UnknownTotalsRemainUnknownNotZero(t *testing.T) {
 	})
 
 	client := s.authClient(t)
-	var api analyticsAPIPayload
-	api = analyticsWaitTokens(t, client, s.BaseURL+"/api/v1/analytics?period=30d", 200)
+	api := analyticsWaitTokens(t, client, s.BaseURL+"/api/v1/analytics?period=30d", 200)
 	if api.Summary.UnknownEvents != 1 || api.Summary.Events != 2 {
 		t.Fatalf("expected unknown_events=1 events=2, got %+v", api.Summary)
 	}
@@ -2492,7 +2535,16 @@ func TestAnalytics_F22_T1_UncatalogedLinkPersistsAcrossPeriodsAndDimensions(t *t
 func TestAnalytics_F22_T2_UncatalogedLinkAbsentWhenTokedexDisabled(t *testing.T) {
 	requireE2E(t)
 	s := startTestServer(t, serverOpts{IngestToken: "an-f22-t2-1", EnableTokedex: false})
+	// Usage in both halves of the window, so no top mover outranks coverage.
 	s.ingestEvents(t, []ingestEvent{{
+		EventID:     "an-f22-dis-old",
+		Timestamp:   time.Now().UTC().AddDate(0, 0, -25).Format(time.RFC3339Nano),
+		MachineID:   "m-dis",
+		Provider:    "custom",
+		Model:       "mystery-llm-9b",
+		Tool:        "codex",
+		TotalTokens: i64(500),
+	}, {
 		EventID:     "an-f22-dis",
 		MachineID:   "m-dis",
 		Provider:    "custom",
@@ -2502,7 +2554,7 @@ func TestAnalytics_F22_T2_UncatalogedLinkAbsentWhenTokedexDisabled(t *testing.T)
 	}})
 
 	client := s.authClient(t)
-	analyticsWaitTokens(t, client, s.BaseURL+"/api/v1/analytics?period=30d", 500)
+	analyticsWaitTokens(t, client, s.BaseURL+"/api/v1/analytics?period=30d", 1000)
 
 	html := analyticsGetHTML(t, client, s.BaseURL+"/analytics?period=30d")
 	if !strings.Contains(html, "Catalog coverage") {

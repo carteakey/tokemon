@@ -1020,42 +1020,50 @@ func TestInsights_F17_T1_InsightsFiltersPreservePeriodAndSlices(t *testing.T) {
 	}
 }
 
-func TestInsights_F17_T2_EmptyAndZeroTokenHoursStillExposeSafeRovingDefault(t *testing.T) {
+func TestInsights_F17_T2_EmptyStateThenRovingHourDefault(t *testing.T) {
 	requireE2E(t)
 	s := startTestServer(t, serverOpts{IngestToken: "itc-ins-t2-1"})
 	client := s.authClient(t)
 
-	htmlBody := itcGetHTML(t, client, s.BaseURL+"/insights")
-	if strings.Contains(htmlBody, "NaN") {
+	empty := itcGetHTML(t, client, s.BaseURL+"/insights")
+	if strings.Contains(empty, "NaN") {
 		t.Fatalf("empty /insights contains NaN")
 	}
-	rhythmSec := itcExtractSection(htmlBody, `id="when-you-work"`, `data-view-id="ins.weekday"`)
-	if _, hasSRTable := itcExtractSROnlyTable(rhythmSec); strings.Contains(rhythmSec, `role="img"`) && !hasSRTable {
-		t.Fatalf("24-hour rhythm uses role=img without accessible table")
+	if !strings.Contains(empty, "No usage patterns recorded in this window yet.") {
+		t.Fatalf("empty /insights missing its empty state")
 	}
-	buttons := itcHourButtonRe.FindAllStringSubmatch(rhythmSec, -1)
-	if len(buttons) == 0 && strings.Contains(rhythmSec, "No hourly rhythm to show yet") {
-		return
+	if got := len(itcHourButtonRe.FindAllString(empty, -1)); got != 0 {
+		t.Fatalf("empty /insights hour button count = %d, want 0", got)
 	}
+
+	s.ingestEvents(t, []ingestEvent{{
+		EventID:     "itc-ins-t2-1-ev",
+		MachineID:   "m-ins-rov",
+		Provider:    "openai",
+		Model:       "gpt-5.4",
+		Tool:        "codex",
+		TotalTokens: i64(100),
+	}})
+	itcWaitInsights(t, client, s.BaseURL+"/api/v1/insights", func(i itcInsightsPayload) bool {
+		return i.DataQuality.KnownTokens == 100
+	})
+
+	// One tab stop for the whole chart; browsercheck drives the arrow keys.
+	rhythm := itcExtractSection(itcGetHTML(t, client, s.BaseURL+"/insights"), `data-view-id="ins.rhythm-24h"`, `data-view-id="ins.weekday"`)
+	buttons := itcHourButtonRe.FindAllStringSubmatch(rhythm, -1)
 	if len(buttons) != 24 {
-		t.Fatalf("empty /insights hour button count = %d, want 24 (or explicit empty note)", len(buttons))
+		t.Fatalf("/insights hour button count = %d, want 24", len(buttons))
 	}
-	zeroCount := 0
-	negOneCount := 0
-	for i, b := range buttons {
+	zeroCount, negOneCount := 0, 0
+	for _, b := range buttons {
 		if strings.Contains(b[1], `tabindex="0"`) {
 			zeroCount++
-			if i != 0 {
-				t.Fatalf("empty /insights placed tabindex=0 on hour %d instead of 00:00", i)
-			}
 		} else if strings.Contains(b[1], `tabindex="-1"`) {
 			negOneCount++
-		} else {
-			t.Fatalf("empty /insights hour button %d missing roving tabindex=0/-1: %s", i, b[1])
 		}
 	}
 	if zeroCount != 1 || negOneCount != 23 {
-		t.Fatalf("empty /insights roving tabindex counts: zero=%d negOne=%d, want 1 and 23", zeroCount, negOneCount)
+		t.Fatalf("/insights roving tabindex counts: zero=%d negOne=%d, want 1 and 23", zeroCount, negOneCount)
 	}
 }
 

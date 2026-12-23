@@ -437,25 +437,12 @@ const connectorHealthInvariantJS = `(() => {
 	return JSON.stringify(problems);
 })()`
 
-// connectorHealthEmptyInvariantJS covers the panel's empty state: with no
-// heartbeat at all the table must say so explicitly instead of rendering an
-// empty box.
+// connectorHealthEmptyInvariantJS covers the empty state: with no heartbeat
+// Settings omits the health panel rather than rendering an empty box.
 const connectorHealthEmptyInvariantJS = `(() => {
 	const problems = [];
-	const table = document.querySelector('table.health-table');
-	if (!table) {
-		problems.push('machine health panel is missing');
-		return JSON.stringify(problems);
-	}
-	const rows = Array.from(table.querySelectorAll('tbody tr'));
-	if (rows.length !== 1 || !rows[0].classList.contains('empty-row')) {
-		problems.push('expected one empty machine-health row, found ' + rows.length);
-	}
-	if (!table.textContent.includes('No machine heartbeats yet.')) {
-		problems.push('empty machine health panel lacks its explicit copy');
-	}
-	if (table.querySelector('.source-health-line') || table.querySelector('.source-health')) {
-		problems.push('empty machine health panel rendered an empty source box');
+	if (document.getElementById('machine-health')) {
+		problems.push('machine health panel rendered without any heartbeat');
 	}
 	return JSON.stringify(problems);
 })()`
@@ -1546,42 +1533,44 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 	// source visibly (not colour-only) distinguished from a healthy one, the
 	// no-source machine's explicit copy, and the empty panel's explicit copy.
 	t.Run("connector-health", func(t *testing.T) {
-		t.Skip("machine health panel moved off / to /settings in T3")
-		navigate := func(url string) {
+		navigate := func(url, ready string) {
 			t.Helper()
-			if _, err := chromedp.Run(ctx, chromedp.Navigate(url+"/")); err != nil {
+			if _, err := chromedp.Run(ctx, chromedp.Navigate(url)); err != nil {
 				t.Fatalf("navigation to %s failed: %v", url, err)
 			}
-			if _, err := chromedp.Run(ctx, chromedp.WaitReady("table.health-table")); err != nil {
-				t.Fatalf("machine health panel never appeared on %s: %v", url, err)
+			if _, err := chromedp.Run(ctx, chromedp.WaitReady(ready)); err != nil {
+				t.Fatalf("%s never appeared on %s: %v", ready, url, err)
 			}
 			if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](settleAnimationJS)); err != nil {
 				t.Fatalf("could not settle animations on %s: %v", url, err)
 			}
 		}
 
+		// Overview's compact status links to the full panel.
+		navigate(baseURL+"/", ".machine-alert")
+		mustRun(t, ctx, chromedp.Click(`.machine-alert a[href="/settings#machine-health"]`))
+		mustRun(t, ctx, chromedp.WaitReady("table.health-table"))
+
 		// Seeded sources: fresh, stale, never synced, and stale-with-error,
 		// plus a machine that reported no sources at all.
-		navigate(baseURL)
+		navigate(baseURL+"/settings", "table.health-table")
 		for _, invariant := range []string{sharedInvariantJS, connectorHealthInvariantJS} {
 			assertNoProblems(t, ctx, invariant)
 		}
-		assertAxeAllowlist(t, ctx, "/")
+		assertAxeAllowlist(t, ctx, "/settings")
 
-		// No heartbeat yet: the panel must say so instead of an empty box.
 		emptyURL := serveStore(t, seedEmptyStore(t), false)
-		navigate(emptyURL)
+		navigate(emptyURL+"/settings", "#system")
 		for _, invariant := range []string{sharedInvariantJS, connectorHealthEmptyInvariantJS} {
 			assertNoProblems(t, ctx, invariant)
 		}
-		assertAxeAllowlist(t, ctx, "/")
+		assertAxeAllowlist(t, ctx, "/settings")
 	})
 
 	// Multi-source same-adapter machines group into one summary line per
 	// adapter with a collapsed <details> panel that expands cleanly across all
 	// gated viewports without horizontal overflow or axe violations.
 	t.Run("connector-health-grouped", func(t *testing.T) {
-		t.Skip("machine health panel moved off / to /settings in T3")
 		groupedStore, err := database.Open(filepath.Join(t.TempDir(), "grouped.db"), smokeCatalog())
 		if err != nil {
 			t.Fatal(err)
@@ -1611,7 +1600,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 				if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(viewport.width, viewport.height)); err != nil {
 					t.Fatalf("could not emulate %s: %v", viewport.name, err)
 				}
-				if _, err := chromedp.Run(ctx, chromedp.Navigate(groupedURL+"/")); err != nil {
+				if _, err := chromedp.Run(ctx, chromedp.Navigate(groupedURL+"/settings")); err != nil {
 					t.Fatalf("navigation failed at %s: %v", viewport.name, err)
 				}
 				if _, err := chromedp.Run(ctx, chromedp.WaitReady("details.source-details")); err != nil {
@@ -1630,7 +1619,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 					return JSON.stringify(problems);
 				})()`
 				assertNoProblems(t, ctx, collapsedProblems)
-				assertAxeAllowlist(t, ctx, "/")
+				assertAxeAllowlist(t, ctx, "/settings")
 
 				// .health-panel uses content-visibility: auto; scrolling it into
 				// view and waiting a render frame lets Chrome unlock hit-testing
@@ -1656,7 +1645,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 				})()`
 				assertNoProblems(t, ctx, expandedProblems)
 				assertNoProblems(t, ctx, sharedInvariantJS)
-				assertAxeAllowlist(t, ctx, "/")
+				assertAxeAllowlist(t, ctx, "/settings")
 			})
 		}
 		if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(1280, 800)); err != nil {
@@ -2255,6 +2244,10 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`.activity-cell[data-date]`)); err != nil {
 			t.Fatalf("heatmap cell missing data-date: %v", err)
 		}
+		// Let content-visibility sections finish laying out, or the click can
+		// land where the cell used to be and never navigate.
+		mustRun(t, ctx, chromedp.ScrollIntoView(`.activity-cell[data-date]`))
+		mustRun(t, ctx, chromedp.Evaluate[bool](`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`, chromedp.EvalAwaitPromise))
 		hmResp, err := chromedp.RunResponse(ctx, chromedp.Click(`.activity-cell[data-date]`))
 		if err != nil {
 			t.Fatalf("click heatmap cell: %v", err)
@@ -3103,9 +3096,7 @@ func seedSmokeStore(t *testing.T) *database.Store {
 }
 
 // seedEmptyStore opens a scratch database with the smoke catalog but no usage
-// events and no heartbeats, so the overview renders every empty state —
-// including the machine-health panel's explicit "No machine heartbeats yet."
-// row instead of an empty table body.
+// events and no heartbeats, so every page renders its empty state.
 func seedEmptyStore(t *testing.T) *database.Store {
 	t.Helper()
 	store, err := database.Open(filepath.Join(t.TempDir(), "empty.db"), smokeCatalog())
