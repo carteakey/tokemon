@@ -1,12 +1,28 @@
 ## 0.6.0
 
-A new look led by the creature, live Claude and Mistral quotas, a simpler
-Overview, Insights and Sessions, more accurate Codex and Vibe totals, and
-security fixes. Read the `TOKEMON_DASHBOARD_TOKEN` note under Fixed before
-upgrading.
+A new look led by the creature, live Claude and Mistral quotas, Muse Code and
+Mistral Vibe tracking, single sign-on, an MCP server, and a simpler Overview,
+Insights and Sessions.
+
+**Before upgrading:** Tokedex is now off by default, the Postgres profile is
+gone, and an empty `TOKEMON_DASHBOARD_TOKEN` now closes token access. Details
+are below.
 
 ### Added
 
+- **Muse Code and Mistral Vibe** usage, both on by default.
+- **Single sign-on.** The dashboard can use an OIDC provider, with allowlists for
+  emails and groups. See DEPLOYMENT.md.
+- **Read-only MCP server** over HTTP (`TOKEMON_ENABLE_MCP=true`) or stdio
+  (`tokemon mcp`), so agents can ask about usage. Off by default.
+- **Per-machine ingest tokens**, created and revoked in Settings.
+- **`tokemon agent update`** installs a newer release after checking its
+  checksum.
+- **Daily summary** of usage metadata as a page, API, card and CLI command.
+- **Plan value.** Insights compares what each subscription costs with the work
+  it did, and shows how full its 5-hour and weekly limits get.
+- **Transcript vault.** An opt-in, separate database for chat transcripts. Off by
+  default; the core hub still stores usage metadata only.
 - **Mistral credits.** With `TOKEMON_MISTRAL_API_KEY` set on one agent, the
   Overview shows remaining Vibe and API credits for the month. Off by default.
   Quota samples gain an optional allowance and currency (schema v13).
@@ -18,6 +34,8 @@ upgrading.
 
 ### Changed
 
+- **Tokedex is off by default.** Set `TOKEMON_ENABLE_TOKEDEX=true` to keep the
+  page.
 - **New look, led by the creature.** The dashboard takes its plum and ember
   palette from the creature art. Fredoka replaces the pixel font, small all-caps
   labels are gone, and panels have pixel-stepped corners. The next form waits as
