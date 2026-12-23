@@ -82,7 +82,7 @@ type HeartbeatRequest struct {
 
 // SourceErrorClass reduces a collection error to a coarse, path-free token
 // for the per-source heartbeat. The hub displays the class as-is, so the
-// values are a closed vocabulary.
+// values are a closed vocabulary (plus errorClassUndelivered, set by Poll).
 func SourceErrorClass(err error) string {
 	switch {
 	case err == nil:
@@ -272,27 +272,7 @@ func (c Client) Health(ctx context.Context) error {
 	}
 	healthCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(healthCtx, http.MethodGet, strings.TrimRight(c.ServerURL, "/")+"/healthz", nil)
-	if err != nil {
-		return err
-	}
-	if c.Token != "" {
-		request.Header.Set("Authorization", "Bearer "+c.Token)
-	}
-	client := c.HTTPClient
-	if client == nil {
-		client = http.DefaultClient
-	}
-	response, err := client.Do(request)
-	if err != nil {
-		return err
-	}
-	defer response.Body.Close()
-	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		body, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))
-		return fmt.Errorf("server returned %s: %s", response.Status, strings.TrimSpace(string(body)))
-	}
-	return nil
+	return c.do(healthCtx, http.MethodGet, "/healthz", nil, nil)
 }
 
 func (c Client) postJSON(ctx context.Context, path string, payload any, result any) error {
@@ -305,34 +285,7 @@ func (c Client) postJSON(ctx context.Context, path string, payload any, result a
 	}
 	requestContext, cancel := c.requestContext(ctx)
 	defer cancel()
-	request, err := http.NewRequestWithContext(requestContext, http.MethodPost, strings.TrimRight(c.ServerURL, "/")+path, bytes.NewReader(encoded))
-	if err != nil {
-		return err
-	}
-	request.Header.Set("Content-Type", "application/json")
-	if c.Token != "" {
-		request.Header.Set("Authorization", "Bearer "+c.Token)
-	}
-	client := c.HTTPClient
-	if client == nil {
-		client = http.DefaultClient
-	}
-	response, err := client.Do(request)
-	if err != nil {
-		return err
-	}
-	defer response.Body.Close()
-	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		body, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))
-		return fmt.Errorf("server returned %s: %s", response.Status, strings.TrimSpace(string(body)))
-	}
-	if result == nil {
-		return nil
-	}
-	if err := json.NewDecoder(response.Body).Decode(result); err != nil {
-		return fmt.Errorf("decode response: %w", err)
-	}
-	return nil
+	return c.do(requestContext, http.MethodPost, path, bytes.NewReader(encoded), result)
 }
 
 func (c Client) getJSON(ctx context.Context, path string, result any) error {
@@ -341,11 +294,21 @@ func (c Client) getJSON(ctx context.Context, path string, result any) error {
 	}
 	requestContext, cancel := c.requestContext(ctx)
 	defer cancel()
-	request, err := http.NewRequestWithContext(requestContext, http.MethodGet, strings.TrimRight(c.ServerURL, "/")+path, nil)
+	return c.do(requestContext, http.MethodGet, path, nil, result)
+}
+
+// do sends one authenticated request and decodes a successful response into
+// result, when one is wanted. A non-2xx response is a *StatusError.
+func (c Client) do(ctx context.Context, method, path string, body io.Reader, result any) error {
+	request, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.ServerURL, "/")+path, body)
 	if err != nil {
 		return err
 	}
-	request.Header.Set("Accept", "application/json")
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	} else {
+		request.Header.Set("Accept", "application/json")
+	}
 	if c.Token != "" {
 		request.Header.Set("Authorization", "Bearer "+c.Token)
 	}
@@ -359,11 +322,11 @@ func (c Client) getJSON(ctx context.Context, path string, result any) error {
 	}
 	defer response.Body.Close()
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		body, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))
+		failure, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))
 		return &StatusError{
 			StatusCode: response.StatusCode,
 			Status:     response.Status,
-			Body:       strings.TrimSpace(string(body)),
+			Body:       strings.TrimSpace(string(failure)),
 		}
 	}
 	if result == nil {

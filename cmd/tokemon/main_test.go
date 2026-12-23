@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -18,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	localagent "github.com/tokemon/tokemon/internal/agent"
 	"github.com/tokemon/tokemon/internal/catalog"
 	"github.com/tokemon/tokemon/internal/database"
 	"github.com/tokemon/tokemon/internal/usage"
@@ -383,12 +385,23 @@ func TestRunAgentPersistsStateAndRetriesAfterFailedUpload(t *testing.T) {
 	}
 
 	calls := 0
+	failUpload, failHeartbeat := true, false
+	var heartbeats []localagent.HeartbeatRequest
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		if r.URL.Path == "/api/v1/agents/heartbeat" {
+			var heartbeat localagent.HeartbeatRequest
+			if err := json.NewDecoder(r.Body).Decode(&heartbeat); err != nil {
+				t.Errorf("decode heartbeat: %v", err)
+			}
+			heartbeats = append(heartbeats, heartbeat)
+			if failHeartbeat {
+				http.Error(w, "heartbeat failure", http.StatusServiceUnavailable)
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"status":"ok"}`))
 			return
@@ -397,7 +410,7 @@ func TestRunAgentPersistsStateAndRetriesAfterFailedUpload(t *testing.T) {
 			t.Fatalf("unexpected agent request path: %q", r.URL.Path)
 		}
 		calls++
-		if calls == 1 {
+		if failUpload {
 			http.Error(w, "temporary failure", http.StatusServiceUnavailable)
 			return
 		}
@@ -407,23 +420,96 @@ func TestRunAgentPersistsStateAndRetriesAfterFailedUpload(t *testing.T) {
 	defer server.Close()
 	statePath := filepath.Join(t.TempDir(), "agent-state.db")
 	args := []string{"agent", "--server", server.URL, "--home", home, "--machine-id", "machine", "--state", statePath, "--once", "--timeout", "5s"}
-	if err := run(args); err == nil {
-		t.Fatal("first run unexpectedly succeeded")
+	// Each run is a fresh agent process over the same state database.
+	poll := func(wantErr bool, wantCalls int) localagent.SourceHealthHeartbeat {
+		t.Helper()
+		sent := len(heartbeats)
+		if err := run(args); (err != nil) != wantErr {
+			t.Fatalf("run error = %v, want error %t", err, wantErr)
+		}
+		if calls != wantCalls {
+			t.Fatalf("upload calls = %d, want %d", calls, wantCalls)
+		}
+		if len(heartbeats) != sent+1 {
+			t.Fatalf("heartbeats sent = %d, want 1", len(heartbeats)-sent)
+		}
+		for _, source := range heartbeats[sent].Sources {
+			if source.Adapter == "claude-code" {
+				return source
+			}
+		}
+		t.Fatalf("heartbeat has no claude-code source: %+v", heartbeats[sent].Sources)
+		return localagent.SourceHealthHeartbeat{}
 	}
-	if calls != 1 {
-		t.Fatalf("first run calls = %d, want 1", calls)
+
+	failed := poll(true, 1)
+	if failed.LastSuccessfulSync != nil || failed.LastErrorClass != "undelivered" || heartbeats[0].SourceErrorCount != 1 {
+		t.Fatalf("never-delivered source = %+v (errors %d)", failed, heartbeats[0].SourceErrorCount)
 	}
-	if err := run(args); err != nil {
-		t.Fatalf("retry run failed: %v", err)
+	failUpload = false
+	retried := poll(false, 2)
+	if retried.LastSuccessfulSync == nil || retried.LastErrorClass != "" {
+		t.Fatalf("delivered source = %+v", retried)
 	}
-	if calls != 2 {
-		t.Fatalf("retry run calls = %d, want 2", calls)
+	idle := poll(false, 2)
+	if idle.LastSuccessfulSync == nil || !idle.LastSuccessfulSync.After(*retried.LastSuccessfulSync) || idle.LastErrorClass != "" {
+		t.Fatalf("idle poll did not confirm delivery: %+v after %+v", idle, retried)
 	}
-	if err := run(args); err != nil {
-		t.Fatalf("restart run failed: %v", err)
+
+	appended := strings.Replace(transcript, "session-1", "session-2", 1)
+	if err := os.WriteFile(filepath.Join(transcriptDir, "session.jsonl"), []byte(transcript+appended), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if calls != 2 {
-		t.Fatalf("unchanged restart uploaded again: calls = %d", calls)
+	failUpload = true
+	// Twice: the confirmed time must survive a restart while still failing.
+	for attempt := range 2 {
+		stuck := poll(true, 3+attempt)
+		if stuck.LastSuccessfulSync == nil || !stuck.LastSuccessfulSync.Equal(*idle.LastSuccessfulSync) || stuck.LastErrorClass != "undelivered" {
+			t.Fatalf("failed upload changed confirmed delivery: %+v, want %v", stuck, idle.LastSuccessfulSync)
+		}
+	}
+
+	failUpload, failHeartbeat = false, true
+	poll(false, 5)
+	poll(false, 5) // a lost heartbeat does not block the commit
+}
+
+func TestRunAgentReportsScanOutcome(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+	unreadable := filepath.Join(t.TempDir(), "usage.jsonl")
+	if err := os.WriteFile(unreadable, []byte("{}\n"), 0); err != nil {
+		t.Fatal(err)
+	}
+	for name, extra := range map[string][]string{
+		"no sources":        nil,
+		"unreadable source": {"--jsonl", unreadable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := append([]string{"agent", "--server", server.URL, "--home", t.TempDir(), "--state", filepath.Join(t.TempDir(), "state.db"), "--once"}, extra...)
+			output, err := os.CreateTemp(t.TempDir(), "stdout")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer output.Close()
+			stdout := os.Stdout
+			os.Stdout = output
+			runErr := run(args)
+			os.Stdout = stdout
+			if (runErr != nil) != (extra != nil) {
+				t.Fatalf("run error = %v", runErr)
+			}
+			printed, err := os.ReadFile(output.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := fmt.Sprintf("scanned %d sources (0 session snapshots)\nNo supported local usage records found.\n", len(extra)/2)
+			if string(printed) != want {
+				t.Fatalf("output = %q, want %q", printed, want)
+			}
+		})
 	}
 }
 

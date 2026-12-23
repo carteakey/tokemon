@@ -25,7 +25,6 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/tokemon/tokemon/internal/adapters"
 	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/adapters/builtin"
 	"github.com/tokemon/tokemon/internal/adapters/ratelimits"
@@ -742,136 +741,51 @@ func runAgent(args []string) error {
 	}
 	rlCollector := ratelimits.NewCollector(*home)
 	rlCollector.EnableMistralBudget(cmp.Or(os.Getenv("TOKEMON_MISTRAL_API_KEY"), configValues["TOKEMON_MISTRAL_API_KEY"]))
+	poller := localagent.Poller{
+		State:        stateStore,
+		Client:       client,
+		Adapters:     list,
+		OmitProjects: !*includeProjects,
+		Identity: localagent.HeartbeatRequest{
+			MachineID:       *machineID,
+			AgentVersion:    runtimeVersion.Version,
+			OperatingSystem: runtimeVersion.OS,
+			Architecture:    runtimeVersion.Arch,
+			Adapters:        heartbeatAdapters,
+		},
+		DetectAccounts: detectAccounts,
+	}
 	pass := func(ctx context.Context) error {
 		if err := client.Health(ctx); err != nil {
 			return fmt.Errorf("hub health check: %w", err)
 		}
-		snapshot, err := stateStore.Snapshot(ctx, *machineID)
-		if err != nil {
-			return err
+		if samples, signatures, err := rlCollector.Collect(ctx, *machineID); err != nil {
+			slog.Default().Warn("ratelimit_collect_error")
+		} else if _, err := client.IngestRateLimits(ctx, samples); err != nil {
+			slog.Default().Warn("ratelimit_upload_error")
+		} else {
+			rlCollector.Commit(signatures)
 		}
-		events, reports := adapters.CollectWithCursors(ctx, list, *machineID, snapshot.Cursors)
-		// Per-source health: committed sync times survive agent restarts, so
-		// a currently failing source can still report when it last worked.
-		// A state-read failure must not skip collection or upload.
-		lastSyncs, err := stateStore.LastSuccessfulSyncs(ctx, *machineID)
-		if err != nil {
-			slog.Default().Warn("source_health_state_error")
-			lastSyncs = nil
-		}
-		var sourceErrors []error
-		sourceCount := 0
-		sourceHealth := make([]localagent.SourceHealthHeartbeat, 0, len(reports))
-		for _, report := range reports {
-			if report.Path != "" {
-				sourceCount++
-			}
-			entry := localagent.SourceHealthHeartbeat{Adapter: report.Adapter}
-			if report.Err != nil {
-				err := fmt.Errorf("%s source collection failed", report.Adapter)
-				sourceErrors = append(sourceErrors, err)
-				slog.Default().Warn("source_error", "adapter", report.Adapter, "path_present", report.Path != "")
-				entry.LastErrorClass = localagent.SourceErrorClass(report.Err)
-				if report.Path != "" {
-					if synced, ok := lastSyncs[localagent.SourceKey(report.Adapter, report.Path)]; ok {
-						syncedUTC := synced.UTC()
-						entry.LastSuccessfulSync = &syncedUTC
-					}
-				}
-			} else {
-				if *verbose {
+		result, err := poller.Poll(ctx)
+		if *verbose {
+			for _, report := range result.Reports {
+				if report.Err == nil {
 					fmt.Printf("%s %s: %d session snapshots\n", report.Adapter, displayHome(report.Path, *home), report.Events)
 				}
-				syncedNow := time.Now().UTC()
-				entry.LastSuccessfulSync = &syncedNow
 			}
-			// Same safe-identity chain as the state store's commit: the
-			// cursor or source identity is already hashed; raw paths are
-			// never sent. A failed discovery has no source at all, so it
-			// reports under a stable adapter-level pseudo-source instead of
-			// disappearing from the per-source view.
-			identity := report.Cursor.Identity
-			if identity == "" {
-				identity = report.Source.Identity
-			}
-			if identity == "" && report.Path != "" {
-				identity = adapters.HashIdentity(report.Adapter + ":" + report.Path)
-			}
-			if identity == "" {
-				identity = adapters.HashIdentity(report.Adapter + ":discover")
-			}
-			entry.IdentityHash = identity
-			sourceHealth = append(sourceHealth, entry)
+		} else if result.Collected {
+			fmt.Printf("scanned %d sources (%d session snapshots)\n", len(result.Reports), result.Scanned)
 		}
-		snapshotCount := len(events)
-		if !*includeProjects {
-			for index := range events {
-				events[index].Project = ""
-			}
-		}
-		if !*verbose {
-			fmt.Printf("scanned %d sources (%d session snapshots)\n", len(reports), snapshotCount)
-		}
-		if err := client.Heartbeat(ctx, localagent.HeartbeatRequest{
-			MachineID:        *machineID,
-			AgentVersion:     runtimeVersion.Version,
-			OperatingSystem:  runtimeVersion.OS,
-			Architecture:     runtimeVersion.Arch,
-			Adapters:         heartbeatAdapters,
-			SourceCount:      sourceCount,
-			SourceErrorCount: len(sourceErrors),
-			Sources:          sourceHealth,
-			DetectedAccounts: detectAccounts(),
-		}); err != nil {
-			// Heartbeats are diagnostic and must never prevent a successful data
-			// upload or advance/rollback local cursor state.
-			slog.Default().Warn("heartbeat_error")
-		}
-		if rlSamples, rlSigs, rlErr := rlCollector.Collect(ctx, *machineID); rlErr != nil {
-			slog.Default().Warn("ratelimit_collect_error")
-		} else if len(rlSamples) > 0 {
-			if _, upErr := client.IngestRateLimits(ctx, rlSamples); upErr != nil {
-				slog.Default().Warn("ratelimit_upload_error")
-			} else {
-				rlCollector.Commit(rlSigs)
-			}
-		} else {
-			rlCollector.Commit(rlSigs)
-		}
-		pending, err := stateStore.Pending(ctx, *machineID, events)
-		if err != nil {
-			return err
-		}
-		eventCount := snapshotCount
-		events = nil
-		if len(pending) > 0 {
-			result, err := client.Ingest(ctx, pending)
-			if err != nil {
-				return err
-			}
-			if result.Rejected > 0 {
-				message := fmt.Sprintf("hub rejected %d of %d events", result.Rejected, len(pending))
-				if len(result.Errors) > 0 {
-					message += ": " + strings.Join(result.Errors, "; ")
-				}
-				return errors.New(message)
-			}
-			fmt.Printf("synced %d changed events (%d accepted, %d refreshed) · %d lifetime tokens\n", len(pending), result.Accepted, result.Duplicates, result.CurrentTotal)
-		}
-		if err := stateStore.Commit(ctx, *machineID, snapshot, reports, pending, time.Now().UTC()); err != nil {
-			return err
-		}
-		if len(pending) == 0 {
-			if eventCount == 0 {
+		if result.Uploaded > 0 {
+			fmt.Printf("synced %d changed events (%d accepted, %d refreshed) · %d lifetime tokens\n", result.Uploaded, result.Ingest.Accepted, result.Ingest.Duplicates, result.Ingest.CurrentTotal)
+		} else if result.Delivered {
+			if result.Scanned == 0 {
 				fmt.Println("No supported local usage records found.")
 			} else {
 				fmt.Println("No new or changed usage records.")
 			}
 		}
-		if len(sourceErrors) > 0 {
-			return errors.Join(sourceErrors...)
-		}
-		return nil
+		return err
 	}
 
 	if *once {
