@@ -30,10 +30,12 @@ type Poller struct {
 
 // PollResult describes what one poll scanned and uploaded.
 type PollResult struct {
-	Reports  []adapters.SourceReport
-	Scanned  int // session snapshots parsed
-	Uploaded int // new or changed events delivered
-	Ingest   database.IngestResult
+	Collected bool // the sources were scanned
+	Reports   []adapters.SourceReport
+	Scanned   int  // session snapshots parsed
+	Uploaded  int  // new or changed events the hub accepted
+	Delivered bool // the delivery was also committed
+	Ingest    database.IngestResult
 }
 
 // Poll collects every source, delivers what changed, and then reports each
@@ -51,7 +53,7 @@ func (p Poller) Poll(ctx context.Context) (PollResult, error) {
 			events[index].Project = ""
 		}
 	}
-	result := PollResult{Reports: reports, Scanned: len(events)}
+	result := PollResult{Collected: true, Reports: reports, Scanned: len(events)}
 	deliveryErr := p.deliver(ctx, snapshot, events, &result)
 
 	sourceErrors := p.heartbeat(ctx, reports, deliveryErr == nil)
@@ -81,12 +83,12 @@ func (p Poller) deliver(ctx context.Context, snapshot StateSnapshot, events []us
 			}
 			return errors.New(message)
 		}
-		result.Ingest = ingest
+		result.Ingest, result.Uploaded = ingest, len(pending)
 	}
 	if err := p.State.Commit(ctx, machineID, snapshot, result.Reports, pending, time.Now().UTC()); err != nil {
 		return err
 	}
-	result.Uploaded = len(pending)
+	result.Delivered = true
 	return nil
 }
 

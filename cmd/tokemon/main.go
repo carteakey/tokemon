@@ -773,12 +773,12 @@ func runAgent(args []string) error {
 					fmt.Printf("%s %s: %d session snapshots\n", report.Adapter, displayHome(report.Path, *home), report.Events)
 				}
 			}
-		} else if result.Reports != nil {
+		} else if result.Collected {
 			fmt.Printf("scanned %d sources (%d session snapshots)\n", len(result.Reports), result.Scanned)
 		}
 		if result.Uploaded > 0 {
 			fmt.Printf("synced %d changed events (%d accepted, %d refreshed) · %d lifetime tokens\n", result.Uploaded, result.Ingest.Accepted, result.Ingest.Duplicates, result.Ingest.CurrentTotal)
-		} else if err == nil {
+		} else if result.Delivered {
 			if result.Scanned == 0 {
 				fmt.Println("No supported local usage records found.")
 			} else {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -471,6 +472,45 @@ func TestRunAgentPersistsStateAndRetriesAfterFailedUpload(t *testing.T) {
 	failUpload, failHeartbeat = false, true
 	poll(false, 5)
 	poll(false, 5) // a lost heartbeat does not block the commit
+}
+
+func TestRunAgentReportsScanOutcome(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+	unreadable := filepath.Join(t.TempDir(), "usage.jsonl")
+	if err := os.WriteFile(unreadable, []byte("{}\n"), 0); err != nil {
+		t.Fatal(err)
+	}
+	for name, extra := range map[string][]string{
+		"no sources":        nil,
+		"unreadable source": {"--jsonl", unreadable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := append([]string{"agent", "--server", server.URL, "--home", t.TempDir(), "--state", filepath.Join(t.TempDir(), "state.db"), "--once"}, extra...)
+			output, err := os.CreateTemp(t.TempDir(), "stdout")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer output.Close()
+			stdout := os.Stdout
+			os.Stdout = output
+			runErr := run(args)
+			os.Stdout = stdout
+			if (runErr != nil) != (extra != nil) {
+				t.Fatalf("run error = %v", runErr)
+			}
+			printed, err := os.ReadFile(output.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := fmt.Sprintf("scanned %d sources (0 session snapshots)\nNo supported local usage records found.\n", len(extra)/2)
+			if string(printed) != want {
+				t.Fatalf("output = %q, want %q", printed, want)
+			}
+		})
+	}
 }
 
 func TestConfiguredInsightsValuesPreferEnvironment(t *testing.T) {

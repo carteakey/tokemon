@@ -82,7 +82,7 @@ type HeartbeatRequest struct {
 
 // SourceErrorClass reduces a collection error to a coarse, path-free token
 // for the per-source heartbeat. The hub displays the class as-is, so the
-// values are a closed vocabulary.
+// values are a closed vocabulary (plus errorClassUndelivered, set by Poll).
 func SourceErrorClass(err error) string {
 	switch {
 	case err == nil:

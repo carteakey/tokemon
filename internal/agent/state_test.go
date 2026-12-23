@@ -151,17 +151,20 @@ func TestStateSkipsFailedSourceReports(t *testing.T) {
 	}
 }
 
-// A source that stops being readable keeps the time of the last delivery it was
+// A source that stops being readable or discovered keeps the time of the last delivery it was
 // part of, across later deliveries and restarts, until it recovers.
 func TestStateHoldsSyncTimeOfUnreadableSources(t *testing.T) {
-	for name, path := range map[string]string{"parse failure": "/private/usage.jsonl", "discovery failure": ""} {
+	for name, missed := range map[string][]adapters.SourceReport{
+		"parse failure":     {{Adapter: "codex", Path: "/private/usage.jsonl", Err: errors.New("unreadable")}},
+		"discovery failure": {{Adapter: "codex", Err: errors.New("unreadable")}},
+		"not discovered":    nil,
+	} {
 		t.Run(name, func(t *testing.T) {
 			statePath := filepath.Join(t.TempDir(), "state.db")
 			healthy := adapters.SourceReport{Adapter: "codex", Path: "/private/usage.jsonl", Cursor: adapters.Cursor{Identity: "file-identity", Offset: 42}}
-			failed := adapters.SourceReport{Adapter: "codex", Path: path, Err: errors.New("unreadable")}
 			start := time.Date(2026, 7, 13, 12, 0, 0, 0, time.UTC)
 			// Each delivery reopens the store, as an agent restart would.
-			deliver := func(report adapters.SourceReport, hour int) time.Time {
+			deliver := func(reports []adapters.SourceReport, hour int) time.Time {
 				t.Helper()
 				store, err := OpenState(statePath)
 				if err != nil {
@@ -172,7 +175,7 @@ func TestStateHoldsSyncTimeOfUnreadableSources(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := store.Commit(context.Background(), "machine-a", snapshot, []adapters.SourceReport{report}, nil, start.Add(time.Duration(hour)*time.Hour)); err != nil {
+				if err := store.Commit(context.Background(), "machine-a", snapshot, reports, nil, start.Add(time.Duration(hour)*time.Hour)); err != nil {
 					t.Fatal(err)
 				}
 				syncs, err := store.LastSuccessfulSyncs(context.Background(), "machine-a")
@@ -181,12 +184,13 @@ func TestStateHoldsSyncTimeOfUnreadableSources(t *testing.T) {
 				}
 				return syncs[SourceKey(healthy.Adapter, healthy.Path)]
 			}
+			present := []adapters.SourceReport{healthy}
 			for hour, step := range []struct {
-				report adapters.SourceReport
-				want   int
-			}{{healthy, 0}, {healthy, 1}, {failed, 1}, {failed, 1}, {healthy, 4}} {
+				reports []adapters.SourceReport
+				want    int
+			}{{present, 0}, {present, 1}, {missed, 1}, {missed, 1}, {present, 4}} {
 				want := start.Add(time.Duration(step.want) * time.Hour)
-				if got := deliver(step.report, hour); !got.Equal(want) {
+				if got := deliver(step.reports, hour); !got.Equal(want) {
 					t.Fatalf("delivery %d: confirmed sync = %v, want %v", hour, got, want)
 				}
 			}

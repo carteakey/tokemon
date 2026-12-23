@@ -296,7 +296,7 @@ func (s *StateStore) Pending(ctx context.Context, machineID string, events []usa
 
 // Commit records a delivery: it advances successful source cursors, records
 // uploaded event fingerprints and the delivery time, and holds the sync time of
-// failed sources, atomically. Call it only after the server accepts the batch,
+// sources that dropped out, atomically. Call it only after the server accepts the batch,
 // or when a poll produced no pending events. Cursors that already match the
 // committed snapshot are skipped: re-writing an unchanged cursor row would
 // otherwise churn the state database once per poll cycle for every healthy
@@ -382,30 +382,22 @@ WHERE event_state.fingerprint != excluded.fingerprint`,
 }
 
 // holdChanges returns the held_sync values a delivery must write: a time for
-// each source that just stopped being readable, empty for each that recovered.
-// A failed discovery (no path) covers all of that adapter's sources.
+// each source that just dropped out (unreadable or no longer discovered), empty
+// for each that came back.
 func holdChanges(sources map[sourceID]sourceSync, reports []adapters.SourceReport) map[sourceID]string {
-	changes := make(map[sourceID]string)
-	hold := func(key sourceID) {
-		if source, ok := sources[key]; ok && !source.held && !source.at.IsZero() {
-			changes[key] = source.at.UTC().Format(time.RFC3339Nano)
+	readable := make(map[sourceID]bool, len(reports))
+	for _, report := range reports {
+		if report.Err == nil {
+			readable[sourceID{report.Adapter, report.Path}] = true
 		}
 	}
-	for _, report := range reports {
-		key := sourceID{report.Adapter, report.Path}
+	changes := make(map[sourceID]string)
+	for key, source := range sources {
 		switch {
-		case report.Err == nil:
-			if sources[key].held {
-				changes[key] = ""
-			}
-		case report.Path != "":
-			hold(key)
-		default:
-			for known := range sources {
-				if known.adapter == report.Adapter {
-					hold(known)
-				}
-			}
+		case readable[key] && source.held:
+			changes[key] = ""
+		case !readable[key] && !source.held && !source.at.IsZero():
+			changes[key] = source.at.UTC().Format(time.RFC3339Nano)
 		}
 	}
 	return changes
