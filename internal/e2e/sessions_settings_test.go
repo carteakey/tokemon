@@ -492,7 +492,7 @@ func TestChrome_F12_T1_BaseCSSVersionedLinkAndFetchAcrossAllPages(t *testing.T) 
 		t.Fatalf("GET %s Content-Type = %q, want text/css", sharedCSSURL, ct)
 	}
 	css := string(cssBytes)
-	for _, tok := range []string{"#10110f", "--bg", ".topbar", ".nav", "footer"} {
+	for _, tok := range []string{"#17141d", "--bg", ".topbar", ".nav", "footer"} {
 		if !strings.Contains(css, tok) {
 			t.Fatalf("base.css missing shared token/selector %q", tok)
 		}
