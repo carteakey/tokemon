@@ -3,12 +3,14 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -115,17 +117,13 @@ func TestViewsInventoryAPIAndSettingsToggle(t *testing.T) {
 		t.Fatalf("warm / failed or missing ov.hero: %d", warmRec.Code)
 	}
 
-	// 3. Disable ov.hero, ov.trend, and ins.ai-recap via POST /settings/views.
-	disabledSet := map[string]bool{"ov.hero": true, "ov.trend": true, "ins.ai-recap": true}
+	// 3. Hide the recent-sessions group via POST /settings/views.
+	disabledSet := map[string]bool{"ov.recent-sessions": true}
 	form := url.Values{
 		"csrf_token": {srv.csrfToken()},
 		"action":     {"save"},
-	}
-	for _, spec := range ViewRegistry() {
-		if spec.AlwaysEnabled || disabledSet[spec.ID] {
-			continue
-		}
-		form.Add("enabled_view", spec.ID)
+		"group":      {"activity", "share", "advanced"},
+		"was_shown":  {"activity", "share", "recent", "advanced"},
 	}
 	saveReq := httptest.NewRequest(http.MethodPost, "/settings/views", strings.NewReader(form.Encode()))
 	saveReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -137,25 +135,15 @@ func TestViewsInventoryAPIAndSettingsToggle(t *testing.T) {
 		t.Fatalf("POST /settings/views = %d %q", saveRec.Code, saveRec.Header().Get("Location"))
 	}
 
-	// 4. Verify disabled views are hidden on / and /insights, while enabled views remain.
+	// 4. Verify the hidden group is gone from /, while other views remain.
 	ovRec := httptest.NewRecorder()
 	handler.ServeHTTP(ovRec, httptest.NewRequest(http.MethodGet, "/", nil))
 	ovBody := ovRec.Body.String()
-	if strings.Contains(ovBody, `data-view-id="ov.hero"`) || strings.Contains(ovBody, `data-view-id="ov.trend"`) {
-		t.Fatal("disabled overview views still rendered on /")
+	if strings.Contains(ovBody, `data-view-id="ov.recent-sessions"`) {
+		t.Fatal("hidden ov.recent-sessions still rendered on /")
 	}
 	if !strings.Contains(ovBody, `data-view-id="ov.stats"`) {
 		t.Fatal("enabled ov.stats missing on /")
-	}
-
-	insRec := httptest.NewRecorder()
-	handler.ServeHTTP(insRec, httptest.NewRequest(http.MethodGet, "/insights?tab=reports", nil))
-	insBody := insRec.Body.String()
-	if strings.Contains(insBody, `data-view-id="ins.ai-recap"`) {
-		t.Fatal("disabled ins.ai-recap still rendered")
-	}
-	if !strings.Contains(insBody, `data-view-id="ins.reports"`) {
-		t.Fatal("enabled ins.reports missing")
 	}
 
 	// 5. Verify /api/v1/views reports disabled state and /settings stays reachable.
@@ -175,8 +163,10 @@ func TestViewsInventoryAPIAndSettingsToggle(t *testing.T) {
 	setRec := httptest.NewRecorder()
 	handler.ServeHTTP(setRec, httptest.NewRequest(http.MethodGet, "/settings", nil))
 	setBody := setRec.Body.String()
-	if !strings.Contains(setBody, `data-view-id="set.views"`) || !strings.Contains(setBody, `<strong>3</strong> views currently hidden`) {
-		t.Fatalf("settings missing set.views or disabled count")
+	for _, want := range []string{`data-view-id="set.views"`, "Restore defaults", "<summary>Diagnostics</summary>", `name="group" value="recent">`} {
+		if !strings.Contains(setBody, want) {
+			t.Fatalf("settings missing %q", want)
+		}
 	}
 
 	// 6. Reset restores all views.
@@ -192,8 +182,8 @@ func TestViewsInventoryAPIAndSettingsToggle(t *testing.T) {
 	}
 	ovReset := httptest.NewRecorder()
 	handler.ServeHTTP(ovReset, httptest.NewRequest(http.MethodGet, "/", nil))
-	if !strings.Contains(ovReset.Body.String(), `data-view-id="ov.hero"`) {
-		t.Fatal("ov.hero not restored after reset")
+	if !strings.Contains(ovReset.Body.String(), `data-view-id="ov.recent-sessions"`) {
+		t.Fatal("ov.recent-sessions not restored after reset")
 	}
 }
 
@@ -311,34 +301,145 @@ func TestUnifiedUsageBreakdownAndShareBackwardCompatibility(t *testing.T) {
 		t.Fatal("expected ov.share and Over time toggle to be hidden when ov.share is disabled")
 	}
 
-	// 2. Disabling ov.breakdown only renders Over time share pane directly without hidden attribute.
-	if _, err := store.SaveViewPreferences(context.Background(), []string{"ov.breakdown"}, false); err != nil {
-		t.Fatal(err)
-	}
-	srv.setCachedViewPreferences(database.ViewPreferences{Disabled: map[string]bool{"ov.breakdown": true}})
-	srv.dropOverviewHTMLCache()
-
-	rec2 := httptest.NewRecorder()
-	handler.ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/", nil))
-	body2 := rec2.Body.String()
-	if strings.Contains(body2, `data-view-id="ov.breakdown"`) || strings.Contains(body2, `<table aria-label="Analytics breakdown">`) {
-		t.Fatal("expected ov.breakdown totals pane to be hidden when ov.breakdown is disabled")
-	}
-	if !strings.Contains(body2, `data-view-id="ov.share" data-usage-panel="share" aria-label="Usage share over time">`) {
-		t.Fatalf("expected ov.share pane visible by default when ov.breakdown is disabled")
-	}
-
-	// 3. Disabling both hides the unified Usage panel completely.
+	// 2. A stored ov.breakdown preference no longer hides the primary totals pane.
 	if _, err := store.SaveViewPreferences(context.Background(), []string{"ov.breakdown", "ov.share"}, false); err != nil {
 		t.Fatal(err)
 	}
 	srv.setCachedViewPreferences(database.ViewPreferences{Disabled: map[string]bool{"ov.breakdown": true, "ov.share": true}})
 	srv.dropOverviewHTMLCache()
 
-	rec3 := httptest.NewRecorder()
-	handler.ServeHTTP(rec3, httptest.NewRequest(http.MethodGet, "/", nil))
-	body3 := rec3.Body.String()
-	if strings.Contains(body3, `class="panel breakdown-panel"`) || strings.Contains(body3, `data-view-id="ov.share"`) {
-		t.Fatal("expected unified usage panel to be completely hidden when both ov.breakdown and ov.share are disabled")
+	rec2 := httptest.NewRecorder()
+	handler.ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/", nil))
+	body2 := rec2.Body.String()
+	if !strings.Contains(body2, `data-view-id="ov.breakdown"`) || strings.Contains(body2, `data-view-id="ov.share"`) {
+		t.Fatal("expected totals pane without the share pane")
+	}
+}
+
+func TestViewGroupSaveMergesOnlyEditedGroups(t *testing.T) {
+	store, err := database.Open(filepath.Join(t.TempDir(), "views-merge.db"), catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	// Stored per-view choices: Tokedex (disabled feature), an ungrouped view,
+	// and one member of the advanced group.
+	stored := []string{"dex.whatif", "dex.legend", "ov.hero", "ins.cache-survival"}
+	if _, err := store.SaveViewPreferences(context.Background(), stored, true); err != nil {
+		t.Fatal(err)
+	}
+	srv, err := NewWithConfig(store, Config{IngestToken: "views-merge", DashboardToken: testDashboardToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	handler := testHandler(srv)
+
+	post := func(form url.Values) {
+		t.Helper()
+		form.Set("csrf_token", srv.csrfToken())
+		req := httptest.NewRequest(http.MethodPost, "/settings/views", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", "http://example.com")
+		req.Host = "example.com"
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("POST /settings/views = %d: %s", rec.Code, rec.Body.String())
+		}
+	}
+	assertStored := func(showIDs bool, want ...string) {
+		t.Helper()
+		prefs, err := store.GetViewPreferences(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := slices.Sorted(maps.Keys(prefs.Disabled))
+		slices.Sort(want)
+		if !slices.Equal(got, want) || prefs.ShowIDs != showIDs {
+			t.Fatalf("stored = %v showIDs=%v, want %v showIDs=%v", got, prefs.ShowIDs, want, showIDs)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/settings", nil))
+	body := rec.Body.String()
+	for _, want := range []string{"Partly hidden", "1 other panel hidden"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("settings missing %q", want)
+		}
+	}
+	if strings.Contains(body, `href="/tokedex"`) {
+		t.Error("disabled Tokedex is linked from settings")
+	}
+
+	all := []string{"activity", "share", "recent", "advanced"}
+	// Saving an untouched form changes nothing, including a partly hidden group.
+	post(url.Values{"action": {"save"}, "group": all, "was_shown": all})
+	assertStored(true, stored...)
+
+	// Editing one group leaves every other preference alone.
+	post(url.Values{"action": {"save"}, "group": {"share", "recent", "advanced"}, "was_shown": all})
+	assertStored(true, append([]string{"ov.activity"}, stored...)...)
+
+	post(url.Values{"action": {"save"}, "group": {"share", "recent"}, "was_shown": {"share", "recent", "advanced"}})
+	assertStored(true, "dex.whatif", "dex.legend", "ov.hero", "ov.activity",
+		"ins.session-types", "ins.cache-survival", "ins.context-bloat", "ins.reasoning-cost", "ins.quota-burn", "ins.harness-roi")
+
+	post(url.Values{"action": {"save"}, "group": all, "was_shown": {"share", "recent"}})
+	assertStored(true, "dex.whatif", "dex.legend", "ov.hero")
+
+	// The inspector form changes only the inspector.
+	post(url.Values{"action": {"inspector"}})
+	assertStored(false, "dex.whatif", "dex.legend", "ov.hero")
+
+	post(url.Values{"action": {"reset"}})
+	assertStored(false)
+}
+
+func TestOverviewLinksMachineProblemsOnlyWhenNeeded(t *testing.T) {
+	fresh := database.MachineSourceHealth{Adapter: "codex", State: "Fresh"}
+	errored := database.MachineSourceHealth{Adapter: "codex", State: "Fresh", LastErrorClass: "parse"}
+	for _, tc := range []struct {
+		name    string
+		machine database.MachineInfo
+		want    int
+	}{
+		{"healthy", database.MachineInfo{Status: "Connected", Sources: []database.MachineSourceHealth{fresh}}, 0},
+		{"late heartbeat only", database.MachineInfo{Status: "Stale"}, 0},
+		{"offline", database.MachineInfo{Status: "Offline"}, 1},
+		{"source errors", database.MachineInfo{Status: "Connected", SourceErrorCount: 1}, 1},
+		{"errored source", database.MachineInfo{Status: "Connected", Sources: []database.MachineSourceHealth{errored}}, 1},
+		{"stale source", database.MachineInfo{Status: "Connected", Sources: []database.MachineSourceHealth{{Adapter: "codex", State: "Stale"}}}, 1},
+	} {
+		if got := machinesNeedingAttention([]database.MachineInfo{tc.machine}); got != tc.want {
+			t.Errorf("%s: machinesNeedingAttention = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+
+	store, err := database.Open(filepath.Join(t.TempDir(), "views-alert.db"), catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	srv, err := NewWithConfig(store, Config{IngestToken: "views-alert", DashboardToken: testDashboardToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	for count, want := range map[int]string{
+		0: `<div class="machine-alert"></div>`,
+		1: `href="/settings#machine-health">1 machine needs attention`,
+		2: `href="/settings#machine-health">2 machines need attention`,
+	} {
+		var buffer strings.Builder
+		if err := srv.template.ExecuteTemplate(&buffer, "dashboard", dashboardPage{MachineProblems: count}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(buffer.String(), want) {
+			t.Errorf("count %d: overview missing %q", count, want)
+		}
 	}
 }

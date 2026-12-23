@@ -4,8 +4,17 @@ Every UI section across Tokemon has a stable canonical ID (`<page>.<slug>`), reg
 
 ## Using the inventory
 
-- **View-ID Inspector:** Click the viewfinder icon in the topbar (`#view-ids-toggle`) or toggle **Show view IDs on pages** in `/settings#views` to outline every view on-page with its ID badge. Persisted in SQLite `app_settings` (`views.show_ids`) via `POST /api/v1/views/inspector`.
-- **Selectively enable / disable views:** Uncheck views in `/settings#views` (`POST /settings/views`) to hide them from rendering. Only disabled IDs are persisted (`views.disabled_json`), so newly added views default to enabled. Settings views (`set.*`) remain always enabled so management controls stay reachable.
+- **View-ID Inspector:** `/settings#views` → **Diagnostics** → **Show view IDs on pages** outlines every view with its ID badge. Persisted in SQLite `app_settings` (`views.show_ids`). `POST /api/v1/views/inspector` sets the same flag.
+- **Optional view groups:** `/settings#views` offers four groups (`POST /settings/views`). Saving changes only the groups whose checkbox was edited; all other stored preferences stay. **Restore defaults** clears them all. Only disabled IDs are persisted (`views.disabled_json`), so new views default to enabled.
+
+| Group | Views |
+| --- | --- |
+| Activity calendar | `ov.activity` |
+| Usage share | `ov.share` |
+| Recent sessions | `ov.recent-sessions` |
+| Advanced analysis | `ins.session-types`, `ins.cache-survival`, `ins.context-bloat`, `ins.reasoning-cost`, `ins.quota-burn`, `ins.harness-roi` |
+
+- **Always enabled:** settings views, filters (active scope and reset) and primary content, marked below. A stored preference for one is kept but has no effect. Other ungrouped views still honor a stored preference.
 - **Machine-readable inventory:** `GET /api/v1/views` returns the live registry along with `enabled`, `always_enabled`, and `show_view_ids` state.
 
 ## Overview (`/` and `/analytics`)
@@ -15,12 +24,12 @@ Template: `internal/api/templates/dashboard.html` · Handler: `Server.dashboard`
 | ID | Title | Primary Data / DB Query | Related API | Toggleable |
 | --- | --- | --- | --- | --- |
 | `ov.hero` | Evolution hero | `Store.Overview` / `evolution.Evaluate` | `GET /api/v1/evolution` | Yes |
-| `ov.stats` | Usage summary | `Store.Overview` (today, week, month, cost, cache, threads) | `GET /api/v1/analytics/overview` | Yes |
-| `ov.limits` | Available now | `Store.AvailableLimits`, `Store.QuotaStatus` | `GET /api/v1/limits/available`, `GET /api/v1/quotas` | Yes |
-| `ov.filters` | Analytics filters | `AnalyticsQuery`, `AnalyticsFacets` | `GET /api/v1/analytics` | Yes |
+| `ov.stats` | Usage summary | `Store.Overview` (today, week, month, cost, cache, threads) | `GET /api/v1/analytics/overview` | Always enabled |
+| `ov.limits` | Available now | `Store.AvailableLimits`, `Store.QuotaStatus` | `GET /api/v1/limits/available`, `GET /api/v1/quotas` | Always enabled |
+| `ov.filters` | Analytics filters | `AnalyticsQuery`, `AnalyticsFacets` | `GET /api/v1/analytics` | Always enabled |
 | `ov.insights-strip` | Usage insights strip | `buildAnalyticsInsights` from `Store.Analytics` | `GET /api/v1/analytics` | Yes |
-| `ov.trend` | Token trend | `Store.Analytics` time-series points & period KPIs | `GET /api/v1/analytics` | Yes |
-| `ov.breakdown` | Usage by dimension (Totals) | `Analytics.Breakdown` (projects, harnesses, providers, models, machines) | `GET /api/v1/analytics` | Yes |
+| `ov.trend` | Token trend | `Store.Analytics` time-series points & period KPIs | `GET /api/v1/analytics` | Always enabled |
+| `ov.breakdown` | Usage by dimension (Totals) | `Analytics.Breakdown` (projects, harnesses, providers, models, machines) | `GET /api/v1/analytics` | Always enabled |
 | `ov.share` | Usage by dimension (Over time) | `Analytics.ShareSeries`, `Analytics.SharePoints` (toggled inside unified Usage panel) | `GET /api/v1/analytics` | Yes |
 | `ov.recent-sessions` | Recent sessions | `Store.Sessions` (latest 5 rows) | `GET /api/v1/sessions` | Yes |
 | `ov.activity` | Activity calendar | `Overview.Activity` 53-week heatmap & streaks (collapsed disclosure) | `GET /api/v1/analytics/overview` | Yes |
@@ -31,20 +40,20 @@ Template: `internal/api/templates/insights.html` · Handler: `Server.insightsPag
 
 | ID | Title | Primary Data / DB Query | Related API | Toggleable |
 | --- | --- | --- | --- | --- |
-| `ins.filters` | Insights filters | `Store.Facets`, `InsightsDataQuality` | `GET /api/v1/insights` | Yes |
-| `ins.rhythm-24h` | 24-hour rhythm | `InsightsResult.Hourly` | `GET /api/v1/insights` | Yes |
-| `ins.weekday` | Weekday distribution | `InsightsResult.Weekdays` | `GET /api/v1/insights` | Yes |
+| `ins.filters` | Insights filters | `Store.Facets`, `InsightsDataQuality` | `GET /api/v1/insights` | Always enabled |
+| `ins.rhythm-24h` | 24-hour rhythm | `InsightsResult.Hourly` | `GET /api/v1/insights` | Always enabled |
+| `ins.weekday` | Weekday distribution | `InsightsResult.Weekdays` | `GET /api/v1/insights` | Always enabled |
 | `ins.session-types` | Session types | `Forensics.SessionArchetypes`, `ModelSwitches` | `GET /api/v1/insights` | Yes |
-| `ins.evidence-cards` | Evidence-backed insights | `InsightsResult.Cards` | `GET /api/v1/insights` | Yes |
+| `ins.evidence-cards` | Evidence-backed insights | `InsightsResult.Cards` | `GET /api/v1/insights` | Always enabled |
 | `ins.cache-survival` | Cache survival | `Forensics.CacheSurvival` | `GET /api/v1/insights` | Yes |
 | `ins.context-bloat` | Context bloat | `Forensics.ContextGrowth` | `GET /api/v1/insights` | Yes |
 | `ins.reasoning-cost` | Reasoning cost | `Forensics.ModelEconomics` | `GET /api/v1/insights` | Yes |
 | `ins.quota-burn` | Quota burn | `Forensics.RateLimits.ModelBurn` | `GET /api/v1/insights` | Yes |
 | `ins.fleet-summary` | Fleet completion & value | `FleetSummary` (avg weekly completion, cap hits, work value) | `GET /api/v1/plans` | Yes |
-| `ins.plan-value` | Plan value | `Forensics.SubscriptionUtilization` | `GET /api/v1/plans`, `/api/v1/subscriptions` | Yes |
+| `ins.plan-value` | Plan value | `Forensics.SubscriptionUtilization` | `GET /api/v1/plans`, `/api/v1/subscriptions` | Always enabled |
 | `ins.harness-roi` | Harness ROI | `Forensics.HarnessEconomics` | `GET /api/v1/insights` | Yes |
 | `ins.ai-recap` | AI recap | `InsightsRecapProvider` aggregate synthesis | `GET /api/v1/insights/brief` | Yes |
-| `ins.reports` | Generated reports | `Store.ListInsightReports`, `Store.GetInsightReport` | `GET/POST /api/v1/insights/reports` | Yes |
+| `ins.reports` | Generated reports | `Store.ListInsightReports`, `Store.GetInsightReport` | `GET/POST /api/v1/insights/reports` | Always enabled |
 | `ins.pinned-reports` | Pinned reports | `Store.ListInsightReports` (pinned) | `GET /api/v1/insights/reports` | Yes |
 | `ins.saved-views` | Saved views | `Store.ListSavedViews` | `POST /insights/views` | Yes |
 
@@ -54,9 +63,9 @@ Templates: `sessions.html`, `session_detail.html` · Handlers: `Server.sessionsP
 
 | ID | Title | Template | Handler | Primary Data / API | Toggleable |
 | --- | --- | --- | --- | --- | --- |
-| `ses.filters` | Session filters | `sessions.html` | `sessionsPage` | `Store.Facets`, active filters | Yes |
-| `ses.timeline` | Session timeline | `sessions.html` | `sessionsPage` | `Store.Sessions` · `GET /api/v1/sessions` | Yes |
-| `ses.detail-summary` | Session token summary | `session_detail.html` | `sessionDetailPage` | `Store.SessionDetail` | Yes |
+| `ses.filters` | Session filters | `sessions.html` | `sessionsPage` | `Store.Facets`, active filters | Always enabled |
+| `ses.timeline` | Session timeline | `sessions.html` | `sessionsPage` | `Store.Sessions` · `GET /api/v1/sessions` | Always enabled |
+| `ses.detail-summary` | Session token summary | `session_detail.html` | `sessionDetailPage` | `Store.SessionDetail` | Always enabled |
 | `ses.detail-context` | Context metadata | `session_detail.html` | `sessionDetailPage` | `Store.SessionDetail` | Yes |
 | `ses.detail-models` | Model breakdown | `session_detail.html` | `sessionDetailPage` | `SessionDetail.ModelBreakdown` | Yes |
 | `ses.detail-events` | Event timeline | `session_detail.html` | `sessionDetailPage` | `SessionDetail.Timeline` | Yes |
@@ -67,13 +76,13 @@ Templates: `catalog.html`, `tokedex_detail.html` · Handlers: `Server.catalogPag
 
 | ID | Title | Template | Handler | Primary Data / API | Toggleable |
 | --- | --- | --- | --- | --- | --- |
-| `dex.filters` | Catalog filters | `catalog.html` | `catalogPage` | Client filter controls | Yes |
-| `dex.tier-board` | Tier board | `catalog.html` | `catalogPage` | `catalog.Catalog` + usage totals · `GET /api/v1/catalog` | Yes |
+| `dex.filters` | Catalog filters | `catalog.html` | `catalogPage` | Client filter controls | Always enabled |
+| `dex.tier-board` | Tier board | `catalog.html` | `catalogPage` | `catalog.Catalog` + usage totals · `GET /api/v1/catalog` | Always enabled |
 | `dex.archived` | Archived models | `catalog.html` | `catalogPage` | `CatalogPage.ArchivedModels` | Yes |
 | `dex.uncataloged` | Uncataloged models | `catalog.html` | `catalogPage` | `CatalogPage.Uncataloged` | Yes |
 | `dex.whatif` | What-if pricing | `catalog.html` | `catalogPage` | `CatalogPage.WhatIfRows`, `Recent30d` | Yes |
 | `dex.legend` | Tier legend | `catalog.html` | `catalogPage` | `CatalogPage.TierLegend` | Yes |
-| `dex.detail-summary` | Model usage summary | `tokedex_detail.html` | `tokedexDetailPage` | `Store.ModelDetail` | Yes |
+| `dex.detail-summary` | Model usage summary | `tokedex_detail.html` | `tokedexDetailPage` | `Store.ModelDetail` | Always enabled |
 | `dex.detail-meta` | Pricing & provenance | `tokedex_detail.html` | `tokedexDetailPage` | `ModelDetail.Pricing`, aliases | Yes |
 | `dex.detail-trend` | 12-week usage trend | `tokedex_detail.html` | `tokedexDetailPage` | `ModelDetail.WeeklyTrend` | Yes |
 | `dex.detail-machines` | Machine distribution | `tokedex_detail.html` | `tokedexDetailPage` | `ModelDetail.Machines` | Yes |
@@ -90,7 +99,7 @@ Template: `internal/api/templates/settings.html` · Handler: `Server.settings`
 | `set.add-machine` | Add a machine | Per-machine ingest tokens (`GET/POST /api/v1/machines/tokens`) | Always enabled |
 | `set.quotas` | Monthly quotas | Monthly token/USD budgets (`POST /settings/quotas`) | Always enabled |
 | `set.subscriptions` | Subscriptions | Plan billing records (`POST /settings/subscriptions`, `/api/v1/subscriptions`) | Always enabled |
-| `set.views` | Dashboard views | View inventory toggles & View-ID Inspector (`POST /settings/views`, `/api/v1/views`) | Always enabled |
+| `set.views` | Dashboard views | Optional view groups & view-ID diagnostics (`POST /settings/views`, `/api/v1/views`) | Always enabled |
 | `set.ai-insights` | AI Insights | OpenAI-compatible recap endpoint (`POST /settings/ai`) | Always enabled |
 | `set.backups` | Database backups | SQLite backup schedule & retention status | Always enabled |
 

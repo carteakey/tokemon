@@ -204,6 +204,8 @@
     .empty-chart { display: grid; min-height: 180px; place-items: center; color: var(--faint); font: 12px var(--font-data); }
 
     /* 53-week Activity calendar (collapsed by default) */
+    .machine-alert:not(:empty) { margin-bottom: 8px; text-align: right; }
+    .machine-alert .section-link { color: var(--warm); }
     .activity-panel { margin-top: 8px; margin-bottom: 0; padding: 10px 13px; border-radius: 7px; }
     .activity-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding-bottom: 0; border-bottom: 0; cursor: pointer; list-style: none; }
     .activity-summary::-webkit-details-marker { display: none; }
@@ -735,6 +737,8 @@
 </head>
 <body{{if .ShowViewIDs}} data-show-view-ids="1"{{end}}>
   {{template "topbar" .}}
+
+  <div class="machine-alert">{{with .MachineProblems}}<a class="section-link" href="/settings#machine-health">{{.}} machine{{if eq . 1}} needs{{else}}s need{{end}} attention &rarr;</a>{{end}}</div>
 
   {{if .ViewEnabled "ov.hero"}}
   <section class="hero" data-view-id="ov.hero" aria-labelledby="hero-title">
@@ -1846,6 +1850,12 @@
           }
         }
       }
+    }
+
+    const curAlert = document.querySelector('.machine-alert');
+    const nxtAlert = doc.querySelector('.machine-alert');
+    if (curAlert && nxtAlert && curAlert.innerHTML !== nxtAlert.innerHTML) {
+      replaceChildrenFrom(curAlert, nxtAlert);
     }
 
     const curStat = document.querySelector('.stat-grid');

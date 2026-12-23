@@ -236,6 +236,7 @@ type dashboardPage struct {
 	AnalyticsInsights []analyticsInsight
 	ActiveFilters     []activeFilterPill
 	ActiveFilterCount int
+	MachineProblems   int
 }
 
 // dataFreshness describes how recent the newest persisted event is, using the
@@ -440,10 +441,8 @@ type settingsPage struct {
 	AuthMode                string
 	TokenSource             string
 	MachineTokens           []database.MachineToken
-	ViewGroups              []settingsViewGroup
+	Views                   settingsViews
 	ViewsNotice             string
-	ViewsDisabledCount      int
-	ViewsShowIDs            bool
 }
 
 type activeFilterPill struct {
@@ -1772,6 +1771,18 @@ func groupMachineSources(sources []database.MachineSourceHealth) machineSourceSu
 		ProblemCount:    problemCount,
 		HasDetails:      len(sources) > len(groups),
 	}
+}
+
+// machinesNeedingAttention counts offline machines and machines with a stale,
+// never-synced or errored source.
+func machinesNeedingAttention(machines []database.MachineInfo) int {
+	count := 0
+	for _, machine := range machines {
+		if machine.Status == "Offline" || machine.SourceErrorCount > 0 || groupMachineSources(machine.Sources).ProblemCount > 0 {
+			count++
+		}
+	}
+	return count
 }
 
 func sourceStateRank(state string) int {
@@ -4528,6 +4539,7 @@ func (s *Server) buildDashboardPage(chrome PageChrome, overview database.Overvie
 		AnalyticsInsights: selectOverviewAnalyticsInsights(analyticsInsightsWithTokedex(analytics, now, modelAliases, machineAliases, s.config.EnableTokedex)),
 		ActiveFilters:     activeFilters,
 		ActiveFilterCount: len(activeFilters),
+		MachineProblems:   machinesNeedingAttention(overview.Machines),
 	}
 }
 
@@ -5697,7 +5709,6 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	subsSummary := buildSettingsSubsSummary(activeSubs, untrackedDetected)
 	authMode, tokenSource := s.authSummary()
 	viewPrefs := s.currentViewPreferences(ctx)
-	viewGroups, viewsDisabledCount := buildSettingsViewGroups(viewPrefs)
 	return settingsPage{
 		PageChrome:              s.pageChrome("Tokemon · Settings", "settings", false),
 		Models:                  allModels,
@@ -5729,9 +5740,7 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 		AuthMode:                authMode,
 		TokenSource:             tokenSource,
 		MachineTokens:           machineTokens,
-		ViewGroups:              viewGroups,
-		ViewsDisabledCount:      viewsDisabledCount,
-		ViewsShowIDs:            viewPrefs.ShowIDs,
+		Views:                   buildSettingsViews(viewPrefs, s.config.EnableTokedex),
 	}, nil
 }
 
