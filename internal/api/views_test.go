@@ -443,3 +443,38 @@ func TestOverviewLinksMachineProblemsOnlyWhenNeeded(t *testing.T) {
 		}
 	}
 }
+
+func TestOverviewServesMachineProblemLink(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		sourceErrors int
+		want         string
+	}{
+		{"healthy", 0, `<div class="machine-alert"></div>`},
+		{"source error", 1, `href="/settings#machine-health">1 machine needs attention`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, err := database.Open(filepath.Join(t.TempDir(), "views-served-alert.db"), catalog.Empty())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			if err := store.RecordHeartbeat(context.Background(), database.AgentHeartbeat{MachineID: "box-1", SourceCount: 1, SourceErrorCount: tc.sourceErrors}); err != nil {
+				t.Fatal(err)
+			}
+			srv, err := NewWithConfig(store, Config{IngestToken: "views-alert", DashboardToken: testDashboardToken})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer srv.Close()
+			handler := testHandler(srv)
+			for _, path := range []string{"/", "/?period=7d"} {
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+				if !strings.Contains(rec.Body.String(), tc.want) {
+					t.Errorf("GET %s = %d, missing %q", path, rec.Code, tc.want)
+				}
+			}
+		})
+	}
+}

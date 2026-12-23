@@ -4775,19 +4775,17 @@ func (s *Server) analyticsPage(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	var availableLimits []database.AvailableLimitAccount
 	var quotas []quotaView
-	if chrome.ViewEnabled("ov.limits") {
-		started = time.Now()
-		avail, err := s.store.AvailableLimits(r.Context(), now)
-		s.metrics.observeDB(started)
-		if err != nil {
-			if clientGone(err) {
-				return
-			}
-		} else {
-			availableLimits = avail
+	started = time.Now()
+	avail, err := s.store.AvailableLimits(r.Context(), now)
+	s.metrics.observeDB(started)
+	if err != nil {
+		if clientGone(err) {
+			return
 		}
-		quotas = quotaViews(s.store.QuotaStatus(r.Context(), now))
+	} else {
+		availableLimits = avail
 	}
+	quotas = quotaViews(s.store.QuotaStatus(r.Context(), now))
 	modelAliases, machineAliases := aliasMaps(aliases)
 	page := s.buildDashboardPage(chrome, overviewEntry.result, result, availableLimits, sessionsRes.Rows, modelAliases, machineAliases, quotas)
 	if err := s.template.ExecuteTemplate(w, "dashboard", page); err != nil {
