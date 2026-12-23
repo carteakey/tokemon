@@ -830,6 +830,50 @@ func TestAnalytics_F3_T1_RecentSessionsOrderingAndLatestFiveCap(t *testing.T) {
 	}
 }
 
+func TestAnalytics_F3_T1_ViewMatchingSessionsKeepsTheFilter(t *testing.T) {
+	requireE2E(t)
+	s := startTestServer(t, serverOpts{IngestToken: "an-f3-t1-link"})
+	base := time.Now().UTC().Add(-20 * time.Hour)
+
+	events := make([]ingestEvent, 0, 8)
+	for i := 0; i < 8; i++ {
+		project := "proj-match"
+		if i == 7 {
+			project = "proj-other"
+		}
+		events = append(events, ingestEvent{
+			EventID:     fmt.Sprintf("an-f3-link-%d", i),
+			Timestamp:   base.Add(time.Duration(i) * time.Hour).Format(time.RFC3339Nano),
+			MachineID:   "m-link",
+			SessionID:   fmt.Sprintf("s-link-%d", i),
+			Project:     project,
+			Provider:    "openai",
+			Model:       "gpt-5.4",
+			Tool:        "codex",
+			TotalTokens: i64(10),
+		})
+	}
+	s.ingestEvents(t, events)
+
+	client := s.authClient(t)
+	analyticsWaitTokens(t, client, s.BaseURL+"/api/v1/analytics?period=30d", 80)
+	html := analyticsGetHTML(t, client, s.BaseURL+"/analytics?project=proj-match")
+	sessions := analyticsSectionBetween(t, html, `id="sessions-title"`, `</section>`)
+	link := overviewSectionBetween(t, sessions, `<a class="section-link"`, `</a>`)
+	if !strings.Contains(link, "View matching sessions") {
+		t.Fatalf("missing View matching sessions link: %s", link)
+	}
+	list := overviewStripForms(overviewGetHTML(t, client, s.BaseURL+overviewExtractHrefs(link)[0]))
+	for i := 0; i < 7; i++ {
+		if id := fmt.Sprintf("s-link-%d", i); !strings.Contains(list, id) {
+			t.Fatalf("filtered session list missing %s", id)
+		}
+	}
+	if strings.Contains(list, "s-link-7") {
+		t.Fatalf("filtered session list includes the other project's session")
+	}
+}
+
 func TestAnalytics_F3_T2_RecentSessionsExcludesEmptySessionID(t *testing.T) {
 	requireE2E(t)
 	s := startTestServer(t, serverOpts{IngestToken: "an-f3-t2-1"})

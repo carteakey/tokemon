@@ -1483,6 +1483,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		for _, invariant := range []string{sharedInvariantJS, connectorHealthEmptyInvariantJS} {
 			assertNoProblems(t, ctx, invariant)
 		}
+		assertAxeAllowlist(t, ctx, "/settings")
 	})
 
 	// Multi-source same-adapter machines group into one summary line per

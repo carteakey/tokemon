@@ -1678,7 +1678,7 @@ func TestOverview_F4_T2_ZeroInputAndOutputWithNonZeroTotal(t *testing.T) {
 }
 
 // =============================================================================
-// Area 4: Feature 9 — Overview.ByMachine & / Recent Sessions LIMIT 8 (LANDED)
+// Area 4: Feature 9 — Overview.ByMachine & / Recent sessions
 // =============================================================================
 
 func TestOverview_F9_T1_RecentSessionsCappedToFiveMostRecentOnOverview(t *testing.T) {

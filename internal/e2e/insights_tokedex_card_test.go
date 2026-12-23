@@ -1065,7 +1065,7 @@ func TestInsights_F17_T2_EmptyStateThenRovingHourDefault(t *testing.T) {
 	})
 
 	// One tab stop for the whole chart; browsercheck drives the arrow keys.
-	rhythm := itcExtractSection(itcGetHTML(t, client, s.BaseURL+"/insights"), "24-hour rhythm", "Weekday distribution")
+	rhythm := itcExtractSection(itcGetHTML(t, client, s.BaseURL+"/insights"), `data-view-id="ins.rhythm-24h"`, `data-view-id="ins.weekday"`)
 	buttons := itcHourButtonRe.FindAllStringSubmatch(rhythm, -1)
 	if len(buttons) != 24 {
 		t.Fatalf("/insights hour button count = %d, want 24", len(buttons))
