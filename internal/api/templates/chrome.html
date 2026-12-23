@@ -29,6 +29,25 @@
     </div>
   </header>{{end}}
 
+{{define "export_menu"}}<details class="export-menu">
+          <summary class="action export-summary">Export <span aria-hidden="true">&#9662;</span></summary>
+          <div class="export-menu-list">
+            <a class="action export-item" download href="{{.JSON}}">Export {{.Noun}}JSON</a>
+            <a class="action export-item" download href="{{.CSV}}">Export {{.Noun}}CSV</a>
+          </div>
+        </details><script>(() => {
+  const menu = document.currentScript.previousElementSibling;
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && menu.open) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }
+  });
+  document.addEventListener('click', (event) => {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  });
+})();</script>{{end}}
+
 {{define "footer"}}  <footer>{{if eq .ActiveNav "overview"}}<span>Local-first · no conversation content</span><span>Just for fun · not affiliated with, endorsed by, or connected to Pokémon or The Pokémon Company.</span>{{else if eq .ActiveNav "tokedex"}}<span>Static YAML-backed catalog · metadata only</span><span>Unknown pricing stays Unknown, never zero · <a href="/api/v1/catalog">Catalog JSON</a> · <a href="/api/v1/models">Models JSON</a></span>{{else if eq .ActiveNav "sessions"}}<span>Filters never change global lifetime evolution totals.</span><span>Unknown fields remain unavailable, not zero.</span>{{else if eq .ActiveNav "analytics"}}<span>Local-first · metadata only</span><span>Export contains analytics metadata, not prompts, responses, source code, or repository contents.</span>{{else if eq .ActiveNav "plans"}}<span>Local-first · metadata only</span><span>Unknown quotas remain Unknown, never zero · <a href="/api/v1/plans">Plans JSON</a></span>{{else if eq .ActiveNav "insights"}}<span>Local-first · metadata only</span><span>No prompts, responses, source paths, repository contents, or session IDs are used.</span>{{else if eq .ActiveNav "settings"}}<span>Local-first · metadata only</span><span>Aliases affect dashboard presentation only; usage records and analytics identifiers remain unchanged.</span>{{else}}<span>Local-first · metadata only</span><span>Unknown fields remain unavailable, not zero.</span>{{end}}</footer>
 </main><script>(() => {
   const btn = document.getElementById('view-ids-toggle');

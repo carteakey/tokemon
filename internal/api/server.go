@@ -451,6 +451,9 @@ type activeFilterPill struct {
 	RemoveURL string
 }
 
+// exportMenuData feeds the shared "export_menu" template.
+type exportMenuData struct{ JSON, CSV, Noun string }
+
 type sessionsPageData struct {
 	PageChrome
 	Sessions       []database.SessionRecord
@@ -470,6 +473,7 @@ type sessionsPageData struct {
 	RangeStart     int
 	RangeEnd       int
 	ActiveFilters  []activeFilterPill
+	FilterCount    int // filters set inside the Filters disclosure
 	PrevURL        string
 	NextURL        string
 }
@@ -749,10 +753,6 @@ func turnWord(count int64) string {
 		return "turn"
 	}
 	return "turns"
-}
-
-func sessionHasDuration(record database.SessionRecord) bool {
-	return record.DurationMS != nil || record.ActiveDurationMS != nil || (record.WallDurationMS != nil && *record.WallDurationMS > 0)
 }
 
 func sessionDurationDisplay(record database.SessionRecord) template.HTML {
@@ -2879,6 +2879,7 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"sessionDisplayName": sessionDisplayName,
 		"copyID":             copyIDButton,
 		"copyIDScript":       func() template.HTML { return template.HTML(copyIDScript) },
+		"exportLinks":        func(json, csv, noun string) exportMenuData { return exportMenuData{json, csv, noun} },
 		"sortableHeader":     sortableHeader,
 		"compactTokenValue": func(value *int64) string {
 			if value == nil {
@@ -2904,7 +2905,6 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			}
 			return durationLabel(*value)
 		},
-		"sessionHasDuration":     sessionHasDuration,
 		"sessionDurationDisplay": sessionDurationDisplay,
 		"sessionDurationTitle":   sessionDurationTitle,
 		"sessionDetailDuration":  sessionDetailDuration,
@@ -4621,6 +4621,12 @@ func (s *Server) sessionsPage(w http.ResponseWriter, r *http.Request) {
 	if result.HasNext {
 		nextURL = sessionsPageURL(query, sort, dir, result.Page+1, result.PageSize)
 	}
+	filterCount := 0
+	for _, value := range []string{query.From, query.To, query.Project, query.Machine, query.Provider, query.Model, query.Tool} {
+		if value != "" {
+			filterCount++
+		}
+	}
 	page := sessionsPageData{
 		PageChrome:     s.pageChrome("Tokemon · Sessions", "sessions", false),
 		Sessions:       result.Rows,
@@ -4640,6 +4646,7 @@ func (s *Server) sessionsPage(w http.ResponseWriter, r *http.Request) {
 		RangeStart:     rangeStart,
 		RangeEnd:       rangeEnd,
 		ActiveFilters:  sessionsActiveFilters(query, sort, dir, result.PageSize, modelAliases, machineAliases),
+		FilterCount:    filterCount,
 		PrevURL:        prevURL,
 		NextURL:        nextURL,
 	}
