@@ -817,7 +817,10 @@ func (s *Server) insightsSaveViewPage(w http.ResponseWriter, r *http.Request) {
 	if view.Name == "" {
 		view.Name = defaultSavedViewName(view)
 	}
-	_, _ = s.store.SaveInsightView(r.Context(), view)
+	if _, err := s.store.SaveInsightView(r.Context(), view); err != nil {
+		writeAccessibleError(w, http.StatusBadRequest, "The view was not saved. Use a name of 80 characters or fewer and try again.")
+		return
+	}
 	http.Redirect(w, r, "/insights?view=saved&period="+url.QueryEscape(view.Period), http.StatusSeeOther)
 }
 
@@ -868,8 +871,8 @@ func defaultSavedViewName(v database.SavedInsightView) string {
 
 func savedViewHref(v database.SavedInsightView) string {
 	params := url.Values{}
-	if v.ViewMode != "" {
-		params.Set("view", v.ViewMode)
+	if v.ViewMode != "" && v.ViewMode != "live" {
+		params.Set("tab", v.ViewMode)
 	}
 	if v.Period != "" {
 		params.Set("period", v.Period)

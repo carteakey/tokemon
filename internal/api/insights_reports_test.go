@@ -261,6 +261,31 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatalf("POST save view status = %d, want 303", svRec.Code)
 	}
 
+	savedViews, err := store.ListSavedInsightViews(context.Background())
+	if err != nil || len(savedViews) != 1 {
+		t.Fatalf("saved views = %+v err = %v", savedViews, err)
+	}
+	if href := savedViewHref(savedViews[0]); resolveInsightsTab(httptest.NewRequest(http.MethodGet, href, nil)) != "efficiency" || !strings.Contains(href, "provider=google") {
+		t.Fatalf("saved Efficiency view reopens at %q", href)
+	}
+	if legacy := savedViewHref(database.SavedInsightView{ViewMode: "live", Period: "7d"}); resolveInsightsTab(httptest.NewRequest(http.MethodGet, legacy, nil)) != "patterns" {
+		t.Fatalf("legacy live view reopens at %q", legacy)
+	}
+	saveViewForm.Set("name", strings.Repeat("x", 81))
+	overlongReq := httptest.NewRequest(http.MethodPost, "/insights/views", strings.NewReader(saveViewForm.Encode()))
+	overlongReq.Header = svReq.Header
+	overlongReq.Host = "example.com"
+	overlongRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(overlongRec, overlongReq)
+	if overlongRec.Code != http.StatusBadRequest {
+		t.Fatalf("overlong view name status = %d, want 400", overlongRec.Code)
+	}
+	filtered := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(filtered, httptest.NewRequest(http.MethodGet, "/insights?tab=efficiency&period=7d&machine=laptop", nil))
+	if !regexp.MustCompile(`href="/api/v1/insights/brief\?[^"]*machine=laptop`).MatchString(filtered.Body.String()) {
+		t.Fatal("Brief link dropped the machine filter")
+	}
+
 	for _, savedPath := range []string{"/insights?tab=reports&period=30d", "/insights?view=saved&period=30d"} {
 		savedTabRec := httptest.NewRecorder()
 		testHandler(server).ServeHTTP(savedTabRec, httptest.NewRequest(http.MethodGet, savedPath, nil))

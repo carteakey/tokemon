@@ -187,7 +187,7 @@ type TokenComposition struct {
 const activityWeeks = 53
 
 const (
-	databaseSchemaVersion = 12
+	databaseSchemaVersion = 13
 	backupRetention       = 10
 )
 
@@ -896,7 +896,9 @@ CREATE TABLE IF NOT EXISTS rate_limit_samples (
   is_hit                   INTEGER NOT NULL DEFAULT 0,
   hit_window               TEXT NOT NULL DEFAULT '',
   source                   TEXT NOT NULL DEFAULT '',
-  data_confidence          TEXT NOT NULL DEFAULT 'exact'
+  data_confidence          TEXT NOT NULL DEFAULT 'exact',
+  limit_amount             REAL,
+  currency                 TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_rate_limit_samples_time ON rate_limit_samples (provider, observed_at);
 CREATE INDEX IF NOT EXISTS idx_rate_limit_samples_resets ON rate_limit_samples (provider, limit_id, primary_resets_at);
@@ -1028,6 +1030,8 @@ WHERE adapter = 'codex'
 		{table: "subscriptions", column: "weekly_window", definition: "TEXT NOT NULL DEFAULT 'calendar'"},
 		{table: "subscriptions", column: "monthly_budget_usd", definition: "REAL NOT NULL DEFAULT 0"},
 		{table: "rate_limit_samples", column: "data_confidence", definition: "TEXT NOT NULL DEFAULT 'exact'"},
+		{table: "rate_limit_samples", column: "limit_amount", definition: "REAL"},
+		{table: "rate_limit_samples", column: "currency", definition: "TEXT NOT NULL DEFAULT ''"},
 	} {
 		exists, err := hasColumn(ctx, s.db, migration.table, migration.column)
 		if err != nil {

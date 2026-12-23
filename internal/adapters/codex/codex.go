@@ -26,8 +26,8 @@ import (
 const maxCodexRecordBytes = 64 << 20
 
 const (
-	adapterID      = "codex"
-	adapterVersion = "0.6.0"
+	adapterID = "codex"
+	Version   = "0.6.0"
 )
 
 type Adapter struct {
@@ -845,7 +845,7 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 				TotalTokens:      usage.Int64(tokenValues.TotalTokens),
 				Currency:         "USD",
 				TokenAccuracy:    usage.AccuracyReported,
-				Source:           usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: identity, Offset: lineNumber},
+				Source:           usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: identity, Offset: lineNumber},
 			}
 			if metadata := structuralMetadata(pendingUserTurns, pendingToolCalls); metadata != nil {
 				event.Metadata = metadata

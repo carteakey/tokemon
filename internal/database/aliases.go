@@ -61,43 +61,69 @@ func (s *Store) invalidateAliasesCache() {
 }
 
 func (s *Store) SetDisplayAlias(ctx context.Context, kind, identity, alias string) error {
-	kind = strings.TrimSpace(kind)
-	identity = strings.TrimSpace(identity)
-	alias = strings.TrimSpace(alias)
-	if kind != AliasKindModel && kind != AliasKindMachine && kind != AliasKindAccount {
-		return fmt.Errorf("unsupported alias kind %q", kind)
-	}
-	if identity == "" {
-		return fmt.Errorf("alias identity is required")
-	}
-	if len([]rune(identity)) > 256 {
-		return fmt.Errorf("alias identity is too long")
-	}
-	if len([]rune(alias)) > 48 {
-		return fmt.Errorf("alias must be 48 characters or fewer")
-	}
-	if kind == AliasKindAccount {
-		if strings.ContainsAny(identity, `@/\`) {
-			return fmt.Errorf("account identity must be an opaque key, not an email or path")
-		}
-		if strings.ContainsAny(alias, `@/\`) {
-			return fmt.Errorf("account alias must be a friendly name, not an email or path")
-		}
-	}
-	if alias == "" {
-		if _, err := s.db.ExecContext(ctx, `DELETE FROM display_aliases WHERE kind = ? AND identity = ?`, kind, identity); err != nil {
+	return s.SetDisplayAliases(ctx, []DisplayAlias{{Kind: kind, Identity: identity, Alias: alias}})
+}
+
+// SetDisplayAliases validates every alias and then applies them in one
+// transaction, so a rejected entry leaves all saved names unchanged.
+func (s *Store) SetDisplayAliases(ctx context.Context, aliases []DisplayAlias) error {
+	normalized := make([]DisplayAlias, 0, len(aliases))
+	for _, alias := range aliases {
+		alias.Kind = strings.TrimSpace(alias.Kind)
+		alias.Identity = strings.TrimSpace(alias.Identity)
+		alias.Alias = strings.TrimSpace(alias.Alias)
+		if err := validateDisplayAlias(alias); err != nil {
 			return err
 		}
-		s.invalidateAliasesCache()
-		return nil
+		normalized = append(normalized, alias)
 	}
-	if _, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	updatedAt := time.Now().UTC().Format(time.RFC3339Nano)
+	for _, alias := range normalized {
+		if alias.Alias == "" {
+			_, err = tx.ExecContext(ctx, `DELETE FROM display_aliases WHERE kind = ? AND identity = ?`, alias.Kind, alias.Identity)
+		} else {
+			_, err = tx.ExecContext(ctx, `
 INSERT INTO display_aliases (kind, identity, alias, updated_at)
 VALUES (?, ?, ?, ?)
 ON CONFLICT(kind, identity) DO UPDATE SET alias = excluded.alias, updated_at = excluded.updated_at
-`, kind, identity, alias, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+`, alias.Kind, alias.Identity, alias.Alias, updatedAt)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	s.invalidateAliasesCache()
+	return nil
+}
+
+func validateDisplayAlias(alias DisplayAlias) error {
+	if alias.Kind != AliasKindModel && alias.Kind != AliasKindMachine && alias.Kind != AliasKindAccount {
+		return fmt.Errorf("unsupported alias kind %q", alias.Kind)
+	}
+	if alias.Identity == "" {
+		return fmt.Errorf("alias identity is required")
+	}
+	if len([]rune(alias.Identity)) > 256 {
+		return fmt.Errorf("alias identity is too long")
+	}
+	if len([]rune(alias.Alias)) > 48 {
+		return fmt.Errorf("alias must be 48 characters or fewer")
+	}
+	if alias.Kind == AliasKindAccount {
+		if strings.ContainsAny(alias.Identity, `@/\`) {
+			return fmt.Errorf("account identity must be an opaque key, not an email or path")
+		}
+		if strings.ContainsAny(alias.Alias, `@/\`) {
+			return fmt.Errorf("account alias must be a friendly name, not an email or path")
+		}
+	}
 	return nil
 }

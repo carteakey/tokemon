@@ -72,44 +72,38 @@
     .stat-value.muted { color: var(--muted); font-size: 13px; font-weight: 500; }
     .stat-detail { display: block; margin-top: 2px; overflow: hidden; color: var(--faint); font: 9px/1.2 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
 
-    /* Available now panel (per-account headroom + monthly budget history) */
+    /* Available now: one line per quota pool, tightest window first */
     .quota-pace-panel { margin-bottom: 8px; padding: 10px 13px; }
     .section-head-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .avail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin-top: 10px; }
-    .avail-card { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
-    .avail-card.avail-card-hint { border-style: dashed; background: var(--surface); }
-    .avail-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; }
-    .avail-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-    .avail-label { min-width: 0; color: var(--text); font: 700 12px/1.2 var(--font-data); overflow-wrap: anywhere; }
-    .harness-chip { padding: 2px 6px; border: 1px solid var(--line-bright); border-radius: 3px; background: #11130f; color: var(--muted); font: 600 9px/1.1 var(--font-data); }
-    .harness-chip.tier-chip { border-color: rgba(155, 187, 160, .45); color: var(--accent); }
-    .avail-machines { color: var(--faint); font: 10px/1.2 var(--font-data); overflow-wrap: anywhere; }
-    .avail-windows { display: grid; gap: 8px; }
-    .avail-window { display: grid; gap: 4px; min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: #11130f; }
-    .avail-window.is-stale { border-color: rgba(210, 164, 119, .38); }
-    .avail-window.is-hit { border-color: rgba(216, 139, 126, .48); }
-    .avail-win-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
-    .avail-win-label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; color: var(--text); font: 700 11px/1.2 var(--font-data); }
-    .avail-limit-id { color: var(--faint); font-weight: 500; font-size: 10px; }
-    .avail-badge { display: inline-flex; align-items: center; padding: 1px 5px; border: 1px solid var(--line-bright); border-radius: 3px; font: 700 8.5px/1.2 var(--font-data); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-    .avail-badge-exact { border-color: rgba(155, 187, 160, .4); color: var(--accent); }
-    .avail-badge-est { border-color: rgba(210, 164, 119, .48); color: var(--warm); }
-    .avail-badge-stale { border-color: rgba(210, 164, 119, .55); background: rgba(210, 164, 119, .1); color: var(--warm); }
-    .avail-badge-reset { border-color: rgba(155, 187, 160, .48); background: rgba(155, 187, 160, .09); color: var(--accent); }
-    .avail-badge-hit { border-color: rgba(216, 139, 126, .58); background: rgba(216, 139, 126, .12); color: var(--danger); }
-    .avail-win-pct { color: var(--muted); font: 11px/1.1 var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .avail-win-pct strong { color: var(--accent); font-size: 13px; }
-    .avail-win-pct.mid strong { color: var(--warm); }
-    .avail-win-pct.low strong,
-    .avail-window.is-hit .avail-win-pct strong { color: var(--danger); }
-    .avail-track { height: 7px; overflow: hidden; border-radius: 999px; background: var(--line); }
-    .avail-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 300ms cubic-bezier(.2, .75, .25, 1); }
-    .avail-fill.mid { background: var(--warm); }
-    .avail-fill.low { background: var(--danger); }
-    .avail-fill.stale { opacity: .65; }
-    .avail-fill.unknown { width: 100%; background: repeating-linear-gradient(135deg, rgba(162, 166, 155, .2) 0 4px, transparent 4px 8px); }
-    .avail-win-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 10px; color: var(--faint); font: 9.5px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
-    .avail-hint { margin: 0; color: var(--muted); font: 11px/1.4 var(--font-data); }
+    .limit-list { margin: 8px 0 0; padding: 0; list-style: none; }
+    .limit-row { display: grid; grid-template-columns: 18px minmax(0, 1.5fr) 46px minmax(80px, 1fr) 176px 176px; align-items: center; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--line); font: 11px/1.3 var(--font-data); font-variant-numeric: tabular-nums; }
+    .limit-row:first-child { border-top: 0; }
+    .limit-name { min-width: 0; overflow-wrap: anywhere; }
+    .limit-name strong { color: var(--text); font-size: 12px; }
+    .limit-sub { color: var(--faint); font-size: 10px; }
+    .limit-window { color: var(--muted); text-align: right; }
+    .limit-track { height: 10px; overflow: hidden; border: 1px solid var(--line-bright); border-radius: 4px; background: #11130f; }
+    .limit-fill { display: block; height: 100%; background: var(--accent); transition: width 300ms cubic-bezier(.2, .75, .25, 1); }
+    .limit-fill.mid { background: var(--warm); }
+    .limit-fill.low { background: var(--danger); }
+    .limit-value { color: var(--muted); }
+    .limit-value strong { color: var(--accent); font-size: 14px; }
+    .limit-value.mid strong { color: var(--warm); }
+    .limit-value.low strong { color: var(--danger); }
+    .limit-row.is-spent .limit-name strong { color: var(--muted); }
+    .limit-reset { color: var(--muted); text-align: right; }
+    .limit-reset .limit-sub { display: block; }
+    @media (max-width: 760px) {
+      .limit-row { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px 8px; }
+      .limit-name { grid-column: 2 / -1; }
+      .limit-window { grid-column: 1 / 3; grid-row: 2; padding-left: 26px; text-align: left; }
+      .limit-value { grid-column: 3; grid-row: 2; text-align: right; }
+      .limit-track { grid-column: 2 / -1; }
+      .limit-reset { grid-column: 2 / -1; text-align: left; }
+      .limit-reset .limit-sub { display: inline; margin-left: 8px; }
+    }
+    .limit-waiting { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--muted); font: 11px/1.3 var(--font-data); }
+    .limit-waiting li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
     .quota-history-details { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
     .quota-history-details > summary { cursor: pointer; color: var(--muted); font: 700 10px/1.2 var(--font-data); letter-spacing: .07em; text-transform: uppercase; list-style-position: inside; }
     .quota-history-details > summary:hover,
@@ -725,7 +719,7 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .odometer-strip,
-      .avail-fill,
+      .limit-fill,
       .quota-fill,
       .activity-caret { transition: none; }
       .handheld-led,
@@ -807,70 +801,45 @@
   {{end}}
 
   {{if .ViewEnabled "ov.limits"}}
-  {{if or .AvailableLimits .Quotas}}
+  {{if or .Limits.Rows .Limits.Waiting .Quotas}}
   <section class="panel quota-panel quota-pace-panel" data-view-id="ov.limits" aria-labelledby="quota-title">
     <div class="section-head">
       <h2 class="section-title" id="quota-title">Available now</h2>
       <div class="section-head-controls">
+        {{if .Limits.Rows}}<span class="section-meta">{{.Limits.Ready}} ready{{if .Limits.Spent}} · {{.Limits.Spent}} used up{{end}}</span>{{end}}
         <a class="section-link" href="/plans">History &rarr;</a>
         {{if .Quotas}}<a class="section-link" href="/settings#quotas-title">Manage quotas</a>{{end}}
       </div>
     </div>
 
-    {{if .AvailableLimits}}
-    <div class="avail-grid" data-avail-limits>
-      {{range .AvailableLimits}}
-      {{$acct := .}}
-      <article class="avail-card{{if not .HasSample}} avail-card-hint{{end}}" data-provider="{{.Provider}}">
-        <div class="avail-head">
-          <div class="avail-id">
-            {{providerIcon .Provider "" 16}}
-            <strong class="avail-label">{{if .DisplayLabel}}{{.DisplayLabel}}{{else}}{{providerLabel .Provider}}{{end}}</strong>
-            {{if .PlanName}}<span class="harness-chip tier-chip">{{.PlanName}}</span>{{end}}
-          </div>
-          {{if .Machines}}<span class="avail-machines" title="Reporting machines">{{availableMachineNames $.MachineAliases .Machines}}</span>{{end}}
-        </div>
-        {{if .HasSample}}
-        <div class="avail-windows">
-          {{range .Windows}}
-          {{$lvl := availableWindowLevelClass .}}
-          <div class="avail-window{{if .Stale}} is-stale{{end}}{{if .ResetDue}} is-reset-due{{end}}{{if .IsHit}} is-hit{{end}}">
-            <div class="avail-win-head">
-              <span class="avail-win-label">
-                <span>{{.Window}}</span>{{if availableShowLimitID $acct .LimitID}}<span class="avail-limit-id">{{.LimitID}}</span>{{end}}
-                {{if eq .DataConfidence "estimated"}}<span class="avail-badge avail-badge-est" title="Estimated from local usage telemetry">Estimated</span>{{else}}<span class="avail-badge avail-badge-exact" title="Directly reported by provider telemetry">Exact</span>{{end}}
-                {{if .Stale}}<span class="avail-badge avail-badge-stale" title="Last sample is older than 30 minutes">Stale</span>{{end}}
-                {{if .ResetDue}}<span class="avail-badge avail-badge-reset" title="Window reset time has passed; awaiting next sample">Reset due</span>{{else if .IsHit}}<span class="avail-badge avail-badge-hit" title="Rate limit reached in this window">Limit hit</span>{{end}}
-              </span>
-              <span class="avail-win-pct{{if $lvl}} {{$lvl}}{{end}}">
-                {{if .RemainingPct}}<strong>{{printf "%.0f%%" (derefFloat .RemainingPct)}}</strong> left{{else}}<span class="unknown-value">—</span>{{end}}
-              </span>
-            </div>
-            <div class="avail-track" role="img" aria-label="{{availableWindowAriaLabel .}}">
-              {{if .RemainingPct}}
-              <div class="avail-fill{{if .Stale}} stale{{end}}{{if $lvl}} {{$lvl}}{{end}}" style="width: {{printf "%.1f" (availableWindowBarWidth .RemainingPct)}}%"></div>
-              {{else}}
-              <div class="avail-fill unknown"></div>
-              {{end}}
-            </div>
-            <div class="avail-win-meta">
-              <span class="avail-countdown"{{if and .ResetsAt (not .ResetDue)}} data-resets-at="{{derefInt64 .ResetsAt}}"{{end}}>{{availableWindowResetLabel .}}</span>
-              {{if .ObservedAt}}<span class="avail-observed">{{availableWindowObservedLabel .ObservedAt}}</span>{{end}}
-            </div>
-          </div>
-          {{end}}
-        </div>
-        {{else}}
-        <p class="avail-hint">Detected on {{if .Machines}}{{availableMachineNames $.MachineAliases .Machines}}{{else}}your machine{{end}}, with no rate-limit samples yet. Update or enable rate-limit reporting on the Tokemon agent to track live headroom.</p>
-        {{end}}
-      </article>
+    {{if .Limits.Rows}}
+    <ul class="limit-list" data-avail-limits>
+      {{range .Limits.Rows}}
+      <li class="limit-row{{if .Spent}} is-spent{{end}}" data-provider="{{.Provider}}">
+        {{providerIcon .Provider "" 16}}
+        <span class="limit-name"{{if .Machines}} title="Reported by {{.Machines}}"{{end}}><strong>{{.Label}}{{if .Pool}} · {{.Pool}}{{end}}</strong>{{if .Plan}} <span class="limit-sub">{{.Plan}}</span>{{end}}</span>
+        <span class="limit-window">{{.Window}}</span>
+        <span class="limit-track" aria-hidden="true"><span class="limit-fill {{.Level}}" style="width: {{printf "%.1f" .Fill}}%"></span></span>
+        <span class="limit-value {{.Level}}"><strong>{{.Value}}</strong>{{if .Of}} of {{.Of}}{{end}} left</span>
+        <span class="limit-reset"><span{{if .ResetsAt}} data-resets-at="{{.ResetsAt}}"{{end}}>{{.Reset}}</span>{{if or .Others .Note}}<span class="limit-sub">{{.Others}}{{if and .Others .Note}} · {{end}}{{.Note}}</span>{{end}}</span>
+      </li>
       {{end}}
-    </div>
+    </ul>
+    {{end}}
+
+    {{if .Limits.Waiting}}
+    <details class="quota-history-details" data-keep-open="waiting">
+      <summary>No live data ({{len .Limits.Waiting}})</summary>
+      <ul class="limit-waiting">
+        {{range .Limits.Waiting}}
+        <li>{{providerIcon .Provider "" 14}}<span>{{.Label}}{{if .Plan}} · {{.Plan}}{{end}}</span><span class="limit-sub">{{.Note}}</span></li>
+        {{end}}
+      </ul>
+    </details>
     {{end}}
 
     {{if .Quotas}}
-    {{if .AvailableLimits}}
-    <details class="quota-history-details">
+    <details class="quota-history-details" data-keep-open="budgets"{{if not .Limits.Rows}} open{{end}}>
       <summary>Monthly budgets ({{len .Quotas}})</summary>
       <div class="quota-list quota-pace-list">
         {{range .Quotas}}
@@ -882,23 +851,7 @@
         {{end}}
       </div>
     </details>
-    {{else}}
-    <div class="quota-list quota-pace-list">
-      {{range .Quotas}}
-      <div class="quota quota-pace-item">
-        <div class="quota-head quota-pace-head"><strong>{{.DisplayLabel}}</strong><span class="quota-figures quota-pace-figures">{{.UsedLabel}} / {{.BudgetLabel}} ({{printf "%.0f" .Percent}}%)</span></div>
-        <div class="quota-track" role="img" aria-label="{{.DisplayLabel}}: {{printf "%.0f" .Percent}} percent of the quota used"><div class="quota-fill{{if .Over}} over{{end}}" style="width: {{printf "%.1f" .Fill}}%"></div></div>
-        <div class="insight-detail quota-pace-detail">{{.Detail}}</div>
-      </div>
-      {{end}}
-    </div>
     {{end}}
-    {{end}}
-
-    <details class="calc-details">
-      <summary>How this is calculated</summary>
-      <p>Available now shows the latest per-window remaining headroom across reporting machines. Windows whose reset time has passed wait for a fresh sample rather than inventing 100%, and samples older than 30 minutes are marked stale. Configured monthly budgets measure cumulative usage across the current reset cycle.</p>
-    </details>
   </section>
   {{end}}
   {{end}}
@@ -1910,17 +1863,11 @@
       if (filterPanel) filterPanel.before(document.importNode(nxtQuotaPanel, true));
       refreshAvailableCountdowns();
     } else if (curQuotaPanel && nxtQuotaPanel && curQuotaPanel.innerHTML !== nxtQuotaPanel.innerHTML) {
-      const quotaCalcOpen = Boolean(curQuotaPanel.querySelector('details.calc-details')?.open);
-      const quotaHistoryOpen = Boolean(curQuotaPanel.querySelector('details.quota-history-details')?.open);
+      const openState = new Map(Array.from(curQuotaPanel.querySelectorAll('details[data-keep-open]'), (d) => [d.dataset.keepOpen, d.open]));
       replaceChildrenFrom(curQuotaPanel, nxtQuotaPanel);
-      if (quotaCalcOpen) {
-        const d = curQuotaPanel.querySelector('details.calc-details');
-        if (d) d.open = true;
-      }
-      if (quotaHistoryOpen) {
-        const h = curQuotaPanel.querySelector('details.quota-history-details');
-        if (h) h.open = true;
-      }
+      curQuotaPanel.querySelectorAll('details[data-keep-open]').forEach((d) => {
+        if (openState.has(d.dataset.keepOpen)) d.open = openState.get(d.dataset.keepOpen);
+      });
       refreshAvailableCountdowns();
     }
 

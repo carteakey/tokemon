@@ -1465,7 +1465,7 @@ func buildLimitGroups[C any](by5h, by7d map[string]C, build func(C) *LiveQuotaWi
 		if i := strings.LastIndex(key, "\x1f"); i >= 0 {
 			limitID = key[i+1:]
 		}
-		g := &LimitGroupWindows{LimitID: limitID, Label: limitGroupLabel(limitID)}
+		g := &LimitGroupWindows{LimitID: limitID, Label: LimitPoolLabel(limitID)}
 		groups[key] = g
 		order = append(order, key)
 		return g
@@ -1518,7 +1518,8 @@ func groupWindow(row rateLimitRow, winMins int, usedPct float64, resetsAt int64,
 	return win
 }
 
-func limitGroupLabel(limitID string) string {
+// LimitPoolLabel names a provider quota pool for display.
+func LimitPoolLabel(limitID string) string {
 	switch limitID {
 	case "", "gemini":
 		return "Gemini models"
@@ -1526,6 +1527,10 @@ func limitGroupLabel(limitID string) string {
 		return "Claude & GPT models"
 	case "antigravity-external-agents":
 		return "External agents"
+	case "vibe":
+		return "Vibe Code"
+	case "mistral-api":
+		return "Included API"
 	}
 	words := strings.FieldsFunc(limitID, func(r rune) bool { return r == '-' || r == '_' })
 	for i, w := range words {

@@ -29,7 +29,7 @@ func ReadRecordLimit(reader *bufio.Reader, limit int) ([]byte, error) {
 		chunk, err := reader.ReadSlice('\n')
 		record = append(record, chunk...)
 		if len(record) > limit {
-			return nil, fmt.Errorf("provider record exceeds %d bytes", limit)
+			return nil, &RecordTooLargeError{Limit: limit, read: len(record), complete: err == nil}
 		}
 		if err == bufio.ErrBufferFull {
 			continue
@@ -39,6 +39,33 @@ func ReadRecordLimit(reader *bufio.Reader, limit int) ([]byte, error) {
 		}
 		return record, err
 	}
+}
+
+// RecordTooLargeError reports a record over the memory bound. The reader is
+// left inside that record; Skip moves it to the next one.
+type RecordTooLargeError struct {
+	Limit    int
+	read     int
+	complete bool
+}
+
+func (e *RecordTooLargeError) Error() string {
+	return fmt.Sprintf("provider record exceeds %d bytes", e.Limit)
+}
+
+// Skip discards the rest of the record without buffering it and returns the
+// record's full size. It returns io.EOF when the record is still being written.
+func (e *RecordTooLargeError) Skip(reader *bufio.Reader) (int64, error) {
+	size := int64(e.read)
+	for !e.complete {
+		chunk, err := reader.ReadSlice('\n')
+		size += int64(len(chunk))
+		if err != nil && err != bufio.ErrBufferFull {
+			return size, err
+		}
+		e.complete = err == nil
+	}
+	return size, nil
 }
 
 // HashIdentity turns a local source identity into a safe value for an event.

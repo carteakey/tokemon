@@ -1,7 +1,31 @@
 ## Unreleased
 
+### Added
+
+- **Mistral credits.** With `TOKEMON_MISTRAL_API_KEY` set on one agent, the
+  Overview shows remaining Vibe and API credits for the month. Off by default.
+  Quota samples gain an optional allowance and currency (schema v13).
+
+### Fixed
+
+- Claude transcripts containing a very large request record no longer lose all
+  their usage; only that record is skipped.
+- Several dashboard loads at once could exhaust the read pool and hang.
+- Codex 30-day limit hits are no longer reported as weekly hits.
+- Saved Insights views reopen on the tab they were saved from, and a failed
+  save now says so. The Brief link keeps the active filters.
+- Saving aliases is all-or-nothing.
+- Antigravity's reported adapter version matches the one on its events.
+
+### Removed
+
+- The Postgres Compose profile and `TOKEMON_DATABASE_URL`; the hub never read
+  either.
+
 ### Changed
 
+- **Simpler "Available now".** One line per quota pool, showing the window that
+  runs out first. Accounts without live data collapse into one list.
 - **Codex thread totals now carry a residual.** Detailed rollout totals
   (`total_token_usage.total_tokens` deltas) remain the primary count. When a
   thread's `tokens_used` counter exceeds the detailed total, the gap is stored

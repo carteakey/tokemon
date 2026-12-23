@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -381,4 +382,14 @@ func isCodexThreadSnapshot(event usage.Event) bool {
 		event.InputTokens == nil && event.OutputTokens == nil &&
 		event.CacheReadTokens == nil && event.CacheWriteTokens == nil &&
 		event.TotalTokens != nil
+}
+
+func eventFingerprint(event usage.Event) [sha256.Size]byte {
+	payload, err := json.Marshal(event)
+	if err != nil {
+		// usage.Event contains only JSON-supported fields. Keep a stable fallback
+		// so an unexpected encoder failure causes retries rather than data loss.
+		return sha256.Sum256([]byte(event.EventID))
+	}
+	return sha256.Sum256(payload)
 }

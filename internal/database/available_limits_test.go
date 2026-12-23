@@ -563,3 +563,34 @@ func TestAvailableLimitsEmptyStore(t *testing.T) {
 		t.Fatalf("empty store accounts = %+v, want non-nil empty", accounts)
 	}
 }
+
+func TestAvailableLimitsCreditAllowance(t *testing.T) {
+	store := openCompletionTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	used, limit, reset := 38.0, 30.0, now.Add(8*24*time.Hour).Unix()
+	sample := usage.RateLimitSample{
+		SampleID:   usage.DeterministicRateLimitID("m1", "mistral-billing", "mistral", "mistral-11934362", "vibe", now.Format(time.RFC3339), "1"),
+		ObservedAt: now, MachineID: "m1", Provider: "mistral", AccountKey: "mistral-11934362", Tool: "vibe", LimitID: "vibe",
+		PrimaryWindowMinutes: 43200, PrimaryUsedPercent: &used, PrimaryResetsAt: &reset, LimitAmount: &limit, Currency: "USD", Source: "mistral-billing",
+	}
+	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{sample}); err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := store.AvailableLimits(context.Background(), now)
+	if err != nil || len(accounts) != 1 || len(accounts[0].Windows) != 1 {
+		t.Fatalf("accounts = %+v err = %v", accounts, err)
+	}
+	w := accounts[0].Windows[0]
+	if w.Window != "30d" || w.LimitAmount == nil || *w.LimitAmount != 30 || w.RemainingAmount == nil || *w.RemainingAmount < 18.59 || *w.RemainingAmount > 18.61 || w.Currency != "USD" {
+		t.Fatalf("credit window = %+v", w)
+	}
+	// Past its reset the allowance is known but the balance is not.
+	accounts, _ = store.AvailableLimits(context.Background(), now.Add(9*24*time.Hour))
+	if w := accounts[0].Windows[0]; w.RemainingAmount != nil || w.LimitAmount == nil {
+		t.Fatalf("reset credit window = %+v, want unknown balance", w)
+	}
+	sample.Currency = ""
+	if sample.Validate() == nil {
+		t.Fatal("amount without a currency passed validation")
+	}
+}

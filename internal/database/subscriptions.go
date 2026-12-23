@@ -531,6 +531,11 @@ last_seen_at = excluded.last_seen_at`,
 // by (provider, account_key), annotated with display aliases and whether an
 // active subscription currently covers each account.
 func (s *Store) ListDetectedAccounts(ctx context.Context) ([]DetectedAccountSummary, error) {
+	// Load lookups before opening rows: querying while holding a result set
+	// takes a second pool connection and deadlocks under concurrent renders.
+	aliases, _ := s.DisplayAliases(ctx)
+	acctAliases := accountAliasLookup(aliases)
+	subs, _ := s.ListSubscriptions(ctx)
 	rows, err := s.readHandle().QueryContext(ctx, `SELECT
 machine_id, provider, account_key, tool, plan_name, plan_tier, billing_mode,
 suggested_usd, active_start, active_until, rate_limit_tier, source, first_seen_at, last_seen_at
@@ -541,9 +546,6 @@ ORDER BY last_seen_at DESC, provider ASC, account_key ASC, machine_id ASC`)
 	}
 	defer rows.Close()
 
-	aliases, _ := s.DisplayAliases(ctx)
-	acctAliases := accountAliasLookup(aliases)
-	subs, _ := s.ListSubscriptions(ctx)
 	todayDate := time.Now().In(s.reportingLocation()).Format("2006-01-02")
 
 	type merged struct {
@@ -1271,8 +1273,10 @@ func (s *Store) SaveInsightView(ctx context.Context, view SavedInsightView) (Sav
 		return SavedInsightView{}, errors.New("view name exceeds 80 characters")
 	}
 	view.ViewMode = strings.ToLower(strings.TrimSpace(view.ViewMode))
-	if view.ViewMode != "reports" {
-		view.ViewMode = "live"
+	switch view.ViewMode {
+	case "patterns", "efficiency", "value", "reports":
+	default:
+		view.ViewMode = "live" // legacy name for the Patterns tab
 	}
 	view.Period = strings.TrimSpace(view.Period)
 	if view.Period == "" {

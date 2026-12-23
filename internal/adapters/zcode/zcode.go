@@ -24,10 +24,10 @@ import (
 )
 
 const (
-	adapterID      = "zcode"
-	adapterVersion = "0.1.0"
-	cursorVersion  = "1"
-	databaseName   = "db.sqlite"
+	adapterID     = "zcode"
+	Version       = "0.1.0"
+	cursorVersion = "1"
+	databaseName  = "db.sqlite"
 )
 
 type Adapter struct {
@@ -302,7 +302,7 @@ func (a *Adapter) event(machineID, identity string, aggregate *sessionAggregate,
 		TotalTokens:      usage.Int64(aggregate.tokens.total()),
 		Currency:         "USD",
 		TokenAccuracy:    usage.AccuracyDerived,
-		Source:           usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: identity},
+		Source:           usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: identity},
 	}
 	if aggregate.durationMS > 0 {
 		event.DurationMS = usage.Int64(aggregate.durationMS)

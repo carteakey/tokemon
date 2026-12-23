@@ -222,7 +222,7 @@ type dashboardPage struct {
 	Sessions          []database.SessionRecord
 	Freshness         dataFreshness
 	Quotas            []quotaView
-	AvailableLimits   []database.AvailableLimitAccount
+	Limits            limitsPanel
 	ExportURL         string
 	CSVURL            string
 	SessionsURL       string
@@ -1264,10 +1264,6 @@ func analyticsPeakSelection(points []database.AnalyticsPoint) analyticsPeak {
 		}
 	}
 	return best
-}
-
-func analyticsPeakPoint(points []database.AnalyticsPoint) database.AnalyticsPoint {
-	return analyticsPeakSelection(points).Point
 }
 
 func analyticsPeakTieLabel(bucket string, tieCount int) string {
@@ -2708,10 +2704,13 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"insightsPeriodURL": func(query database.AnalyticsQuery, period string) string {
 			return insightsPeriodForViewURL(query, "", period)
 		},
-		"insightsPeriodViewURL":         insightsPeriodForViewURL,
-		"insightsViewTabURL":            insightsViewTabURL,
-		"insightsReportURL":             insightsReportRedirectURL,
-		"savedViewHref":                 savedViewHref,
+		"insightsPeriodViewURL": insightsPeriodForViewURL,
+		"insightsViewTabURL":    insightsViewTabURL,
+		"insightsReportURL":     insightsReportRedirectURL,
+		"savedViewHref":         savedViewHref,
+		"insightsBriefURL": func(query database.AnalyticsQuery) string {
+			return "/api/v1/insights/brief?" + analyticsQueryValues(query).Encode()
+		},
 		"plansPeriodURL":                plansPeriodURL,
 		"renderWeeklyCycleCompletion":   renderWeeklyCycleCompletionHTML,
 		"renderWeeklyPaceCurve":         renderWeeklyPaceCurveHTML,
@@ -2748,19 +2747,10 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			}
 			return false
 		},
-		"formatResetCountdown":         formatResetCountdown,
-		"availableWindowResetLabel":    availableWindowResetLabel,
-		"availableWindowObservedLabel": availableWindowObservedLabel,
-		"availableWindowBarWidth":      availableWindowBarWidth,
-		"availableWindowLevelClass":    availableWindowLevelClass,
-		"availableWindowAriaLabel":     availableWindowAriaLabel,
-		"availableShowLimitID":         availableShowLimitID,
-		"availableMachineNames":        availableMachineNames,
-		"derefFloat":                   derefFloat,
-		"derefInt64":                   derefInt64,
-		"quotaBasisLabel":              quotaBasisLabel,
-		"quotaBasisShortLabel":         quotaBasisShortLabel,
-		"taskBasisLabel":               taskBasisLabel,
+		"formatResetCountdown": formatResetCountdown,
+		"quotaBasisLabel":      quotaBasisLabel,
+		"quotaBasisShortLabel": quotaBasisShortLabel,
+		"taskBasisLabel":       taskBasisLabel,
 		"utilBarWidth": func(pct float64) float64 {
 			if pct <= 0 {
 				return 0
@@ -4524,7 +4514,7 @@ func (s *Server) buildDashboardPage(chrome PageChrome, overview database.Overvie
 		Sessions:          sessions,
 		Freshness:         dataFreshnessFor(overview.NewestEvent, now),
 		Quotas:            quotas,
-		AvailableLimits:   availableLimits,
+		Limits:            buildLimitsPanel(availableLimits, machineAliases, now),
 		ExportURL:         analyticsExportURL(analytics.Filter, "json"),
 		CSVURL:            analyticsExportURL(analytics.Filter, "csv"),
 		SessionsURL:       sessionsPageURL(analytics.Filter, "when", "desc", 1, 0),
@@ -5916,28 +5906,23 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		writeAccessibleError(w, http.StatusForbidden, "The settings form could not be verified. Reload the page and try again.")
 		return
 	}
-	started := time.Now()
-	if err := saveAliasGroup(r.Context(), s.store, database.AliasKindModel, r.Form["model_identity"], r.Form["model_alias"]); err != nil {
-		s.metrics.observeDB(started)
-		writeAccessibleError(w, http.StatusBadRequest, "Could not save model aliases. Check each alias and try again.")
-		return
-	}
-	s.metrics.observeDB(started)
-	started = time.Now()
-	if err := saveAliasGroup(r.Context(), s.store, database.AliasKindMachine, r.Form["machine_identity"], r.Form["machine_alias"]); err != nil {
-		s.metrics.observeDB(started)
-		writeAccessibleError(w, http.StatusBadRequest, "Could not save machine aliases. Check each alias and try again.")
-		return
-	}
-	s.metrics.observeDB(started)
-	if len(r.Form["account_identity"]) > 0 || len(r.Form["account_alias"]) > 0 {
-		started = time.Now()
-		if err := saveAliasGroup(r.Context(), s.store, database.AliasKindAccount, r.Form["account_identity"], r.Form["account_alias"]); err != nil {
-			s.metrics.observeDB(started)
-			writeAccessibleError(w, http.StatusBadRequest, "Could not save account aliases. Use friendly names without emails or paths.")
+	var aliases []database.DisplayAlias
+	for _, kind := range []string{database.AliasKindModel, database.AliasKindMachine, database.AliasKindAccount} {
+		identities, names := r.Form[kind+"_identity"], r.Form[kind+"_alias"]
+		if len(identities) != len(names) {
+			writeAccessibleError(w, http.StatusBadRequest, "Invalid settings form.")
 			return
 		}
-		s.metrics.observeDB(started)
+		for index, identity := range identities {
+			aliases = append(aliases, database.DisplayAlias{Kind: kind, Identity: identity, Alias: names[index]})
+		}
+	}
+	started := time.Now()
+	err := s.store.SetDisplayAliases(r.Context(), aliases)
+	s.metrics.observeDB(started)
+	if err != nil {
+		writeAccessibleError(w, http.StatusBadRequest, "Could not save aliases; nothing was changed. Use names of 48 characters or fewer, and no emails or paths for accounts.")
+		return
 	}
 	// Alias edits change the rendered dashboard immediately; account aliases are
 	// also baked into cached Insights forensics, so drop Insights cache when
@@ -5947,18 +5932,6 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		s.dropInsightsCache()
 	}
 	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
-}
-
-func saveAliasGroup(ctx context.Context, store *database.Store, kind string, identities, aliases []string) error {
-	if len(identities) != len(aliases) {
-		return fmt.Errorf("invalid %s alias form", kind)
-	}
-	for index, identity := range identities {
-		if err := store.SetDisplayAlias(ctx, kind, identity, aliases[index]); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

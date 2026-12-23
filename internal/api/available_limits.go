@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -29,8 +30,220 @@ func (s *Server) availableLimitsAPI(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, accounts)
 }
 
-func availableWindowResetLabel(w database.AvailableLimitWindow) string {
-	return availableWindowResetLabelAt(w, time.Now().UTC())
+// limitsPanel is the "Available now" view: one row per usable quota pool, with
+// everything that has no live number folded into Waiting.
+type limitsPanel struct {
+	Rows    []limitRow
+	Waiting []limitWaiting
+	Ready   int
+	Spent   int
+}
+
+// limitRow describes a pool by its tightest window, since that is the one that
+// decides whether the account can be used right now.
+type limitRow struct {
+	Provider string
+	Label    string
+	Pool     string
+	Plan     string
+	Machines string
+	Window   string
+	Value    string
+	Of       string
+	Fill     float64
+	Level    string // "", "mid", "low"
+	Spent    bool
+	Reset    string
+	ResetsAt int64
+	Others   string // the pool's remaining windows, e.g. "5h 98%"
+	Note     string // sample caveats: age when stale, "estimated"
+}
+
+type limitWaiting struct {
+	Provider string
+	Label    string
+	Plan     string
+	Note     string
+}
+
+func buildLimitsPanel(accounts []database.AvailableLimitAccount, machineAliases map[string]string, now time.Time) limitsPanel {
+	var panel limitsPanel
+	for _, account := range accounts {
+		label := account.DisplayLabel
+		if label == "" || strings.EqualFold(label, account.Provider) {
+			label = providerDisplayLabel(account.Provider)
+		}
+		var order []string
+		pools := make(map[string][]database.AvailableLimitWindow)
+		for _, window := range account.Windows {
+			if _, seen := pools[window.LimitID]; !seen {
+				order = append(order, window.LimitID)
+			}
+			pools[window.LimitID] = append(pools[window.LimitID], window)
+		}
+		before := len(panel.Rows)
+		for _, limitID := range order {
+			row, ok := limitRowFor(pools[limitID], now)
+			if !ok {
+				continue
+			}
+			row.Provider, row.Label, row.Plan = account.Provider, label, account.PlanName
+			row.Machines = availableMachineNames(machineAliases, account.Machines)
+			if len(order) > 1 || row.Of != "" {
+				row.Pool = database.LimitPoolLabel(limitID)
+			}
+			panel.Rows = append(panel.Rows, row)
+			if row.Spent {
+				panel.Spent++
+			} else {
+				panel.Ready++
+			}
+		}
+		if len(panel.Rows) == before {
+			panel.Waiting = append(panel.Waiting, limitWaiting{
+				Provider: account.Provider, Label: label, Plan: account.PlanName, Note: limitWaitingNote(account, now),
+			})
+		}
+	}
+	// Usable pools first; used-up pools in the order they come back.
+	sort.SliceStable(panel.Rows, func(i, j int) bool {
+		a, b := panel.Rows[i], panel.Rows[j]
+		if a.Spent != b.Spent {
+			return !a.Spent
+		}
+		return a.Spent && a.ResetsAt != 0 && (b.ResetsAt == 0 || a.ResetsAt < b.ResetsAt)
+	})
+	return panel
+}
+
+// limitRowFor reports ok=false when no window in the pool has a live number.
+func limitRowFor(windows []database.AvailableLimitWindow, now time.Time) (limitRow, bool) {
+	tightest := -1
+	for i, window := range windows {
+		// Windows are ordered shortest first, so ties go to the longer one.
+		if limitWindowLive(window, now) && (tightest < 0 || *window.RemainingPct <= *windows[tightest].RemainingPct) {
+			tightest = i
+		}
+	}
+	if tightest < 0 {
+		return limitRow{}, false
+	}
+	window := windows[tightest]
+	remaining := *window.RemainingPct
+	row := limitRow{
+		Window: limitWindowName(window.Window),
+		Value:  fmt.Sprintf("%.0f%%", remaining),
+		Fill:   remaining,
+		Spent:  window.IsHit || remaining < 1,
+		Reset:  availableWindowResetLabelAt(window, now),
+	}
+	if window.ResetsAt != nil {
+		row.ResetsAt = *window.ResetsAt
+	}
+	if window.LimitAmount != nil && window.RemainingAmount != nil {
+		row.Value = currencyAmount(*window.RemainingAmount, window.Currency)
+		row.Of = currencyAmount(*window.LimitAmount, window.Currency)
+	}
+	switch {
+	case row.Spent || remaining <= 15:
+		row.Level = "low"
+	case remaining <= 35:
+		row.Level = "mid"
+	}
+	observed := observedTime(window.ObservedAt)
+	if !row.Spent {
+		var others []string
+		for i, other := range windows {
+			switch {
+			case i == tightest:
+			case limitWindowLive(other, now):
+				others = append(others, fmt.Sprintf("%s %.0f%%", limitWindowName(other.Window), *other.RemainingPct))
+			case observed.Sub(observedTime(other.ObservedAt)) < 24*time.Hour:
+				// Keep a recently reset window visible as unknown; older ones
+				// belong to a plan or window shape that no longer reports.
+				others = append(others, limitWindowName(other.Window)+" —")
+			}
+		}
+		row.Others = strings.Join(others, " · ")
+	}
+	var notes []string
+	if window.Stale {
+		notes = append(notes, "seen "+coarseAge(now.Sub(observed))+" ago")
+	}
+	if window.DataConfidence == usage.DataConfidenceEstimated {
+		notes = append(notes, "estimated")
+	}
+	row.Note = strings.Join(notes, " · ")
+	return row, true
+}
+
+// limitWindowLive reports whether a window still says something about now. A
+// sample without a reset time expires once it is older than its own window.
+func limitWindowLive(window database.AvailableLimitWindow, now time.Time) bool {
+	if window.RemainingPct == nil {
+		return false
+	}
+	return window.ResetsAt != nil || now.Sub(observedTime(window.ObservedAt)) <= time.Duration(window.WindowMinutes)*time.Minute
+}
+
+func limitWaitingNote(account database.AvailableLimitAccount, now time.Time) string {
+	var latest time.Time
+	for _, window := range account.Windows {
+		if observed := observedTime(window.ObservedAt); observed.After(latest) {
+			latest = observed
+		}
+	}
+	switch {
+	case account.Provider == "anthropic" && !latest.IsZero() && now.Sub(latest) > 24*time.Hour:
+		// Without the status line, only limit-hit messages are ever seen.
+		return "Status line not connected (tokemon claude-statusline) · last seen " + coarseAge(now.Sub(latest)) + " ago"
+	case !latest.IsZero():
+		return "Last seen " + coarseAge(now.Sub(latest)) + " ago"
+	case account.Provider == "mistral" && strings.HasPrefix(account.AccountKey, "mistral-"):
+		return "Set TOKEMON_MISTRAL_API_KEY on one agent to track credits"
+	case account.Provider == "anthropic":
+		return "Connect tokemon claude-statusline to track limits"
+	default:
+		return "No quota reported"
+	}
+}
+
+func limitWindowName(window string) string {
+	switch window {
+	case "7d":
+		return "Week"
+	case "30d":
+		return "Month"
+	default:
+		return window
+	}
+}
+
+func currencyAmount(amount float64, currency string) string {
+	switch currency {
+	case "USD":
+		return money(amount)
+	case "EUR":
+		return "€" + strings.TrimPrefix(money(amount), "$")
+	default:
+		return strings.TrimPrefix(money(amount), "$") + " " + currency
+	}
+}
+
+func observedTime(raw string) time.Time {
+	observed, _ := time.Parse(time.RFC3339Nano, raw)
+	return observed
+}
+
+func coarseAge(age time.Duration) string {
+	switch {
+	case age >= 24*time.Hour:
+		return fmt.Sprintf("%dd", int(age.Hours()/24))
+	case age >= time.Hour:
+		return fmt.Sprintf("%dh", int(age.Hours()))
+	default:
+		return fmt.Sprintf("%dm", max(1, int(age.Minutes())))
+	}
 }
 
 func availableWindowResetLabelAt(w database.AvailableLimitWindow, now time.Time) string {
@@ -38,7 +251,7 @@ func availableWindowResetLabelAt(w database.AvailableLimitWindow, now time.Time)
 		return "Reset passed · awaiting sample"
 	}
 	if w.ResetsAt == nil || *w.ResetsAt <= 0 {
-		return "Reset time unavailable"
+		return ""
 	}
 	rem := time.Unix(*w.ResetsAt, 0).Sub(now)
 	if rem <= 0 {
@@ -61,101 +274,6 @@ func availableWindowResetLabelAt(w database.AvailableLimitWindow, now time.Time)
 	return fmt.Sprintf("Resets in %dm", mins)
 }
 
-func availableWindowObservedLabel(observedAt string) string {
-	return availableWindowObservedLabelAt(observedAt, time.Now().UTC())
-}
-
-func availableWindowObservedLabelAt(observedAt string, now time.Time) string {
-	raw := strings.TrimSpace(observedAt)
-	if raw == "" {
-		return ""
-	}
-	ts, err := time.Parse(time.RFC3339Nano, raw)
-	if err != nil {
-		ts, err = time.Parse(time.RFC3339, raw)
-		if err != nil {
-			return ""
-		}
-	}
-	age := now.Sub(ts)
-	if age < 0 {
-		age = 0
-	}
-	return "Updated " + durationLabel(age.Milliseconds()) + " ago"
-}
-
-func availableWindowBarWidth(rem *float64) float64 {
-	if rem == nil {
-		return 0
-	}
-	v := *rem
-	if v <= 0 {
-		return 0
-	}
-	if v < 2 {
-		return 2
-	}
-	if v > 100 {
-		return 100
-	}
-	return v
-}
-
-func availableWindowLevelClass(w database.AvailableLimitWindow) string {
-	if w.ResetDue || w.RemainingPct == nil {
-		return "unknown"
-	}
-	if w.IsHit || *w.RemainingPct <= 15 {
-		return "low"
-	}
-	if *w.RemainingPct <= 35 {
-		return "mid"
-	}
-	return ""
-}
-
-func availableWindowAriaLabel(w database.AvailableLimitWindow) string {
-	parts := make([]string, 0, 4)
-	switch {
-	case w.ResetDue:
-		parts = append(parts, "reset passed, awaiting sample")
-	case w.RemainingPct != nil:
-		parts = append(parts, fmt.Sprintf("%.0f percent remaining", *w.RemainingPct))
-	default:
-		parts = append(parts, "remaining percentage unavailable")
-	}
-	if !w.ResetDue && w.ResetsAt != nil && *w.ResetsAt > 0 {
-		parts = append(parts, strings.ToLower(availableWindowResetLabel(w)))
-	}
-	if w.Stale {
-		parts = append(parts, "stale sample")
-	}
-	if w.DataConfidence == usage.DataConfidenceEstimated {
-		parts = append(parts, "estimated")
-	}
-	return w.Window + " window: " + strings.Join(parts, ", ")
-}
-
-func availableShowLimitID(acct database.AvailableLimitAccount, limitID string) bool {
-	trimmed := strings.TrimSpace(limitID)
-	if trimmed == "" {
-		return false
-	}
-	first := ""
-	for _, w := range acct.Windows {
-		id := strings.TrimSpace(w.LimitID)
-		if id == "" {
-			continue
-		}
-		if first == "" {
-			first = id
-		} else if id != first {
-			return true
-		}
-	}
-	return false
-}
-
 func availableMachineNames(aliases map[string]string, machines []string) string {
 	if len(machines) == 0 {
 		return ""
@@ -167,18 +285,4 @@ func availableMachineNames(aliases map[string]string, machines []string) string 
 		}
 	}
 	return strings.Join(names, ", ")
-}
-
-func derefFloat(v *float64) float64 {
-	if v == nil {
-		return 0
-	}
-	return *v
-}
-
-func derefInt64(v *int64) int64 {
-	if v == nil {
-		return 0
-	}
-	return *v
 }

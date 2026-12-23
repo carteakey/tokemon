@@ -24,18 +24,23 @@ const availableLimitStaleAfter = 30 * time.Minute
 // never presented as 0. ResetsAt is Unix seconds (matching LiveQuotaWindow)
 // and nil when the source sample carried no reset time.
 type AvailableLimitWindow struct {
-	Window         string   `json:"window"`
-	WindowMinutes  int      `json:"window_minutes"`
-	LimitID        string   `json:"limit_id,omitempty"`
-	UsedPct        *float64 `json:"used_pct"`
-	RemainingPct   *float64 `json:"remaining_pct"`
-	ResetsAt       *int64   `json:"resets_at"`
-	Source         string   `json:"source,omitempty"`
-	ObservedAt     string   `json:"observed_at,omitempty"`
-	DataConfidence string   `json:"data_confidence"`
-	Stale          bool     `json:"stale"`
-	ResetDue       bool     `json:"reset_due"`
-	IsHit          bool     `json:"is_hit,omitempty"`
+	Window        string   `json:"window"`
+	WindowMinutes int      `json:"window_minutes"`
+	LimitID       string   `json:"limit_id,omitempty"`
+	UsedPct       *float64 `json:"used_pct"`
+	RemainingPct  *float64 `json:"remaining_pct"`
+	ResetsAt      *int64   `json:"resets_at"`
+	// LimitAmount and RemainingAmount are set for windows metered in money,
+	// such as the Mistral Vibe monthly allowance.
+	LimitAmount     *float64 `json:"limit_amount,omitempty"`
+	RemainingAmount *float64 `json:"remaining_amount,omitempty"`
+	Currency        string   `json:"currency,omitempty"`
+	Source          string   `json:"source,omitempty"`
+	ObservedAt      string   `json:"observed_at,omitempty"`
+	DataConfidence  string   `json:"data_confidence"`
+	Stale           bool     `json:"stale"`
+	ResetDue        bool     `json:"reset_due"`
+	IsHit           bool     `json:"is_hit,omitempty"`
 }
 
 // AvailableLimitAccount is one account in the "available now" projection:
@@ -219,7 +224,7 @@ func (s *Store) AvailableLimits(ctx context.Context, now time.Time) ([]Available
 observed_at, machine_id, provider, account_key, limit_id, plan_type,
 primary_window_minutes, primary_used_percent, primary_resets_at,
 secondary_window_minutes, secondary_used_percent, secondary_resets_at,
-is_hit, hit_window, source, data_confidence
+is_hit, hit_window, source, data_confidence, limit_amount, currency
 FROM rate_limit_samples
 ORDER BY observed_at ASC`)
 	if err != nil {
@@ -235,11 +240,13 @@ ORDER BY observed_at ASC`)
 		var hitInt int
 		var hitWindow, source string
 		var confidence sql.NullString
+		var limitAmount sql.NullFloat64
+		var currency string
 		if err := rows.Scan(
 			&obsRaw, &machineID, &provider, &accountKey, &limitID, &planType,
 			&pWin, &pPct, &pResets,
 			&sWin, &sPct, &sResets,
-			&hitInt, &hitWindow, &source, &confidence,
+			&hitInt, &hitWindow, &source, &confidence, &limitAmount, &currency,
 		); err != nil {
 			return nil, err
 		}
@@ -307,7 +314,7 @@ ORDER BY observed_at ASC`)
 			acc.latestPlanType = strings.TrimSpace(planType)
 			acc.planObservedAt = observedAt
 		}
-		for _, sd := range sides {
+		for i, sd := range sides {
 			if !sd.classifiable {
 				continue
 			}
@@ -349,6 +356,14 @@ ORDER BY observed_at ASC`)
 				Stale:          now.Sub(observedAt) > availableLimitStaleAfter,
 				ResetDue:       resetDue,
 				IsHit:          sd.hitSide,
+			}
+			if i == 0 && limitAmount.Valid {
+				limit := limitAmount.Float64
+				win.LimitAmount, win.Currency = &limit, currency
+				if remaining != nil {
+					left := limit * *remaining / 100
+					win.RemainingAmount = &left
+				}
 			}
 			key := win.LimitID + "\x1f" + label
 			cand := availableLimitCandidate{window: win, observedAt: observedAt, machineID: strings.TrimSpace(machineID)}

@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	adapterID      = "copilot-cli"
-	adapterVersion = "0.1.0"
+	adapterID = "copilot-cli"
+	Version   = "0.1.0"
 )
 
 // Adapter reads the durable session event streams written by Copilot CLI.
@@ -354,7 +354,7 @@ func normalizeMetric(metric modelMetric, machineID, identity, sessionID, project
 		TotalTokens:      total,
 		Currency:         "USD",
 		TokenAccuracy:    accuracy,
-		Source:           usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: identity, Offset: offset},
+		Source:           usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: identity, Offset: offset},
 	}, true
 }
 

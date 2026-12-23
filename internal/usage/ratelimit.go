@@ -25,24 +25,28 @@ const (
 // synthetic limit-hit boundaries). It never carries prompt text, response
 // text, raw error banners, emails, credentials, or filesystem paths.
 type RateLimitSample struct {
-	SampleID               string    `json:"sample_id"`
-	ObservedAt             time.Time `json:"observed_at"`
-	MachineID              string    `json:"machine_id"`
-	Provider               string    `json:"provider"`
-	AccountKey             string    `json:"account_key,omitempty"`
-	Tool                   string    `json:"tool"`
-	Model                  string    `json:"model,omitempty"`
-	LimitID                string    `json:"limit_id,omitempty"`
-	PlanType               string    `json:"plan_type,omitempty"`
-	PrimaryWindowMinutes   int       `json:"primary_window_minutes,omitempty"`
-	PrimaryUsedPercent     *float64  `json:"primary_used_percent,omitempty"`
-	PrimaryResetsAt        *int64    `json:"primary_resets_at,omitempty"`
-	SecondaryWindowMinutes int       `json:"secondary_window_minutes,omitempty"`
-	SecondaryUsedPercent   *float64  `json:"secondary_used_percent,omitempty"`
-	SecondaryResetsAt      *int64    `json:"secondary_resets_at,omitempty"`
-	IsHit                  bool      `json:"is_hit,omitempty"`
-	HitWindow              string    `json:"hit_window,omitempty"` // "", "5h", "weekly", "unknown"
-	Source                 string    `json:"source,omitempty"`
+	SampleID             string    `json:"sample_id"`
+	ObservedAt           time.Time `json:"observed_at"`
+	MachineID            string    `json:"machine_id"`
+	Provider             string    `json:"provider"`
+	AccountKey           string    `json:"account_key,omitempty"`
+	Tool                 string    `json:"tool"`
+	Model                string    `json:"model,omitempty"`
+	LimitID              string    `json:"limit_id,omitempty"`
+	PlanType             string    `json:"plan_type,omitempty"`
+	PrimaryWindowMinutes int       `json:"primary_window_minutes,omitempty"`
+	PrimaryUsedPercent   *float64  `json:"primary_used_percent,omitempty"`
+	PrimaryResetsAt      *int64    `json:"primary_resets_at,omitempty"`
+	// LimitAmount and Currency describe a primary window metered in money (a
+	// credit allowance) rather than an opaque percentage.
+	LimitAmount            *float64 `json:"limit_amount,omitempty"`
+	Currency               string   `json:"currency,omitempty"`
+	SecondaryWindowMinutes int      `json:"secondary_window_minutes,omitempty"`
+	SecondaryUsedPercent   *float64 `json:"secondary_used_percent,omitempty"`
+	SecondaryResetsAt      *int64   `json:"secondary_resets_at,omitempty"`
+	IsHit                  bool     `json:"is_hit,omitempty"`
+	HitWindow              string   `json:"hit_window,omitempty"` // "", "5h", "weekly", "unknown"
+	Source                 string   `json:"source,omitempty"`
 	// DataConfidence is "exact" (provider-reported) or "estimated" (locally
 	// inferred). Empty means "exact" for backwards compatibility with agents
 	// that predate the field.
@@ -128,6 +132,15 @@ func (s RateLimitSample) validateAt(now time.Time) error {
 	if err := validatePercentPtr("secondary_used_percent", s.SecondaryUsedPercent); err != nil {
 		return err
 	}
+	if s.LimitAmount != nil && (math.IsNaN(*s.LimitAmount) || *s.LimitAmount <= 0 || *s.LimitAmount > 1e9 || s.PrimaryUsedPercent == nil) {
+		return errors.New("limit_amount must be positive and accompany primary_used_percent")
+	}
+	if s.LimitAmount == nil && s.Currency != "" {
+		return errors.New("currency requires limit_amount")
+	}
+	if s.LimitAmount != nil && !isCurrencyCode(s.Currency) {
+		return errors.New("limit_amount requires a three-letter currency code")
+	}
 	if s.PrimaryResetsAt != nil && (*s.PrimaryResetsAt < 0 || *s.PrimaryResetsAt > 4_102_444_800) {
 		return errors.New("primary_resets_at out of range")
 	}
@@ -143,6 +156,18 @@ func (s RateLimitSample) validateAt(now time.Time) error {
 		return errors.New("rate limit sample must carry primary/secondary percentage or hit flag")
 	}
 	return nil
+}
+
+func isCurrencyCode(value string) bool {
+	if len(value) != 3 {
+		return false
+	}
+	for _, r := range value {
+		if r < 'A' || r > 'Z' {
+			return false
+		}
+	}
+	return true
 }
 
 func validateRateLimitField(name, value string, maxRunes int, required bool) error {

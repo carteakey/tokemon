@@ -21,7 +21,7 @@ import (
 
 const (
 	adapterID      = "claude-code"
-	adapterVersion = "0.2.0"
+	Version        = "0.2.0"
 	maxRecordBytes = 4 << 20
 )
 
@@ -211,6 +211,21 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 		line, readErr := adapters.ReadRecordLimit(reader, maxRecordBytes)
 		if len(line) == 0 && errors.Is(readErr, io.EOF) {
 			break
+		}
+		// Claude Code also logs request blobs far larger than any usage record.
+		// Skip them rather than losing every other record in the transcript.
+		var tooLarge *adapters.RecordTooLargeError
+		if errors.As(readErr, &tooLarge) {
+			size, err := tooLarge.Skip(reader)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return adapters.ParseResult{}, err
+			}
+			position += size
+			lineNumber++
+			continue
 		}
 		position += int64(len(line))
 		lineNumber++
@@ -548,7 +563,7 @@ func normalize(record transcriptRecord, raw *tokenUsage, machineID, identity str
 		TotalTokens:      total,
 		Currency:         "USD",
 		TokenAccuracy:    accuracy,
-		Source:           usage.Source{Adapter: adapterID, AdapterVersion: adapterVersion, Identity: identity, Offset: lineNumber},
+		Source:           usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: identity, Offset: lineNumber},
 	}
 }
 

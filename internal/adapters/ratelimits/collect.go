@@ -1,6 +1,6 @@
-// Package ratelimits reads local offline rate-limit metadata from supported
-// coding harnesses (Codex rollout rate_limits snapshots and Claude Code
-// synthetic rate_limit transcript hits).
+// Package ratelimits reads local rate-limit metadata from supported coding
+// harnesses (Codex rollout rate_limits snapshots and Claude Code synthetic
+// rate_limit transcript hits), plus the opt-in Mistral plan allowance.
 //
 // Strict metadata-only guardrails:
 //   - Never transmits prompt content, response content, raw error banners,
@@ -56,21 +56,27 @@ type Collector struct {
 	agyProbe     func(ctx context.Context) ([]byte, error)
 	nowFunc      func() time.Time
 	localLoc     *time.Location
+
+	mistralProbe     func(ctx context.Context) ([]byte, error)
+	lastMistralPoll  time.Time
+	lastMistralState map[string]mistralBudgetState
 }
 
 // CollectCommit holds incremental state produced by Collect that should be
 // passed to Commit after samples are successfully uploaded.
 type CollectCommit struct {
-	fileSigs map[string]fileSig
-	agyState map[string]agyLiveState
+	fileSigs     map[string]fileSig
+	agyState     map[string]agyLiveState
+	mistralState map[string]mistralBudgetState
 }
 
 func NewCollector(home string) *Collector {
 	return &Collector{
-		home:         strings.TrimSpace(home),
-		accountKeys:  accounts.NewKeyCache(),
-		seenSigs:     make(map[string]fileSig),
-		lastAgyState: make(map[string]agyLiveState),
+		home:             strings.TrimSpace(home),
+		accountKeys:      accounts.NewKeyCache(),
+		seenSigs:         make(map[string]fileSig),
+		lastAgyState:     make(map[string]agyLiveState),
+		lastMistralState: make(map[string]mistralBudgetState),
 	}
 }
 
@@ -152,6 +158,8 @@ func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.Rate
 	}
 	liveSamples, nextAgyState := c.collectAntigravityLive(ctx, machineID, now)
 	all = append(all, liveSamples...)
+	mistralSamples, nextMistralState := c.collectMistralBudget(ctx, machineID, now)
+	all = append(all, mistralSamples...)
 
 	sort.Slice(all, func(i, j int) bool {
 		if !all[i].ObservedAt.Equal(all[j].ObservedAt) {
@@ -159,7 +167,7 @@ func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.Rate
 		}
 		return all[i].SampleID < all[j].SampleID
 	})
-	return all, CollectCommit{fileSigs: updatedSigs, agyState: nextAgyState}, nil
+	return all, CollectCommit{fileSigs: updatedSigs, agyState: nextAgyState, mistralState: nextMistralState}, nil
 }
 
 // Commit marks the file signatures and live poll state scanned by a previous
@@ -174,6 +182,9 @@ func (c *Collector) Commit(commit CollectCommit) {
 	}
 	for k, v := range commit.agyState {
 		c.lastAgyState[k] = v
+	}
+	for k, v := range commit.mistralState {
+		c.lastMistralState[k] = v
 	}
 	c.mu.Unlock()
 }
@@ -483,6 +494,9 @@ func (c *Collector) buildCodexSample(machineID, provider, model string, obsAt ti
 
 func classifyCodexHitWindow(pWin int, pPct *float64, sWin int, sPct *float64) string {
 	windowLabel := func(mins int) string {
+		if mins > 10200 {
+			return "unknown" // e.g. the 30-day Codex window; never a weekly hit
+		}
 		if mins >= 10000 {
 			return "weekly"
 		}

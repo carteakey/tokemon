@@ -60,7 +60,8 @@
     @media (max-width:700px) { .heading, .heading-actions { flex-wrap:wrap; } }
     @media (max-width:640px) {
       .heading { align-items:start; flex-direction:column; padding:12px 6px 8px; }
-      .action { width:100%; justify-content:center; }
+      .heading-actions { width:100%; flex-wrap:nowrap; }
+      .action { flex:1; justify-content:center; }
       .filter-form { grid-template-columns:repeat(2,minmax(0,1fr)); }
       .search-field,.filter-actions { grid-column:span 2; }
       table { min-width:0; }
@@ -72,14 +73,10 @@
       .pagination { flex-direction:column; align-items:stretch; }
       .pagination-links { justify-content:space-between; }
     }
-    @media (max-width:420px) {
-      .filter-form { grid-template-columns:1fr; }
-      .search-field,.filter-actions { grid-column:auto; }
-    }
   </style>
 </head>
 <body{{if .ShowViewIDs}} data-show-view-ids="1"{{end}}>{{template "topbar" .}}
-  <section class="heading"><div><div class="eyebrow">Metadata-only timeline</div><h1>Sessions</h1></div><div class="heading-actions"><a class="action" download href="{{sessionsExportURL .Filter "json"}}">Export sessions JSON</a><a class="action" download href="{{sessionsExportURL .Filter "csv"}}">Export sessions CSV</a></div></section>
+  <section class="heading"><div><div class="eyebrow">Metadata-only timeline</div><h1>Sessions</h1></div><div class="heading-actions"><a class="action" download href="{{sessionsExportURL .Filter "json"}}">Export JSON</a><a class="action" download href="{{sessionsExportURL .Filter "csv"}}">Export CSV</a></div></section>
   {{if .ViewEnabled "ses.filters"}}<section class="panel filter-panel" data-view-id="ses.filters" aria-label="Session filters">
     <form class="filter-form" method="get" action="/sessions">
       {{if and .Sort (or (ne .Sort "when") (ne .Dir "desc"))}}<input type="hidden" name="sort" value="{{.Sort}}"><input type="hidden" name="dir" value="{{.Dir}}">{{end}}

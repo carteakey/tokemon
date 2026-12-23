@@ -57,23 +57,21 @@ The default Compose file passes through the dashboard login settings
 (`TOKEMON_DASHBOARD_USERNAME`, `TOKEMON_DASHBOARD_PASSWORD_HASH`), the
 Tokedex toggle (`TOKEMON_ENABLE_TOKEDEX`), and the opt-in extension
 points (`TOKEMON_ENABLE_MCP`, `TOKEMON_ENABLE_TRANSCRIPTS`,
-`TOKEMON_TRANSCRIPTS_DATABASE`, `TOKEMON_DATABASE_URL`). A reference
+`TOKEMON_TRANSCRIPTS_DATABASE`). A reference
 stack with profile-guarded extensions lives in
 [`deploy/docker-compose.profiles.example.yml`](deploy/docker-compose.profiles.example.yml):
 
 ```bash
 TOKEMON_INGEST_TOKEN=dummy docker compose \
   -f deploy/docker-compose.profiles.example.yml \
-  --profile mcp --profile transcripts --profile postgres config --quiet
+  --profile mcp --profile transcripts config --quiet
 ```
 
-The `mcp` profile adds a sidecar bridge on the Compose network, the
-`transcripts` profile adds the isolated `/transcripts` vault volume
-that Cartebase mounts read-only, and the `postgres` profile adds an
-external database service. All three are off by default; see
+The `mcp` profile adds a sidecar bridge on the Compose network,
+and the `transcripts` profile adds the isolated `/transcripts` vault
+volume that Cartebase mounts read-only. Both are off by default; see
 [docs/architecture-opt-in-stack.md](docs/architecture-opt-in-stack.md)
-for the topology, the SQLite-versus-Postgres tradeoffs, and the
-current support boundary for each profile.
+for the topology and the current support boundary for each profile.
 
 Installed native agents can check for and install a newer release
 binary without rerunning the installer:
@@ -489,7 +487,16 @@ TOKEMON_ADAPTERS=claude-code,codex
 TOKEMON_INCLUDE_PROJECTS=false
 TOKEMON_STATE=/Users/example/.local/share/tokemon/state.db
 TOKEMON_AGENT_REQUEST_TIMEOUT=30s
+# Optional: read Mistral Vibe and API credit balances.
+TOKEMON_MISTRAL_API_KEY=replace-with-a-mistral-api-key
 ```
+
+`TOKEMON_MISTRAL_API_KEY` is off by default. When set, the agent asks
+`api.mistral.ai` for the account's monthly budget every five minutes and
+uploads only the percentage used, the allowance, its currency, and the reset
+time. The key stays on that machine. Set it on one agent that is signed in to
+the same account in Vibe; the budget is account-wide. The key needs permission
+to view organization usage, otherwise the balance stays unknown.
 
 Explicit command-line flags override environment variables. The agent state contains cursors and sync metadata only. Provider files are read locally and are never uploaded as source content.
 
