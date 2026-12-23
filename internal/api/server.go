@@ -2226,11 +2226,6 @@ func etagMatches(ifNoneMatch, etag string) bool {
 	return false
 }
 
-func insightsViewURL(query database.AnalyticsQuery, dimension string) string {
-	query.Dimension = dimension
-	return "/insights?" + analyticsQueryValues(query).Encode()
-}
-
 func insightsViewTabURL(query database.AnalyticsQuery, tab string) string {
 	v := analyticsQueryValues(query)
 	if tab != "" && tab != "patterns" {
@@ -2241,11 +2236,7 @@ func insightsViewTabURL(query database.AnalyticsQuery, tab string) string {
 
 func insightsPeriodForViewURL(query database.AnalyticsQuery, tab, period string) string {
 	query.Period = period
-	v := analyticsQueryValues(query)
-	if tab != "" && tab != "patterns" {
-		v.Set("tab", tab)
-	}
-	return "/insights?" + v.Encode()
+	return insightsViewTabURL(query, tab)
 }
 
 func insightBarPercent(value, maximum int64) float64 {
@@ -2697,12 +2688,8 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			_, _, to := analyticsPointDateRange(point, bucket, store.Location())
 			return to
 		},
-		"analyticsChange":      analyticsChangeLabel,
-		"analyticsChangeClass": analyticsChangeClass,
-		"insightsURL":          insightsViewURL,
-		"insightsPeriodURL": func(query database.AnalyticsQuery, period string) string {
-			return insightsPeriodForViewURL(query, "", period)
-		},
+		"analyticsChange":       analyticsChangeLabel,
+		"analyticsChangeClass":  analyticsChangeClass,
 		"insightsPeriodViewURL": insightsPeriodForViewURL,
 		"insightsViewTabURL":    insightsViewTabURL,
 		"insightsReportURL":     insightsReportRedirectURL,
@@ -2710,7 +2697,6 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"insightsBriefURL": func(query database.AnalyticsQuery) string {
 			return "/api/v1/insights/brief?" + analyticsQueryValues(query).Encode()
 		},
-		"plansPeriodURL":                plansPeriodURL,
 		"renderWeeklyCycleCompletion":   renderWeeklyCycleCompletionHTML,
 		"renderWeeklyPaceCurve":         renderWeeklyPaceCurveHTML,
 		"renderFiveHourCompletion":      renderFiveHourCompletionHTML,
@@ -4840,6 +4826,11 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 	if activeTab == "" {
 		activeTab = resolveInsightsTab(r)
 	}
+	unavailable := func(err error) {
+		if !clientGone(err) {
+			http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		}
+	}
 	query := analyticsQueryFromRequest(r)
 	insightsScope := activeTab
 	if activeTab == "reports" && s.currentRecapProvider() != nil {
@@ -4847,26 +4838,17 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 	}
 	result, err := s.cachedInsightsForScope(r.Context(), query, insightsScope)
 	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		unavailable(err)
 		return
 	}
 	facets, err := s.store.Facets(r.Context())
 	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		unavailable(err)
 		return
 	}
 	aliases, err := s.store.DisplayAliases(r.Context())
 	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		unavailable(err)
 		return
 	}
 	modelAliases, machineAliases := aliasMaps(aliases)
