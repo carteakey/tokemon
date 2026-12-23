@@ -2616,7 +2616,7 @@ func TestPairwise_B10_InsightsRovingTabindexCAR205TimezoneAndSWR(t *testing.T) {
 	}
 
 	insHTML := p3GetHTML(t, client, s.BaseURL+"/insights")
-	rhythmSec := p3SectionBetween(t, insHTML, "24-hour rhythm", "Weekday distribution")
+	rhythmSec := p3SectionBetween(t, insHTML, `id="when-you-work"`, `data-view-id="ins.weekday"`)
 	buttons := itcHourButtonRe.FindAllStringSubmatch(rhythmSec, -1)
 	if len(buttons) != 24 {
 		t.Fatalf("24-hour rhythm button count = %d, want 24", len(buttons))

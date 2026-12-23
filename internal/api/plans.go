@@ -147,11 +147,6 @@ func plansQueryParams(query database.AnalyticsQuery) url.Values {
 	return values
 }
 
-func plansPeriodURL(query database.AnalyticsQuery, period string) string {
-	query.Period = period
-	return "/plans?" + plansQueryParams(query).Encode()
-}
-
 func plansAPIURL(query database.AnalyticsQuery) string {
 	return "/api/v1/plans?" + plansQueryParams(query).Encode()
 }

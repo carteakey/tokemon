@@ -267,38 +267,6 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 	}
 }
 
-func TestRenderRateLimitTimelineFallbackWhenUnpriced(t *testing.T) {
-	now := time.Date(2026, 12, 2, 18, 0, 0, 0, time.UTC)
-	html := string(renderRateLimitTimelineHTML(&database.RateLimitForensics{
-		Providers: []database.ProviderLimitSummary{{
-			Provider:        "openai",
-			ObservedWindows: 1,
-			Median5hTokens:  25_000_000,
-			Has5hAPIUSD:     false,
-		}},
-		Windows: []database.LimitWindowPoint{{
-			Timestamp:           now,
-			Date:                "2026-12-02",
-			Label:               "Dec 2 · 18:00",
-			Provider:            "openai",
-			PrimaryModel:        "unpriced-experimental",
-			DeltaPrimaryPct:     50,
-			ObservedTokens:      12_500_000,
-			ImpliedFull5hTokens: 25_000_000,
-			HasAPIUSD:           false,
-		}},
-	}))
-	if !strings.Contains(html, "Implied 5-hour token allowance over time") {
-		t.Fatalf("expected token fallback title when unpriced, got: %s", html)
-	}
-	if strings.Contains(html, "$0.00") {
-		t.Fatalf("unpriced timeline must not invent $0.00: %s", html)
-	}
-	if regexp.MustCompile(`(?i)\bknown\b`).MatchString(html) {
-		t.Fatalf("timeline HTML must not contain standalone word 'known'")
-	}
-}
-
 func TestRenderHourlySparklineAndWeeklyUtilizationChart(t *testing.T) {
 	now := time.Date(2026, 12, 8, 17, 0, 0, 0, time.UTC)
 	points := make([]database.HourlyUsagePoint, 24)

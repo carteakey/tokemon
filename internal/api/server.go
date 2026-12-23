@@ -339,8 +339,7 @@ type insightsPageData struct {
 	Facets               database.AnalyticsFacets
 	ModelAliases         map[string]string
 	MachineAliases       map[string]string
-	HourlyMax            int64
-	WeekdayMax           int64
+	Patterns             patternsView
 	Recap                InsightsRecap
 	ActiveTab            string // "patterns", "efficiency", "value", "reports"
 	FleetSummary         PlansFleetSummary
@@ -2226,11 +2225,6 @@ func etagMatches(ifNoneMatch, etag string) bool {
 	return false
 }
 
-func insightsViewURL(query database.AnalyticsQuery, dimension string) string {
-	query.Dimension = dimension
-	return "/insights?" + analyticsQueryValues(query).Encode()
-}
-
 func insightsViewTabURL(query database.AnalyticsQuery, tab string) string {
 	v := analyticsQueryValues(query)
 	if tab != "" && tab != "patterns" {
@@ -2241,11 +2235,7 @@ func insightsViewTabURL(query database.AnalyticsQuery, tab string) string {
 
 func insightsPeriodForViewURL(query database.AnalyticsQuery, tab, period string) string {
 	query.Period = period
-	v := analyticsQueryValues(query)
-	if tab != "" && tab != "patterns" {
-		v.Set("tab", tab)
-	}
-	return "/insights?" + v.Encode()
+	return insightsViewTabURL(query, tab)
 }
 
 func insightBarPercent(value, maximum int64) float64 {
@@ -2697,12 +2687,8 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			_, _, to := analyticsPointDateRange(point, bucket, store.Location())
 			return to
 		},
-		"analyticsChange":      analyticsChangeLabel,
-		"analyticsChangeClass": analyticsChangeClass,
-		"insightsURL":          insightsViewURL,
-		"insightsPeriodURL": func(query database.AnalyticsQuery, period string) string {
-			return insightsPeriodForViewURL(query, "", period)
-		},
+		"analyticsChange":       analyticsChangeLabel,
+		"analyticsChangeClass":  analyticsChangeClass,
 		"insightsPeriodViewURL": insightsPeriodForViewURL,
 		"insightsViewTabURL":    insightsViewTabURL,
 		"insightsReportURL":     insightsReportRedirectURL,
@@ -2710,29 +2696,23 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"insightsBriefURL": func(query database.AnalyticsQuery) string {
 			return "/api/v1/insights/brief?" + analyticsQueryValues(query).Encode()
 		},
-		"plansPeriodURL":                plansPeriodURL,
-		"renderWeeklyCycleCompletion":   renderWeeklyCycleCompletionHTML,
-		"renderWeeklyPaceCurve":         renderWeeklyPaceCurveHTML,
-		"renderFiveHourCompletion":      renderFiveHourCompletionHTML,
-		"formatPaceProjection":          formatPaceProjection,
-		"formatTrendDelta":              formatTrendDelta,
-		"formatDurationMinutes":         formatDurationMinutes,
-		"formatTokenMixShort":           formatTokenMixShort,
-		"accountEconomicsForUtil":       accountEconomicsForUtil,
-		"hasHarnessEconomicsRows":       hasHarnessEconomicsRows,
-		"insightBar":                    insightBarPercent,
-		"insightCoverage":               insightCoverage,
-		"insightRecapLabel":             insightRecapLabel,
-		"renderReportChart":             renderReportChartHTML,
-		"renderCacheSurvival":           renderForensicCacheSurvivalHTML,
-		"renderContextGrowth":           renderForensicContextGrowthHTML,
-		"renderRateLimitTimeline":       renderRateLimitTimelineHTML,
-		"renderRateLimitWeeklyTimeline": renderRateLimitWeeklyTimelineHTML,
-		"renderRateLimitWeeklyShare":    renderRateLimitWeeklyShareHTML,
-		"renderHourlySparkline":         renderHourlySparklineHTML,
-		"renderWeeklyUtilizationChart":  renderWeeklyUtilizationChartHTML,
-		"partitionPlanValue":            partitionPlanValue,
-		"makeUtilRowData":               makeUtilRowData,
+		"renderWeeklyCycleCompletion":  renderWeeklyCycleCompletionHTML,
+		"renderWeeklyPaceCurve":        renderWeeklyPaceCurveHTML,
+		"renderFiveHourCompletion":     renderFiveHourCompletionHTML,
+		"formatPaceProjection":         formatPaceProjection,
+		"formatTrendDelta":             formatTrendDelta,
+		"formatDurationMinutes":        formatDurationMinutes,
+		"formatTokenMixShort":          formatTokenMixShort,
+		"hasHarnessEconomicsRows":      hasHarnessEconomicsRows,
+		"insightCoverage":              insightCoverage,
+		"insightRecapLabel":            insightRecapLabel,
+		"renderReportChart":            renderReportChartHTML,
+		"renderCacheSurvival":          renderForensicCacheSurvivalHTML,
+		"renderContextGrowth":          renderForensicContextGrowthHTML,
+		"renderHourlySparkline":        renderHourlySparklineHTML,
+		"renderWeeklyUtilizationChart": renderWeeklyUtilizationChartHTML,
+		"partitionPlanValue":           partitionPlanValue,
+		"makeUtilRowData":              makeUtilRowData,
 		"hasSubscriptionUtilization": func(f *database.InsightsForensics) bool {
 			return f != nil && len(f.SubscriptionUtilization) > 0
 		},
@@ -2762,27 +2742,8 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			}
 			return pct
 		},
-		"hasRateLimitWeeklyShare": func(rl *database.RateLimitForensics) bool {
-			if rl == nil {
-				return false
-			}
-			for _, w := range rl.Windows {
-				if w.HasWeeklyShare && w.WeeklySharePct > 0 {
-					return true
-				}
-			}
-			for _, ps := range rl.Providers {
-				if ps.HasWeeklyShare && ps.WeeklySharePer5hPct > 0 {
-					return true
-				}
-			}
-			return false
-		},
 		"hasCacheSurvival": func(f *database.InsightsForensics) bool {
 			return f != nil && (len(f.CacheSurvival.ByProvider) > 0 || len(f.CacheSurvival.Overall) > 0)
-		},
-		"hasRateLimits": func(f *database.InsightsForensics) bool {
-			return f != nil && f.RateLimits != nil && (len(f.RateLimits.Providers) > 0 || len(f.RateLimits.ModelBurn) > 0)
 		},
 		"maxModelBurnPct": func(rows []database.ModelQuotaBurnRow) float64 {
 			maxVal := 0.0
@@ -4834,6 +4795,11 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 	if activeTab == "" {
 		activeTab = resolveInsightsTab(r)
 	}
+	unavailable := func(err error) {
+		if !clientGone(err) {
+			http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		}
+	}
 	query := analyticsQueryFromRequest(r)
 	insightsScope := activeTab
 	if activeTab == "reports" && s.currentRecapProvider() != nil {
@@ -4841,33 +4807,22 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 	}
 	result, err := s.cachedInsightsForScope(r.Context(), query, insightsScope)
 	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		unavailable(err)
 		return
 	}
 	facets, err := s.store.Facets(r.Context())
 	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		unavailable(err)
 		return
 	}
 	aliases, err := s.store.DisplayAliases(r.Context())
 	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		unavailable(err)
 		return
 	}
 	modelAliases, machineAliases := aliasMaps(aliases)
 
 	var (
-		hourlyMax     int64
-		weekdayMax    int64
 		fleetSummary  PlansFleetSummary
 		reports       []database.InsightReportSummary
 		pinnedReports []database.InsightReportSummary
@@ -4876,9 +4831,6 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		recap         InsightsRecap
 	)
 	switch activeTab {
-	case "patterns":
-		hourlyMax = insightDistributionMax(result.Hourly)
-		weekdayMax = insightDistributionMax(result.Weekdays)
 	case "value":
 		fleetSummary = buildPlansFleetSummary(result.Forensics)
 	case "reports":
@@ -4936,8 +4888,6 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		Facets:               facets,
 		ModelAliases:         modelAliases,
 		MachineAliases:       machineAliases,
-		HourlyMax:            hourlyMax,
-		WeekdayMax:           weekdayMax,
 		Recap:                recap,
 		ActiveTab:            activeTab,
 		FleetSummary:         fleetSummary,
@@ -4952,6 +4902,9 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		UnknownEventsMessage: unknownMsg,
 		TodayDate:            todayDate,
 		CurrentURL:           currentURL,
+	}
+	if activeTab == "patterns" {
+		page.Patterns = buildPatternsView(result)
 	}
 	if err := s.template.ExecuteTemplate(w, "insights", page); err != nil {
 		return

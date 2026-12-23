@@ -144,7 +144,6 @@
     .viz-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; color: var(--muted); font: 10px/1.1 var(--font-data); }
     .viz-legend-item { display: inline-flex; align-items: center; gap: 5px; }
     .viz-legend-sep { color: var(--line-bright); }
-    .viz-legend-note { color: var(--faint); font-style: italic; }
     .viz-series-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 600 10px/1 var(--font-data); cursor: pointer; transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
     .viz-series-toggle:hover, .viz-series-toggle:focus-visible { border-color: var(--accent); }
     .viz-series-toggle[aria-pressed="false"] { border-style: dashed; border-color: var(--control-border); background: #11130f; color: var(--faint); }
@@ -199,16 +198,15 @@
     .forensic-table th:not(:first-child), .forensic-table td:not(:first-child) { padding-left: 10px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .forensic-table td:first-child { color: var(--text); font-weight: 600; }
     .model-cell { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-    .arch-list { display: grid; gap: 7px; margin-top: 8px; }
-    .arch-row { display: grid; gap: 4px; }
-    .arch-head { display: flex; justify-content: space-between; gap: 8px; font: 11px/1.2 var(--font-data); }
-    .arch-head strong { color: var(--text); }
-    .arch-head span { color: var(--muted); font-variant-numeric: tabular-nums; }
-    .arch-bars { display: grid; gap: 3px; }
-    .arch-bar-line { display: grid; grid-template-columns: 52px minmax(0, 1fr) 42px; align-items: center; gap: 6px; font: 9px/1 var(--font-data); color: var(--faint); }
-    .arch-track { height: 7px; border-radius: 2px; background: #11130f; border: 1px solid var(--line); overflow: hidden; }
-    .arch-fill-sess { display: block; height: 100%; background: var(--accent-dim); }
-    .arch-fill-tok { display: block; height: 100%; background: var(--warm); }
+    .events-panel, .when-panel { margin-top: 8px; }
+    .events-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 7px 0 0; padding: 0; list-style: none; color: var(--muted); font: 11px/1.3 var(--font-data); font-variant-numeric: tabular-nums; }
+    .events-legend li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .events-legend strong { color: var(--text); }
+    .events-switches { margin: 8px 0 0; }
+    .events-0 { background: var(--accent-dim); }
+    .events-1 { background: var(--accent); }
+    .events-2 { background: var(--warm); }
+    .events-3 { background: #d88b7e; }
 
     /* Quota burn bars */
     .rl-burn-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 126px; }
@@ -371,10 +369,9 @@
     .sub-unattributed { margin-top: 7px; color: var(--faint); font: 10px/1.3 var(--font-data); }
     .sub-unattributed strong { color: var(--warm); }
 
-    /* Evidence Cards, 24h Rhythm, Weekday & AI Recap */
-    .insight-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    /* Findings, When you work & AI recap */
+    .insight-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin-top: 8px; }
     .insight-card { min-width: 0; padding: 10px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); }
-    .insight-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .card-category { color: var(--warm); font: 700 9px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
     .insight-card h2 { margin-top: 5px; color: var(--text); font: 700 17px/1.15 var(--font-display); }
     .observation { margin: 7px 0 0; color: var(--text); font: 700 12px/1.3 var(--font-data); }
@@ -386,14 +383,12 @@
     .analytics-deep-link { display: inline-block; margin-top: 2px; color: var(--accent); font: 700 10px var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
     .analytics-deep-link:hover { color: var(--warm); }
     .analytics-deep-link:focus-visible { color: var(--warm); outline: 2px solid var(--accent); outline-offset: 2px; }
-    .distribution-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 8px; margin-top: 8px; }
-    .distribution { min-width: 0; }
-    .distribution-body { padding: 0 12px 10px; }
     .rhythm-readout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 40px; margin: 8px 12px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); }
     .readout-kicker { color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .09em; text-transform: uppercase; }
     .readout-value { overflow: hidden; color: var(--text); font: 700 13px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
     .readout-mix { overflow: hidden; color: var(--muted); font: 10px/1.2 var(--font-data); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
     .histogram { display: grid; grid-template-columns: repeat(24, minmax(8px, 1fr)); align-items: end; gap: 3px; min-height: 136px; padding: 10px 12px 6px; }
+    [data-when="day"] .histogram { grid-template-columns: repeat(7, minmax(0, 1fr)); }
     .hour { display: grid; width: 100%; min-width: 0; grid-template-rows: 104px 14px; align-items: end; gap: 4px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; text-align: center; }
     .hour-track { display: flex; width: 100%; min-width: 0; height: 104px; align-items: end; justify-content: center; }
     .hour-bar { display: block; width: min(100%, 18px); min-height: 2px; border: 1px solid var(--accent-dim); border-bottom-color: var(--accent); border-radius: 2px 2px 0 0; background: var(--accent-dim); }
@@ -403,13 +398,8 @@
     .hour.selected .hour-bar { border-color: var(--text); box-shadow: 0 0 0 1px rgba(240, 237, 229, .2); }
     .hour:hover .hour-label, .hour.selected .hour-label { color: var(--text); }
     .hour:focus-visible { border-radius: 3px; outline: 2px solid var(--accent); outline-offset: 2px; }
-    .weekday-list { display: grid; gap: 6px; padding: 10px 12px; }
-    .weekday-row { display: grid; grid-template-columns: 74px minmax(0, 1fr) 42px; align-items: center; gap: 8px; color: var(--muted); font: 10px var(--font-data); }
-    .weekday-track { height: 9px; overflow: hidden; border: 1px solid var(--line); border-radius: 2px; background: #11130f; }
-    .weekday-bar { display: block; height: 100%; min-width: 2px; background: var(--warm); }
-    .weekday-value { color: var(--text); text-align: right; white-space: nowrap; }
-    .peak-note { padding: 0 12px 6px; color: var(--faint); font: 10px var(--font-data); }
-    .peak-note strong { color: var(--warm); }
+    .when-foot { padding: 0 12px 10px; }
+    .action[aria-pressed="true"] { border-color: var(--accent); background: rgba(155, 187, 160, .14); color: var(--text); }
     .ai-recap { margin-top: 8px; }
     .ai-recap-body { padding: 9px 12px; color: var(--muted); font-size: 12px; }
     .ai-recap-body > p { margin: 0; }
@@ -446,7 +436,7 @@
         animation: viz-rise-y 520ms cubic-bezier(.22, 1, .36, 1) both;
         animation-delay: calc(var(--i, 0) * 32ms);
       }
-      .viz-hbar-fill, .viz-stacked-seg, .arch-fill-sess, .arch-fill-tok, .weekday-bar, .sub-fill, .rl-burn-fill {
+      .viz-hbar-fill, .viz-stacked-seg, .sub-fill, .rl-burn-fill {
         transform-origin: left;
         animation: viz-grow-x 540ms cubic-bezier(.22, 1, .36, 1) both;
         animation-delay: calc(var(--i, 0) * 40ms);
@@ -472,7 +462,6 @@
       .forensic-panel.wide, .report-sec.wide { grid-column: auto; }
       .filter-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .filter-actions { grid-column: span 3; }
-      .distribution-grid { grid-template-columns: 1fr; }
       .fleet-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .util-lenses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .comp-charts-grid { grid-template-columns: 1fr; }
@@ -492,8 +481,8 @@
       .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .filter-actions { grid-column: span 2; }
       .filter-actions .action { flex: 1; }
-      .insight-cards { grid-template-columns: 1fr; }
-      .insight-card:last-child:nth-child(odd) { grid-column: auto; }
+      [data-when="hour"] .hour-label { overflow: visible; }
+      [data-when="hour"] .hour:not(:nth-child(4n+1)) .hour-label { visibility: hidden; }
       .rhythm-readout { grid-template-columns: 1fr; gap: 4px; }
       .readout-mix { text-align: left; white-space: normal; }
       .util-gauges, .util-gauges.has-month { grid-template-columns: 1fr; }
@@ -524,19 +513,6 @@
         <a class="window-link{{if eq .Filter.Period "90d"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveTab "90d"}}"{{if eq .Filter.Period "90d"}} aria-current="page"{{end}}>90D</a>
         <a class="window-link{{if eq .Filter.Period "all"}} active{{end}}" href="{{insightsPeriodViewURL .Filter .ActiveTab "all"}}"{{if eq .Filter.Period "all"}} aria-current="page"{{end}}>ALL</a>
       </nav>
-      <div class="heading-cta-row">
-        <form class="inline-form" method="post" action="/insights/reports/generate" data-generate-report-form>
-          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-          <input type="hidden" name="period" value="{{.Filter.Period}}">
-          <input type="hidden" name="dimension" value="{{.Filter.Dimension}}">
-          <input type="hidden" name="machine" value="{{.Filter.Machine}}">
-          <input type="hidden" name="provider" value="{{.Filter.Provider}}">
-          <input type="hidden" name="model" value="{{.Filter.Model}}">
-          <input type="hidden" name="tool" value="{{.Filter.Tool}}">
-          <button class="action primary" type="submit" data-generate-btn><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 3v4M21 5h-4"/></svg><span>{{if .HasInsightsAPI}}Generate AI report{{else}}Snapshot report{{end}}</span></button>
-        </form>
-        <a class="action" href="{{insightsBriefURL .Filter}}"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Brief</span></a>
-      </div>
     </div>
   </section>
 
@@ -552,6 +528,18 @@
       <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Manage plans &rarr;</a>
       <a class="analytics-deep-link" style="margin-top:0" href="{{.PlansJSONURL}}">Plans JSON</a>
       {{else if eq .ActiveTab "reports"}}
+      <form class="inline-form heading-cta-row" method="post" action="/insights/reports/generate" data-generate-report-form>
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="period" value="{{.Filter.Period}}">
+        <input type="hidden" name="dimension" value="{{.Filter.Dimension}}">
+        <input type="hidden" name="machine" value="{{.Filter.Machine}}">
+        <input type="hidden" name="provider" value="{{.Filter.Provider}}">
+        <input type="hidden" name="model" value="{{.Filter.Model}}">
+        <input type="hidden" name="tool" value="{{.Filter.Tool}}">
+        <button class="action primary" type="submit" data-generate-btn><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 3v4M21 5h-4"/></svg><span>{{if .HasInsightsAPI}}Generate AI report{{else}}Snapshot report{{end}}</span></button>
+        {{if .HasInsightsAPI}}<button class="action" type="submit" name="mode" value="baseline">Snapshot baseline</button>{{end}}
+      </form>
+      <a class="action" href="{{insightsBriefURL .Filter}}"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Export brief (JSON)</span></a>
       <a class="analytics-deep-link" style="margin-top:0" href="/settings#ai-insights">AI endpoint</a>
       {{end}}
     </div>
@@ -603,83 +591,20 @@
   {{/* ==================== TAB 1: PATTERNS ==================== */}}
   {{if eq .ActiveTab "patterns"}}
 
-  {{$hasPatterns := or (and (gt .DataQuality.KnownEvents 0) (or .Hourly .Weekdays)) (and .Forensics .Forensics.SessionArchetypes) .Cards}}
-  {{if $hasPatterns}}
-    {{if and (gt .DataQuality.KnownEvents 0) (or (and .Hourly (.ViewEnabled "ins.rhythm-24h")) (and .Weekdays (.ViewEnabled "ins.weekday")))}}
-    <section class="distribution-grid" aria-label="Usage rhythm">
-      {{if and .Hourly (.ViewEnabled "ins.rhythm-24h")}}
-      <article class="panel distribution" data-view-id="ins.rhythm-24h" aria-labelledby="rhythm-24h-title">
-        <div class="section-head"><h2 class="section-title" id="rhythm-24h-title">24-hour rhythm</h2><span class="section-meta">{{.Timezone}}</span></div>
-        {{$hourStop := -1}}{{range $index, $bucket := .Hourly}}{{if and (lt $hourStop 0) (ne $.PeakHour "") (eq $bucket.Label $.PeakHour)}}{{$hourStop = $index}}{{end}}{{end}}{{if lt $hourStop 0}}{{$hourStop = 0}}{{end}}{{$initialHour := index .Hourly $hourStop}}
-        <div class="rhythm-readout" aria-live="polite"><span class="readout-kicker" id="rhythm-readout-kicker">{{if $.PeakHour}}Peak hour{{else}}Selected hour{{end}}</span><strong class="readout-value" id="rhythm-readout-value">{{$initialHour.Label}} · {{commas $initialHour.Tokens}} tokens</strong><span class="readout-mix" id="rhythm-readout-mix">{{commas $initialHour.Events}} event{{if ne $initialHour.Events 1}}s{{end}} · {{printf "%.1f%%" (mul $initialHour.Share 100)}} of window</span></div>
-        <div class="histogram" role="region" aria-label="24-hour token rhythm">{{range $index, $bucket := .Hourly}}<button type="button" class="hour{{if and (ne $.PeakHour "") (eq .Label $.PeakHour)}} peak{{end}}{{if eq $index $hourStop}} selected{{end}}" tabindex="{{if eq $index $hourStop}}0{{else}}-1{{end}}" data-label="{{.Label}}" data-tokens="{{.Tokens}}" data-events="{{.Events}}" data-share="{{printf "%.1f" (mul .Share 100)}}" aria-label="{{.Label}} · {{commas .Tokens}} tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}"><span class="hour-track"><span class="hour-bar" style="--i:{{$index}}; height: {{insightBar .Tokens $.HourlyMax}}%"></span></span><span class="hour-label">{{.Label}}</span></button>{{end}}</div>
-        <div class="peak-note">Peak hour <strong>{{if .PeakHour}}{{.PeakHour}}{{else}}—{{end}}</strong></div>
-        <div class="distribution-body">
-          <details class="calc-details">
-            <summary>How this is calculated</summary>
-            <p>Tokens and events are bucketed by local hour of each event timestamp in {{.Timezone}}. Events without token totals are excluded from volume shares.</p>
-          </details>
-        </div>
-        <div class="sr-only" id="rhythm-data-table"><table aria-label="24-hour rhythm data table"><caption>Tokens and events by local hour</caption><thead><tr><th scope="col">Hour</th><th scope="col">Tokens</th><th scope="col">Events</th><th scope="col">Share</th></tr></thead><tbody>{{range .Hourly}}<tr><th scope="row">{{.Label}}</th><td>{{commas .Tokens}}</td><td>{{commas .Events}}</td><td>{{printf "%.1f%%" (mul .Share 100)}}</td></tr>{{end}}</tbody></table></div>
-      </article>
-      {{end}}
-
-      {{if and .Weekdays (.ViewEnabled "ins.weekday")}}
-      <article class="panel distribution" data-view-id="ins.weekday" aria-labelledby="weekday-dist-title">
-        <div class="section-head"><h2 class="section-title" id="weekday-dist-title">Weekday distribution</h2><span class="section-meta">Tokens</span></div>
-        <div class="weekday-list">{{range $idx, $w := .Weekdays}}<div class="weekday-row"><span>{{$w.Label}}</span><span class="weekday-track"><span class="weekday-bar" style="--i:{{$idx}}; width: {{insightBar $w.Tokens $.WeekdayMax}}%"></span></span><span class="weekday-value">{{printf "%.1f%%" (mul $w.Share 100)}}</span></div>{{end}}</div>
-        <div class="peak-note">Peak weekday <strong>{{if .PeakWeekday}}{{.PeakWeekday}}{{else}}—{{end}}</strong></div>
-        <div class="distribution-body">
-          <details class="calc-details">
-            <summary>How this is calculated</summary>
-            <p>Share of window tokens grouped by local weekday in {{.Timezone}}. Ties use Sunday-first order.</p>
-          </details>
-        </div>
-      </article>
-      {{end}}
-    </section>
-    {{end}}
-
-    {{if and (.ViewEnabled "ins.session-types") .Forensics .Forensics.SessionArchetypes}}
-    {{$f := .Forensics}}
-    <section class="forensics-grid" aria-label="Session patterns">
-      <article class="panel forensic-panel wide" data-view-id="ins.session-types" aria-labelledby="archetypes-title">
-        <div class="section-head"><h2 class="section-title" id="archetypes-title">Session types</h2><span class="section-meta">{{commas $f.ModelSwitches.TotalSessions}} threads</span></div>
-        <div class="forensic-body">
-          <div class="forensic-kpis">
-            <span>Switches: <strong class="warm">{{commas $f.ModelSwitches.TotalSwitches}}</strong></span>
-            <span>Threads w/ switches: <strong>{{commas $f.ModelSwitches.SessionsWithSwitches}}</strong></span>
-            {{if and $f.ModelSwitches.HasSwitchHitRate $f.ModelSwitches.HasSteadyHitRate}}
-            <span>Switch hit: <strong class="warm">{{printf "%.1f%%" (mul $f.ModelSwitches.SwitchTurnHitRate 100)}}</strong> vs <strong class="accent">{{printf "%.1f%%" (mul $f.ModelSwitches.SteadyTurnHitRate 100)}}</strong></span>
-            {{end}}
-          </div>
-          <div class="arch-list">
-            {{range $idx, $a := $f.SessionArchetypes}}
-            <div class="arch-row">
-              <div class="arch-head"><strong>{{$a.Label}}</strong><span>{{commas $a.Sessions}} threads · {{compact $a.Tokens}}{{if $a.HasCacheRate}} · {{printf "%.1f%%" (mul $a.CacheHitRate 100)}} cache{{end}}</span></div>
-              <div class="arch-bars">
-                <div class="arch-bar-line"><span>Threads</span><span class="arch-track"><span class="arch-fill-sess" style="--i:{{$idx}}; width: {{printf "%.1f" (mul $a.SessionShare 100)}}%"></span></span><span>{{printf "%.1f%%" (mul $a.SessionShare 100)}}</span></div>
-                <div class="arch-bar-line"><span>Tokens</span><span class="arch-track"><span class="arch-fill-tok" style="--i:{{$idx}}; width: {{printf "%.1f" (mul $a.TokenShare 100)}}%"></span></span><span>{{printf "%.1f%%" (mul $a.TokenShare 100)}}</span></div>
-              </div>
-            </div>
-            {{end}}
-          </div>
-          <details class="calc-details">
-            <summary>How this is calculated</summary>
-            <p>Threads are grouped into archetypes by turn depth and token footprint. Switch hit compares prompt cache hit ratio on model-change turns against steady-model turns.</p>
-          </details>
-        </div>
-      </article>
-    </section>
-    {{end}}
-
-    {{if and (.ViewEnabled "ins.evidence-cards") .Cards}}
-    <section class="insight-cards" data-view-id="ins.evidence-cards" role="list" aria-label="Evidence-backed insights">
-      {{range .Cards}}
+  {{$p := .Patterns}}
+  {{$findings := and (.ViewEnabled "ins.evidence-cards") $p.Findings}}
+  {{$hour := and (.ViewEnabled "ins.rhythm-24h") $p.Hour}}
+  {{$day := and (.ViewEnabled "ins.weekday") $p.Day}}
+  {{$sessions := and (.ViewEnabled "ins.session-types") $p.Sessions}}
+  {{if or $findings $hour $day $sessions}}
+    {{if $findings}}
+    <section class="insight-cards" data-view-id="ins.evidence-cards" role="list" aria-label="Findings">
+      {{range $findings}}
       <article class="insight-card" role="listitem">
         <div class="card-category">{{.Category}}</div>
         <h2>{{.Title}}</h2>
         {{if .Observation}}<p class="observation">{{.Observation}}</p>{{end}}
+        {{if and (eq .Category "rhythm") (or $hour $day)}}<a class="analytics-deep-link" href="#when-you-work">See chart &rarr;</a>{{else}}<a class="analytics-deep-link" href="{{$p.SessionsURL}}">View sessions &rarr;</a>{{end}}
         <details class="calc-details">
           <summary>How this is calculated</summary>
           <div class="evidence">
@@ -693,6 +618,47 @@
       </article>
       {{end}}
     </section>
+    {{end}}
+
+    {{if or $hour $day}}
+    {{$first := or $hour $day}}
+    <article class="panel when-panel" id="when-you-work" aria-labelledby="when-title">
+      <div class="section-head">
+        <h2 class="section-title" id="when-title">When you work</h2>
+        {{if and $hour $day}}<div class="section-head-controls" role="group" aria-label="Group by"><button type="button" class="action subtle" data-when-toggle="hour" aria-pressed="true">Hour</button><button type="button" class="action subtle" data-when-toggle="day" aria-pressed="false">Day</button></div>{{end}}
+      </div>
+      <div class="rhythm-readout" aria-live="polite"><span class="readout-kicker" id="rhythm-readout-kicker">{{if $first.Initial.Peak}}Busiest{{else}}Selected{{end}} {{$first.Key}}</span><strong class="readout-value" id="rhythm-readout-value">{{$first.Initial.Label}} · {{commas $first.Initial.Tokens}} tokens</strong><span class="readout-mix"><span id="rhythm-readout-mix">{{commas $first.Initial.Events}} event{{if ne $first.Initial.Events 1}}s{{end}} · {{printf "%.1f%%" (mul $first.Initial.Share 100)}} of window</span> · {{.Timezone}}</span></div>
+      {{if $hour}}<div data-view-id="ins.rhythm-24h" data-when="hour">{{template "whenBars" $hour}}</div>{{end}}
+      <noscript><style>[data-when][hidden] { display: block !important; }</style></noscript>
+      {{if $day}}<div data-view-id="ins.weekday" data-when="day"{{if $hour}} hidden{{end}}>{{template "whenBars" $day}}</div>{{end}}
+      <div class="when-foot">
+        <details class="calc-details">
+          <summary>How this is calculated</summary>
+          <p>Tokens and events are bucketed by the local hour and weekday of each event timestamp in {{.Timezone}}. Events without token totals are excluded from volume shares. Ties go to the earliest hour and to Sunday-first weekday order.</p>
+        </details>
+      </div>
+    </article>
+    {{end}}
+
+    {{with $sessions}}
+    <article class="panel forensic-panel events-panel" data-view-id="ins.session-types" aria-labelledby="events-per-session-title">
+      <div class="section-head"><h2 class="section-title" id="events-per-session-title">Events per session</h2><span class="section-meta">{{commas .Total}} session{{if ne .Total 1}}s{{end}}</span></div>
+      <div class="forensic-body">
+        {{if .Sentence}}
+        <p class="forensic-sub">{{.Sentence}}</p>
+        {{else}}
+        <div class="viz-stacked-track" aria-hidden="true">{{range .Buckets}}<span class="viz-stacked-seg events-{{.Index}}" style="--i:{{.Index}}; width: {{printf "%.1f" (mul .SessionShare 100)}}%"></span>{{end}}</div>
+        <ul class="events-legend">{{range .Buckets}}<li><i class="viz-swatch events-{{.Index}}" aria-hidden="true"></i><strong>{{.Events}} events</strong> {{commas .Sessions}} session{{if ne .Sessions 1}}s{{end}} · {{printf "%.1f%%" (mul .SessionShare 100)}} · {{compact .Tokens}} tok{{if .HasCacheRate}} · {{printf "%.1f%%" (mul .CacheHitRate 100)}} cache{{end}}</li>{{end}}</ul>
+        {{end}}
+        {{with $.Forensics.ModelSwitches}}{{if .TotalSwitches}}
+        <div class="forensic-kpis events-switches">
+          <span>Model switches: <strong class="warm">{{commas .TotalSwitches}}</strong></span>
+          <span>Sessions w/ switches: <strong>{{commas .SessionsWithSwitches}}</strong></span>
+          {{if and .HasSwitchHitRate .HasSteadyHitRate}}<span>Cache hit on switch: <strong class="warm">{{printf "%.1f%%" (mul .SwitchTurnHitRate 100)}}</strong> vs <strong class="accent">{{printf "%.1f%%" (mul .SteadyTurnHitRate 100)}}</strong></span>{{end}}
+        </div>
+        {{end}}{{end}}
+      </div>
+    </article>
     {{end}}
   {{else}}
     <p class="compact-empty" role="status">No usage patterns recorded in this window yet.</p>
@@ -1010,14 +976,6 @@
   <section class="panel report-studio" data-view-id="ins.reports" aria-labelledby="report-studio-title">
     <div class="report-topbar">
       <h2 class="section-title" id="report-studio-title">Generated reports</h2>
-      <div class="heading-cta-row">
-        <form class="inline-form" method="post" action="/insights/reports/generate">
-          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-          <input type="hidden" name="period" value="{{.Filter.Period}}">
-          <input type="hidden" name="mode" value="baseline">
-          <button class="action subtle" type="submit">Snapshot baseline</button>
-        </form>
-      </div>
     </div>
 
     {{if .Reports}}
@@ -1408,42 +1366,56 @@
     {{end}}
 
     {{if eq .ActiveTab "patterns"}}
-    // 2. 24-hour rhythm interactive histogram
+    // 2. "When you work": one readout shared by the hour and day histograms
     const number = new Intl.NumberFormat('en-US');
     const kicker = document.getElementById('rhythm-readout-kicker');
     const value = document.getElementById('rhythm-readout-value');
     const mix = document.getElementById('rhythm-readout-mix');
-    const hours = Array.from(document.querySelectorAll('.histogram .hour'));
-    if (hours.length > 0) {
-      const showHour = (button) => {
-        hours.forEach((item) => item.classList.toggle('selected', item === button));
-        if (kicker) kicker.textContent = button.classList.contains('peak') ? 'Peak hour' : 'Selected hour';
-        const tokens = Number(button.dataset.tokens || 0);
-        const events = Number(button.dataset.events || 0);
-        if (value) value.textContent = (button.dataset.label || '') + ' · ' + number.format(tokens) + ' tokens';
-        if (mix) mix.textContent = number.format(events) + ' event' + (events === 1 ? '' : 's') + ' · ' + (button.dataset.share || '0.0') + '% of window';
-      };
+    const panes = Array.from(document.querySelectorAll('[data-when]'));
+    const showBar = (pane, button) => {
+      const bars = Array.from(pane.querySelectorAll('.hour'));
+      bars.forEach((item) => item.classList.toggle('selected', item === button));
+      if (kicker) kicker.textContent = (button.classList.contains('peak') ? 'Busiest ' : 'Selected ') + pane.dataset.when;
+      const tokens = Number(button.dataset.tokens || 0);
+      const events = Number(button.dataset.events || 0);
+      if (value) value.textContent = (button.dataset.label || '') + ' · ' + number.format(tokens) + ' tokens';
+      if (mix) mix.textContent = number.format(events) + ' event' + (events === 1 ? '' : 's') + ' · ' + (button.dataset.share || '0.0') + '% of window';
+    };
 
-      hours.forEach((button, index) => {
-        button.addEventListener('mouseenter', () => showHour(button));
-        button.addEventListener('click', () => showHour(button));
+    panes.forEach((pane) => {
+      const bars = Array.from(pane.querySelectorAll('.hour'));
+      bars.forEach((button, index) => {
+        button.addEventListener('mouseenter', () => showBar(pane, button));
+        button.addEventListener('click', () => showBar(pane, button));
         button.addEventListener('focus', () => {
-          showHour(button);
-          hours.forEach((item) => item.setAttribute('tabindex', item === button ? '0' : '-1'));
+          showBar(pane, button);
+          bars.forEach((item) => item.setAttribute('tabindex', item === button ? '0' : '-1'));
         });
         button.addEventListener('keydown', (event) => {
           let target = null;
-          if (event.key === 'ArrowRight') target = hours[index + 1] || hours[hours.length - 1];
-          else if (event.key === 'ArrowLeft') target = hours[index - 1] || hours[0];
-          else if (event.key === 'Home') target = hours[0];
-          else if (event.key === 'End') target = hours[hours.length - 1];
+          if (event.key === 'ArrowRight') target = bars[index + 1] || bars[bars.length - 1];
+          else if (event.key === 'ArrowLeft') target = bars[index - 1] || bars[0];
+          else if (event.key === 'Home') target = bars[0];
+          else if (event.key === 'End') target = bars[bars.length - 1];
           if (target) {
             event.preventDefault();
             target.focus();
           }
         });
       });
-    }
+    });
+
+    const whenToggles = Array.from(document.querySelectorAll('[data-when-toggle]'));
+    whenToggles.forEach((toggle) => {
+      toggle.addEventListener('click', () => {
+        whenToggles.forEach((item) => item.setAttribute('aria-pressed', item === toggle ? 'true' : 'false'));
+        panes.forEach((pane) => {
+          pane.hidden = pane.dataset.when !== toggle.dataset.whenToggle;
+          const selected = pane.querySelector('.hour.selected');
+          if (!pane.hidden && selected) showBar(pane, selected);
+        });
+      });
+    });
     {{end}}
 
     {{if eq .ActiveTab "value"}}
@@ -1615,9 +1587,10 @@
 
     const genForm = document.querySelector('[data-generate-report-form]');
     if (genForm) {
-      genForm.addEventListener('submit', () => {
+      genForm.addEventListener('submit', (event) => {
         const btn = genForm.querySelector('[data-generate-btn]');
-        if (!btn) return;
+        // Disabling another submitter would drop its name/value from the post.
+        if (!btn || event.submitter !== btn) return;
         btn.disabled = true;
         const text = btn.querySelector('span');
         if (text) text.textContent = 'Generating report…';
@@ -1627,6 +1600,11 @@
 </script>
 </body>
 </html>{{end}}
+
+{{define "whenBars"}}
+<div class="histogram" role="region" aria-label="{{.Aria}}">{{range $index, $bar := .Bars}}<button type="button" class="hour{{if .Peak}} peak{{end}}{{if .Selected}} selected{{end}}" tabindex="{{if .Selected}}0{{else}}-1{{end}}" data-label="{{.Label}}" data-tokens="{{.Tokens}}" data-events="{{.Events}}" data-share="{{printf "%.1f" (mul .Share 100)}}" aria-label="{{.Label}} · {{commas .Tokens}} tokens · {{commas .Events}} event{{if ne .Events 1}}s{{end}}"><span class="hour-track"><span class="hour-bar" style="--i:{{$index}}; height: {{.Height}}%"></span></span><span class="hour-label">{{.Short}}</span></button>{{end}}</div>
+<div class="sr-only" id="{{if eq .Key "hour"}}rhythm{{else}}weekday{{end}}-data-table"><table aria-label="{{.Table}}"><caption>Tokens and events by local {{.Key}}</caption><thead><tr><th scope="col">{{.Toggle}}</th><th scope="col">Tokens</th><th scope="col">Events</th><th scope="col">Share</th></tr></thead><tbody>{{range .Bars}}<tr><th scope="row">{{.Label}}</th><td>{{commas .Tokens}}</td><td>{{commas .Events}}</td><td>{{printf "%.1f%%" (mul .Share 100)}}</td></tr>{{end}}</tbody></table></div>
+{{end}}
 
 {{define "utilAccountRow"}}
 {{$u := .Item}}

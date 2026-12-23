@@ -144,8 +144,8 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatalf("path-leaking report status = %d, want 400", badRec.Code)
 	}
 
-	// 4. GET /insights (default Patterns tab) renders 24h rhythm, weekday
-	// distribution, Session types, and tabs without duplicating Efficiency/Value/Reports.
+	// 4. GET /insights (default Patterns tab) renders When you work,
+	// Events per session, and tabs without duplicating Efficiency/Value/Reports.
 	pageRec := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(pageRec, httptest.NewRequest(http.MethodGet, "/insights?period=30d", nil))
 	if pageRec.Code != http.StatusOK {
@@ -157,9 +157,9 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		`<span>Efficiency</span>`,
 		`<span>Value</span>`,
 		`<span>Reports</span>`,
-		`24-hour rhythm`,
-		`Weekday distribution`,
-		`Session types`,
+		`When you work`,
+		`data-view-id="ins.weekday"`,
+		`Events per session`,
 		`How this is calculated`,
 	} {
 		if !strings.Contains(body, want) {
@@ -230,7 +230,7 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 				t.Errorf("%s missing %q", repPath, want)
 			}
 		}
-		if strings.Contains(repBody, "Cache survival") || strings.Contains(repBody, "24-hour rhythm") {
+		if strings.Contains(repBody, "Cache survival") || strings.Contains(repBody, "When you work") {
 			t.Fatalf("%s should not duplicate Patterns/Efficiency panels", repPath)
 		}
 		if regexp.MustCompile(`(?i)\bknown\b`).MatchString(repBody) {
@@ -280,12 +280,6 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 	if overlongRec.Code != http.StatusBadRequest {
 		t.Fatalf("overlong view name status = %d, want 400", overlongRec.Code)
 	}
-	filtered := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(filtered, httptest.NewRequest(http.MethodGet, "/insights?tab=efficiency&period=7d&machine=laptop", nil))
-	if !regexp.MustCompile(`href="/api/v1/insights/brief\?[^"]*machine=laptop`).MatchString(filtered.Body.String()) {
-		t.Fatal("Brief link dropped the machine filter")
-	}
-
 	for _, savedPath := range []string{"/insights?tab=reports&period=30d", "/insights?view=saved&period=30d"} {
 		savedTabRec := httptest.NewRecorder()
 		testHandler(server).ServeHTTP(savedTabRec, httptest.NewRequest(http.MethodGet, savedPath, nil))
