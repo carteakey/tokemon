@@ -5,6 +5,7 @@ package e2e_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -899,32 +900,59 @@ func TestAuth_PasswordLoginCookieFlowAndNextRedirect(t *testing.T) {
 	}
 }
 
-func TestAuth_BearerDashboardTokenAndIngestFallback(t *testing.T) {
-	s1 := startTestServer(t, serverOpts{IngestToken: "fallback-ing-tok"})
-	for _, path := range []string{"/", "/api/v1/analytics/overview", "/api/v1/machines"} {
-		resp, _ := s1.doReq(t, http.MethodGet, path, nil, map[string]string{
-			"Authorization": "Bearer fallback-ing-tok",
-		})
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("fallback Bearer GET %s status = %d, want 200", path, resp.StatusCode)
+func TestAuth_DashboardAccessModes(t *testing.T) {
+	const ingest, separate = "access-ing-tok", "access-dash-tok"
+	key := "TOKEMON_DASHBOARD_TOKEN"
+	ptr := func(value string) *string { return &value }
+	for _, source := range []struct {
+		name string
+		set  func(opts *serverOpts, value string)
+	}{
+		{"flag", func(opts *serverOpts, value string) { opts.ExtraArgs = []string{"--dashboard-token=" + value} }},
+		{"env", func(opts *serverOpts, value string) { opts.ExtraEnv = map[string]string{key: value} }},
+		{"config file", func(opts *serverOpts, value string) { opts.ServerEnv = key + "=" + value + "\n" }},
+	} {
+		for _, mode := range []struct {
+			name                     string
+			value                    *string
+			ingestCode, separateCode int
+			label                    string
+		}{
+			{"inherited", nil, http.StatusOK, http.StatusUnauthorized, "ingest token (documented fallback)"},
+			{"separate", ptr(separate), http.StatusUnauthorized, http.StatusOK, "explicit dashboard token"},
+			{"closed", ptr(""), http.StatusUnauthorized, http.StatusUnauthorized, "closed"},
+		} {
+			t.Run(source.name+"/"+mode.name, func(t *testing.T) {
+				// The password account keeps Settings reachable when token access is closed.
+				opts := serverOpts{IngestToken: ingest, Username: "admin", Password: "access-pass"}
+				if mode.value != nil {
+					source.set(&opts, *mode.value)
+				}
+				s := startTestServer(t, opts)
+				signIn := map[string]string{"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte("admin:access-pass"))}
+				for _, path := range []string{"/", "/settings", "/api/v1/machines", "/api/v1/analytics/overview"} {
+					for token, want := range map[string]int{ingest: mode.ingestCode, separate: mode.separateCode} {
+						resp, _ := s.doReq(t, http.MethodGet, path, nil, map[string]string{"Authorization": "Bearer " + token})
+						if resp.StatusCode != want {
+							t.Fatalf("GET %s with %s = %d, want %d", path, token, resp.StatusCode, want)
+						}
+					}
+					// A good sign-in clears the throttle the rejections above feed.
+					s.doReq(t, http.MethodGet, path, nil, signIn)
+				}
+				_, body := s.doReq(t, http.MethodGet, "/settings", nil, signIn)
+				if want := "Dashboard token: <strong>" + mode.label + "</strong>"; !strings.Contains(string(body), want) {
+					t.Fatalf("settings missing %q", want)
+				}
+				resp, body := s.doReq(t, http.MethodPost, "/api/v1/events/batch", []byte(`{"events":[{"schema_version":"1","event_id":"access-1","timestamp":"2026-11-20T10:00:00Z","machine_id":"m1","provider":"openai","model":"gpt-5.4","tool":"codex","total_tokens":10,"token_accuracy":"reported","source":{"adapter":"codex","adapter_version":"1"}}]}`), map[string]string{
+					"Content-Type":  "application/json",
+					"Authorization": "Bearer " + ingest,
+				})
+				if resp.StatusCode != http.StatusOK {
+					t.Fatalf("ingest = %d: %s", resp.StatusCode, body)
+				}
+			})
 		}
-	}
-
-	s2 := startTestServer(t, serverOpts{
-		IngestToken:    "ing-only-tok",
-		DashboardToken: "dash-only-tok",
-	})
-	respDash, _ := s2.doReq(t, http.MethodGet, "/api/v1/machines", nil, map[string]string{
-		"Authorization": "Bearer dash-only-tok",
-	})
-	if respDash.StatusCode != http.StatusOK {
-		t.Fatalf("distinct DashboardToken GET /api/v1/machines status = %d, want 200", respDash.StatusCode)
-	}
-	respIng, _ := s2.doReq(t, http.MethodGet, "/api/v1/machines", nil, map[string]string{
-		"Authorization": "Bearer ing-only-tok",
-	})
-	if respIng.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("IngestToken against dashboard when DashboardToken differs: status = %d, want 401", respIng.StatusCode)
 	}
 }
 

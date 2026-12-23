@@ -25,7 +25,6 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/tokemon/tokemon/internal/adapters"
 	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/adapters/builtin"
 	"github.com/tokemon/tokemon/internal/adapters/ratelimits"
@@ -162,7 +161,7 @@ func runServe(args []string) error {
 	addr := flags.String("addr", envOr("TOKEMON_SERVER_ADDR", ":8080"), "HTTP listen address")
 	databasePath := flags.String("database", envOr("TOKEMON_DATABASE", defaultDatabase), "SQLite database path")
 	ingestToken := flags.String("ingest-token", os.Getenv("TOKEMON_INGEST_TOKEN"), "shared token for event ingestion")
-	dashboardToken := flags.String("dashboard-token", os.Getenv("TOKEMON_DASHBOARD_TOKEN"), "token for dashboard and read API access (defaults to ingest token)")
+	dashboardToken := flags.String("dashboard-token", "", "token for dashboard and read API access (env TOKEMON_DASHBOARD_TOKEN; unset inherits the ingest token, empty closes token access)")
 	dashboardUsername := flags.String("dashboard-username", os.Getenv("TOKEMON_DASHBOARD_USERNAME"), "dashboard login username for password authentication")
 	dashboardPasswordHash := flags.String("dashboard-password-hash", os.Getenv("TOKEMON_DASHBOARD_PASSWORD_HASH"), "bcrypt hash of the dashboard login password (generate with: tokemon passwd)")
 	oidcIssuerURL := flags.String("oidc-issuer-url", os.Getenv("TOKEMON_OIDC_ISSUER_URL"), "OIDC issuer URL for dashboard SSO (e.g. Pocket ID)")
@@ -209,7 +208,7 @@ func runServe(args []string) error {
 	}
 	applyServerConfig(flags, configValues, addr, databasePath, ingestToken, catalogPath, timezone, quotasPath, backupDir, backupRetention, backupInterval)
 	applyServerAlertConfig(flags, configValues, alertWebhookURL, alertNtfyURL)
-	applyServerSecurityConfig(flags, configValues, dashboardToken, devLoopback, enableTokedex, trustedProxyCIDRs, dashboardUsername, dashboardPasswordHash)
+	applyServerSecurityConfig(flags, configValues, devLoopback, enableTokedex, trustedProxyCIDRs, dashboardUsername, dashboardPasswordHash)
 	applyServerOIDCConfig(flags, configValues, oidcIssuerURL, oidcClientID, oidcClientSecret, oidcRedirectURL, oidcProviderName, oidcScopes, oidcAllowedEmails, oidcAllowedGroups)
 	// TOKEMON_ENABLE_MCP may also come from the server config file; the flag
 	// default already covers the process environment.
@@ -219,9 +218,11 @@ func runServe(args []string) error {
 		}
 	}
 	applyServerTranscriptsConfig(flags, configValues, enableTranscripts, transcriptsDatabase)
-	dashboardTokenBefore := *dashboardToken
-	*dashboardToken = applyDashboardTokenFallback(*dashboardToken, *ingestToken, flags)
-	dashboardTokenFallback := dashboardTokenBefore == "" && *dashboardToken != ""
+	var dashboardTokenFlag *string
+	if flagWasSet(flags, "dashboard-token") {
+		dashboardTokenFlag = dashboardToken
+	}
+	resolvedDashboardToken, dashboardTokenInherited := api.ResolveDashboardToken(dashboardTokenFlag, configValues, *ingestToken)
 	applyServerTimeoutConfig(flags, configValues, readTimeout, readHeaderTimeout, writeTimeout, idleTimeout, shutdownTimeout)
 	if *readTimeout <= 0 || *readHeaderTimeout <= 0 || *writeTimeout <= 0 || *idleTimeout <= 0 || *shutdownTimeout <= 0 {
 		return errors.New("server timeouts must be positive")
@@ -264,10 +265,13 @@ func runServe(args []string) error {
 		insightsSynthesizer = insightai.New(insightsCfg)
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	if resolvedDashboardToken == "" && *ingestToken != "" {
+		logger.Warn("dashboard_token_closed", "reason", "the dashboard token is set to an empty value; unset it to inherit the ingest token")
+	}
 	server, err := api.NewWithConfigAndInsightsAI(store, api.Config{
 		IngestToken:            *ingestToken,
-		DashboardToken:         *dashboardToken,
-		DashboardTokenFallback: dashboardTokenFallback,
+		DashboardToken:         resolvedDashboardToken,
+		DashboardTokenFallback: dashboardTokenInherited,
 		DashboardUsername:      *dashboardUsername,
 		DashboardPasswordHash:  []byte(*dashboardPasswordHash),
 		OIDCIssuerURL:          *oidcIssuerURL,
@@ -464,7 +468,7 @@ func runExport(args []string) error {
 		return err
 	}
 	defer store.Close()
-	events, err := store.Events(context.Background())
+	events, err := store.ExportEvents(context.Background())
 	if err != nil {
 		return err
 	}
@@ -742,136 +746,51 @@ func runAgent(args []string) error {
 	}
 	rlCollector := ratelimits.NewCollector(*home)
 	rlCollector.EnableMistralBudget(cmp.Or(os.Getenv("TOKEMON_MISTRAL_API_KEY"), configValues["TOKEMON_MISTRAL_API_KEY"]))
+	poller := localagent.Poller{
+		State:        stateStore,
+		Client:       client,
+		Adapters:     list,
+		OmitProjects: !*includeProjects,
+		Identity: localagent.HeartbeatRequest{
+			MachineID:       *machineID,
+			AgentVersion:    runtimeVersion.Version,
+			OperatingSystem: runtimeVersion.OS,
+			Architecture:    runtimeVersion.Arch,
+			Adapters:        heartbeatAdapters,
+		},
+		DetectAccounts: detectAccounts,
+	}
 	pass := func(ctx context.Context) error {
 		if err := client.Health(ctx); err != nil {
 			return fmt.Errorf("hub health check: %w", err)
 		}
-		snapshot, err := stateStore.Snapshot(ctx, *machineID)
-		if err != nil {
-			return err
+		if samples, signatures, err := rlCollector.Collect(ctx, *machineID); err != nil {
+			slog.Default().Warn("ratelimit_collect_error")
+		} else if _, err := client.IngestRateLimits(ctx, samples); err != nil {
+			slog.Default().Warn("ratelimit_upload_error")
+		} else {
+			rlCollector.Commit(signatures)
 		}
-		events, reports := adapters.CollectWithCursors(ctx, list, *machineID, snapshot.Cursors)
-		// Per-source health: committed sync times survive agent restarts, so
-		// a currently failing source can still report when it last worked.
-		// A state-read failure must not skip collection or upload.
-		lastSyncs, err := stateStore.LastSuccessfulSyncs(ctx, *machineID)
-		if err != nil {
-			slog.Default().Warn("source_health_state_error")
-			lastSyncs = nil
-		}
-		var sourceErrors []error
-		sourceCount := 0
-		sourceHealth := make([]localagent.SourceHealthHeartbeat, 0, len(reports))
-		for _, report := range reports {
-			if report.Path != "" {
-				sourceCount++
-			}
-			entry := localagent.SourceHealthHeartbeat{Adapter: report.Adapter}
-			if report.Err != nil {
-				err := fmt.Errorf("%s source collection failed", report.Adapter)
-				sourceErrors = append(sourceErrors, err)
-				slog.Default().Warn("source_error", "adapter", report.Adapter, "path_present", report.Path != "")
-				entry.LastErrorClass = localagent.SourceErrorClass(report.Err)
-				if report.Path != "" {
-					if synced, ok := lastSyncs[localagent.SourceKey(report.Adapter, report.Path)]; ok {
-						syncedUTC := synced.UTC()
-						entry.LastSuccessfulSync = &syncedUTC
-					}
-				}
-			} else {
-				if *verbose {
+		result, err := poller.Poll(ctx)
+		if *verbose {
+			for _, report := range result.Reports {
+				if report.Err == nil {
 					fmt.Printf("%s %s: %d session snapshots\n", report.Adapter, displayHome(report.Path, *home), report.Events)
 				}
-				syncedNow := time.Now().UTC()
-				entry.LastSuccessfulSync = &syncedNow
 			}
-			// Same safe-identity chain as the state store's commit: the
-			// cursor or source identity is already hashed; raw paths are
-			// never sent. A failed discovery has no source at all, so it
-			// reports under a stable adapter-level pseudo-source instead of
-			// disappearing from the per-source view.
-			identity := report.Cursor.Identity
-			if identity == "" {
-				identity = report.Source.Identity
-			}
-			if identity == "" && report.Path != "" {
-				identity = adapters.HashIdentity(report.Adapter + ":" + report.Path)
-			}
-			if identity == "" {
-				identity = adapters.HashIdentity(report.Adapter + ":discover")
-			}
-			entry.IdentityHash = identity
-			sourceHealth = append(sourceHealth, entry)
+		} else if result.Collected {
+			fmt.Printf("scanned %d sources (%d session snapshots)\n", len(result.Reports), result.Scanned)
 		}
-		snapshotCount := len(events)
-		if !*includeProjects {
-			for index := range events {
-				events[index].Project = ""
-			}
-		}
-		if !*verbose {
-			fmt.Printf("scanned %d sources (%d session snapshots)\n", len(reports), snapshotCount)
-		}
-		if err := client.Heartbeat(ctx, localagent.HeartbeatRequest{
-			MachineID:        *machineID,
-			AgentVersion:     runtimeVersion.Version,
-			OperatingSystem:  runtimeVersion.OS,
-			Architecture:     runtimeVersion.Arch,
-			Adapters:         heartbeatAdapters,
-			SourceCount:      sourceCount,
-			SourceErrorCount: len(sourceErrors),
-			Sources:          sourceHealth,
-			DetectedAccounts: detectAccounts(),
-		}); err != nil {
-			// Heartbeats are diagnostic and must never prevent a successful data
-			// upload or advance/rollback local cursor state.
-			slog.Default().Warn("heartbeat_error")
-		}
-		if rlSamples, rlSigs, rlErr := rlCollector.Collect(ctx, *machineID); rlErr != nil {
-			slog.Default().Warn("ratelimit_collect_error")
-		} else if len(rlSamples) > 0 {
-			if _, upErr := client.IngestRateLimits(ctx, rlSamples); upErr != nil {
-				slog.Default().Warn("ratelimit_upload_error")
-			} else {
-				rlCollector.Commit(rlSigs)
-			}
-		} else {
-			rlCollector.Commit(rlSigs)
-		}
-		pending, err := stateStore.Pending(ctx, *machineID, events)
-		if err != nil {
-			return err
-		}
-		eventCount := snapshotCount
-		events = nil
-		if len(pending) > 0 {
-			result, err := client.Ingest(ctx, pending)
-			if err != nil {
-				return err
-			}
-			if result.Rejected > 0 {
-				message := fmt.Sprintf("hub rejected %d of %d events", result.Rejected, len(pending))
-				if len(result.Errors) > 0 {
-					message += ": " + strings.Join(result.Errors, "; ")
-				}
-				return errors.New(message)
-			}
-			fmt.Printf("synced %d changed events (%d accepted, %d refreshed) · %d lifetime tokens\n", len(pending), result.Accepted, result.Duplicates, result.CurrentTotal)
-		}
-		if err := stateStore.Commit(ctx, *machineID, snapshot, reports, pending, time.Now().UTC()); err != nil {
-			return err
-		}
-		if len(pending) == 0 {
-			if eventCount == 0 {
+		if result.Uploaded > 0 {
+			fmt.Printf("synced %d changed events (%d accepted, %d refreshed) · %d lifetime tokens\n", result.Uploaded, result.Ingest.Accepted, result.Ingest.Duplicates, result.Ingest.CurrentTotal)
+		} else if result.Delivered {
+			if result.Scanned == 0 {
 				fmt.Println("No supported local usage records found.")
 			} else {
 				fmt.Println("No new or changed usage records.")
 			}
 		}
-		if len(sourceErrors) > 0 {
-			return errors.Join(sourceErrors...)
-		}
-		return nil
+		return err
 	}
 
 	if *once {
@@ -1077,46 +996,38 @@ func applyServerAlertConfig(flags *flag.FlagSet, values map[string]string, alert
 	}
 }
 
-func applyServerSecurityConfig(flags *flag.FlagSet, values map[string]string, dashboardToken *string, devLoopback *bool, enableTokedex *bool, trustedProxyCIDRs *string, dashboardUsername *string, dashboardPasswordHash *string) {
-	if !flagWasSet(flags, "dashboard-token") && os.Getenv("TOKEMON_DASHBOARD_TOKEN") == "" {
-		if value := values["TOKEMON_DASHBOARD_TOKEN"]; value != "" {
-			*dashboardToken = value
+func applyServerSecurityConfig(flags *flag.FlagSet, values map[string]string, devLoopback *bool, enableTokedex *bool, trustedProxyCIDRs *string, dashboardUsername *string, dashboardPasswordHash *string) {
+	for _, item := range []struct {
+		flagName, envName string
+		target            *string
+	}{
+		{"dashboard-username", "TOKEMON_DASHBOARD_USERNAME", dashboardUsername},
+		{"dashboard-password-hash", "TOKEMON_DASHBOARD_PASSWORD_HASH", dashboardPasswordHash},
+		{"trusted-proxy-cidrs", "TOKEMON_TRUSTED_PROXY_CIDRS", trustedProxyCIDRs},
+	} {
+		if value := fileOnlyValue(flags, values, item.flagName, item.envName); value != "" {
+			*item.target = value
 		}
 	}
-	if !flagWasSet(flags, "dashboard-username") && os.Getenv("TOKEMON_DASHBOARD_USERNAME") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_DASHBOARD_USERNAME"]); value != "" {
-			*dashboardUsername = value
-		}
+	applyFileBool(flags, values, "dev-loopback", "TOKEMON_DEV_LOOPBACK", devLoopback)
+	applyFileBool(flags, values, "enable-tokedex", "TOKEMON_ENABLE_TOKEDEX", enableTokedex)
+}
+
+// fileOnlyValue returns the server.env value of a setting that neither the flag
+// nor the environment configured.
+func fileOnlyValue(flags *flag.FlagSet, values map[string]string, flagName, envName string) string {
+	if flagWasSet(flags, flagName) || os.Getenv(envName) != "" {
+		return ""
 	}
-	if !flagWasSet(flags, "dashboard-password-hash") && os.Getenv("TOKEMON_DASHBOARD_PASSWORD_HASH") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_DASHBOARD_PASSWORD_HASH"]); value != "" {
-			*dashboardPasswordHash = value
-		}
-	}
-	if !flagWasSet(flags, "dev-loopback") && os.Getenv("TOKEMON_DEV_LOOPBACK") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_DEV_LOOPBACK"]); value != "" {
-			if parsed, err := strconv.ParseBool(value); err == nil {
-				*devLoopback = parsed
-			}
-		}
-	}
-	if !flagWasSet(flags, "enable-tokedex") && os.Getenv("TOKEMON_ENABLE_TOKEDEX") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_ENABLE_TOKEDEX"]); value != "" {
-			if parsed, err := strconv.ParseBool(value); err == nil {
-				*enableTokedex = parsed
-			}
-		}
-	}
-	if !flagWasSet(flags, "trusted-proxy-cidrs") && os.Getenv("TOKEMON_TRUSTED_PROXY_CIDRS") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_TRUSTED_PROXY_CIDRS"]); value != "" {
-			*trustedProxyCIDRs = value
-		}
+	return strings.TrimSpace(values[envName])
+}
+
+func applyFileBool(flags *flag.FlagSet, values map[string]string, flagName, envName string, target *bool) {
+	if parsed, err := strconv.ParseBool(fileOnlyValue(flags, values, flagName, envName)); err == nil {
+		*target = parsed
 	}
 }
 
-// applyServerTranscriptsConfig lets the server dotenv file supply the
-// transcript vault opt-in when neither the flag nor the environment did.
-// Both stay off/empty unless explicitly configured somewhere.
 func applyServerOIDCConfig(flags *flag.FlagSet, values map[string]string, issuerURL, clientID, clientSecret, redirectURL, providerName, scopes, allowedEmails, allowedGroups *string) {
 	items := []struct {
 		flagName string
@@ -1159,31 +1070,16 @@ func splitConfiguredScopes(value string) []string {
 	return result
 }
 
+// applyServerTranscriptsConfig lets the server dotenv file supply the
+// transcript vault opt-in when neither the flag nor the environment did.
+// Both stay off/empty unless explicitly configured somewhere.
 func applyServerTranscriptsConfig(flags *flag.FlagSet, values map[string]string, enableTranscripts *bool, transcriptsDatabase *string) {
-	if !flagWasSet(flags, "enable-transcripts") && os.Getenv("TOKEMON_ENABLE_TRANSCRIPTS") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_ENABLE_TRANSCRIPTS"]); value != "" {
-			if parsed, err := strconv.ParseBool(value); err == nil {
-				*enableTranscripts = parsed
-			}
-		}
-	}
+	applyFileBool(flags, values, "enable-transcripts", "TOKEMON_ENABLE_TRANSCRIPTS", enableTranscripts)
 	if !flagWasSet(flags, "transcripts-database") && strings.TrimSpace(os.Getenv("TOKEMON_TRANSCRIPTS_DATABASE")) == "" {
 		if value := strings.TrimSpace(values["TOKEMON_TRANSCRIPTS_DATABASE"]); value != "" {
 			*transcriptsDatabase = value
 		}
 	}
-}
-
-// applyDashboardTokenFallback implements the --dashboard-token flag's
-// documented default: with no dashboard token configured (flag, env, or config
-// file) the ingest token governs the dashboard too, so one secret works for
-// both ingestion and the web UI. An explicitly empty --dashboard-token keeps
-// the dashboard closed.
-func applyDashboardTokenFallback(dashboardToken, ingestToken string, flags *flag.FlagSet) string {
-	if dashboardToken != "" || ingestToken == "" || flagWasSet(flags, "dashboard-token") {
-		return dashboardToken
-	}
-	return ingestToken
 }
 
 func applyServerTimeoutConfig(flags *flag.FlagSet, values map[string]string, readTimeout, readHeaderTimeout, writeTimeout, idleTimeout, shutdownTimeout *time.Duration) {

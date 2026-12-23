@@ -218,7 +218,6 @@ type dashboardPage struct {
 	Analytics         database.Analytics
 	ModelAliases      map[string]string
 	MachineAliases    map[string]string
-	Machines          []database.MachineInfo
 	Sessions          []database.SessionRecord
 	Freshness         dataFreshness
 	Quotas            []quotaView
@@ -236,6 +235,7 @@ type dashboardPage struct {
 	AnalyticsInsights []analyticsInsight
 	ActiveFilters     []activeFilterPill
 	ActiveFilterCount int
+	MachineProblems   int
 }
 
 // dataFreshness describes how recent the newest persisted event is, using the
@@ -340,8 +340,7 @@ type insightsPageData struct {
 	Facets               database.AnalyticsFacets
 	ModelAliases         map[string]string
 	MachineAliases       map[string]string
-	HourlyMax            int64
-	WeekdayMax           int64
+	Patterns             patternsView
 	Recap                InsightsRecap
 	ActiveTab            string // "patterns", "efficiency", "value", "reports"
 	FleetSummary         PlansFleetSummary
@@ -440,16 +439,17 @@ type settingsPage struct {
 	AuthMode                string
 	TokenSource             string
 	MachineTokens           []database.MachineToken
-	ViewGroups              []settingsViewGroup
+	Views                   settingsViews
 	ViewsNotice             string
-	ViewsDisabledCount      int
-	ViewsShowIDs            bool
 }
 
 type activeFilterPill struct {
 	Label     string
 	RemoveURL string
 }
+
+// exportMenuData feeds the shared "export_menu" template.
+type exportMenuData struct{ JSON, CSV, Noun string }
 
 type sessionsPageData struct {
 	PageChrome
@@ -470,6 +470,7 @@ type sessionsPageData struct {
 	RangeStart     int
 	RangeEnd       int
 	ActiveFilters  []activeFilterPill
+	FilterCount    int // filters set inside the Filters disclosure
 	PrevURL        string
 	NextURL        string
 }
@@ -749,10 +750,6 @@ func turnWord(count int64) string {
 		return "turn"
 	}
 	return "turns"
-}
-
-func sessionHasDuration(record database.SessionRecord) bool {
-	return record.DurationMS != nil || record.ActiveDurationMS != nil || (record.WallDurationMS != nil && *record.WallDurationMS > 0)
 }
 
 func sessionDurationDisplay(record database.SessionRecord) template.HTML {
@@ -1697,7 +1694,7 @@ func groupMachineSources(sources []database.MachineSourceHealth) machineSourceSu
 			acc.group.SingleAge = source.Age
 			acc.group.SingleSourceHash = source.SourceHash
 		}
-		if source.State != "Fresh" || source.LastErrorClass != "" {
+		if sourceNeedsAttention(source) {
 			allProblems = append(allProblems, source)
 		}
 	}
@@ -1772,6 +1769,22 @@ func groupMachineSources(sources []database.MachineSourceHealth) machineSourceSu
 		ProblemCount:    problemCount,
 		HasDetails:      len(sources) > len(groups),
 	}
+}
+
+// machinesNeedingAttention counts offline machines and machines with a stale,
+// never-synced or errored source.
+func machinesNeedingAttention(machines []database.MachineInfo) int {
+	count := 0
+	for _, machine := range machines {
+		if machine.Status == "Offline" || machine.SourceErrorCount > 0 || slices.ContainsFunc(machine.Sources, sourceNeedsAttention) {
+			count++
+		}
+	}
+	return count
+}
+
+func sourceNeedsAttention(source database.MachineSourceHealth) bool {
+	return source.State != "Fresh" || source.LastErrorClass != ""
 }
 
 func sourceStateRank(state string) int {
@@ -2227,11 +2240,6 @@ func etagMatches(ifNoneMatch, etag string) bool {
 	return false
 }
 
-func insightsViewURL(query database.AnalyticsQuery, dimension string) string {
-	query.Dimension = dimension
-	return "/insights?" + analyticsQueryValues(query).Encode()
-}
-
 func insightsViewTabURL(query database.AnalyticsQuery, tab string) string {
 	v := analyticsQueryValues(query)
 	if tab != "" && tab != "patterns" {
@@ -2242,11 +2250,7 @@ func insightsViewTabURL(query database.AnalyticsQuery, tab string) string {
 
 func insightsPeriodForViewURL(query database.AnalyticsQuery, tab, period string) string {
 	query.Period = period
-	v := analyticsQueryValues(query)
-	if tab != "" && tab != "patterns" {
-		v.Set("tab", tab)
-	}
-	return "/insights?" + v.Encode()
+	return insightsViewTabURL(query, tab)
 }
 
 func insightBarPercent(value, maximum int64) float64 {
@@ -2698,12 +2702,8 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			_, _, to := analyticsPointDateRange(point, bucket, store.Location())
 			return to
 		},
-		"analyticsChange":      analyticsChangeLabel,
-		"analyticsChangeClass": analyticsChangeClass,
-		"insightsURL":          insightsViewURL,
-		"insightsPeriodURL": func(query database.AnalyticsQuery, period string) string {
-			return insightsPeriodForViewURL(query, "", period)
-		},
+		"analyticsChange":       analyticsChangeLabel,
+		"analyticsChangeClass":  analyticsChangeClass,
 		"insightsPeriodViewURL": insightsPeriodForViewURL,
 		"insightsViewTabURL":    insightsViewTabURL,
 		"insightsReportURL":     insightsReportRedirectURL,
@@ -2711,29 +2711,23 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"insightsBriefURL": func(query database.AnalyticsQuery) string {
 			return "/api/v1/insights/brief?" + analyticsQueryValues(query).Encode()
 		},
-		"plansPeriodURL":                plansPeriodURL,
-		"renderWeeklyCycleCompletion":   renderWeeklyCycleCompletionHTML,
-		"renderWeeklyPaceCurve":         renderWeeklyPaceCurveHTML,
-		"renderFiveHourCompletion":      renderFiveHourCompletionHTML,
-		"formatPaceProjection":          formatPaceProjection,
-		"formatTrendDelta":              formatTrendDelta,
-		"formatDurationMinutes":         formatDurationMinutes,
-		"formatTokenMixShort":           formatTokenMixShort,
-		"accountEconomicsForUtil":       accountEconomicsForUtil,
-		"hasHarnessEconomicsRows":       hasHarnessEconomicsRows,
-		"insightBar":                    insightBarPercent,
-		"insightCoverage":               insightCoverage,
-		"insightRecapLabel":             insightRecapLabel,
-		"renderReportChart":             renderReportChartHTML,
-		"renderCacheSurvival":           renderForensicCacheSurvivalHTML,
-		"renderContextGrowth":           renderForensicContextGrowthHTML,
-		"renderRateLimitTimeline":       renderRateLimitTimelineHTML,
-		"renderRateLimitWeeklyTimeline": renderRateLimitWeeklyTimelineHTML,
-		"renderRateLimitWeeklyShare":    renderRateLimitWeeklyShareHTML,
-		"renderHourlySparkline":         renderHourlySparklineHTML,
-		"renderWeeklyUtilizationChart":  renderWeeklyUtilizationChartHTML,
-		"partitionPlanValue":            partitionPlanValue,
-		"makeUtilRowData":               makeUtilRowData,
+		"renderWeeklyCycleCompletion":  renderWeeklyCycleCompletionHTML,
+		"renderWeeklyPaceCurve":        renderWeeklyPaceCurveHTML,
+		"renderFiveHourCompletion":     renderFiveHourCompletionHTML,
+		"formatPaceProjection":         formatPaceProjection,
+		"formatTrendDelta":             formatTrendDelta,
+		"formatDurationMinutes":        formatDurationMinutes,
+		"formatTokenMixShort":          formatTokenMixShort,
+		"hasHarnessEconomicsRows":      hasHarnessEconomicsRows,
+		"insightCoverage":              insightCoverage,
+		"insightRecapLabel":            insightRecapLabel,
+		"renderReportChart":            renderReportChartHTML,
+		"renderCacheSurvival":          renderForensicCacheSurvivalHTML,
+		"renderContextGrowth":          renderForensicContextGrowthHTML,
+		"renderHourlySparkline":        renderHourlySparklineHTML,
+		"renderWeeklyUtilizationChart": renderWeeklyUtilizationChartHTML,
+		"partitionPlanValue":           partitionPlanValue,
+		"makeUtilRowData":              makeUtilRowData,
 		"hasSubscriptionUtilization": func(f *database.InsightsForensics) bool {
 			return f != nil && len(f.SubscriptionUtilization) > 0
 		},
@@ -2763,27 +2757,8 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			}
 			return pct
 		},
-		"hasRateLimitWeeklyShare": func(rl *database.RateLimitForensics) bool {
-			if rl == nil {
-				return false
-			}
-			for _, w := range rl.Windows {
-				if w.HasWeeklyShare && w.WeeklySharePct > 0 {
-					return true
-				}
-			}
-			for _, ps := range rl.Providers {
-				if ps.HasWeeklyShare && ps.WeeklySharePer5hPct > 0 {
-					return true
-				}
-			}
-			return false
-		},
 		"hasCacheSurvival": func(f *database.InsightsForensics) bool {
 			return f != nil && (len(f.CacheSurvival.ByProvider) > 0 || len(f.CacheSurvival.Overall) > 0)
-		},
-		"hasRateLimits": func(f *database.InsightsForensics) bool {
-			return f != nil && f.RateLimits != nil && (len(f.RateLimits.Providers) > 0 || len(f.RateLimits.ModelBurn) > 0)
 		},
 		"maxModelBurnPct": func(rows []database.ModelQuotaBurnRow) float64 {
 			maxVal := 0.0
@@ -2879,6 +2854,7 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"sessionDisplayName": sessionDisplayName,
 		"copyID":             copyIDButton,
 		"copyIDScript":       func() template.HTML { return template.HTML(copyIDScript) },
+		"exportLinks":        func(json, csv, noun string) exportMenuData { return exportMenuData{json, csv, noun} },
 		"sortableHeader":     sortableHeader,
 		"compactTokenValue": func(value *int64) string {
 			if value == nil {
@@ -2904,7 +2880,6 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			}
 			return durationLabel(*value)
 		},
-		"sessionHasDuration":     sessionHasDuration,
 		"sessionDurationDisplay": sessionDurationDisplay,
 		"sessionDurationTitle":   sessionDurationTitle,
 		"sessionDetailDuration":  sessionDetailDuration,
@@ -4290,7 +4265,7 @@ func (s *Server) cachedAnalytics(ctx context.Context, query database.AnalyticsQu
 		s.analyticsMu.Unlock()
 
 		computeCtx, cancel := detachedComputeContext(ctx)
-		result, err := s.store.Analytics(computeCtx, query)
+		result, err := s.store.AnalyticsWithoutSessions(computeCtx, query)
 		cancel()
 
 		s.analyticsMu.Lock()
@@ -4314,6 +4289,17 @@ func (s *Server) cachedAnalytics(ctx context.Context, query database.AnalyticsQu
 	}
 }
 
+// analyticsWithSessions adds the recent-sessions list that the JSON responses
+// carry and the cache leaves out, since no page renders it.
+func (s *Server) analyticsWithSessions(ctx context.Context, query database.AnalyticsQuery) (database.Analytics, error) {
+	result, err := s.cachedAnalytics(ctx, query)
+	if err != nil {
+		return database.Analytics{}, err
+	}
+	result.Sessions, err = s.store.AnalyticsSessions(ctx, query)
+	return result, err
+}
+
 // startAnalyticsRefreshLocked starts one background analytics refresh for one
 // filter key. The caller holds analyticsMu; readers keep serving the cached
 // result while it runs, and the generation guard drops a result that an
@@ -4332,7 +4318,7 @@ func (s *Server) startAnalyticsRefreshLocked(key string, entry *analyticsCacheEn
 		defer s.bgWG.Done()
 		ctx, cancel := context.WithTimeout(s.backgroundContext(), sharedComputeTimeout)
 		defer cancel()
-		result, err := s.store.Analytics(ctx, query)
+		result, err := s.store.AnalyticsWithoutSessions(ctx, query)
 
 		s.analyticsMu.Lock()
 		if s.analyticsGeneration == generation && !clientGone(err) {
@@ -4499,10 +4485,37 @@ func (s *Server) buildDashboardHTML(ctx context.Context, result database.Overvie
 	return html, nil
 }
 
-func (s *Server) buildDashboardPage(chrome PageChrome, overview database.Overview, analytics database.Analytics, availableLimits []database.AvailableLimitAccount, sessions []database.SessionRecord, modelAliases, machineAliases map[string]string, quotas []quotaView) dashboardPage {
+// dashboardSessions is the length of the Recent sessions panel.
+const dashboardSessions = 5
+
+// loadDashboardPage reads what the dashboard's visible panels need and
+// assembles the page. recentSessions runs only when its panel is shown.
+func (s *Server) loadDashboardPage(ctx context.Context, overview database.Overview, query database.AnalyticsQuery, recentSessions func() ([]database.SessionRecord, error)) (dashboardPage, error) {
+	chrome := s.pageChrome("Tokemon · Overview", "overview", true)
+	analytics, err := s.cachedAnalytics(ctx, query)
+	if err != nil {
+		return dashboardPage{}, err
+	}
+	aliases, err := s.store.DisplayAliases(ctx)
+	if err != nil {
+		return dashboardPage{}, err
+	}
+	modelAliases, machineAliases := aliasMaps(aliases)
+	var sessions []database.SessionRecord
+	if chrome.ViewEnabled("ov.recent-sessions") {
+		if sessions, err = recentSessions(); err != nil {
+			return dashboardPage{}, err
+		}
+	}
+	now := time.Now()
+	// A failed limits read leaves the panel empty instead of failing the page.
+	availableLimits, err := s.store.AvailableLimits(ctx, now)
+	if clientGone(err) {
+		return dashboardPage{}, err
+	}
+	quotas := quotaViews(s.store.QuotaStatus(ctx, now))
 	axisMax := analyticsNiceMax(analytics.MaxTokens)
 	activeFilters := analyticsActiveFilters(analytics.Filter, modelAliases, machineAliases)
-	now := time.Now()
 	peak := analyticsPeakSelection(analytics.Points)
 	return dashboardPage{
 		PageChrome:        chrome,
@@ -4510,7 +4523,6 @@ func (s *Server) buildDashboardPage(chrome PageChrome, overview database.Overvie
 		Analytics:         analytics,
 		ModelAliases:      modelAliases,
 		MachineAliases:    machineAliases,
-		Machines:          overview.Machines,
 		Sessions:          sessions,
 		Freshness:         dataFreshnessFor(overview.NewestEvent, now),
 		Quotas:            quotas,
@@ -4528,47 +4540,29 @@ func (s *Server) buildDashboardPage(chrome PageChrome, overview database.Overvie
 		AnalyticsInsights: selectOverviewAnalyticsInsights(analyticsInsightsWithTokedex(analytics, now, modelAliases, machineAliases, s.config.EnableTokedex)),
 		ActiveFilters:     activeFilters,
 		ActiveFilterCount: len(activeFilters),
-	}
+		MachineProblems:   machinesNeedingAttention(overview.Machines),
+	}, nil
 }
 
-// renderDashboardHTML assembles the dashboard page from a computed overview. It
-// deliberately does not publish the bytes: the caller owns the entry they
-// belong to, which is what keeps the page and its overview from diverging.
+// renderDashboardHTML renders the unfiltered dashboard from a computed
+// overview. It deliberately does not publish the bytes: the caller owns the
+// entry they belong to, which is what keeps the page and its overview from
+// diverging.
 func (s *Server) renderDashboardHTML(ctx context.Context, result database.Overview) ([]byte, time.Time, error) {
-	chrome := s.pageChrome("Tokemon · Overview", "overview", true)
-	aliases, err := s.store.DisplayAliases(ctx)
+	query := database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: time.Now().UTC()}
+	// Sessions are read from the store, not the session cache: a post-ingest
+	// refresh must not pre-render a stale list.
+	page, err := s.loadDashboardPage(ctx, result, query, func() ([]database.SessionRecord, error) {
+		return s.store.SessionsWithLimit(ctx, query, "when", "desc", dashboardSessions)
+	})
 	if err != nil {
 		return nil, time.Time{}, err
-	}
-	modelAliases, machineAliases := aliasMaps(aliases)
-	now := time.Now()
-	defaultQuery := database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: now.UTC()}
-	sessions, err := s.store.SessionsWithLimit(ctx, defaultQuery, "when", "desc", 5)
-	if err != nil {
-		return nil, time.Time{}, err
-	}
-	analyticsResult, err := s.cachedAnalytics(ctx, defaultQuery)
-	if err != nil {
-		return nil, time.Time{}, err
-	}
-	var availableLimits []database.AvailableLimitAccount
-	var quotas []quotaView
-	if chrome.ViewEnabled("ov.limits") {
-		if avail, err := s.store.AvailableLimits(ctx, now); err != nil {
-			if clientGone(err) {
-				return nil, time.Time{}, err
-			}
-		} else {
-			availableLimits = avail
-		}
-		quotas = quotaViews(s.store.QuotaStatus(ctx, now))
 	}
 	quotaFetched := s.store.QuotaCacheFetched()
 	// The pre-rendered page is served to every authenticated user, so the
 	// logout affordance keys on the password account being configured, not
 	// on the per-request auth method. POST /logout is a no-op redirect for
 	// credentials-authenticated users.
-	page := s.buildDashboardPage(chrome, result, analyticsResult, availableLimits, sessions, modelAliases, machineAliases, quotas)
 	var buffer bytes.Buffer
 	if err := s.template.ExecuteTemplate(&buffer, "dashboard", page); err != nil {
 		return nil, time.Time{}, err
@@ -4621,6 +4615,12 @@ func (s *Server) sessionsPage(w http.ResponseWriter, r *http.Request) {
 	if result.HasNext {
 		nextURL = sessionsPageURL(query, sort, dir, result.Page+1, result.PageSize)
 	}
+	filterCount := 0
+	for _, value := range []string{query.From, query.To, query.Project, query.Machine, query.Provider, query.Model, query.Tool} {
+		if value != "" {
+			filterCount++
+		}
+	}
 	page := sessionsPageData{
 		PageChrome:     s.pageChrome("Tokemon · Sessions", "sessions", false),
 		Sessions:       result.Rows,
@@ -4640,6 +4640,7 @@ func (s *Server) sessionsPage(w http.ResponseWriter, r *http.Request) {
 		RangeStart:     rangeStart,
 		RangeEnd:       rangeEnd,
 		ActiveFilters:  sessionsActiveFilters(query, sort, dir, result.PageSize, modelAliases, machineAliases),
+		FilterCount:    filterCount,
 		PrevURL:        prevURL,
 		NextURL:        nextURL,
 	}
@@ -4730,7 +4731,9 @@ func (s *Server) analyticsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	started := time.Now()
-	result, err := s.cachedAnalytics(r.Context(), query)
+	page, err := s.loadDashboardPage(r.Context(), overviewEntry.result, query, func() ([]database.SessionRecord, error) {
+		return s.cachedRecentSessions(r.Context(), query)
+	})
 	s.metrics.observeDB(started)
 	if err != nil {
 		if clientGone(err) {
@@ -4739,43 +4742,6 @@ func (s *Server) analyticsPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	started = time.Now()
-	aliases, err := s.store.DisplayAliases(r.Context())
-	s.metrics.observeDB(started)
-	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	sessionsRes, err := s.cachedSessionsPage(r.Context(), query, "when", "desc", 1, 5)
-	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	chrome := s.pageChrome("Tokemon · Overview", "overview", true)
-	now := time.Now()
-	var availableLimits []database.AvailableLimitAccount
-	var quotas []quotaView
-	if chrome.ViewEnabled("ov.limits") {
-		started = time.Now()
-		avail, err := s.store.AvailableLimits(r.Context(), now)
-		s.metrics.observeDB(started)
-		if err != nil {
-			if clientGone(err) {
-				return
-			}
-		} else {
-			availableLimits = avail
-		}
-		quotas = quotaViews(s.store.QuotaStatus(r.Context(), now))
-	}
-	modelAliases, machineAliases := aliasMaps(aliases)
-	page := s.buildDashboardPage(chrome, overviewEntry.result, result, availableLimits, sessionsRes.Rows, modelAliases, machineAliases, quotas)
 	if err := s.template.ExecuteTemplate(w, "dashboard", page); err != nil {
 		return
 	}
@@ -4783,7 +4749,7 @@ func (s *Server) analyticsPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) analyticsAPI(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
-	result, err := s.cachedAnalytics(r.Context(), analyticsQueryFromRequest(r))
+	result, err := s.analyticsWithSessions(r.Context(), analyticsQueryFromRequest(r))
 	s.metrics.observeDB(started)
 	if err != nil {
 		if clientGone(err) {
@@ -4842,6 +4808,11 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 	if activeTab == "" {
 		activeTab = resolveInsightsTab(r)
 	}
+	unavailable := func(err error) {
+		if !clientGone(err) {
+			http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		}
+	}
 	query := analyticsQueryFromRequest(r)
 	insightsScope := activeTab
 	if activeTab == "reports" && s.currentRecapProvider() != nil {
@@ -4849,33 +4820,22 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 	}
 	result, err := s.cachedInsightsForScope(r.Context(), query, insightsScope)
 	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		unavailable(err)
 		return
 	}
 	facets, err := s.store.Facets(r.Context())
 	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		unavailable(err)
 		return
 	}
 	aliases, err := s.store.DisplayAliases(r.Context())
 	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		http.Error(w, "Insights are temporarily unavailable.", http.StatusInternalServerError)
+		unavailable(err)
 		return
 	}
 	modelAliases, machineAliases := aliasMaps(aliases)
 
 	var (
-		hourlyMax     int64
-		weekdayMax    int64
 		fleetSummary  PlansFleetSummary
 		reports       []database.InsightReportSummary
 		pinnedReports []database.InsightReportSummary
@@ -4884,9 +4844,6 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		recap         InsightsRecap
 	)
 	switch activeTab {
-	case "patterns":
-		hourlyMax = insightDistributionMax(result.Hourly)
-		weekdayMax = insightDistributionMax(result.Weekdays)
 	case "value":
 		fleetSummary = buildPlansFleetSummary(result.Forensics)
 	case "reports":
@@ -4944,8 +4901,6 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		Facets:               facets,
 		ModelAliases:         modelAliases,
 		MachineAliases:       machineAliases,
-		HourlyMax:            hourlyMax,
-		WeekdayMax:           weekdayMax,
 		Recap:                recap,
 		ActiveTab:            activeTab,
 		FleetSummary:         fleetSummary,
@@ -4960,6 +4915,9 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		UnknownEventsMessage: unknownMsg,
 		TodayDate:            todayDate,
 		CurrentURL:           currentURL,
+	}
+	if activeTab == "patterns" {
+		page.Patterns = buildPatternsView(result)
 	}
 	if err := s.template.ExecuteTemplate(w, "insights", page); err != nil {
 		return
@@ -5087,14 +5045,24 @@ func sessionsPageCacheKey(query database.AnalyticsQuery, sort, dir string, page,
 	return base + "\x1f" + strconv.Itoa(page) + "\x1f" + strconv.Itoa(pageSize)
 }
 
-func (s *Server) cachedSessions(ctx context.Context, query database.AnalyticsQuery, sort, dir string) ([]database.SessionRecord, error) {
-	result, err := s.cachedSessionsPage(ctx, query, sort, dir, 1, database.DefaultSessionsPageSize)
+// cachedRecentSessions serves the dashboard's list through the session cache.
+// Page 0 marks a rows-only entry: the panel shows no total, so no count runs.
+func (s *Server) cachedRecentSessions(ctx context.Context, query database.AnalyticsQuery) ([]database.SessionRecord, error) {
+	result, err := s.cachedSessionsPage(ctx, query, "when", "desc", 0, dashboardSessions)
 	return result.Rows, err
+}
+
+func (s *Server) readSessionsPage(ctx context.Context, query database.AnalyticsQuery, sort, dir string, page, pageSize int) (database.SessionsPageResult, error) {
+	if page == 0 {
+		rows, err := s.store.SessionsWithLimit(ctx, query, sort, dir, pageSize)
+		return database.SessionsPageResult{Rows: rows}, err
+	}
+	return s.store.SessionsPage(ctx, query, sort, dir, page, pageSize)
 }
 
 func (s *Server) cachedSessionsPage(ctx context.Context, query database.AnalyticsQuery, sort, dir string, page, pageSize int) (database.SessionsPageResult, error) {
 	sort, dir = database.NormalizeSessionSort(sort, dir)
-	if page < 1 {
+	if page < 0 {
 		page = 1
 	}
 	if pageSize <= 0 {
@@ -5136,7 +5104,7 @@ func (s *Server) cachedSessionsPage(ctx context.Context, query database.Analytic
 		s.sessionsMu.Unlock()
 
 		computeCtx, cancel := detachedComputeContext(ctx)
-		result, err := s.store.SessionsPage(computeCtx, query, sort, dir, page, pageSize)
+		result, err := s.readSessionsPage(computeCtx, query, sort, dir, page, pageSize)
 		cancel()
 
 		s.sessionsMu.Lock()
@@ -5170,7 +5138,7 @@ func (s *Server) startSessionsRefreshLocked(key string, entry *sessionsCacheEntr
 		defer s.bgWG.Done()
 		ctx, cancel := context.WithTimeout(s.backgroundContext(), sharedComputeTimeout)
 		defer cancel()
-		result, err := s.store.SessionsPage(ctx, query, sort, dir, page, pageSize)
+		result, err := s.readSessionsPage(ctx, query, sort, dir, page, pageSize)
 
 		s.sessionsMu.Lock()
 		if s.sessionsGeneration == generation && !clientGone(err) {
@@ -5478,6 +5446,14 @@ func (s *Server) analyticsExport(w http.ResponseWriter, r *http.Request) {
 		writeAnalyticsCSV(w, result)
 		return
 	}
+	result.Sessions, err = s.store.AnalyticsSessions(r.Context(), analyticsQueryFromRequest(r))
+	if err != nil {
+		if clientGone(err) {
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
 	payload, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -5697,7 +5673,6 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	subsSummary := buildSettingsSubsSummary(activeSubs, untrackedDetected)
 	authMode, tokenSource := s.authSummary()
 	viewPrefs := s.currentViewPreferences(ctx)
-	viewGroups, viewsDisabledCount := buildSettingsViewGroups(viewPrefs)
 	return settingsPage{
 		PageChrome:              s.pageChrome("Tokemon · Settings", "settings", false),
 		Models:                  allModels,
@@ -5729,9 +5704,7 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 		AuthMode:                authMode,
 		TokenSource:             tokenSource,
 		MachineTokens:           machineTokens,
-		ViewGroups:              viewGroups,
-		ViewsDisabledCount:      viewsDisabledCount,
-		ViewsShowIDs:            viewPrefs.ShowIDs,
+		Views:                   buildSettingsViews(viewPrefs, s.config.EnableTokedex),
 	}, nil
 }
 

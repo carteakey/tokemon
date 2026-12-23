@@ -467,7 +467,7 @@ For v0.2:
 - Protect dashboard, settings, analytics, export, machines, and evolution
   routes with Basic auth (`tokemon:<token>`) or Bearer auth. The dashboard
   token defaults to the ingest token and may be separated with
-  `TOKEMON_DASHBOARD_TOKEN`.
+  `TOKEMON_DASHBOARD_TOKEN`; setting it explicitly empty closes token access.
 - A reverse proxy may provide `X-Forwarded-User` only when its source is in
   the configured `TOKEMON_TRUSTED_PROXY_CIDRS`; the proxy must strip incoming
   copies of that header. Do not trust forwarded identity from arbitrary
@@ -1535,10 +1535,13 @@ Post-v0.2: each entry in `sources` reports one discovered source's connector
 health — the adapter, a `sha256` identity hash (the same safe identity the
 agent derives for cursors; local paths never leave the machine), the time of
 the last successful sync (absent until the source has synced once), and a
-coarse `last_error_class` (`missing`, `permission`, `timeout`, or `other`)
-instead of error text, which could carry local paths. A source that is
-failing reports its previous successful sync, so a down connector stays
-visible with its error class. The field is always serialized: the hub treats
+coarse `last_error_class` (`missing`, `permission`, `timeout`, `other`, or
+`undelivered`) instead of error text, which could carry local paths. A
+successful sync means a confirmed delivery: the agent sends the heartbeat after
+upload and commit, and a poll with nothing to upload also counts. A source that
+is failing, or whose poll could not deliver (`undelivered`), reports its
+previous successful sync, so a down connector stays visible with its error
+class. The field is always serialized: the hub treats
 a missing `sources` field as an older agent and keeps that machine's
 previously reported rows, while a present — possibly empty — list is the
 machine's current, authoritative source set.

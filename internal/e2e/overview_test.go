@@ -134,6 +134,65 @@ func overviewLoadLoc(t *testing.T, name string) *time.Location {
 	return loc
 }
 
+// overviewMachineHealth waits for needle on /settings and returns the machine
+// health panel, where the full per-source detail lives.
+func overviewMachineHealth(t *testing.T, client *http.Client, baseURL, needle string) string {
+	t.Helper()
+	deadline := time.Now().Add(4 * time.Second)
+	for {
+		html := overviewGetHTML(t, client, baseURL+"/settings")
+		health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
+		if strings.Contains(health, needle) {
+			return health
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for machine health to contain %q: %s", needle, health)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+// overviewWaitAttention checks Overview's compact machine status: a link to the
+// health panel when machines need attention, nothing otherwise.
+func overviewWaitAttention(t *testing.T, client *http.Client, baseURL string, machines int) string {
+	t.Helper()
+	var want string
+	switch machines {
+	case 0:
+		want = `<div class="machine-alert"></div>`
+	case 1:
+		want = `href="/settings#machine-health">1 machine needs attention`
+	default:
+		want = fmt.Sprintf(`href="/settings#machine-health">%d machines need attention`, machines)
+	}
+	return overviewWaitHTMLContains(t, client, baseURL, want)
+}
+
+// overviewBreakdown loads one "Usage by <dimension>" view by following its
+// rendered nav link from Overview, and returns the breakdown table.
+func overviewBreakdown(t *testing.T, client *http.Client, baseURL, dimension string) string {
+	t.Helper()
+	plural := dimension + "s"
+	if dimension == "harness" {
+		plural = "harnesses"
+	}
+	html := overviewGetHTML(t, client, baseURL+"/")
+	nav := overviewSectionBetween(t, html, `<nav class="dimension-nav"`, `</nav>`)
+	for _, href := range overviewExtractHrefs(nav) {
+		u, err := url.Parse(href)
+		if err != nil || u.Query().Get("dimension") != plural {
+			continue
+		}
+		page := overviewGetHTML(t, client, baseURL+href)
+		if title := `id="breakdown-title">Usage by ` + dimension + `</h2>`; !strings.Contains(page, title) {
+			t.Fatalf("%s missing %q", href, title)
+		}
+		return overviewSectionBetween(t, page, `<table aria-label="Analytics breakdown">`, `</table>`)
+	}
+	t.Fatalf("no %q dimension link in %s", dimension, nav)
+	return ""
+}
+
 func overviewWaitHTMLContains(t *testing.T, client *http.Client, baseURL, needle string) string {
 	t.Helper()
 	deadline := time.Now().Add(4 * time.Second)
@@ -368,10 +427,6 @@ func overviewHasStreakValue(actHeaderNoLegend string, n int) bool {
 	return re.MatchString(plain)
 }
 
-func overviewHasToken(s, sub string) bool {
-	return strings.Contains(s, sub)
-}
-
 func overviewParsePeakDayDate(raw json.RawMessage) string {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "null" {
@@ -431,9 +486,9 @@ func TestOverview_F1_T1_MultiSourceSingleAdapterSummary(t *testing.T) {
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 100)
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "codex · 10 fresh")
 
-	health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
+	overviewWaitAttention(t, client, s.BaseURL, 0)
+	health := overviewMachineHealth(t, client, s.BaseURL, "codex · 10 fresh")
 	if got := strings.Count(health, `class="source-health-line"`); got != 2 {
 		t.Fatalf("source-health-line count = %d, want 2; health=%s", got, health)
 	}
@@ -489,9 +544,10 @@ func TestOverview_F1_T1_AttentionFirstOrdering(t *testing.T) {
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 50)
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "zeta-adapter")
+	overviewWaitAttention(t, client, s.BaseURL, 1)
+	health := overviewMachineHealth(t, client, s.BaseURL, "zeta-adapter")
 
-	sh := overviewSectionBetween(t, html, `<span class="source-health">`, `</td>`)
+	sh := overviewSectionBetween(t, health, `<span class="source-health">`, `</td>`)
 	zetaIdx := strings.Index(sh, "zeta-adapter")
 	betaIdx := strings.Index(sh, "beta-adapter")
 	alphaIdx := strings.Index(sh, "alpha-adapter")
@@ -529,10 +585,10 @@ func TestOverview_F1_T1_MixedStatesInsideOneAdapter(t *testing.T) {
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 25)
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "codex · 2 stale · 1 never synced · 3 fresh")
 
-	health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
-	if !strings.Contains(health, `status-pill stale">Stale</span> codex · 2 stale · 1 never synced · 3 fresh`) {
+	overviewWaitAttention(t, client, s.BaseURL, 1)
+	health := overviewMachineHealth(t, client, s.BaseURL, "codex · 2 stale · 1 never synced · 3 fresh")
+	if !strings.Contains(health, `status-pill stale">Stale</span> <span class="source-health-text">codex · 2 stale · 1 never synced · 3 fresh`) {
 		t.Fatalf("unexpected mixed-state summary in %s", health)
 	}
 	if !strings.Contains(health, "3 stale or errored (6 total)") {
@@ -566,16 +622,16 @@ func TestOverview_F1_T1_SingleSourcePerAdapterOmitsDetails(t *testing.T) {
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 40)
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, claudeHash)
 
-	health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
+	overviewWaitAttention(t, client, s.BaseURL, 1)
+	health := overviewMachineHealth(t, client, s.BaseURL, claudeHash)
 	if got := strings.Count(health, `class="source-health-line"`); got != 2 {
 		t.Fatalf("source-health-line count = %d, want 2", got)
 	}
 	if strings.Contains(health, `class="source-details"`) {
 		t.Fatalf("did not expect <details class=\"source-details\"> when each adapter has 1 source")
 	}
-	if !strings.Contains(health, fmt.Sprintf(`title="%s"`, claudeHash)) || !strings.Contains(health, fmt.Sprintf(`title="%s"`, codexHash)) {
+	if !strings.Contains(health, fmt.Sprintf(`title="%s · claude-code`, claudeHash)) || !strings.Contains(health, fmt.Sprintf(`title="%s · codex`, codexHash)) {
 		t.Fatalf("expected individual source hash titles on single-source lines")
 	}
 	if !strings.Contains(health, "ago") {
@@ -630,8 +686,8 @@ func TestOverview_F1_T1_APIMachinesPreservesAllRawSources(t *testing.T) {
 		}
 	}
 
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "61 sources across 2 adapters")
-	health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
+	overviewWaitAttention(t, client, s.BaseURL, 0)
+	health := overviewMachineHealth(t, client, s.BaseURL, "61 sources across 2 adapters")
 	if got := strings.Count(health, `class="source-health-line"`); got != 2 {
 		t.Fatalf("expected 2 grouped lines on /, got %d", got)
 	}
@@ -658,9 +714,9 @@ func TestOverview_F1_T1_MultiMachineIsolation(t *testing.T) {
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 80)
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "Heartbeat metadata only")
 
-	health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
+	overviewWaitAttention(t, client, s.BaseURL, 1)
+	health := overviewMachineHealth(t, client, s.BaseURL, "Heartbeat metadata only")
 	boxASeg := overviewSectionBetween(t, health, `data-machine="host-alpha-one"`, "</tr>")
 	if !strings.Contains(boxASeg, `class="source-health"`) || !strings.Contains(boxASeg, "read_failed") {
 		t.Fatalf("expected host-alpha-one to render grouped .source-health with read_failed; got %s", boxASeg)
@@ -704,9 +760,9 @@ func TestOverview_F1_T2_ProblemDetailsCappedAt50WithOmissionNotice(t *testing.T)
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 30)
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "+ 10 more stale or errored sources")
 
-	health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
+	overviewWaitAttention(t, client, s.BaseURL, 1)
+	health := overviewMachineHealth(t, client, s.BaseURL, "+ 10 more stale or errored sources")
 	if got := strings.Count(health, `class="source-detail-line"`); got != 51 {
 		t.Fatalf("source-detail-line count = %d, want 51 (50 problems + 1 omission notice)", got)
 	}
@@ -749,8 +805,8 @@ func TestOverview_F1_T2_HeartbeatScaleBeyond256Sources(t *testing.T) {
 		t.Fatalf("expected 1 machine with 300 raw sources, got %+v", machines)
 	}
 
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "codex · 300 fresh")
-	health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
+	overviewWaitAttention(t, client, s.BaseURL, 0)
+	health := overviewMachineHealth(t, client, s.BaseURL, "codex · 300 fresh")
 	if got := strings.Count(health, `class="source-health-line"`); got != 1 {
 		t.Fatalf("expected 1 grouped line for 300 same-adapter sources, got %d", got)
 	}
@@ -788,9 +844,9 @@ func TestOverview_F1_T2_LegacyHeartbeatWithoutSourcesPreservesExisting(t *testin
 	if len(machines) != 1 || len(machines[0].Sources) != 2 {
 		t.Fatalf("expected legacy heartbeat to preserve 2 sources, got %+v", machines)
 	}
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, `class="source-health-line"`)
-	if !strings.Contains(html, "codex") || !strings.Contains(html, "claude-code") {
-		t.Fatalf("expected preserved sources on / HTML")
+	health := overviewMachineHealth(t, client, s.BaseURL, `class="source-health-line"`)
+	if !strings.Contains(health, "codex ·") || !strings.Contains(health, "claude-code ·") {
+		t.Fatalf("expected preserved sources in machine health")
 	}
 }
 
@@ -814,7 +870,7 @@ func TestOverview_F1_T2_EmptySourcesArrayClearsPreviousRows(t *testing.T) {
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 10)
-	_ = overviewWaitHTMLContains(t, client, s.BaseURL, "codex · 2 fresh")
+	overviewMachineHealth(t, client, s.BaseURL, "codex · 2 fresh")
 
 	s.sendHeartbeat(t, "m-f1-clear", "codex")
 	var machines []overviewMachineInfo
@@ -832,25 +888,21 @@ func TestOverview_F1_T2_EmptySourcesArrayClearsPreviousRows(t *testing.T) {
 		TotalTokens: i64(20),
 	}})
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 30)
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "Heartbeat metadata only")
-	health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
+	overviewWaitAttention(t, client, s.BaseURL, 0)
+	health := overviewMachineHealth(t, client, s.BaseURL, "Heartbeat metadata only")
 	if strings.Contains(health, `class="source-health-line"`) {
 		t.Fatalf("expected zero source-health-line after clearing sources; got %s", health)
 	}
 }
 
-func TestOverview_F1_T2_EmptyDatabaseShowsExplicitEmptyRow(t *testing.T) {
+func TestOverview_F1_T2_EmptyDatabaseHidesMachineHealth(t *testing.T) {
 	requireE2E(t)
 	s := startTestServer(t, serverOpts{IngestToken: "ov-f1-t2-5"})
 	client := s.authClient(t)
-	html := overviewGetHTML(t, client, s.BaseURL+"/")
 
-	health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
-	if !strings.Contains(health, "No machine heartbeats yet.") {
-		t.Fatalf("expected 'No machine heartbeats yet.' on empty server")
-	}
-	if strings.Contains(health, `class="source-health"`) || strings.Contains(health, `class="source-health-line"`) {
-		t.Fatalf("did not expect source-health blocks on empty DB")
+	overviewWaitAttention(t, client, s.BaseURL, 0)
+	if html := overviewGetHTML(t, client, s.BaseURL+"/settings"); strings.Contains(html, `id="machine-health"`) {
+		t.Fatalf("empty server rendered the machine health panel")
 	}
 }
 
@@ -883,9 +935,10 @@ func TestOverview_F1_T2_PrivacyAndValidationNoPathLeak(t *testing.T) {
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 15)
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, hash)
+	health := overviewMachineHealth(t, client, s.BaseURL, hash)
+	html := overviewGetHTML(t, client, s.BaseURL+"/")
 	_, _, rawMachines := overviewGetResp(t, client, s.BaseURL+"/api/v1/machines", nil)
-	for _, body := range []string{html, string(rawMachines)} {
+	for _, body := range []string{html, health, string(rawMachines)} {
 		for _, forbidden := range []string{"/Users/", "/home/", ".jsonl"} {
 			if strings.Contains(body, forbidden) {
 				t.Fatalf("unexpected local path artifact %q leaked in output", forbidden)
@@ -934,7 +987,7 @@ func TestOverview_F3_T1_TimezoneHonoredOnLastSeenAndWhen(t *testing.T) {
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 50)
 	html := overviewWaitHTMLContains(t, client, s.BaseURL, wantDT)
 
-	health := overviewSectionBetween(t, html, `<section class="panel health-panel"`, `</section>`)
+	health := overviewMachineHealth(t, client, s.BaseURL, "<time datetime=")
 	lastSeenCell := overviewSectionBetween(t, health, `data-label="Last seen"`, `</td>`)
 	wantZone := time.Now().In(loc).Format("MST")
 	if !strings.Contains(lastSeenCell, "<time datetime=") || !strings.Contains(lastSeenCell, wantZone) {
@@ -1625,10 +1678,10 @@ func TestOverview_F4_T2_ZeroInputAndOutputWithNonZeroTotal(t *testing.T) {
 }
 
 // =============================================================================
-// Area 4: Feature 9 — Overview.ByMachine & / Recent Sessions LIMIT 8 (LANDED)
+// Area 4: Feature 9 — Overview.ByMachine & / Recent sessions
 // =============================================================================
 
-func TestOverview_F9_T1_RecentSessionsCappedToEightMostRecentOnOverview(t *testing.T) {
+func TestOverview_F9_T1_RecentSessionsCappedToFiveMostRecentOnOverview(t *testing.T) {
 	requireE2E(t)
 	s := startTestServer(t, serverOpts{IngestToken: "ov-f9-t1-1"})
 	base := time.Now().UTC().Add(-20 * time.Hour)
@@ -1654,17 +1707,25 @@ func TestOverview_F9_T1_RecentSessionsCappedToEightMostRecentOnOverview(t *testi
 	html := overviewWaitHTMLContains(t, client, s.BaseURL, "sess-cap-14")
 	sessions := overviewSectionBetween(t, html, `<section class="panel sessions-panel"`, `</section>`)
 
-	for i := 7; i < 15; i++ {
+	for i := 10; i < 15; i++ {
 		want := fmt.Sprintf("sess-cap-%02d", i)
 		if !strings.Contains(sessions, want) {
-			t.Fatalf("expected newest 8 session %q on /, missing from:\n%s", want, sessions)
+			t.Fatalf("expected newest 5 session %q on /, missing from:\n%s", want, sessions)
 		}
 	}
-	for i := 0; i < 7; i++ {
+	for i := 0; i < 10; i++ {
 		omit := fmt.Sprintf("sess-cap-%02d", i)
 		if strings.Contains(sessions, omit) {
-			t.Fatalf("expected older session %q omitted by LIMIT 8 on /", omit)
+			t.Fatalf("expected older session %q omitted by LIMIT 5 on /", omit)
 		}
+	}
+	link := overviewSectionBetween(t, sessions, `<a class="section-link"`, `</a>`)
+	if !strings.Contains(link, "View matching sessions") {
+		t.Fatalf("missing View matching sessions link: %s", link)
+	}
+	all := overviewGetHTML(t, client, s.BaseURL+overviewExtractHrefs(link)[0])
+	if !strings.Contains(all, "sess-cap-00") || !strings.Contains(all, "sess-cap-14") {
+		t.Fatalf("View matching sessions did not list every session")
 	}
 }
 
@@ -1705,7 +1766,7 @@ func TestOverview_F9_T1_SessionsPageRetainsAllBeyondEight(t *testing.T) {
 	}
 }
 
-func TestOverview_F9_T1_ByMachineSortedDescendingAndDrivesTopMachine(t *testing.T) {
+func TestOverview_F9_T1_ByMachineSortedDescending(t *testing.T) {
 	requireE2E(t)
 	s := startTestServer(t, serverOpts{IngestToken: "ov-f9-t1-3"})
 	s.ingestEvents(t, []ingestEvent{
@@ -1733,12 +1794,7 @@ func TestOverview_F9_T1_ByMachineSortedDescendingAndDrivesTopMachine(t *testing.
 		}
 	}
 
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, `title="m-top-box"`)
-	statGrid := overviewSectionBetween(t, html, `<section class="stat-grid"`, `</section>`)
-	if !strings.Contains(statGrid, `title="m-top-box"`) {
-		t.Fatalf("Top machine stat card did not show m-top-box: %s", statGrid)
-	}
-	machinesTable := overviewSectionBetween(t, html, `<table aria-label="Machine token usage">`, `</table>`)
+	machinesTable := overviewBreakdown(t, client, s.BaseURL, "machine")
 	topIdx := strings.Index(machinesTable, "m-top-box")
 	midIdx := strings.Index(machinesTable, "m-mid-box")
 	lowIdx := strings.Index(machinesTable, "m-low-box")
@@ -1957,9 +2013,9 @@ func TestOverview_F9_T2_EmptyOverviewShowsExplicitEmptyStates(t *testing.T) {
 	html := overviewGetHTML(t, client, s.BaseURL+"/")
 
 	for _, want := range []string{
-		"No sessions in the selected window.",
-		"No machines yet.",
-		`<div class="stat-label">Top machine</div><div class="stat-value muted">—</div>`,
+		"No sessions match these filters.",
+		"No usage matches these filters.",
+		"The egg is waiting for its first token.",
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("empty overview missing %q", want)
@@ -1981,29 +2037,19 @@ func TestOverview_F13_T1_OverviewBreakdownRowsHaveDrillDownLinks(t *testing.T) {
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 600)
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "proj-alpha")
+	overviewWaitHTMLContains(t, client, s.BaseURL, "proj-alpha")
 
-	tables := []struct {
-		caption string
-		param   string
-	}{
-		{"Project token usage", "project="},
-		{"Harness token usage", "tool="},
-		{"Model token usage", "model="},
-		{"Machine token usage", "machine="},
-	}
-	for _, tbl := range tables {
-		seg := overviewSectionBetween(t, html, fmt.Sprintf(`<table aria-label="%s">`, tbl.caption), `</table>`)
-		hrefs := overviewExtractHrefs(seg)
+	for dimension, param := range map[string]string{"project": "project=", "harness": "tool=", "model": "model=", "machine": "machine="} {
+		hrefs := overviewExtractHrefs(overviewBreakdown(t, client, s.BaseURL, dimension))
 		found := false
 		for _, h := range hrefs {
-			if (strings.HasPrefix(h, "/analytics?") || strings.HasPrefix(h, "/sessions?")) && strings.Contains(h, tbl.param) {
+			if (strings.HasPrefix(h, "/analytics?") || strings.HasPrefix(h, "/sessions?")) && strings.Contains(h, param) {
 				found = true
 				break
 			}
 		}
 		if !found {
-			t.Fatalf("table %q has no clickable drill-down <a href> carrying %q; hrefs=%v", tbl.caption, tbl.param, hrefs)
+			t.Fatalf("Usage by %s has no drill-down <a href> carrying %q; hrefs=%v", dimension, param, hrefs)
 		}
 	}
 }
@@ -2018,10 +2064,10 @@ func TestOverview_F13_T1_FollowingOverviewDrillDownLinksFiltersResults(t *testin
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 1110)
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "proj-target")
+	overviewWaitHTMLContains(t, client, s.BaseURL, "proj-target")
 
-	for _, tableCaption := range []string{"Project token usage", "Harness token usage", "Model token usage", "Machine token usage"} {
-		seg := overviewSectionBetween(t, html, fmt.Sprintf(`<table aria-label="%s">`, tableCaption), `</table>`)
+	for _, dimension := range []string{"project", "harness", "model", "machine"} {
+		seg := overviewBreakdown(t, client, s.BaseURL, dimension)
 		var targetHref string
 		for _, h := range overviewExtractHrefs(seg) {
 			if strings.Contains(h, "proj-target") || strings.Contains(h, "codex") || strings.Contains(h, "gpt-5.4") || strings.Contains(h, "m-follow-1") {
@@ -2030,9 +2076,14 @@ func TestOverview_F13_T1_FollowingOverviewDrillDownLinksFiltersResults(t *testin
 			}
 		}
 		if targetHref == "" {
-			t.Fatalf("no target drill-down href found in %q", tableCaption)
+			t.Fatalf("no target drill-down href found in Usage by %s", dimension)
 		}
 		targetHTML := overviewGetHTML(t, client, s.BaseURL+targetHref)
+		// The activity calendar covers all usage whatever the filter.
+		if before, calendar, found := strings.Cut(targetHTML, `<details class="panel activity-panel"`); found {
+			_, after, _ := strings.Cut(calendar, `</details>`)
+			targetHTML = before + after
+		}
 		if !strings.Contains(targetHTML, "777") {
 			t.Fatalf("following %s did not display filtered total 777", targetHref)
 		}
@@ -2151,9 +2202,9 @@ func TestOverview_F13_T2_SpecialCharactersInProjectAndModelURLEscaped(t *testing
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 555)
 	// Go's html/template escapes '&' as '&amp;' and '+' as '&#43;' (UTF-7 XSS guard).
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "my repo&amp;v2&#43;alpha")
+	overviewWaitHTMLContains(t, client, s.BaseURL, "my repo&amp;v2&#43;alpha")
 
-	projSeg := overviewSectionBetween(t, html, `<table aria-label="Project token usage">`, `</table>`)
+	projSeg := overviewBreakdown(t, client, s.BaseURL, "project")
 	var projHref string
 	for _, h := range overviewExtractHrefs(projSeg) {
 		if strings.Contains(h, "project=") {
@@ -2199,9 +2250,9 @@ func TestOverview_F13_T2_UnknownProjectOrModelRowHandledSafely(t *testing.T) {
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 123)
-	html := overviewWaitHTMLContains(t, client, s.BaseURL, "Unknown project")
+	overviewWaitHTMLContains(t, client, s.BaseURL, "Unknown project")
 
-	projSeg := overviewSectionBetween(t, html, `<table aria-label="Project token usage">`, `</table>`)
+	projSeg := overviewBreakdown(t, client, s.BaseURL, "project")
 	for _, h := range overviewExtractHrefs(projSeg) {
 		u, err := url.Parse(h)
 		if err != nil {

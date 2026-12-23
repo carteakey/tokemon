@@ -27,6 +27,7 @@ import (
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 	"github.com/tokemon/tokemon/internal/api"
 	"github.com/tokemon/tokemon/internal/catalog"
 	"github.com/tokemon/tokemon/internal/database"
@@ -436,25 +437,12 @@ const connectorHealthInvariantJS = `(() => {
 	return JSON.stringify(problems);
 })()`
 
-// connectorHealthEmptyInvariantJS covers the panel's empty state: with no
-// heartbeat at all the table must say so explicitly instead of rendering an
-// empty box.
+// connectorHealthEmptyInvariantJS covers the empty state: with no heartbeat
+// Settings omits the health panel rather than rendering an empty box.
 const connectorHealthEmptyInvariantJS = `(() => {
 	const problems = [];
-	const table = document.querySelector('table.health-table');
-	if (!table) {
-		problems.push('machine health panel is missing');
-		return JSON.stringify(problems);
-	}
-	const rows = Array.from(table.querySelectorAll('tbody tr'));
-	if (rows.length !== 1 || !rows[0].classList.contains('empty-row')) {
-		problems.push('expected one empty machine-health row, found ' + rows.length);
-	}
-	if (!table.textContent.includes('No machine heartbeats yet.')) {
-		problems.push('empty machine health panel lacks its explicit copy');
-	}
-	if (table.querySelector('.source-health-line') || table.querySelector('.source-health')) {
-		problems.push('empty machine health panel rendered an empty source box');
+	if (document.getElementById('machine-health')) {
+		problems.push('machine health panel rendered without any heartbeat');
 	}
 	return JSON.stringify(problems);
 })()`
@@ -911,23 +899,46 @@ const sortInvariantJS = `(() => {
 
 const sessionsFilterInvariantJS = `(() => {
 	const problems = [];
-	for (const id of ['sessions-search', 'sessions-project', 'sessions-from', 'sessions-to', 'sessions-period', 'sessions-machine', 'sessions-provider', 'sessions-model', 'sessions-tool']) {
+	const details = document.querySelector('details.filter-details');
+	if (!details) return JSON.stringify(['missing details.filter-details']);
+	if (details.open) problems.push('details.filter-details should be collapsed by default');
+	const menu = document.querySelector('details.export-menu');
+	if (!menu || menu.open || menu.querySelectorAll('a[download]').length !== 2) {
+		problems.push('want one collapsed export menu holding the JSON and CSV downloads');
+	}
+	const check = (id, disclosed) => {
 		const control = document.getElementById(id);
-		if (!control) {
-			problems.push('missing filter control #' + id);
-			continue;
-		}
-		if (!document.querySelector('label[for="' + id + '"]')) {
-			problems.push('missing explicit label[for="' + id + '"]');
-		}
+		if (!control) return problems.push('missing filter control #' + id);
+		if (!document.querySelector('label[for="' + id + '"]')) problems.push('missing explicit label[for="' + id + '"]');
+		if (details.contains(control) !== disclosed) problems.push('#' + id + (disclosed ? ' belongs inside' : ' belongs outside') + ' the Filters disclosure');
 		control.focus();
-		if (document.activeElement !== control) {
-			problems.push('filter control #' + id + ' is not keyboard-reachable');
-		}
-	}
-	if (document.activeElement && document.activeElement !== document.body) {
-		document.activeElement.blur();
-	}
+		if (document.activeElement !== control) problems.push('filter control #' + id + ' is not keyboard-reachable');
+		control.blur();
+	};
+	check('sessions-search', false);
+	check('sessions-period', false);
+	details.open = true;
+	for (const id of ['sessions-from', 'sessions-to', 'sessions-project', 'sessions-machine', 'sessions-provider', 'sessions-model', 'sessions-tool']) check(id, true);
+	details.open = false;
+	return JSON.stringify(problems);
+})()`
+
+// sessionsPhoneInvariantJS pins the 390x844 contract: with default filters two
+// complete two-line results sit above the fixed bottom navigation.
+const sessionsPhoneInvariantJS = `(() => {
+	const problems = [];
+	const navTop = document.querySelector('.nav').getBoundingClientRect().top;
+	const rows = Array.from(document.querySelectorAll('.session-panel tbody tr')).slice(0, 2);
+	if (rows.length !== 2) return JSON.stringify(['want at least two results, got ' + rows.length]);
+	if (document.getElementById('sessions-search').offsetWidth < 180) problems.push('search field is squeezed to ' + document.getElementById('sessions-search').offsetWidth + 'px');
+	rows.forEach((row, i) => {
+		const box = row.getBoundingClientRect();
+		if (window.scrollY !== 0 || box.bottom > navTop) problems.push('result ' + (i + 1) + ' ends at ' + box.bottom + ', below the navigation at ' + navTop);
+		const shown = Array.from(row.cells).filter(cell => cell.getClientRects().length);
+		const lines = new Set(shown.map(cell => Math.round(cell.getBoundingClientRect().top / 8)));
+		if (shown.length !== 4 || lines.size !== 2 || box.height > 64) problems.push('result ' + (i + 1) + ' is not two lines: ' + shown.length + ' cells, ' + box.height + 'px');
+		if (/smoke-page|Copy ID/.test(row.innerText)) problems.push('result ' + (i + 1) + ' shows the raw session ID');
+	});
 	return JSON.stringify(problems);
 })()`
 
@@ -1107,6 +1118,68 @@ const insightsRovingInvariantJS = `(() => {
 	return JSON.stringify(problems);
 })()`
 
+// insightsWhenInvariantJS checks the Hour / Day switch of "When you work",
+// keyboard reach of every bar, and the thinned hour axis on phones.
+const insightsWhenInvariantJS = `(() => {
+	const problems = [];
+	const pane = (key) => document.querySelector('[data-when="' + key + '"]');
+	const toggle = (key) => document.querySelector('[data-when-toggle="' + key + '"]');
+	if (!pane('hour') || !pane('day') || !toggle('hour') || !toggle('day')) {
+		return JSON.stringify(['missing When you work panes or toggles']);
+	}
+	const text = (id) => document.getElementById(id).textContent;
+	const readout = () => text('rhythm-readout-kicker') + ' | ' + text('rhythm-readout-value');
+	const shown = (key) => getComputedStyle(pane(key)).display !== 'none';
+
+	const labels = Array.from(pane('hour').querySelectorAll('.hour-label'))
+		.filter((l) => getComputedStyle(l).visibility === 'visible')
+		.map((l) => l.textContent.slice(0, 2)).join();
+	const wantLabels = window.innerWidth <= 700
+		? '00,04,08,12,16,20'
+		: Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).join();
+	if (labels !== wantLabels) {
+		problems.push('visible hour labels = ' + labels + ', want ' + wantLabels);
+	}
+
+	// Walk every bar of one pane with ArrowRight and count distinct readouts.
+	const walk = (key, want) => {
+		const bars = Array.from(pane(key).querySelectorAll('.hour'));
+		if (bars.length !== want) {
+			problems.push(key + ' bars = ' + bars.length + ', want ' + want);
+			return;
+		}
+		bars[0].focus();
+		const seen = new Set([readout()]);
+		for (let i = 1; i < bars.length; i++) {
+			document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+			seen.add(readout());
+		}
+		if (document.activeElement !== bars[want - 1] || seen.size !== want) {
+			problems.push('arrow keys reached ' + seen.size + ' of ' + want + ' ' + key + ' readouts');
+		}
+	};
+
+	walk('hour', 24);
+	const hourReadout = readout();
+	toggle('day').click();
+	if (!shown('day') || shown('hour')) {
+		problems.push('Day toggle did not swap the panes');
+	}
+	if (toggle('day').getAttribute('aria-pressed') !== 'true' || toggle('hour').getAttribute('aria-pressed') !== 'false') {
+		problems.push('aria-pressed did not move to Day');
+	}
+	if (!/ day \| (Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day · /.test(readout())) {
+		problems.push('Day readout does not name a day: ' + readout());
+	}
+	walk('day', 7);
+	toggle('hour').click();
+	if (!shown('hour') || shown('day') || readout() !== hourReadout) {
+		problems.push('Hour toggle did not restore the hour readout: ' + readout());
+	}
+	document.activeElement.blur();
+	return JSON.stringify(problems);
+})()`
+
 // settingsAliasInvariantJS checks /settings usage-sorted aliases, live filter,
 // per-row Reset focus restoration, and Analytics/Tokedex cross-links.
 const settingsAliasInvariantJS = `(() => {
@@ -1277,7 +1350,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		{path: "/tokedex/claude-sonnet-4", invariants: []string{tokedexDetailInvariantJS}},
 		{path: "/sessions", invariants: []string{exportInvariantJS, sortInvariantJS, sessionsFilterInvariantJS}},
 		{path: "/sessions/smoke-sess-alpha", invariants: []string{sessionDetailInvariantJS}},
-		{path: "/insights", invariants: []string{insightsRovingInvariantJS}},
+		{path: "/insights", invariants: []string{insightsRovingInvariantJS, insightsWhenInvariantJS}},
 		{path: "/insights?tab=efficiency", invariants: nil},
 		{path: "/insights?tab=value", invariants: []string{plansSmokeInvariantJS}},
 		{path: "/insights?tab=reports", invariants: nil},
@@ -1291,6 +1364,121 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 	}
 	// Leave the browser at the desktop viewport for the subtests below, which
 	// predate the viewport loop and still exercise the wide layout.
+	if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(1280, 800)); err != nil {
+		t.Fatalf("could not restore the desktop viewport: %v", err)
+	}
+	t.Run("insights-without-scripts", func(t *testing.T) {
+		setScripts := func(disabled bool) {
+			if _, err := chromedp.Call(ctx, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: disabled}); err != nil {
+				t.Fatalf("set script execution disabled=%v: %v", disabled, err)
+			}
+		}
+		setScripts(true)
+		defer setScripts(false)
+		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/insights")); err != nil {
+			t.Fatalf("navigate /insights: %v", err)
+		}
+		display, err := chromedp.Run(ctx, chromedp.Evaluate[string](`getComputedStyle(document.querySelector('[data-when="day"]')).display`))
+		if err != nil {
+			t.Fatalf("read Day pane display: %v", err)
+		}
+		if display != "block" {
+			t.Errorf("Day pane display without scripts = %q, want block", display)
+		}
+	})
+
+	t.Run("sessions-phone-and-return", func(t *testing.T) {
+		store := seedEmptyStore(t)
+		var events []usage.Event
+		for i := range 130 {
+			events = append(events, usage.Event{
+				SchemaVersion: usage.SchemaVersion,
+				EventID:       fmt.Sprintf("smoke-page-event-%03d", i),
+				Timestamp:     time.Now().UTC().Add(-time.Duration(i+1) * time.Minute),
+				MachineID:     "smoke-laptop",
+				Project:       "smoke-project-with-a-deliberately-long-repository-name",
+				Provider:      "anthropic",
+				Model:         "claude-sonnet-4-with-a-deliberately-long-model-suffix",
+				Tool:          "claude-code",
+				SessionID:     fmt.Sprintf("smoke-page-%03d", i),
+				InputTokens:   usage.Int64(int64(1000 + i)),
+				OutputTokens:  usage.Int64(500),
+				TotalTokens:   usage.Int64(int64(1500 + i)),
+				Currency:      "USD",
+				TokenAccuracy: usage.AccuracyReported,
+				Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "smoke"},
+			})
+		}
+		if _, err := store.Ingest(context.Background(), events); err != nil {
+			t.Fatal(err)
+		}
+		url := serveStore(t, store, false)
+		eval := func(script string) string {
+			t.Helper()
+			value, err := chromedp.Run(ctx, chromedp.Evaluate[string](script))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return value
+		}
+		// waitFor polls across navigations, where an evaluation can fail while the
+		// old document is being torn down.
+		waitFor := func(condition string) {
+			t.Helper()
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](condition))
+				if err == nil && ok {
+					return
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("timed out waiting for %s (last error %v)", condition, err)
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+
+		mustRun(t, ctx, chromedp.EmulateViewport(390, 844))
+		mustRun(t, ctx, chromedp.Navigate(url+"/sessions"))
+		assertNoProblems(t, ctx, sessionsPhoneInvariantJS)
+
+		// The disclosure is native, so the keyboard opens it with scripts off.
+		scripts := func(disabled bool) {
+			t.Helper()
+			if _, err := chromedp.Call(ctx, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: disabled}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		scripts(true)
+		mustRun(t, ctx, chromedp.Navigate(url+"/sessions"))
+		mustRun(t, ctx, chromedp.Focus("summary.filter-summary"))
+		mustRun(t, ctx, chromedp.KeyEvent(kb.Enter))
+		waitFor(`document.querySelector('details.filter-details').open`)
+		mustRun(t, ctx, chromedp.KeyEvent(kb.Tab))
+		if got := eval(`document.activeElement.id`); got != "sessions-from" {
+			t.Fatalf("Tab from the open Filters summary focused %q, want sessions-from", got)
+		}
+		assertNoProblems(t, ctx, sharedInvariantJS)
+		scripts(false)
+
+		for _, viewport := range []struct{ width, height int64 }{{1280, 800}, {390, 844}} {
+			mustRun(t, ctx, chromedp.EmulateViewport(viewport.width, viewport.height))
+			mustRun(t, ctx, chromedp.Navigate(url+"/sessions?period=all&machine=smoke-laptop&sort=tokens&dir=asc&page_size=50&page=2"))
+			eval(`(window.scrollTo(0, 600), '')`)
+			const state = `location.pathname + location.search + ' @' + Math.round(window.scrollY)`
+			before := eval(state)
+			if !strings.HasSuffix(before, "@600") {
+				t.Fatalf("list did not scroll: %s", before)
+			}
+			eval(`(Array.from(document.querySelectorAll('.session-link, .phone-link')).find(a => a.getClientRects().length && a.getBoundingClientRect().top > 200).click(), '')`)
+			waitFor(`location.pathname.startsWith('/sessions/') && document.readyState === 'complete'`)
+			eval(`(document.querySelector('.back-link').click(), '')`)
+			waitFor(`location.pathname === '/sessions' && document.readyState === 'complete' && window.scrollY > 0`)
+			if after := eval(state); after != before {
+				t.Fatalf("returning at %d wide restored %q, want %q", viewport.width, after, before)
+			}
+		}
+	})
 	if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(1280, 800)); err != nil {
 		t.Fatalf("could not restore the desktop viewport: %v", err)
 	}
@@ -1345,42 +1533,44 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 	// source visibly (not colour-only) distinguished from a healthy one, the
 	// no-source machine's explicit copy, and the empty panel's explicit copy.
 	t.Run("connector-health", func(t *testing.T) {
-		t.Skip("machine health panel moved off / to /settings in T3")
-		navigate := func(url string) {
+		navigate := func(url, ready string) {
 			t.Helper()
-			if _, err := chromedp.Run(ctx, chromedp.Navigate(url+"/")); err != nil {
+			if _, err := chromedp.Run(ctx, chromedp.Navigate(url)); err != nil {
 				t.Fatalf("navigation to %s failed: %v", url, err)
 			}
-			if _, err := chromedp.Run(ctx, chromedp.WaitReady("table.health-table")); err != nil {
-				t.Fatalf("machine health panel never appeared on %s: %v", url, err)
+			if _, err := chromedp.Run(ctx, chromedp.WaitReady(ready)); err != nil {
+				t.Fatalf("%s never appeared on %s: %v", ready, url, err)
 			}
 			if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](settleAnimationJS)); err != nil {
 				t.Fatalf("could not settle animations on %s: %v", url, err)
 			}
 		}
 
+		// Overview's compact status links to the full panel.
+		navigate(baseURL+"/", ".machine-alert")
+		mustRun(t, ctx, chromedp.Click(`.machine-alert a[href="/settings#machine-health"]`))
+		mustRun(t, ctx, chromedp.WaitReady("table.health-table"))
+
 		// Seeded sources: fresh, stale, never synced, and stale-with-error,
 		// plus a machine that reported no sources at all.
-		navigate(baseURL)
+		navigate(baseURL+"/settings", "table.health-table")
 		for _, invariant := range []string{sharedInvariantJS, connectorHealthInvariantJS} {
 			assertNoProblems(t, ctx, invariant)
 		}
-		assertAxeAllowlist(t, ctx, "/")
+		assertAxeAllowlist(t, ctx, "/settings")
 
-		// No heartbeat yet: the panel must say so instead of an empty box.
 		emptyURL := serveStore(t, seedEmptyStore(t), false)
-		navigate(emptyURL)
+		navigate(emptyURL+"/settings", "#system")
 		for _, invariant := range []string{sharedInvariantJS, connectorHealthEmptyInvariantJS} {
 			assertNoProblems(t, ctx, invariant)
 		}
-		assertAxeAllowlist(t, ctx, "/")
+		assertAxeAllowlist(t, ctx, "/settings")
 	})
 
 	// Multi-source same-adapter machines group into one summary line per
 	// adapter with a collapsed <details> panel that expands cleanly across all
 	// gated viewports without horizontal overflow or axe violations.
 	t.Run("connector-health-grouped", func(t *testing.T) {
-		t.Skip("machine health panel moved off / to /settings in T3")
 		groupedStore, err := database.Open(filepath.Join(t.TempDir(), "grouped.db"), smokeCatalog())
 		if err != nil {
 			t.Fatal(err)
@@ -1410,7 +1600,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 				if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(viewport.width, viewport.height)); err != nil {
 					t.Fatalf("could not emulate %s: %v", viewport.name, err)
 				}
-				if _, err := chromedp.Run(ctx, chromedp.Navigate(groupedURL+"/")); err != nil {
+				if _, err := chromedp.Run(ctx, chromedp.Navigate(groupedURL+"/settings")); err != nil {
 					t.Fatalf("navigation failed at %s: %v", viewport.name, err)
 				}
 				if _, err := chromedp.Run(ctx, chromedp.WaitReady("details.source-details")); err != nil {
@@ -1429,7 +1619,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 					return JSON.stringify(problems);
 				})()`
 				assertNoProblems(t, ctx, collapsedProblems)
-				assertAxeAllowlist(t, ctx, "/")
+				assertAxeAllowlist(t, ctx, "/settings")
 
 				// .health-panel uses content-visibility: auto; scrolling it into
 				// view and waiting a render frame lets Chrome unlock hit-testing
@@ -1455,7 +1645,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 				})()`
 				assertNoProblems(t, ctx, expandedProblems)
 				assertNoProblems(t, ctx, sharedInvariantJS)
-				assertAxeAllowlist(t, ctx, "/")
+				assertAxeAllowlist(t, ctx, "/settings")
 			})
 		}
 		if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(1280, 800)); err != nil {
@@ -2054,6 +2244,10 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`.activity-cell[data-date]`)); err != nil {
 			t.Fatalf("heatmap cell missing data-date: %v", err)
 		}
+		// Let content-visibility sections finish laying out, or the click can
+		// land where the cell used to be and never navigate.
+		mustRun(t, ctx, chromedp.ScrollIntoView(`.activity-cell[data-date]`))
+		mustRun(t, ctx, chromedp.Evaluate[bool](`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`, chromedp.EvalAwaitPromise))
 		hmResp, err := chromedp.RunResponse(ctx, chromedp.Click(`.activity-cell[data-date]`))
 		if err != nil {
 			t.Fatalf("click heatmap cell: %v", err)
@@ -2653,6 +2847,13 @@ func assertPageAtViewports(t *testing.T, ctx context.Context, baseURL, path stri
 	}
 }
 
+func mustRun[T any](t *testing.T, ctx context.Context, action chromedp.Action[T]) {
+	t.Helper()
+	if _, err := chromedp.Run(ctx, action); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // assertNoProblems evaluates an invariant script and fails with the reported
 // problem list when the page breaks its contract.
 func assertNoProblems(t *testing.T, ctx context.Context, invariant string) {
@@ -2895,9 +3096,7 @@ func seedSmokeStore(t *testing.T) *database.Store {
 }
 
 // seedEmptyStore opens a scratch database with the smoke catalog but no usage
-// events and no heartbeats, so the overview renders every empty state —
-// including the machine-health panel's explicit "No machine heartbeats yet."
-// row instead of an empty table body.
+// events and no heartbeats, so every page renders its empty state.
 func seedEmptyStore(t *testing.T) *database.Store {
 	t.Helper()
 	store, err := database.Open(filepath.Join(t.TempDir(), "empty.db"), smokeCatalog())

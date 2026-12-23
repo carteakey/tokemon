@@ -2867,7 +2867,7 @@ func TestInsightsPageAndAPIRespectAnalyticsFilters(t *testing.T) {
 		t.Fatalf("insights page status = %d, want %d: %s", pageResponse.Code, http.StatusOK, pageResponse.Body.String())
 	}
 	body := pageResponse.Body.String()
-	for _, want := range []string{"<title>Tokemon · Insights</title>", "Overview", "Analytics", "Insights", "Privacy boundary", "prompts", "responses", "source paths", "24-hour rhythm", "Weekday distribution", "How this is calculated", "Evidence", "Basis", "Open this slice in Analytics", "unknown token totals", "@media (max-width: 700px)", "name=\"dimension\"", "name=\"machine\"", "name=\"provider\"", "name=\"model\"", "name=\"tool\""} {
+	for _, want := range []string{"<title>Tokemon · Insights</title>", "Overview", "Analytics", "Insights", "Privacy boundary", "prompts", "responses", "source paths", "When you work", `data-view-id="ins.weekday"`, "How this is calculated", "Evidence", "Basis", "Open this slice in Analytics", "unknown token totals", "@media (max-width: 700px)", "name=\"dimension\"", "name=\"machine\"", "name=\"provider\"", "name=\"model\"", "name=\"tool\""} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("insights page does not contain %q: %s", want, body)
 		}
@@ -3308,22 +3308,27 @@ func TestMachineHealthGroupsSourcesByAdapter(t *testing.T) {
 		t.Fatalf("expected /api/v1/machines to keep all 61 raw sources, got %+v", machines)
 	}
 
-	// Overview no longer renders the Machine health panel (T3 moves it into Settings);
-	// /api/v1/machines assertions above remain active.
-	t.Skip("machine health panel moved off / to /settings in T3")
-	page := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
-	if page.Code != http.StatusOK {
-		t.Fatalf("overview status = %d", page.Code)
+	// Overview carries only the compact link; Settings carries the detail.
+	get := func(path string) string {
+		t.Helper()
+		page := httptest.NewRecorder()
+		testHandler(server).ServeHTTP(page, httptest.NewRequest(http.MethodGet, path, nil))
+		if page.Code != http.StatusOK {
+			t.Fatalf("%s status = %d", path, page.Code)
+		}
+		return page.Body.String()
 	}
-	body := page.Body.String()
+	if link := `href="/settings#machine-health">1 machine needs attention`; !strings.Contains(get("/"), link) {
+		t.Errorf("overview missing %q", link)
+	}
+	body := get("/settings")
 	if got := strings.Count(body, `class="source-health-line"`); got != 2 {
 		t.Fatalf("source-health-line count = %d, want 2 (1 per adapter)", got)
 	}
 	// codex (with error & stale) must appear before claude-code (fresh) inside .source-health.
 	shStart := strings.Index(body, `<span class="source-health">`)
 	if shStart < 0 {
-		t.Fatal("overview missing .source-health block")
+		t.Fatal("settings missing .source-health block")
 	}
 	sourceHealth := body[shStart:]
 	codexIdx := strings.Index(sourceHealth, "codex · 58 stale · 2 fresh")
@@ -3338,7 +3343,7 @@ func TestMachineHealthGroupsSourcesByAdapter(t *testing.T) {
 		`timeout`,
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("overview missing %q", want)
+			t.Errorf("settings missing %q", want)
 		}
 	}
 	if got := strings.Count(body, `class="source-detail-line"`); got != maxMachineDetailProblems+1 {
@@ -3798,7 +3803,7 @@ func TestCatalogSessionsInsightsSWRCoalescingAndBounds(t *testing.T) {
 	// LRU cap 64 on sessionsCache and insightsCache.
 	for i := 0; i < 80; i++ {
 		m := fmt.Sprintf("lru-m-%02d", i)
-		if _, err := server.cachedSessions(context.Background(), database.AnalyticsQuery{Period: "30d", Machine: m}, "when", "desc"); err != nil {
+		if _, err := server.cachedSessionsPage(context.Background(), database.AnalyticsQuery{Period: "30d", Machine: m}, "when", "desc", 1, database.DefaultSessionsPageSize); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := server.cachedInsights(context.Background(), database.AnalyticsQuery{Period: "30d", Dimension: "projects", Machine: m}); err != nil {
@@ -4449,23 +4454,23 @@ func TestCostValueCostTitleAndSessionDurationFormatting(t *testing.T) {
 	wallDur := int64(600_000)
 
 	fullRec := database.SessionRecord{DurationMS: &fullDur, Events: 3}
-	if !sessionHasDuration(fullRec) || sessionDurationDisplay(fullRec) != "2m 05s" || sessionDurationTitle(fullRec) != "Reported duration across 3 turns" {
-		t.Errorf("full duration = has=%v display=%q title=%q", sessionHasDuration(fullRec), sessionDurationDisplay(fullRec), sessionDurationTitle(fullRec))
+	if sessionDurationDisplay(fullRec) != "2m 05s" || sessionDurationTitle(fullRec) != "Reported duration across 3 turns" {
+		t.Errorf("full duration = display=%q title=%q", sessionDurationDisplay(fullRec), sessionDurationTitle(fullRec))
 	}
 
 	activeRec := database.SessionRecord{ActiveDurationMS: &activeDur, WallDurationMS: &wallDur, DurationEvents: 2, Events: 5}
-	if !sessionHasDuration(activeRec) || sessionDurationDisplay(activeRec) != "45.0s" || sessionDurationTitle(activeRec) != "Active turn time across 2 of 5 turns · total session elapsed 10m 00s" {
-		t.Errorf("active duration = has=%v display=%q title=%q", sessionHasDuration(activeRec), sessionDurationDisplay(activeRec), sessionDurationTitle(activeRec))
+	if sessionDurationDisplay(activeRec) != "45.0s" || sessionDurationTitle(activeRec) != "Active turn time across 2 of 5 turns · total session elapsed 10m 00s" {
+		t.Errorf("active duration = display=%q title=%q", sessionDurationDisplay(activeRec), sessionDurationTitle(activeRec))
 	}
 
 	wallRec := database.SessionRecord{WallDurationMS: &wallDur, Events: 4}
-	if !sessionHasDuration(wallRec) || sessionDurationDisplay(wallRec) != "10m 00s" || sessionDurationTitle(wallRec) != "Total session elapsed time from first to last turn" {
-		t.Errorf("wall duration = has=%v display=%q title=%q", sessionHasDuration(wallRec), sessionDurationDisplay(wallRec), sessionDurationTitle(wallRec))
+	if sessionDurationDisplay(wallRec) != "10m 00s" || sessionDurationTitle(wallRec) != "Total session elapsed time from first to last turn" {
+		t.Errorf("wall duration = display=%q title=%q", sessionDurationDisplay(wallRec), sessionDurationTitle(wallRec))
 	}
 
 	noneRec := database.SessionRecord{Events: 1}
-	if sessionHasDuration(noneRec) || sessionDurationDisplay(noneRec) != `<span class="muted-dash">—</span>` || sessionDurationTitle(noneRec) != "Single-event session; turn duration not reported by harness" {
-		t.Errorf("unavailable duration = has=%v display=%q title=%q", sessionHasDuration(noneRec), sessionDurationDisplay(noneRec), sessionDurationTitle(noneRec))
+	if sessionDurationDisplay(noneRec) != `<span class="muted-dash">—</span>` || sessionDurationTitle(noneRec) != "Single-event session; turn duration not reported by harness" {
+		t.Errorf("unavailable duration = display=%q title=%q", sessionDurationDisplay(noneRec), sessionDurationTitle(noneRec))
 	}
 
 	if got := sessionDetailDuration(database.SessionDetail{WallDurationMS: 862_000, ActiveDurationMS: usage.Int64(190_000), Events: 42}); got != "14m 22s total · 3m 10s active" {
@@ -4554,7 +4559,7 @@ func TestSessionDetailCleanTimelineAndProviderIcons(t *testing.T) {
 		t.Fatalf("GET /sessions status = %d", sessRec.Code)
 	}
 	sessBody := sessRec.Body.String()
-	for _, want := range []string{`Cost (Est.)`, `data-label="Cost (Est.)"`, `provider-icon provider-google`, `Google /`} {
+	for _, want := range []string{`Cost (Est.)`, `provider-icon provider-google`, `Google /`} {
 		if !strings.Contains(sessBody, want) {
 			t.Errorf("/sessions missing %q", want)
 		}

@@ -25,6 +25,8 @@ import (
 )
 
 type Store struct {
+	readObserver func(string)
+
 	db       *sql.DB
 	readDB   *sql.DB
 	catalog  *catalog.Catalog
@@ -637,6 +639,18 @@ func sqliteFileDSN(absPath string, readOnly bool) string {
 		RawQuery: q.Encode(),
 	}
 	return u.String()
+}
+
+// SetReadObserverForTest reports each Analytics and session-list query, so tests
+// can prove how many a page render runs. Set it before the store is read.
+func (s *Store) SetReadObserverForTest(observe func(name string)) {
+	s.readObserver = observe
+}
+
+func (s *Store) observeRead(name string) {
+	if s.readObserver != nil {
+		s.readObserver(name)
+	}
 }
 
 func (s *Store) readHandle() *sql.DB {
@@ -1441,10 +1455,7 @@ func (s *Store) Ingest(ctx context.Context, events []usage.Event) (IngestResult,
 			if err != nil {
 				return result, err
 			}
-			residual := *event.TotalTokens - detailed
-			if residual < 0 {
-				residual = 0
-			}
+			residual := max(*event.TotalTokens-detailed, 0)
 			if residual == 0 {
 				// Detailed rollout events cover the whole thread. Drop the
 				// aggregate row so it cannot appear as a zero-token session.
@@ -1502,8 +1513,7 @@ AND cache_read_tokens IS NULL`, event.MachineID, event.Timestamp.UTC().Format("2
 			cost = estimatedCost
 			costEstimated = 1
 		}
-		machineName := event.MachineID
-		if err := upsertMachine(ctx, tx, event, machineName); err != nil {
+		if err := upsertMachine(ctx, tx, event); err != nil {
 			return result, err
 		}
 		args := usageEventArgs(event, canonicalModel, cost, costEstimated)
@@ -1669,8 +1679,7 @@ func refreshUsageEvent(ctx context.Context, tx *sql.Tx, event usage.Event, effec
 		return false, false, err
 	}
 
-	updateArgs := append([]any{args[0]}, args[1:]...)
-	updateArgs = append(updateArgs, event.EventID)
+	updateArgs := append(slices.Clone(args), event.EventID)
 	res, err := tx.ExecContext(ctx, `UPDATE OR IGNORE usage_events SET
 event_id=?, timestamp=?, machine_id=?, project=?, account_key=?, provider=?, raw_model=?, canonical_model=?, tool=?,
 input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, reasoning_tokens=?,
@@ -1718,8 +1727,7 @@ WHERE event_id=?`, updateArgs...)
 	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_events WHERE event_id = ?`, event.EventID); err != nil {
 		return false, false, err
 	}
-	updateArgs = append([]any{args[0]}, args[1:]...)
-	updateArgs = append(updateArgs, duplicateID)
+	updateArgs = append(slices.Clone(args), duplicateID)
 	res, err = tx.ExecContext(ctx, `UPDATE usage_events SET
 event_id=?, timestamp=?, machine_id=?, project=?, account_key=?, provider=?, raw_model=?, canonical_model=?, tool=?,
 input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, reasoning_tokens=?,
@@ -1787,8 +1795,7 @@ func codexDetailedTotal(ctx context.Context, tx *sql.Tx, machineID, sessionID st
 	var total int64
 	err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(COALESCE(total_tokens, 0)), 0)
 FROM usage_events
-WHERE machine_id = ? AND session_id = ? AND adapter = 'codex'
-AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL OR cache_read_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL)`,
+WHERE machine_id = ? AND session_id = ? AND `+codexDetailedRows,
 		machineID, sessionID).Scan(&total)
 	if err != nil {
 		return 0, fmt.Errorf("sum Codex detailed events: %w", err)
@@ -1812,15 +1819,10 @@ func refreshCodexResidual(ctx context.Context, tx *sql.Tx, machineID, sessionID 
 	if err != nil {
 		return false, err
 	}
-	residual := sourceTotal - detailed
-	if residual < 0 {
-		residual = 0
-	}
+	residual := max(sourceTotal-detailed, 0)
 	if residual == 0 {
 		res, err := tx.ExecContext(ctx, `DELETE FROM usage_events
-WHERE machine_id = ? AND session_id = ? AND adapter = 'codex'
-AND input_tokens IS NULL AND output_tokens IS NULL
-AND cache_read_tokens IS NULL AND cache_write_tokens IS NULL
+WHERE machine_id = ? AND session_id = ? AND `+codexAggregateRows+`
 AND reasoning_tokens IS NULL`, machineID, sessionID)
 		if err != nil {
 			return false, fmt.Errorf("drop Codex residual: %w", err)
@@ -1829,9 +1831,7 @@ AND reasoning_tokens IS NULL`, machineID, sessionID)
 		return deleted > 0, err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE usage_events SET total_tokens = ?
-WHERE machine_id = ? AND session_id = ? AND adapter = 'codex'
-AND input_tokens IS NULL AND output_tokens IS NULL
-AND cache_read_tokens IS NULL AND cache_write_tokens IS NULL
+WHERE machine_id = ? AND session_id = ? AND `+codexAggregateRows+`
 AND reasoning_tokens IS NULL`, residual, machineID, sessionID)
 	if err != nil {
 		return false, fmt.Errorf("refresh Codex residual: %w", err)
@@ -1840,13 +1840,13 @@ AND reasoning_tokens IS NULL`, residual, machineID, sessionID)
 	return updated > 0, err
 }
 
-func upsertMachine(ctx context.Context, tx *sql.Tx, event usage.Event, name string) error {
+func upsertMachine(ctx context.Context, tx *sql.Tx, event usage.Event) error {
 	now := event.Timestamp.UTC().Format("2006-01-02T15:04:05.999999999Z07:00")
 	_, err := tx.ExecContext(ctx, `INSERT INTO machines (id, name, first_seen_at, last_seen_at)
 VALUES (?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     name = excluded.name,
-    last_seen_at = CASE WHEN excluded.last_seen_at > machines.last_seen_at THEN excluded.last_seen_at ELSE machines.last_seen_at END`, event.MachineID, name, now, now)
+    last_seen_at = CASE WHEN excluded.last_seen_at > machines.last_seen_at THEN excluded.last_seen_at ELSE machines.last_seen_at END`, event.MachineID, event.MachineID, now, now)
 	return err
 }
 
@@ -2375,6 +2375,21 @@ FROM usage_events GROUP BY project ORDER BY 2 DESC`)
 }
 
 func (s *Store) Analytics(ctx context.Context, query AnalyticsQuery) (Analytics, error) {
+	result, err := s.AnalyticsWithoutSessions(ctx, query)
+	if err != nil {
+		return Analytics{}, err
+	}
+	result.Sessions, err = s.AnalyticsSessions(ctx, query)
+	if err != nil {
+		return Analytics{}, err
+	}
+	return result, nil
+}
+
+// AnalyticsWithoutSessions is Analytics minus the recent-sessions list, for
+// readers that do not show it.
+func (s *Store) AnalyticsWithoutSessions(ctx context.Context, query AnalyticsQuery) (Analytics, error) {
+	s.observeRead("analytics")
 	query, start, end := s.normalizeAnalyticsQuery(query)
 	bucketPeriod := query.Period
 	if query.From != "" || query.To != "" {
@@ -2433,10 +2448,6 @@ FROM usage_events WHERE `+previousWhere, previousArgs...).Scan(&previousTokens, 
 	}
 	if bucketPeriod == "all" && len(result.Points) > 0 {
 		result.StartDate = result.Points[0].Date
-	}
-	result.Sessions, err = s.analyticsSessions(ctx, where, args)
-	if err != nil {
-		return Analytics{}, err
 	}
 	result.Facets, err = s.Facets(ctx)
 	if err != nil {
@@ -2516,7 +2527,7 @@ func (s *Store) InsightsWithOptions(ctx context.Context, query AnalyticsQuery, o
 		if opts.Analytics != nil {
 			analytics = *opts.Analytics
 		} else {
-			analytics, err = s.Analytics(ctx, query)
+			analytics, err = s.AnalyticsWithoutSessions(ctx, query)
 			if err != nil {
 				return Insights{}, err
 			}
@@ -3697,6 +3708,14 @@ func (s *Store) fillAnalyticsSharePoints(byDate map[string]AnalyticsSharePoint, 
 	return result
 }
 
+// AnalyticsSessions returns the recent sessions matching query.
+func (s *Store) AnalyticsSessions(ctx context.Context, query AnalyticsQuery) ([]AnalyticsSession, error) {
+	s.observeRead("analytics-sessions")
+	query, start, end := s.normalizeAnalyticsQuery(query)
+	where, args := analyticsWhere(query, start, end)
+	return s.analyticsSessions(ctx, where, args)
+}
+
 func (s *Store) analyticsSessions(ctx context.Context, where string, args []any) ([]AnalyticsSession, error) {
 	rows, err := s.readHandle().QueryContext(ctx, `SELECT
 MAX(timestamp),
@@ -3885,9 +3904,41 @@ func (s *Store) invalidateFacetsCache() {
 	s.facetsMu.Unlock()
 }
 
+// codexAggregateRows is the SQL form of isAggregateCodexEvent.
+const codexAggregateRows = `adapter = 'codex'
+AND input_tokens IS NULL AND output_tokens IS NULL
+AND cache_read_tokens IS NULL AND cache_write_tokens IS NULL`
+
+// codexDetailedRows selects the rows that rollout events wrote, as opposed to
+// thread aggregates.
+const codexDetailedRows = `adapter = 'codex'
+AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL OR cache_read_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL)`
+
+// ExportEvents returns the stored events in a form that Ingest can replay into
+// another store. A Codex residual row holds only the uncovered part of its
+// thread total, but Ingest reads an aggregate event as the whole total, so the
+// recorded total is put back. It is capped at what this store still counts for
+// the thread, because a purge can remove detailed rows and leave the total.
+func (s *Store) ExportEvents(ctx context.Context) ([]usage.Event, error) {
+	// One statement, so residual rows and thread totals share a snapshot.
+	return s.queryEvents(ctx, `CASE WHEN `+codexAggregateRows+`
+AND total_tokens IS NOT NULL
+THEN COALESCE((SELECT MIN(t.source_total, usage_events.total_tokens + (
+  SELECT COALESCE(SUM(total_tokens), 0) FROM usage_events AS detail
+  WHERE detail.machine_id = t.machine_id AND detail.session_id = t.session_id AND `+codexDetailedRows+`))
+FROM codex_thread_totals AS t
+WHERE t.machine_id = usage_events.machine_id AND t.session_id = usage_events.session_id), total_tokens)
+ELSE total_tokens END`)
+}
+
+// Events returns the stored rows as accounting sees them.
 func (s *Store) Events(ctx context.Context) ([]usage.Event, error) {
-	rows, err := s.readHandle().QueryContext(ctx, `SELECT event_id, timestamp, machine_id, project, provider, raw_model, canonical_model, tool,
-input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens,
+	return s.queryEvents(ctx, "total_tokens")
+}
+
+func (s *Store) queryEvents(ctx context.Context, totalColumn string) ([]usage.Event, error) {
+	rows, err := s.readHandle().QueryContext(ctx, `SELECT event_id, timestamp, machine_id, project, account_key, provider, raw_model, canonical_model, tool,
+input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, `+totalColumn+`,
 cost, cost_estimated, currency, session_id, duration_ms, token_accuracy, adapter, adapter_version,
 user_turns, tool_calls
 FROM usage_events ORDER BY timestamp, event_id`)
@@ -3906,7 +3957,7 @@ FROM usage_events ORDER BY timestamp, event_id`)
 		var session sql.NullString
 		var accuracy, adapter, adapterVersion string
 		var userTurns, toolCalls int64
-		if err := rows.Scan(&event.EventID, &timestamp, &event.MachineID, &event.Project, &event.Provider, &event.Model, &canonicalModel, &event.Tool,
+		if err := rows.Scan(&event.EventID, &timestamp, &event.MachineID, &event.Project, &event.AccountKey, &event.Provider, &event.Model, &canonicalModel, &event.Tool,
 			&input, &output, &cacheRead, &cacheWrite, &reasoning, &total, &cost, &costEstimated, &event.Currency, &session, &duration, &accuracy, &adapter, &adapterVersion,
 			&userTurns, &toolCalls); err != nil {
 			return nil, err

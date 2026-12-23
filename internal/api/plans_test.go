@@ -390,9 +390,9 @@ func TestPlansPageAPITrendsTokenQuotaAndInsightsDeclutter(t *testing.T) {
 		}
 	}
 	for _, preserved := range []string{
-		`24-hour rhythm`,
-		`Weekday distribution`,
-		`Session types`,
+		`When you work`,
+		`data-view-id="ins.weekday"`,
+		`Events per session`,
 		`Patterns`,
 		`Efficiency`,
 		`Value`,

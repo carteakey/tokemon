@@ -74,15 +74,11 @@ func BenchmarkDashboardRender(b *testing.B) {
 		b.Fatal(err)
 	}
 	modelAliases, machineAliases := aliasMaps(aliases)
-	machines, err := store.MachinesAt(ctx, time.Now())
+	sessions, err := store.SessionsWithLimit(ctx, database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: time.Now().UTC()}, "when", "desc", dashboardSessions)
 	if err != nil {
 		b.Fatal(err)
 	}
-	sessions, err := store.SessionsWithLimit(ctx, database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: time.Now().UTC()}, "when", "desc", 8)
-	if err != nil {
-		b.Fatal(err)
-	}
-	page := dashboardPage{PageChrome: PageChrome{Title: "Tokemon · Overview", ActiveNav: "overview", ShowRefresh: true}, Overview: overview, ModelAliases: modelAliases, MachineAliases: machineAliases, Machines: machines, Sessions: sessions, Freshness: dataFreshnessFor(overview.NewestEvent, time.Now())}
+	page := dashboardPage{PageChrome: PageChrome{Title: "Tokemon · Overview", ActiveNav: "overview", ShowRefresh: true}, Overview: overview, ModelAliases: modelAliases, MachineAliases: machineAliases, Sessions: sessions, Freshness: dataFreshnessFor(overview.NewestEvent, time.Now())}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		if err := server.template.ExecuteTemplate(io.Discard, "dashboard", page); err != nil {
@@ -101,10 +97,6 @@ func BenchmarkDashboardStages(b *testing.B) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	overview, err := store.Overview(ctx)
-	if err != nil {
-		b.Fatal(err)
-	}
 	b.Run("overview-cache-hit", func(b *testing.B) {
 		handler := testHandler(server)
 		warm := httptest.NewRecorder()
@@ -125,19 +117,11 @@ func BenchmarkDashboardStages(b *testing.B) {
 			}
 		}
 	})
-	b.Run("machines-at", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			if _, err := store.MachinesAt(ctx, time.Now()); err != nil {
-				b.Fatal(err)
-			}
-		}
-	})
 	b.Run("sessions-30d", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			if _, err := store.Sessions(ctx, database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: time.Now().UTC()}); err != nil {
+			if _, err := store.SessionsWithLimit(ctx, database.AnalyticsQuery{Period: "30d", Dimension: "projects", Now: time.Now().UTC()}, "when", "desc", dashboardSessions); err != nil {
 				b.Fatal(err)
 			}
 		}
 	})
-	_ = overview
 }

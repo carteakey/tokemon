@@ -333,8 +333,8 @@ func TestPairwise_F1_F15_F17_SourceHealthGroupingWithAliasAndLiveRefresh(t *test
 		t.Fatalf("POST /settings/aliases status = %d", codeAlias)
 	}
 
-	ovHTML := p3WaitHTMLContains(t, client, s.BaseURL+"/", "codex · 1 stale · 4 fresh")
-	healthSec := p3SectionBetween(t, ovHTML, `<section class="panel health-panel"`, `</section>`)
+	ovHTML := overviewWaitAttention(t, client, s.BaseURL, 1)
+	healthSec := overviewMachineHealth(t, client, s.BaseURL, "codex · 1 stale · 4 fresh")
 	if !strings.Contains(healthSec, "Lab Studio") || !strings.Contains(healthSec, "timeout") {
 		t.Fatalf("health-panel missing machine alias Lab Studio or timeout error summary: %s", healthSec)
 	}
@@ -398,8 +398,7 @@ func TestPairwise_F1_F15_F17_SourceHealthGroupingWithAliasAndLiveRefresh(t *test
 		}
 	}
 
-	ovHTML2 := p3WaitHTMLContains(t, client, s.BaseURL+"/", "claude-desktop · ")
-	healthSec2 := p3SectionBetween(t, ovHTML2, `<section class="panel health-panel"`, `</section>`)
+	healthSec2 := overviewMachineHealth(t, client, s.BaseURL, "claude-desktop · ")
 	if !strings.Contains(healthSec2, "Lab Studio") || !strings.Contains(healthSec2, "codex · 1 stale · 4 fresh") || !strings.Contains(healthSec2, "claude-desktop · ") || !strings.Contains(healthSec2, "ago") || !strings.Contains(healthSec2, `<time datetime="`) {
 		t.Fatalf("updated health-panel missing expected alias, updated codex summary, claude-desktop relative age, or <time datetime=...>: %s", healthSec2)
 	}
@@ -927,7 +926,7 @@ func TestPairwise_F7_F8_F18_F23_IncrementalFacetsStreamingAnalyticsCustomFromToA
 	}
 }
 
-func TestPairwise_F9_F13_F16_OverviewLimit8MachinesDedupAndSessionsDrillDown(t *testing.T) {
+func TestPairwise_F9_F13_F16_OverviewRecentSessionsMachinesDedupAndDrillDown(t *testing.T) {
 	requireE2E(t)
 	s := startTestServer(t, serverOpts{IngestToken: "p3-f9-13-16"})
 	now := time.Now().UTC()
@@ -986,20 +985,27 @@ func TestPairwise_F9_F13_F16_OverviewLimit8MachinesDedupAndSessionsDrillDown(t *
 
 	ovHTML := p3WaitHTMLContains(t, client, s.BaseURL+"/", "sess-pw7-104")
 	sessSec := p3SectionBetween(t, ovHTML, `<section class="panel sessions-panel"`, `</section>`)
-	if got := strings.Count(sessSec, `data-label="When"`); got != 8 {
-		t.Fatalf("overview recent sessions row count = %d, want 8", got)
+	if got := strings.Count(sessSec, `data-label="When"`); got != 5 {
+		t.Fatalf("overview recent sessions row count = %d, want 5", got)
 	}
-	for i := 97; i <= 104; i++ {
+	for i := 100; i <= 104; i++ {
 		if !strings.Contains(sessSec, fmt.Sprintf("sess-pw7-%03d", i)) {
 			t.Fatalf("overview missing newest session sess-pw7-%03d", i)
 		}
 	}
-	if strings.Contains(sessSec, "sess-pw7-096") || strings.Contains(sessSec, "sess-pw7-000") {
-		t.Fatalf("overview recent sessions leaked rows beyond LIMIT 8")
+	if strings.Contains(sessSec, "sess-pw7-099") || strings.Contains(sessSec, "sess-pw7-000") {
+		t.Fatalf("overview recent sessions leaked rows beyond LIMIT 5")
+	}
+	link := p3SectionBetween(t, sessSec, `<a class="section-link"`, `</a>`)
+	if !strings.Contains(link, "View matching sessions") {
+		t.Fatalf("missing View matching sessions link: %s", link)
+	}
+	if all := p3GetHTML(t, client, s.BaseURL+p3ExtractHrefs(link)[0]); !strings.Contains(all, "sess-pw7-099") {
+		t.Fatalf("View matching sessions did not list older sessions")
 	}
 
-	// Follow Machine token usage drill-down for m-top.
-	machTbl := p3SectionBetween(t, ovHTML, `<table aria-label="Machine token usage">`, `</table>`)
+	// Follow the Usage by machine drill-down for m-top.
+	machTbl := overviewBreakdown(t, client, s.BaseURL, "machine")
 	var mTopHref string
 	for _, h := range p3ExtractHrefs(machTbl) {
 		if strings.Contains(h, "machine=m-top") {
@@ -1482,7 +1488,7 @@ func TestPairwise_F1_F3_F11_LCPAndLocalizedHealthTimestamps(t *testing.T) {
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 250)
-	ovHTML := p3WaitHTMLContains(t, client, s.BaseURL+"/", "codex · 1 stale · 3 fresh")
+	ovHTML := overviewWaitAttention(t, client, s.BaseURL, 1)
 
 	var hasPreload bool
 	for _, tag := range p3PreloadLinkRe.FindAllString(ovHTML, -1) {
@@ -1508,7 +1514,7 @@ func TestPairwise_F1_F3_F11_LCPAndLocalizedHealthTimestamps(t *testing.T) {
 		t.Fatalf("CSS missing content-visibility / contain-intrinsic-size (status=%d)", cCSS)
 	}
 
-	healthSec := p3SectionBetween(t, ovHTML, `<section class="panel health-panel"`, `</section>`)
+	healthSec := overviewMachineHealth(t, client, s.BaseURL, "codex · 1 stale · 3 fresh")
 	if !strings.Contains(healthSec, `<details class="source-details">`) {
 		t.Fatalf("health-panel missing collapsed source-details")
 	}
@@ -2443,7 +2449,7 @@ func TestPairwise_B08_AutomatedBackupSettingsAgeRestoreAndRestartIdempotency(t *
 	}
 }
 
-func TestPairwise_B09_OverviewDrillDownsLiveUpdateHealthGroupingAndLimit8(t *testing.T) {
+func TestPairwise_B09_OverviewDrillDownsLiveUpdateHealthGroupingAndRecentSessions(t *testing.T) {
 	requireE2E(t)
 	s := startTestServer(t, serverOpts{IngestToken: "p3-b09-tok"})
 	now := time.Now().UTC()
@@ -2484,20 +2490,20 @@ func TestPairwise_B09_OverviewDrillDownsLiveUpdateHealthGroupingAndLimit8(t *tes
 
 	client := s.authClient(t)
 	waitOverviewLifetimeTokens(t, client, s.BaseURL, 1000)
-	ovHTML := p3WaitHTMLContains(t, client, s.BaseURL+"/", "codex · 1 stale · 3 fresh")
+	ovHTML := overviewWaitAttention(t, client, s.BaseURL, 1)
 
 	comp := p3SectionBetween(t, ovHTML, `id="token-composition"`, `class="progress-block"`)
 	if !strings.Contains(comp, `data-display="800"`) || !strings.Contains(comp, `data-display="200"`) {
 		t.Fatalf("overview composition missing pre-rendered 800/200: %s", comp)
 	}
 	sessSec := p3SectionBetween(t, ovHTML, `<section class="panel sessions-panel"`, `</section>`)
-	if got := strings.Count(sessSec, `data-label="When"`); got != 8 {
-		t.Fatalf("overview recent sessions = %d, want 8", got)
+	if got := strings.Count(sessSec, `data-label="When"`); got != 5 {
+		t.Fatalf("overview recent sessions = %d, want 5", got)
 	}
 	if strings.Contains(sessSec, "s-00") || strings.Contains(sessSec, "s-01") {
 		t.Fatalf("overview recent sessions leaked oldest s-00/s-01")
 	}
-	healthSec := p3SectionBetween(t, ovHTML, `<section class="panel health-panel"`, `</section>`)
+	healthSec := overviewMachineHealth(t, client, s.BaseURL, "codex · 1 stale · 3 fresh")
 	if !strings.Contains(healthSec, "timeout") || !strings.Contains(healthSec, `<details class="source-details">`) || len(ssExtractTimeElems(healthSec)) == 0 {
 		t.Fatalf("health-panel missing timeout error summary, collapsed details, or <time>: %s", healthSec)
 	}
@@ -2549,7 +2555,7 @@ func TestPairwise_B09_OverviewDrillDownsLiveUpdateHealthGroupingAndLimit8(t *tes
 		}
 	}
 
-	ovHTML2 := p3WaitHTMLContains(t, client, s.BaseURL+"/", "s-10")
+	p3WaitHTMLContains(t, client, s.BaseURL+"/", "s-10")
 	for _, dc := range []struct {
 		caption string
 		param   string
@@ -2557,12 +2563,12 @@ func TestPairwise_B09_OverviewDrillDownsLiveUpdateHealthGroupingAndLimit8(t *tes
 		wantTok string
 		exclude string
 	}{
-		{"Project token usage", "project", "proj-b09-a", "600", "proj-b09-b"},
-		{"Harness token usage", "tool", "codex", "600", "proj-b09-b"},
-		{"Model token usage", "model", "gpt-5.4", "600", "proj-b09-b"},
-		{"Machine token usage", "machine", "m-b09", "1,100", ""},
+		{"project", "project", "proj-b09-a", "600", "proj-b09-b"},
+		{"harness", "tool", "codex", "600", "proj-b09-b"},
+		{"model", "model", "gpt-5.4", "600", "proj-b09-b"},
+		{"machine", "machine", "m-b09", "1,100", ""},
 	} {
-		tbl := p3SectionBetween(t, ovHTML2, fmt.Sprintf(`<table aria-label="%s">`, dc.caption), `</table>`)
+		tbl := overviewBreakdown(t, client, s.BaseURL, dc.caption)
 		hrefs := p3ExtractHrefs(tbl)
 		if len(hrefs) == 0 {
 			t.Fatalf("%s table missing drill-down links", dc.caption)
@@ -2616,7 +2622,7 @@ func TestPairwise_B10_InsightsRovingTabindexCAR205TimezoneAndSWR(t *testing.T) {
 	}
 
 	insHTML := p3GetHTML(t, client, s.BaseURL+"/insights")
-	rhythmSec := p3SectionBetween(t, insHTML, "24-hour rhythm", "Weekday distribution")
+	rhythmSec := p3SectionBetween(t, insHTML, `id="when-you-work"`, `data-view-id="ins.weekday"`)
 	buttons := itcHourButtonRe.FindAllStringSubmatch(rhythmSec, -1)
 	if len(buttons) != 24 {
 		t.Fatalf("24-hour rhythm button count = %d, want 24", len(buttons))
