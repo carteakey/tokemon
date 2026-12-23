@@ -3108,8 +3108,8 @@ const plansPopulatedInvariantJS = `(() => {
 			}
 		}
 	}
-	// Expand all completion & ledger disclosures so every chart and table is visible to axe and overflow checks.
-	for (const d of document.querySelectorAll('details.comp-details, details.util-ledger-details')) {
+	// Expand all plan rows, completion & ledger disclosures so every chart and table is visible to axe and overflow checks.
+	for (const d of document.querySelectorAll('details.util-idle-group, details.util-row, details.comp-details, details.util-ledger-details')) {
 		d.open = true;
 	}
 	const svgs = Array.from(document.querySelectorAll('svg.viz-svg, svg.util-spark-svg'));

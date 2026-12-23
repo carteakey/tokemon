@@ -1332,7 +1332,19 @@ const (
 	appSettingAIAPIKey  = "insights_ai_api_key"
 )
 
+func (s *Store) invalidateAISettingsCache() {
+	s.aiSettingsMu.Lock()
+	s.aiSettingsCache = InsightsAISettings{}
+	s.aiSettingsCached = false
+	s.aiSettingsMu.Unlock()
+}
+
 func (s *Store) GetInsightsAISettings(ctx context.Context) (InsightsAISettings, error) {
+	s.aiSettingsMu.Lock()
+	defer s.aiSettingsMu.Unlock()
+	if s.aiSettingsCached {
+		return s.aiSettingsCache, nil
+	}
 	rows, err := s.readHandle().QueryContext(ctx, `SELECT key, value, updated_at FROM app_settings
 WHERE key IN (?, ?, ?, ?)`, appSettingAIBaseURL, appSettingAIModel, appSettingAIMode, appSettingAIAPIKey)
 	if err != nil {
@@ -1361,7 +1373,12 @@ WHERE key IN (?, ?, ?, ?)`, appSettingAIBaseURL, appSettingAIModel, appSettingAI
 			cfg.HasAPIKey = cfg.APIKey != ""
 		}
 	}
-	return cfg, rows.Err()
+	if err := rows.Err(); err != nil {
+		return InsightsAISettings{}, err
+	}
+	s.aiSettingsCache = cfg
+	s.aiSettingsCached = true
+	return cfg, nil
 }
 
 func (s *Store) SaveInsightsAISettings(ctx context.Context, baseURL, model, apiMode, apiKey string, keepExistingKey, clearKey bool) (InsightsAISettings, error) {
@@ -1412,11 +1429,15 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.upd
 	if err := tx.Commit(); err != nil {
 		return InsightsAISettings{}, err
 	}
+	s.invalidateAISettingsCache()
 	return s.GetInsightsAISettings(ctx)
 }
 
 func (s *Store) ResetInsightsAISettings(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM app_settings WHERE key IN (?, ?, ?, ?)`,
 		appSettingAIBaseURL, appSettingAIModel, appSettingAIMode, appSettingAIAPIKey)
+	if err == nil {
+		s.invalidateAISettingsCache()
+	}
 	return err
 }

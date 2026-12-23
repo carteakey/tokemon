@@ -234,8 +234,35 @@
     .plans-stack { display: grid; gap: 8px; margin-top: 8px; }
     .mult-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; margin-bottom: 8px; }
     .mult-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-    .util-cards { display: grid; gap: 10px; }
-    .util-card { display: grid; gap: 9px; min-width: 0; padding: 11px 12px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface-raised); }
+    .util-table-wrap { display: grid; gap: 0; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface-raised); overflow: hidden; }
+    .util-table-head { display: grid; grid-template-columns: minmax(210px, 2fr) minmax(95px, .9fr) minmax(105px, 1fr) minmax(100px, .95fr) minmax(100px, .95fr) minmax(72px, .7fr); align-items: center; gap: 8px 10px; padding: 7px 12px; border-bottom: 1px solid var(--line-bright); background: #11130f; color: var(--faint); font: 700 9px/1.1 var(--font-data); letter-spacing: .08em; text-transform: uppercase; }
+    .util-table-head span:not(:first-child) { text-align: right; }
+    .util-cards { display: grid; gap: 0; }
+    .util-card { display: block; min-width: 0; border-bottom: 1px solid var(--line); background: var(--surface-raised); }
+    .util-card:last-child { border-bottom: 0; }
+    .util-row-summary { display: grid; grid-template-columns: minmax(210px, 2fr) minmax(95px, .9fr) minmax(105px, 1fr) minmax(100px, .95fr) minmax(100px, .95fr) minmax(72px, .7fr); align-items: center; gap: 6px 10px; padding: 8px 12px; cursor: pointer; list-style: none; font: 11px/1.25 var(--font-data); font-variant-numeric: tabular-nums; }
+    .util-row-summary::-webkit-details-marker { display: none; }
+    .util-row-summary:hover { background: rgba(155, 187, 160, .05); }
+    .util-row-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .util-row-chevron { display: inline-block; width: 10px; flex: none; color: var(--accent); font: 700 10px/1 var(--font-data); transition: transform 140ms ease; }
+    .util-row-chevron::before { content: "▸"; }
+    details.util-row[open] > .util-row-summary .util-row-chevron::before { content: "▾"; }
+    details.util-row[open] > .util-row-summary { border-bottom: 1px dashed var(--line); background: rgba(155, 187, 160, .04); }
+    .util-col-plan { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .util-row-name-wrap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; min-width: 0; }
+    .util-row-sub { color: var(--muted); font: 10px/1.2 var(--font-data); white-space: nowrap; }
+    .util-col-5h, .util-col-7d, .util-col-task, .util-col-chat, .util-col-roi { display: flex; align-items: center; justify-content: flex-end; gap: 5px; min-width: 0; text-align: right; white-space: nowrap; }
+    .util-cell-sub { color: var(--faint); font-size: 10px; }
+    .util-m-lbl { display: none; color: var(--faint); font: 700 9px/1 var(--font-data); letter-spacing: .07em; text-transform: uppercase; }
+    .util-row-detail { display: grid; gap: 9px; padding: 10px 12px 12px; background: #141712; }
+    .util-idle-group { margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; background: #11130f; overflow: hidden; }
+    .util-idle-summary { padding: 8px 12px; cursor: pointer; color: var(--muted); font: 600 11px/1.2 var(--font-data); list-style: none; }
+    .util-idle-summary::-webkit-details-marker { display: none; }
+    .util-idle-summary::before { content: "▸ "; color: var(--accent); }
+    .util-idle-group[open] > .util-idle-summary { border-bottom: 1px solid var(--line); }
+    .util-idle-group[open] > .util-idle-summary::before { content: "▾ "; }
+    .util-spark-empty { display: flex; align-items: center; justify-content: space-between; }
+    .util-spark-empty .util-spark-head { width: 100%; margin-bottom: 0; }
     .util-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
     .util-card-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
     .util-card-right { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -450,6 +477,11 @@
       .util-lenses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .comp-charts-grid { grid-template-columns: 1fr; }
       .tq-work-grid { grid-template-columns: 1fr; }
+      .util-table-head { display: none; }
+      .util-row-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px; }
+      .util-col-plan { grid-column: 1 / -1; }
+      .util-col-5h, .util-col-7d, .util-col-task, .util-col-chat, .util-col-roi { justify-content: space-between; }
+      .util-m-lbl { display: inline; }
     }
     @media (max-width: 700px) {
       .heading { align-items: start; flex-direction: column; padding: 10px 6px 8px; }
@@ -832,378 +864,54 @@
     <section class="plans-stack" aria-label="Plan value and harness ROI">
       {{if and (hasSubscriptionUtilization $f) (.ViewEnabled "ins.plan-value")}}
       <article class="panel forensic-panel" data-view-id="ins.plan-value" aria-labelledby="sub-util-title" data-sub-util-panel>
+      {{$groups := partitionPlanValue $f.SubscriptionUtilization}}
         <div class="section-head">
           <h2 class="section-title" id="sub-util-title">Plan value</h2>
           <div class="section-head-controls">
-            <span class="section-meta">{{len $f.SubscriptionUtilization}} plan{{if ne (len $f.SubscriptionUtilization) 1}}s{{end}}</span>
+            <span class="section-meta">{{len $f.SubscriptionUtilization}} plan{{if ne (len $f.SubscriptionUtilization) 1}}s{{end}}{{if $groups.Idle}} · {{len $groups.Idle}} idle{{end}}</span>
           </div>
         </div>
         <div class="forensic-body">
           <div class="mult-filter-bar">
             <div class="mult-filter-chips" role="group" aria-label="Toggle plans">
-              {{range $f.SubscriptionUtilization}}
+              {{range $groups.Active}}
+              <button type="button" class="viz-series-toggle" data-util-item-toggle="{{.Key}}" aria-pressed="true">{{providerIcon .Provider "" 14}}<span>{{.Label}}</span></button>
+              {{end}}
+              {{range $groups.Idle}}
               <button type="button" class="viz-series-toggle" data-util-item-toggle="{{.Key}}" aria-pressed="true">{{providerIcon .Provider "" 14}}<span>{{.Label}}</span></button>
               {{end}}
             </div>
             <button type="button" class="viz-series-reset" data-util-reset hidden>Reset</button>
           </div>
 
-          <div class="util-cards">
-            {{range $idx, $u := $f.SubscriptionUtilization}}
-            {{$acct := accountEconomicsForUtil $f $u}}
-            <section class="util-card" data-util-card="{{$u.Key}}"{{if not $u.Tracked}} data-provider="{{$u.AccountKey}}" data-runrate="{{if $acct}}{{printf "%.2f" $acct.MonthlyRunRateUSD}}{{else}}0{{end}}" data-default-plan="{{if and $acct (gt $acct.SuggestedPlanUSD 0.0)}}{{printf "%.0f" $acct.SuggestedPlanUSD}}{{else}}20{{end}}"{{end}} aria-label="{{$u.Label}} utilization">
-              <div class="util-card-head">
-                <div class="util-card-id">
-                  {{providerIcon $u.Provider "" 16}}
-                  <span class="sub-row-name">{{$u.Label}}</span>
-                  {{if not $u.Tracked}}<span class="gen-badge">Untracked</span>{{else if $u.ActiveNow}}<span class="gen-badge ai">Active</span>{{else}}<span class="gen-badge">Ended</span>{{end}}
-                  {{if eq $u.BillingMode "trial"}}<span class="gen-badge">Trial</span>{{else if eq $u.BillingMode "api"}}<span class="gen-badge">API</span>{{else if eq $u.BillingMode "free"}}<span class="gen-badge">Free</span>{{else if eq $u.BillingMode "local"}}<span class="gen-badge">Local</span>{{end}}
-                  <span class="gen-badge">{{quotaBasisLabel $u.QuotaBasis}}</span>
-                </div>
-                <div class="util-card-right">
-                  {{if $u.Harnesses}}<div class="harness-chips">{{range $u.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}</div>{{end}}
-                  {{if and $u.AccountDisplayLabel (ne $u.AccountDisplayLabel $u.Label)}}<span class="harness-chip">{{$u.AccountDisplayLabel}}</span>{{end}}
-                  {{if $u.Summary.HasMultiplier}}
-                  <span class="util-mult-pill">{{printf "%.1f×" $u.Summary.ValueMultiplier}}</span>
-                  {{else if and (not $u.Tracked) $acct (gt $acct.MonthlyRunRateUSD 0.0) (gt $acct.SuggestedPlanUSD 0.0)}}
-                  <span class="util-mult-pill" data-plan-preview-mult>{{printf "%.1f×" (divFloat $acct.MonthlyRunRateUSD $acct.SuggestedPlanUSD)}}</span>
-                  {{end}}
-                  {{if not $u.Tracked}}
-                  <div class="sub-row-controls">
-                    {{$defUSD := 20.0}}
-                    {{if and $acct (gt $acct.SuggestedPlanUSD 0.0)}}{{$defUSD = $acct.SuggestedPlanUSD}}{{end}}
-                    <label class="sub-plan-wrap">$/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" $defUSD}}" aria-label="Monthly plan cost in USD for {{$u.Label}}"></label>
-                    <form class="sub-quick-save" action="/settings/subscriptions" method="post" aria-label="Save plan for {{$u.Label}}">
-                      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                      <input type="hidden" name="action" value="create">
-                      <input type="hidden" name="redirect" value="{{$.CurrentURL}}">
-                      <input type="hidden" name="label" value="{{if and $acct $acct.DetectedPlanName}}{{$acct.DetectedPlanName}}{{else}}{{$u.Label}}{{end}}">
-                      <input type="hidden" name="provider" value="{{$u.Provider}}">
-                      {{if and $u.AccountKey (ne $u.AccountKey $u.Provider)}}<input type="hidden" name="account_label" value="{{$u.AccountKey}}">{{end}}
-                      <input type="hidden" name="billing_mode" value="{{if and $acct (eq (accountBillingMode $acct) "trial")}}trial{{else}}subscription{{end}}">
-                      <input type="hidden" name="monthly_usd" value="{{printf "%.0f" $defUSD}}" data-quick-save-usd>
-                      <input type="hidden" name="start_date" value="{{if and $acct $acct.DetectedActiveStart}}{{$acct.DetectedActiveStart}}{{else}}{{$.TodayDate}}{{end}}">
-                      {{if and $acct $acct.DetectedActiveUntil}}<input type="hidden" name="end_date" value="{{$acct.DetectedActiveUntil}}">{{end}}
-                      <button class="sub-save-btn" type="submit">Save plan</button>
-                    </form>
-                  </div>
-                  {{end}}
-                </div>
-              </div>
-
-              <div class="util-gauges{{if $u.LiveMonth}} has-month{{end}}">
-                <div class="util-gauge">
-                  <div class="util-gauge-head">
-                    <span class="util-gauge-title">5h window{{if and $u.Live5h (eq $u.Live5h.Basis "configured")}} <span class="gen-badge">Estimated</span>{{end}}</span>
-                    {{if and $u.Live5h $u.Live5h.HasPct}}
-                    <span class="util-gauge-pct">{{printf "%.0f%%" $u.Live5h.UsedPct}} used · {{printf "%.0f%%" $u.Live5h.AvailablePct}} avail</span>
-                    {{else}}
-                    <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
-                    {{end}}
-                  </div>
-                  {{if and $u.Live5h $u.Live5h.HasPct}}
-                  <div class="util-gauge-track" role="img" aria-label="5-hour quota {{printf "%.0f" $u.Live5h.UsedPct}} percent used, {{printf "%.0f" $u.Live5h.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.Live5h.UsedPct 95.0}} extreme{{else if ge $u.Live5h.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live5h.UsedPct)}}%"></span></div>
-                  <div class="util-gauge-meta">
-                    <span>{{if gt $u.Live5h.ResetsAt 0}}{{formatResetCountdown $u.Live5h.ResetsAt $u.Live5h.ResetPassed}}{{else if eq $u.Live5h.Basis "configured"}}Rolling 5h window{{end}}</span>
-                    <span>{{if eq $u.Live5h.Basis "configured"}}{{money $u.Live5h.UsedAPIUSD}} used · {{money $u.Live5h.ImpliedCapUSD}} cap{{else if $u.Live5h.HasCapUSD}}{{money $u.Live5h.UsedAPIUSD}} used · ~{{money $u.Live5h.ImpliedAvailableUSD}} avail{{else if $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}} used{{else if gt $u.Live5h.UsedTokens 0}}{{compact $u.Live5h.UsedTokens}} tok{{end}}</span>
-                  </div>
-                  {{$pace5h := formatPaceProjection $u.Live5h $.Timezone}}
-                  {{if $pace5h}}<div class="util-pace-note">{{$pace5h}}</div>{{end}}
-                  {{else}}
-                  <div class="util-gauge-meta">
-                    <span>Used: {{if and $u.Live5h $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}}{{else if and $u.Live5h (gt $u.Live5h.UsedTokens 0)}}{{compact $u.Live5h.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · {{if gt $u.FiveHourBudgetUSD 0.0}}Cap: {{money $u.FiveHourBudgetUSD}}/5h{{else}}Cap: <span class="unknown-value">Unknown</span>{{end}}</span>
-                  </div>
-                  {{end}}
-                </div>
-
-                <div class="util-gauge">
-                  <div class="util-gauge-head">
-                    <span class="util-gauge-title">Weekly window{{if and $u.Live7d (eq $u.Live7d.Basis "configured")}} <span class="gen-badge">Estimated</span>{{end}}</span>
-                    {{if and $u.Live7d $u.Live7d.HasPct}}
-                    <span class="util-gauge-pct">{{printf "%.0f%%" $u.Live7d.UsedPct}} used · {{printf "%.0f%%" $u.Live7d.AvailablePct}} avail</span>
-                    {{else}}
-                    <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
-                    {{end}}
-                  </div>
-                  {{if and $u.Live7d $u.Live7d.HasPct}}
-                  <div class="util-gauge-track" role="img" aria-label="Weekly quota {{printf "%.0f" $u.Live7d.UsedPct}} percent used, {{printf "%.0f" $u.Live7d.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.Live7d.UsedPct 95.0}} extreme{{else if ge $u.Live7d.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live7d.UsedPct)}}%"></span></div>
-                  <div class="util-gauge-meta">
-                    <span>{{if gt $u.Live7d.ResetsAt 0}}{{formatResetCountdown $u.Live7d.ResetsAt $u.Live7d.ResetPassed}}{{else if eq $u.Live7d.Basis "configured"}}Rolling 7d window{{end}}</span>
-                    <span>{{if and (eq $u.Live7d.Basis "configured") $u.Live7d.HasCapUSD}}{{money $u.Live7d.UsedAPIUSD}} used · {{money $u.Live7d.ImpliedCapUSD}} cap{{else if $u.Live7d.HasCapUSD}}{{money $u.Live7d.UsedAPIUSD}} used · ~{{money $u.Live7d.ImpliedAvailableUSD}} avail{{else if gt $u.WeeklyBudgetTokens 0}}Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{else if $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}} used{{end}}{{if and (gt $u.WeeklyBudgetUSD 0.0) (not $u.Live7d.HasCapUSD)}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{end}}</span>
-                  </div>
-                  {{$pace7d := formatPaceProjection $u.Live7d $.Timezone}}
-                  {{if $pace7d}}<div class="util-pace-note">{{$pace7d}}</div>{{end}}
-                  {{else}}
-                  <div class="util-gauge-meta">
-                    <span>Used: {{if and $u.Live7d $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}}{{else if and $u.Live7d (gt $u.Live7d.UsedTokens 0)}}{{compact $u.Live7d.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · Cap: <span class="unknown-value">Unknown</span>{{if gt $u.WeeklyBudgetUSD 0.0}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{else if gt $u.WeeklyBudgetTokens 0}} · Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{end}}</span>
-                  </div>
-                  {{end}}
-                </div>
-
-                {{if $u.LiveMonth}}
-                <div class="util-gauge">
-                  <div class="util-gauge-head">
-                    <span class="util-gauge-title">Monthly Cycle Window{{if eq $u.LiveMonth.Basis "configured"}} <span class="gen-badge">Estimated</span>{{end}}</span>
-                    {{if $u.LiveMonth.HasPct}}
-                    <span class="util-gauge-pct">{{printf "%.0f%%" $u.LiveMonth.UsedPct}} used · {{printf "%.0f%%" $u.LiveMonth.AvailablePct}} avail</span>
-                    {{else}}
-                    <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
-                    {{end}}
-                  </div>
-                  {{if $u.LiveMonth.HasPct}}
-                  <div class="util-gauge-track" role="img" aria-label="Monthly quota {{printf "%.0f" $u.LiveMonth.UsedPct}} percent used, {{printf "%.0f" $u.LiveMonth.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.LiveMonth.UsedPct 95.0}} extreme{{else if ge $u.LiveMonth.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.LiveMonth.UsedPct)}}%"></span></div>
-                  <div class="util-gauge-meta">
-                    <span>{{formatResetCountdown $u.LiveMonth.ResetsAt $u.LiveMonth.ResetPassed}}</span>
-                    <span>{{if $u.LiveMonth.HasCapUSD}}{{money $u.LiveMonth.UsedAPIUSD}} used · {{money $u.LiveMonth.ImpliedCapUSD}} cap{{else if $u.LiveMonth.HasUsedAPIUSD}}{{money $u.LiveMonth.UsedAPIUSD}} used{{end}}</span>
-                  </div>
-                  {{$paceMonth := formatPaceProjection $u.LiveMonth $.Timezone}}
-                  {{if $paceMonth}}<div class="util-pace-note">{{$paceMonth}}</div>{{end}}
-                  {{else}}
-                  <div class="util-gauge-meta">
-                    <span>Used: {{if $u.LiveMonth.HasUsedAPIUSD}}{{money $u.LiveMonth.UsedAPIUSD}}{{else if gt $u.LiveMonth.UsedTokens 0}}{{compact $u.LiveMonth.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · Cap: {{money $u.MonthlyBudgetUSD}}/mo</span>
-                  </div>
-                  {{end}}
-                </div>
-                {{end}}
-              </div>
-
-              {{if $u.LimitGroups}}
-              <div class="util-groups" aria-label="Quota pools">
-                {{range $g := $u.LimitGroups}}
-                <div class="util-group">
-                  <span class="util-group-name">{{$g.Label}}</span>
-                  {{range $w := $g.Windows}}{{if and $w $w.HasPct}}
-                  <span class="util-group-win">
-                    <span class="util-group-win-label">{{if eq $w.WindowMinutes 300}}5h{{else}}Week{{end}}</span>
-                    <span class="util-gauge-track util-group-track" role="img" aria-label="{{$g.Label}} {{if eq $w.WindowMinutes 300}}5-hour{{else}}weekly{{end}} quota {{printf "%.0f" $w.UsedPct}} percent used"><span class="util-gauge-fill{{if ge $w.UsedPct 95.0}} extreme{{else if ge $w.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $w.UsedPct)}}%"></span></span>
-                    <span class="util-group-pct">{{printf "%.0f%%" $w.AvailablePct}} left</span>
-                    <span class="util-group-reset">{{if gt $w.ResetsAt 0}}{{formatResetCountdown $w.ResetsAt $w.ResetPassed}}{{else}}unused{{end}}</span>
-                  </span>
-                  {{end}}{{end}}
-                </div>
-                {{end}}
-              </div>
+          {{if $groups.Active}}
+          <div class="util-table-wrap">
+            <div class="util-table-head" aria-hidden="true">
+              <span>Plan</span>
+              <span>5h usage</span>
+              <span>Weekly usage</span>
+              <span>Cost / task</span>
+              <span>Cost / chat</span>
+              <span>ROI</span>
+            </div>
+            <div class="util-cards">
+              {{range $idx, $u := $groups.Active}}
+                {{template "utilAccountRow" (makeUtilRowData $ $u $idx)}}
               {{end}}
-
-              {{if and $u.Tracked $u.SubscriptionID}}
-              <details class="util-budget-details">
-                <summary>Dollar quota budgets</summary>
-                <form class="util-budget-form" action="/settings/subscriptions" method="post" aria-label="Edit dollar quota budgets for {{$u.Label}}">
-                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                  <input type="hidden" name="action" value="budgets">
-                  <input type="hidden" name="id" value="{{$u.SubscriptionID}}">
-                  <input type="hidden" name="redirect" value="{{$.CurrentURL}}">
-                  <label for="plans-5h-usd-{{$idx}}">5h ($)<input id="plans-5h-usd-{{$idx}}" name="five_hour_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $u.FiveHourBudgetUSD}}{{end}}" placeholder="Optional"></label>
-                  <label for="plans-weekly-usd-{{$idx}}">Weekly ($)<input id="plans-weekly-usd-{{$idx}}" name="weekly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $u.WeeklyBudgetUSD}}{{end}}" placeholder="Optional"></label>
-                  <label for="plans-weekly-window-{{$idx}}">Weekly window
-                    <select id="plans-weekly-window-{{$idx}}" name="weekly_window">
-                      <option value="calendar"{{if ne $u.WeeklyWindow "rolling"}} selected{{end}}>Calendar</option>
-                      <option value="rolling"{{if eq $u.WeeklyWindow "rolling"}} selected{{end}}>Rolling 7d</option>
-                    </select>
-                  </label>
-                  <label for="plans-monthly-usd-{{$idx}}">Monthly ($)<input id="plans-monthly-usd-{{$idx}}" name="monthly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $u.MonthlyBudgetUSD}}{{end}}" placeholder="Optional"></label>
-                  <button class="sub-save-btn" type="submit">Save budgets</button>
-                </form>
-              </details>
-              {{end}}
-
-              <div class="util-lenses">
-                <div class="util-lens">
-                  <div class="util-lens-label">Weekly completion</div>
-                  <div class="util-lens-val">{{if and $u.Completion $u.Completion.HasWeeklyAvg}}{{printf "%.0f%%" $u.Completion.WeeklyAvgCompletedPct}}{{if $u.Completion.HasWeeklyTrend}} · {{formatTrendDelta $u.Completion.WeeklyTrendDeltaPts}}{{end}}{{else if $u.Summary.HasAvgWeeklyPct}}{{printf "%.0f%%" $u.Summary.AvgWeeklyUsedPct}} used{{else}}<span class="unknown-value">—</span>{{end}}</div>
-                  <div class="util-lens-sub">{{if $u.Summary.HasAvgWeeklyPct}}{{printf "%.0f%%" $u.Summary.AvgWeeklyAvailablePct}} left unused{{if $u.Summary.HasTotalUnusedCap}} · ~{{money $u.Summary.TotalUnusedCapUSD}} headroom{{end}}{{else}}No weekly cap{{end}}</div>
-                </div>
-                <div class="util-lens">
-                  <div class="util-lens-label">Cost per task</div>
-                  <div class="util-lens-val">{{commas $u.Summary.TotalTasks}} task{{if ne $u.Summary.TotalTasks 1}}s{{end}}{{if $u.Summary.HasCostPerTask}} · {{money $u.Summary.CostPerTask}} / task{{end}}</div>
-                  <div class="util-lens-sub">{{$u.Summary.LightTasks}}L · {{$u.Summary.StandardTasks}}M · {{$u.Summary.HeavyTasks}}H · {{taskBasisLabel $u.Summary.TaskBasis}}{{if $u.Summary.HasCostPerHeavyTask}} · {{money $u.Summary.CostPerHeavyTask}}/heavy{{end}}</div>
-                </div>
-                <div class="util-lens">
-                  <div class="util-lens-label">Cost per chat</div>
-                  <div class="util-lens-val">{{commas $u.Summary.TotalSessions}} chat{{if ne $u.Summary.TotalSessions 1}}s{{end}}{{if $u.Summary.HasCostPerSession}} · {{money $u.Summary.CostPerSession}} / chat{{end}}</div>
-                  <div class="util-lens-sub">{{printf "%.1f" $u.Summary.TasksPerSession}} tasks/chat · {{printf "%.1f" $u.Summary.StepsPerTask}} steps/task</div>
-                </div>
-                <div class="util-lens">
-                  <div class="util-lens-label">Agent throughput</div>
-                  <div class="util-lens-val">{{if $u.Summary.HasTasksPerFull5h}}~{{printf "%.0f" $u.Summary.TasksPerFull5h}} tasks / 5h{{else if $u.Summary.HasTasksPerWeeklyCap}}~{{printf "%.0f" $u.Summary.TasksPerWeeklyCap}} tasks / wk{{else}}—{{end}}</div>
-                  <div class="util-lens-sub">{{if and $u.Summary.HasTasksPerFull5h $u.Summary.HasTasksPerWeeklyCap}}~{{printf "%.0f" $u.Summary.TasksPerWeeklyCap}} tasks/wk · {{end}}{{printf "%.1f" $u.Summary.ActiveAgentHours}} agent-hrs{{if $u.Summary.HasCostPerAgentHour}} · {{money $u.Summary.CostPerAgentHour}}/hr{{end}}</div>
-                </div>
-              </div>
-
-              {{if $u.TokenQuota}}
-              {{$tq := $u.TokenQuota}}
-              <div class="tq-block" aria-label="Token budget per quota unit for {{$u.Label}}">
-                <div class="tq-head">
-                  <span class="tq-title">Tokens per quota</span>
-                  <span class="tq-meta">{{quotaBasisLabel $tq.Basis}}{{if gt $tq.OutputInputRatio 0.0}} · Out/In {{printf "%.2f×" $tq.OutputInputRatio}}{{end}}{{if gt $tq.CacheReadShare 0.0}} · {{printf "%.1f%%" (mul $tq.CacheReadShare 100)}} cache read{{end}}</span>
-                </div>
-                {{if or $tq.Has5h $tq.HasWeekly}}
-                <div class="table-scroll" tabindex="0" role="region" aria-label="Token budget per quota unit table for {{$u.Label}}">
-                  <table class="tq-table" aria-label="Tokens per 1% and full quota window for {{$u.Label}}">
-                    <thead>
-                      <tr>
-                        <th scope="col">Quota unit</th>
-                        <th scope="col">Input</th>
-                        <th scope="col">Output</th>
-                        <th scope="col">Cache Read</th>
-                        <th scope="col">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {{if $tq.Has5h}}
-                      <tr>
-                        <th scope="row">Per 1% of 5h</th>
-                        <td>{{compact $tq.Per1Pct5h.InputTokens}}</td>
-                        <td>{{compact $tq.Per1Pct5h.OutputTokens}}{{if gt $tq.Per1Pct5h.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.Per1Pct5h.ReasoningTokens}} rsn)</span>{{end}}</td>
-                        <td>{{compact $tq.Per1Pct5h.CacheReadTokens}}</td>
-                        <td><strong>{{compact $tq.Per1Pct5h.TotalTokens}}</strong></td>
-                      </tr>
-                      <tr>
-                        <th scope="row">Full 5h cap</th>
-                        <td>{{compact $tq.PerFull5h.InputTokens}}</td>
-                        <td>{{compact $tq.PerFull5h.OutputTokens}}{{if gt $tq.PerFull5h.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.PerFull5h.ReasoningTokens}} rsn)</span>{{end}}</td>
-                        <td>{{compact $tq.PerFull5h.CacheReadTokens}}</td>
-                        <td><strong>{{compact $tq.PerFull5h.TotalTokens}}</strong></td>
-                      </tr>
-                      {{end}}
-                      {{if $tq.HasWeekly}}
-                      <tr>
-                        <th scope="row">Per 1% of Weekly</th>
-                        <td>{{compact $tq.Per1PctWeekly.InputTokens}}</td>
-                        <td>{{compact $tq.Per1PctWeekly.OutputTokens}}{{if gt $tq.Per1PctWeekly.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.Per1PctWeekly.ReasoningTokens}} rsn)</span>{{end}}</td>
-                        <td>{{compact $tq.Per1PctWeekly.CacheReadTokens}}</td>
-                        <td><strong>{{compact $tq.Per1PctWeekly.TotalTokens}}</strong></td>
-                      </tr>
-                      <tr>
-                        <th scope="row">Full 7d cap</th>
-                        <td>{{compact $tq.PerFullWeekly.InputTokens}}</td>
-                        <td>{{compact $tq.PerFullWeekly.OutputTokens}}{{if gt $tq.PerFullWeekly.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.PerFullWeekly.ReasoningTokens}} rsn)</span>{{end}}</td>
-                        <td>{{compact $tq.PerFullWeekly.CacheReadTokens}}</td>
-                        <td><strong>{{compact $tq.PerFullWeekly.TotalTokens}}</strong></td>
-                      </tr>
-                      {{end}}
-                    </tbody>
-                  </table>
-                </div>
-                {{end}}
-                {{if or $tq.PerTask $tq.PerSession}}
-                <div class="tq-work-grid">
-                  {{if $tq.PerTask}}
-                  <div class="tq-work-cell">
-                    <div class="tq-work-label">Per task</div>
-                    <div class="tq-work-val">{{formatTokenMixShort $tq.PerTask}}</div>
-                    <div class="tq-work-sub">{{if $tq.HasTask5hQuotaPct}}{{printf "%.2f%%" $tq.Task5hQuotaPct}} of 5h{{end}}{{if and $tq.HasTask5hQuotaPct $tq.HasTaskWeeklyQuotaPct}} · {{end}}{{if $tq.HasTaskWeeklyQuotaPct}}{{printf "%.2f%%" $tq.TaskWeeklyQuotaPct}} of weekly{{end}}{{if and (not $tq.HasTask5hQuotaPct) (not $tq.HasTaskWeeklyQuotaPct)}}Window avg{{end}}</div>
-                  </div>
-                  {{end}}
-                  {{if $tq.PerSession}}
-                  <div class="tq-work-cell">
-                    <div class="tq-work-label">Per chat</div>
-                    <div class="tq-work-val">{{formatTokenMixShort $tq.PerSession}}</div>
-                    <div class="tq-work-sub">{{if $tq.HasSession5hQuotaPct}}{{printf "%.2f%%" $tq.Session5hQuotaPct}} of 5h{{end}}{{if and $tq.HasSession5hQuotaPct $tq.HasSessionWeeklyQuotaPct}} · {{end}}{{if $tq.HasSessionWeeklyQuotaPct}}{{printf "%.2f%%" $tq.SessionWeeklyQuotaPct}} of weekly{{end}}{{if and (not $tq.HasSession5hQuotaPct) (not $tq.HasSessionWeeklyQuotaPct)}}Window avg{{end}}</div>
-                  </div>
-                  {{end}}
-                </div>
-                {{end}}
-              </div>
-              {{end}}
-
-              {{renderHourlySparkline $u.Hourly24h}}
-
-              {{if $u.Completion}}
-              {{$c := $u.Completion}}
-              <details class="comp-details"{{if eq $idx 0}} open{{end}}>
-                <summary>Completion trends{{if $c.WeeklyCycles}} · {{len $c.WeeklyCycles}} weekly{{end}}{{if $c.FiveHourCount}} · {{$c.FiveHourCount}} 5h{{end}}</summary>
-                <div class="comp-body">
-                  {{if $c.WeeklyCycles}}
-                  <div class="comp-kpis" aria-label="Weekly reset-cycle completion KPIs">
-                    <span>Avg: <strong class="accent">{{if $c.HasWeeklyAvg}}{{printf "%.0f%%" $c.WeeklyAvgCompletedPct}}{{else}}—{{end}}</strong></span>
-                    {{if $c.HasWeeklyTrend}}<span>Trend: <strong class="{{if ge $c.WeeklyTrendDeltaPts 0.0}}accent{{else}}warm{{end}}">{{formatTrendDelta $c.WeeklyTrendDeltaPts}}</strong></span>{{end}}
-                    <span>Cap hits: <strong class="warm">{{$c.WeeklyCapHitCount}} / {{$c.WeeklyCompletedCycles}}</strong></span>
-                    <span>Under 50%: <strong>{{$c.WeeklyUnderUtilCount}}</strong></span>
-                    {{if $c.HasWeeklyDaysToCap}}<span>Median days to cap: <strong>{{printf "%.1fd" $c.WeeklyMedianDaysToCap}}</strong></span>{{end}}
-                    {{if $c.HasWeeklyUnusedUSD}}<span>Unused: <strong>{{money $c.WeeklyTotalUnusedUSD}}</strong></span>{{end}}
-                  </div>
-                  <div class="comp-charts-grid">
-                    <div class="comp-chart-card">
-                      <div class="comp-chart-title">Weekly cycles</div>
-                      {{renderWeeklyCycleCompletion $c $u.Label}}
-                    </div>
-                    {{if $c.WeeklyPaceCurves}}
-                    <div class="comp-chart-card">
-                      <div class="comp-chart-title">Pace overlay</div>
-                      {{renderWeeklyPaceCurve $c $u.Label}}
-                    </div>
-                    {{end}}
-                  </div>
-                  {{end}}
-
-                  {{if $c.FiveHourWindows}}
-                  <div class="comp-kpis" aria-label="5-hour window completion KPIs">
-                    <span>Active 5h: <strong>{{$c.FiveHourCount}}</strong></span>
-                    <span>Median fill %: <strong class="accent">{{if $c.HasFiveHourMedian}}{{printf "%.0f%%" $c.FiveHourMedianPct}}{{else}}—{{end}}</strong></span>
-                    <span>Exhausted &ge;95%: <strong class="warm">{{$c.FiveHourExhaustedCount}} ({{printf "%.0f%%" $c.FiveHourExhaustedRate}})</strong></span>
-                    {{if $c.HasFiveHourMinsToCap}}<span>Median time to cap: <strong>{{formatDurationMinutes $c.FiveHourMedianMinsToCap}}</strong></span>{{end}}
-                  </div>
-                  <div class="comp-chart-card">
-                    <div class="comp-chart-title">5h history</div>
-                    {{renderFiveHourCompletion $c $u.Label}}
-                  </div>
-                  {{end}}
-                </div>
-              </details>
-              {{end}}
-
-              {{if $u.Weeks}}
-              <details class="util-ledger-details"{{if and (eq $idx 0) (not $u.Completion)}} open{{end}}>
-                <summary>Weekly ledger ({{len $u.Weeks}} wk{{if ne (len $u.Weeks) 1}}s{{end}})</summary>
-                <div class="table-scroll" tabindex="0" role="region" aria-label="Weekly utilization and task ledger for {{$u.Label}}">
-                  <table class="forensic-table util-ledger-table" aria-label="Weekly utilization and task ledger for {{$u.Label}}">
-                    <thead>
-                      <tr>
-                        <th scope="col">Week</th>
-                        <th scope="col">Used</th>
-                        <th scope="col">API &times;</th>
-                        <th scope="col">Weekly Used / Avail</th>
-                        <th scope="col">5h Bursts</th>
-                        <th scope="col">Tasks (L/M/H)</th>
-                        <th scope="col">Chats</th>
-                        <th scope="col">$/Task</th>
-                        <th scope="col">$/Chat</th>
-                        <th scope="col">Basis</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {{range $w := $u.Weeks}}
-                      <tr>
-                        <td>{{$w.WeekLabel}}{{if $w.IsCurrentWeek}} <span class="gen-badge ai">Now</span>{{end}}</td>
-                        <td>{{compact $w.Tokens}}{{if $w.HasCost}} · {{money $w.APIUSD}}{{end}}</td>
-                        <td>{{if $w.HasMultiplier}}{{printf "%.1f×" $w.ValueMultiplier}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
-                        <td>
-                          {{if $w.HasWeeklyPct}}
-                          <span class="util-inline-bar">
-                            <span class="util-inline-track" aria-hidden="true"><span class="util-inline-fill{{if ge $w.WeeklyUsedPct 95.0}} extreme{{else if ge $w.WeeklyUsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $w.WeeklyUsedPct)}}%"></span></span>
-                            <span>{{printf "%.0f%%" $w.WeeklyUsedPct}} / {{printf "%.0f%%" $w.WeeklyAvailablePct}}{{if $w.HasCapUSD}} · ~{{money $w.ImpliedAvailableUSD}}{{end}}</span>
-                          </span>
-                          {{else}}
-                          <span class="unknown-value">Unknown</span>
-                          {{end}}
-                        </td>
-                        <td>{{$w.Active5hWindows}}{{if $w.Hits5h}} <span class="gen-badge expiry">{{$w.Hits5h}} hit{{if ne $w.Hits5h 1}}s{{end}}</span>{{end}}</td>
-                        <td title="{{taskBasisLabel $w.TaskBasis}}">{{commas $w.Tasks}} ({{$w.LightTasks}}/{{$w.StandardTasks}}/{{$w.HeavyTasks}})</td>
-                        <td>{{commas $w.Sessions}}</td>
-                        <td>{{if $w.HasCostPerTask}}{{money $w.CostPerTask}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
-                        <td>{{if $w.HasCostPerSession}}{{money $w.CostPerSession}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
-                        <td>{{quotaBasisShortLabel $w.QuotaBasis}}</td>
-                      </tr>
-                      {{end}}
-                    </tbody>
-                  </table>
-                </div>
-              </details>
-              {{end}}
-            </section>
-            {{end}}
+            </div>
           </div>
+          {{end}}
+
+          {{if $groups.Idle}}
+          <details class="util-idle-group" data-util-idle-group>
+            <summary class="util-idle-summary">{{len $groups.Idle}} idle {{if eq (len $groups.Idle) 1}}account{{else}}accounts{{end}} (zero activity in window)</summary>
+            <div class="util-cards">
+              {{range $idx, $u := $groups.Idle}}
+                {{template "utilAccountRow" (makeUtilRowData $ $u 1)}}
+              {{end}}
+            </div>
+          </details>
+          {{end}}
 
           {{if and (hasSubscriptions $f) (gt $f.UnattributedAPICostUSD 0.01)}}
           <div class="sub-unattributed">Outside configured plans: <strong>{{money $f.UnattributedAPICostUSD}}</strong></div>
@@ -1760,6 +1468,11 @@
           if (card) card.hidden = excluded;
         });
         if (resetBtn) resetBtn.hidden = !customized;
+        const idleGroup = subUtilPanel.querySelector('[data-util-idle-group]');
+        if (idleGroup) {
+          const anyIdleVisible = Array.from(idleGroup.querySelectorAll('.util-card')).some((c) => !c.hidden);
+          idleGroup.hidden = !anyIdleVisible;
+        }
       };
 
       chips.forEach((chip) => {
@@ -1914,3 +1627,427 @@
 </script>
 </body>
 </html>{{end}}
+
+{{define "utilAccountRow"}}
+{{$u := .Item}}
+{{$acct := .Account}}
+{{$idx := .Index}}
+<details class="util-card util-row" data-util-card="{{$u.Key}}"{{if not $u.Tracked}} data-provider="{{$u.AccountKey}}" data-runrate="{{if $acct}}{{printf "%.2f" $acct.MonthlyRunRateUSD}}{{else}}0{{end}}" data-default-plan="{{if and $acct (gt $acct.SuggestedPlanUSD 0.0)}}{{printf "%.0f" $acct.SuggestedPlanUSD}}{{else}}20{{end}}"{{end}}>
+  <summary class="util-row-summary" aria-label="{{$u.Label}} utilization summary">
+    <div class="util-col-plan">
+      <span class="util-row-chevron" aria-hidden="true"></span>
+      {{providerIcon $u.Provider "" 15}}
+      <span class="util-row-name-wrap">
+        <span class="sub-row-name">{{$u.Label}}</span>
+        <span class="util-row-sub">{{if not $u.Tracked}}<span class="gen-badge">Untracked</span>{{else if $u.ActiveNow}}<span class="gen-badge ai">Active</span>{{else}}<span class="gen-badge">Ended</span>{{end}}{{if gt $u.Summary.TotalTokens 0}} · {{compact $u.Summary.TotalTokens}} tok{{if $u.Summary.HasCost}} · {{money $u.Summary.TotalAPIUSD}}{{end}}{{end}}</span>
+      </span>
+    </div>
+    <div class="util-col-5h">
+      <span class="util-m-lbl">5h</span>
+      {{if and $u.Live5h $u.Live5h.HasPct}}
+      <span class="util-inline-bar">
+        <span class="util-inline-track" aria-hidden="true"><span class="util-inline-fill{{if ge $u.Live5h.UsedPct 95.0}} extreme{{else if ge $u.Live5h.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live5h.UsedPct)}}%"></span></span>
+        <span>{{printf "%.0f%%" $u.Live5h.UsedPct}}</span>
+      </span>
+      {{else if and $u.Live5h $u.Live5h.HasUsedAPIUSD}}
+      <span>{{money $u.Live5h.UsedAPIUSD}}</span>
+      {{else if and $u.Live5h (gt $u.Live5h.UsedTokens 0)}}
+      <span>{{compact $u.Live5h.UsedTokens}}</span>
+      {{else}}
+      <span class="unknown-value">—</span>
+      {{end}}
+    </div>
+    <div class="util-col-7d">
+      <span class="util-m-lbl">Weekly</span>
+      {{if and $u.Live7d $u.Live7d.HasPct}}
+      <span class="util-inline-bar">
+        <span class="util-inline-track" aria-hidden="true"><span class="util-inline-fill{{if ge $u.Live7d.UsedPct 95.0}} extreme{{else if ge $u.Live7d.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live7d.UsedPct)}}%"></span></span>
+        <span>{{printf "%.0f%%" $u.Live7d.UsedPct}}</span>
+      </span>
+      {{else if and $u.Completion $u.Completion.HasWeeklyAvg}}
+      <span>{{printf "%.0f%% avg" $u.Completion.WeeklyAvgCompletedPct}}</span>
+      {{else if $u.Summary.HasAvgWeeklyPct}}
+      <span>{{printf "%.0f%% avg" $u.Summary.AvgWeeklyUsedPct}}</span>
+      {{else}}
+      <span class="unknown-value">—</span>
+      {{end}}
+    </div>
+    <div class="util-col-task">
+      <span class="util-m-lbl">$/task</span>
+      {{if $u.Summary.HasCostPerTask}}
+      <span><strong>{{money $u.Summary.CostPerTask}}</strong> <span class="util-cell-sub">({{commas $u.Summary.TotalTasks}})</span></span>
+      {{else if gt $u.Summary.TotalTasks 0}}
+      <span>{{commas $u.Summary.TotalTasks}} task{{if ne $u.Summary.TotalTasks 1}}s{{end}}</span>
+      {{else}}
+      <span class="unknown-value">—</span>
+      {{end}}
+    </div>
+    <div class="util-col-chat">
+      <span class="util-m-lbl">$/chat</span>
+      {{if $u.Summary.HasCostPerSession}}
+      <span><strong>{{money $u.Summary.CostPerSession}}</strong> <span class="util-cell-sub">({{commas $u.Summary.TotalSessions}})</span></span>
+      {{else if gt $u.Summary.TotalSessions 0}}
+      <span>{{commas $u.Summary.TotalSessions}} chat{{if ne $u.Summary.TotalSessions 1}}s{{end}}</span>
+      {{else}}
+      <span class="unknown-value">—</span>
+      {{end}}
+    </div>
+    <div class="util-col-roi">
+      <span class="util-m-lbl">ROI</span>
+      {{if $u.Summary.HasMultiplier}}
+      <span class="util-mult-pill">{{printf "%.1f×" $u.Summary.ValueMultiplier}}</span>
+      {{else if and (not $u.Tracked) $acct (gt $acct.MonthlyRunRateUSD 0.0) (gt $acct.SuggestedPlanUSD 0.0)}}
+      <span class="util-mult-pill" data-plan-preview-mult>{{printf "%.1f×" (divFloat $acct.MonthlyRunRateUSD $acct.SuggestedPlanUSD)}}</span>
+      {{else if and $u.Summary.HasCost (gt $u.Summary.TotalAPIUSD 0.0)}}
+      <span>{{money $u.Summary.TotalAPIUSD}}</span>
+      {{else}}
+      <span class="unknown-value">—</span>
+      {{end}}
+    </div>
+  </summary>
+
+  <div class="util-row-detail">
+    <div class="util-card-head">
+      <div class="util-card-id">
+        {{if eq $u.BillingMode "trial"}}<span class="gen-badge">Trial</span>{{else if eq $u.BillingMode "api"}}<span class="gen-badge">API</span>{{else if eq $u.BillingMode "free"}}<span class="gen-badge">Free</span>{{else if eq $u.BillingMode "local"}}<span class="gen-badge">Local</span>{{end}}
+        <span class="gen-badge">{{quotaBasisLabel $u.QuotaBasis}}</span>
+        {{if $u.Harnesses}}<div class="harness-chips">{{range $u.Harnesses}}<span class="harness-chip">{{harnessName .}}</span>{{end}}</div>{{end}}
+        {{if and $u.AccountDisplayLabel (ne $u.AccountDisplayLabel $u.Label)}}<span class="harness-chip">{{$u.AccountDisplayLabel}}</span>{{end}}
+      </div>
+      {{if not $u.Tracked}}
+      <div class="util-card-right">
+        <div class="sub-row-controls">
+          {{$defUSD := 20.0}}
+          {{if and $acct (gt $acct.SuggestedPlanUSD 0.0)}}{{$defUSD = $acct.SuggestedPlanUSD}}{{end}}
+          <label class="sub-plan-wrap">$/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" $defUSD}}" aria-label="Monthly plan cost in USD for {{$u.Label}}"></label>
+          <form class="sub-quick-save" action="/settings/subscriptions" method="post" aria-label="Save plan for {{$u.Label}}">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <input type="hidden" name="action" value="create">
+            <input type="hidden" name="redirect" value="{{.CurrentURL}}">
+            <input type="hidden" name="label" value="{{if and $acct $acct.DetectedPlanName}}{{$acct.DetectedPlanName}}{{else}}{{$u.Label}}{{end}}">
+            <input type="hidden" name="provider" value="{{$u.Provider}}">
+            {{if and $u.AccountKey (ne $u.AccountKey $u.Provider)}}<input type="hidden" name="account_label" value="{{$u.AccountKey}}">{{end}}
+            <input type="hidden" name="billing_mode" value="{{if and $acct (eq (accountBillingMode $acct) "trial")}}trial{{else}}subscription{{end}}">
+            <input type="hidden" name="monthly_usd" value="{{printf "%.0f" $defUSD}}" data-quick-save-usd>
+            <input type="hidden" name="start_date" value="{{if and $acct $acct.DetectedActiveStart}}{{$acct.DetectedActiveStart}}{{else}}{{.TodayDate}}{{end}}">
+            {{if and $acct $acct.DetectedActiveUntil}}<input type="hidden" name="end_date" value="{{$acct.DetectedActiveUntil}}">{{end}}
+            <button class="sub-save-btn" type="submit">Save plan</button>
+          </form>
+        </div>
+      </div>
+      {{end}}
+    </div>
+
+      <div class="util-gauges{{if $u.LiveMonth}} has-month{{end}}">
+        <div class="util-gauge">
+          <div class="util-gauge-head">
+            <span class="util-gauge-title">5h window{{if and $u.Live5h (eq $u.Live5h.Basis "configured")}} <span class="gen-badge">Estimated</span>{{end}}</span>
+            {{if and $u.Live5h $u.Live5h.HasPct}}
+            <span class="util-gauge-pct">{{printf "%.0f%%" $u.Live5h.UsedPct}} used · {{printf "%.0f%%" $u.Live5h.AvailablePct}} avail</span>
+            {{else}}
+            <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
+            {{end}}
+          </div>
+          {{if and $u.Live5h $u.Live5h.HasPct}}
+          <div class="util-gauge-track" role="img" aria-label="5-hour quota {{printf "%.0f" $u.Live5h.UsedPct}} percent used, {{printf "%.0f" $u.Live5h.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.Live5h.UsedPct 95.0}} extreme{{else if ge $u.Live5h.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live5h.UsedPct)}}%"></span></div>
+          <div class="util-gauge-meta">
+            <span>{{if gt $u.Live5h.ResetsAt 0}}{{formatResetCountdown $u.Live5h.ResetsAt $u.Live5h.ResetPassed}}{{else if eq $u.Live5h.Basis "configured"}}Rolling 5h window{{end}}</span>
+            <span>{{if eq $u.Live5h.Basis "configured"}}{{money $u.Live5h.UsedAPIUSD}} used · {{money $u.Live5h.ImpliedCapUSD}} cap{{else if $u.Live5h.HasCapUSD}}{{money $u.Live5h.UsedAPIUSD}} used · ~{{money $u.Live5h.ImpliedAvailableUSD}} avail{{else if $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}} used{{else if gt $u.Live5h.UsedTokens 0}}{{compact $u.Live5h.UsedTokens}} tok{{end}}</span>
+          </div>
+          {{$pace5h := formatPaceProjection $u.Live5h $.Timezone}}
+          {{if $pace5h}}<div class="util-pace-note">{{$pace5h}}</div>{{end}}
+          {{else}}
+          <div class="util-gauge-meta">
+            <span>Used: {{if and $u.Live5h $u.Live5h.HasUsedAPIUSD}}{{money $u.Live5h.UsedAPIUSD}}{{else if and $u.Live5h (gt $u.Live5h.UsedTokens 0)}}{{compact $u.Live5h.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · {{if gt $u.FiveHourBudgetUSD 0.0}}Cap: {{money $u.FiveHourBudgetUSD}}/5h{{else}}Cap: <span class="unknown-value">Unknown</span>{{end}}</span>
+          </div>
+          {{end}}
+        </div>
+
+        <div class="util-gauge">
+          <div class="util-gauge-head">
+            <span class="util-gauge-title">Weekly window{{if and $u.Live7d (eq $u.Live7d.Basis "configured")}} <span class="gen-badge">Estimated</span>{{end}}</span>
+            {{if and $u.Live7d $u.Live7d.HasPct}}
+            <span class="util-gauge-pct">{{printf "%.0f%%" $u.Live7d.UsedPct}} used · {{printf "%.0f%%" $u.Live7d.AvailablePct}} avail</span>
+            {{else}}
+            <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
+            {{end}}
+          </div>
+          {{if and $u.Live7d $u.Live7d.HasPct}}
+          <div class="util-gauge-track" role="img" aria-label="Weekly quota {{printf "%.0f" $u.Live7d.UsedPct}} percent used, {{printf "%.0f" $u.Live7d.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.Live7d.UsedPct 95.0}} extreme{{else if ge $u.Live7d.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.Live7d.UsedPct)}}%"></span></div>
+          <div class="util-gauge-meta">
+            <span>{{if gt $u.Live7d.ResetsAt 0}}{{formatResetCountdown $u.Live7d.ResetsAt $u.Live7d.ResetPassed}}{{else if eq $u.Live7d.Basis "configured"}}Rolling 7d window{{end}}</span>
+            <span>{{if and (eq $u.Live7d.Basis "configured") $u.Live7d.HasCapUSD}}{{money $u.Live7d.UsedAPIUSD}} used · {{money $u.Live7d.ImpliedCapUSD}} cap{{else if $u.Live7d.HasCapUSD}}{{money $u.Live7d.UsedAPIUSD}} used · ~{{money $u.Live7d.ImpliedAvailableUSD}} avail{{else if gt $u.WeeklyBudgetTokens 0}}Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{else if $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}} used{{end}}{{if and (gt $u.WeeklyBudgetUSD 0.0) (not $u.Live7d.HasCapUSD)}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{end}}</span>
+          </div>
+          {{$pace7d := formatPaceProjection $u.Live7d $.Timezone}}
+          {{if $pace7d}}<div class="util-pace-note">{{$pace7d}}</div>{{end}}
+          {{else}}
+          <div class="util-gauge-meta">
+            <span>Used: {{if and $u.Live7d $u.Live7d.HasUsedAPIUSD}}{{money $u.Live7d.UsedAPIUSD}}{{else if and $u.Live7d (gt $u.Live7d.UsedTokens 0)}}{{compact $u.Live7d.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · Cap: <span class="unknown-value">Unknown</span>{{if gt $u.WeeklyBudgetUSD 0.0}} · Budget: {{money $u.WeeklyBudgetUSD}}/wk{{else if gt $u.WeeklyBudgetTokens 0}} · Budget: {{compact $u.WeeklyBudgetTokens}} tok/wk{{end}}</span>
+          </div>
+          {{end}}
+        </div>
+
+        {{if $u.LiveMonth}}
+        <div class="util-gauge">
+          <div class="util-gauge-head">
+            <span class="util-gauge-title">Monthly Cycle Window{{if eq $u.LiveMonth.Basis "configured"}} <span class="gen-badge">Estimated</span>{{end}}</span>
+            {{if $u.LiveMonth.HasPct}}
+            <span class="util-gauge-pct">{{printf "%.0f%%" $u.LiveMonth.UsedPct}} used · {{printf "%.0f%%" $u.LiveMonth.AvailablePct}} avail</span>
+            {{else}}
+            <span class="util-gauge-pct unknown-value">Cap: Unknown</span>
+            {{end}}
+          </div>
+          {{if $u.LiveMonth.HasPct}}
+          <div class="util-gauge-track" role="img" aria-label="Monthly quota {{printf "%.0f" $u.LiveMonth.UsedPct}} percent used, {{printf "%.0f" $u.LiveMonth.AvailablePct}} percent available"><span class="util-gauge-fill{{if ge $u.LiveMonth.UsedPct 95.0}} extreme{{else if ge $u.LiveMonth.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $u.LiveMonth.UsedPct)}}%"></span></div>
+          <div class="util-gauge-meta">
+            <span>{{formatResetCountdown $u.LiveMonth.ResetsAt $u.LiveMonth.ResetPassed}}</span>
+            <span>{{if $u.LiveMonth.HasCapUSD}}{{money $u.LiveMonth.UsedAPIUSD}} used · {{money $u.LiveMonth.ImpliedCapUSD}} cap{{else if $u.LiveMonth.HasUsedAPIUSD}}{{money $u.LiveMonth.UsedAPIUSD}} used{{end}}</span>
+          </div>
+          {{$paceMonth := formatPaceProjection $u.LiveMonth $.Timezone}}
+          {{if $paceMonth}}<div class="util-pace-note">{{$paceMonth}}</div>{{end}}
+          {{else}}
+          <div class="util-gauge-meta">
+            <span>Used: {{if $u.LiveMonth.HasUsedAPIUSD}}{{money $u.LiveMonth.UsedAPIUSD}}{{else if gt $u.LiveMonth.UsedTokens 0}}{{compact $u.LiveMonth.UsedTokens}} tok · <span class="unknown-value">cost unknown</span>{{else}}—{{end}} · Cap: {{money $u.MonthlyBudgetUSD}}/mo</span>
+          </div>
+          {{end}}
+        </div>
+        {{end}}
+      </div>
+
+      {{if $u.LimitGroups}}
+      <div class="util-groups" aria-label="Quota pools">
+        {{range $g := $u.LimitGroups}}
+        <div class="util-group">
+          <span class="util-group-name">{{$g.Label}}</span>
+          {{range $w := $g.Windows}}{{if and $w $w.HasPct}}
+          <span class="util-group-win">
+            <span class="util-group-win-label">{{if eq $w.WindowMinutes 300}}5h{{else}}Week{{end}}</span>
+            <span class="util-gauge-track util-group-track" role="img" aria-label="{{$g.Label}} {{if eq $w.WindowMinutes 300}}5-hour{{else}}weekly{{end}} quota {{printf "%.0f" $w.UsedPct}} percent used"><span class="util-gauge-fill{{if ge $w.UsedPct 95.0}} extreme{{else if ge $w.UsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $w.UsedPct)}}%"></span></span>
+            <span class="util-group-pct">{{printf "%.0f%%" $w.AvailablePct}} left</span>
+            <span class="util-group-reset">{{if gt $w.ResetsAt 0}}{{formatResetCountdown $w.ResetsAt $w.ResetPassed}}{{else}}unused{{end}}</span>
+          </span>
+          {{end}}{{end}}
+        </div>
+        {{end}}
+      </div>
+      {{end}}
+
+      {{if and $u.Tracked $u.SubscriptionID}}
+      <details class="util-budget-details">
+        <summary>Dollar quota budgets</summary>
+        <form class="util-budget-form" action="/settings/subscriptions" method="post" aria-label="Edit dollar quota budgets for {{$u.Label}}">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="action" value="budgets">
+          <input type="hidden" name="id" value="{{$u.SubscriptionID}}">
+          <input type="hidden" name="redirect" value="{{$.CurrentURL}}">
+          <label for="plans-5h-usd-{{$u.SubscriptionID}}">5h ($)<input id="plans-5h-usd-{{$u.SubscriptionID}}" name="five_hour_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $u.FiveHourBudgetUSD}}{{end}}" placeholder="Optional"></label>
+          <label for="plans-weekly-usd-{{$u.SubscriptionID}}">Weekly ($)<input id="plans-weekly-usd-{{$u.SubscriptionID}}" name="weekly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $u.WeeklyBudgetUSD}}{{end}}" placeholder="Optional"></label>
+          <label for="plans-weekly-window-{{$u.SubscriptionID}}">Weekly window
+            <select id="plans-weekly-window-{{$u.SubscriptionID}}" name="weekly_window">
+              <option value="calendar"{{if ne $u.WeeklyWindow "rolling"}} selected{{end}}>Calendar</option>
+              <option value="rolling"{{if eq $u.WeeklyWindow "rolling"}} selected{{end}}>Rolling 7d</option>
+            </select>
+          </label>
+          <label for="plans-monthly-usd-{{$u.SubscriptionID}}">Monthly ($)<input id="plans-monthly-usd-{{$u.SubscriptionID}}" name="monthly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $u.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $u.MonthlyBudgetUSD}}{{end}}" placeholder="Optional"></label>
+          <button class="sub-save-btn" type="submit">Save budgets</button>
+        </form>
+      </details>
+      {{end}}
+
+    <div class="util-lenses">
+      <div class="util-lens">
+        <div class="util-lens-label">Weekly completion</div>
+        <div class="util-lens-val">{{if and $u.Completion $u.Completion.HasWeeklyAvg}}{{printf "%.0f%%" $u.Completion.WeeklyAvgCompletedPct}}{{if $u.Completion.HasWeeklyTrend}} · {{formatTrendDelta $u.Completion.WeeklyTrendDeltaPts}}{{end}}{{else if $u.Summary.HasAvgWeeklyPct}}{{printf "%.0f%%" $u.Summary.AvgWeeklyUsedPct}} used{{else}}<span class="unknown-value">—</span>{{end}}</div>
+        <div class="util-lens-sub">{{if $u.Summary.HasAvgWeeklyPct}}{{printf "%.0f%%" $u.Summary.AvgWeeklyAvailablePct}} left unused{{if $u.Summary.HasTotalUnusedCap}} · ~{{money $u.Summary.TotalUnusedCapUSD}} headroom{{end}}{{else}}No weekly cap{{end}}</div>
+      </div>
+      <div class="util-lens">
+        <div class="util-lens-label">Cost per task</div>
+        <div class="util-lens-val">{{commas $u.Summary.TotalTasks}} task{{if ne $u.Summary.TotalTasks 1}}s{{end}}{{if $u.Summary.HasCostPerTask}} · {{money $u.Summary.CostPerTask}} / task{{end}}</div>
+        <div class="util-lens-sub">{{$u.Summary.LightTasks}}L · {{$u.Summary.StandardTasks}}M · {{$u.Summary.HeavyTasks}}H · {{taskBasisLabel $u.Summary.TaskBasis}}{{if $u.Summary.HasCostPerHeavyTask}} · {{money $u.Summary.CostPerHeavyTask}}/heavy{{end}}</div>
+      </div>
+      <div class="util-lens">
+        <div class="util-lens-label">Cost per chat</div>
+        <div class="util-lens-val">{{commas $u.Summary.TotalSessions}} chat{{if ne $u.Summary.TotalSessions 1}}s{{end}}{{if $u.Summary.HasCostPerSession}} · {{money $u.Summary.CostPerSession}} / chat{{end}}</div>
+        <div class="util-lens-sub">{{printf "%.1f" $u.Summary.TasksPerSession}} tasks/chat · {{printf "%.1f" $u.Summary.StepsPerTask}} steps/task</div>
+      </div>
+      <div class="util-lens">
+        <div class="util-lens-label">Agent throughput</div>
+        <div class="util-lens-val">{{if $u.Summary.HasTasksPerFull5h}}~{{printf "%.0f" $u.Summary.TasksPerFull5h}} tasks / 5h{{else if $u.Summary.HasTasksPerWeeklyCap}}~{{printf "%.0f" $u.Summary.TasksPerWeeklyCap}} tasks / wk{{else}}—{{end}}</div>
+        <div class="util-lens-sub">{{if and $u.Summary.HasTasksPerFull5h $u.Summary.HasTasksPerWeeklyCap}}~{{printf "%.0f" $u.Summary.TasksPerWeeklyCap}} tasks/wk · {{end}}{{printf "%.1f" $u.Summary.ActiveAgentHours}} agent-hrs{{if $u.Summary.HasCostPerAgentHour}} · {{money $u.Summary.CostPerAgentHour}}/hr{{end}}</div>
+      </div>
+    </div>
+
+    {{if $u.TokenQuota}}
+    {{$tq := $u.TokenQuota}}
+    <div class="tq-block" aria-label="Token budget per quota unit for {{$u.Label}}">
+      <div class="tq-head">
+        <span class="tq-title">Tokens per quota</span>
+        <span class="tq-meta">{{quotaBasisLabel $tq.Basis}}{{if gt $tq.OutputInputRatio 0.0}} · Out/In {{printf "%.2f×" $tq.OutputInputRatio}}{{end}}{{if gt $tq.CacheReadShare 0.0}} · {{printf "%.1f%%" (mul $tq.CacheReadShare 100)}} cache read{{end}}</span>
+      </div>
+      {{if or $tq.Has5h $tq.HasWeekly}}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Token budget per quota unit table for {{$u.Label}}">
+        <table class="tq-table" aria-label="Tokens per 1% and full quota window for {{$u.Label}}">
+          <thead>
+            <tr>
+              <th scope="col">Quota unit</th>
+              <th scope="col">Input</th>
+              <th scope="col">Output</th>
+              <th scope="col">Cache Read</th>
+              <th scope="col">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{if $tq.Has5h}}
+            <tr>
+              <th scope="row">Per 1% of 5h</th>
+              <td>{{compact $tq.Per1Pct5h.InputTokens}}</td>
+              <td>{{compact $tq.Per1Pct5h.OutputTokens}}{{if gt $tq.Per1Pct5h.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.Per1Pct5h.ReasoningTokens}} rsn)</span>{{end}}</td>
+              <td>{{compact $tq.Per1Pct5h.CacheReadTokens}}</td>
+              <td><strong>{{compact $tq.Per1Pct5h.TotalTokens}}</strong></td>
+            </tr>
+            <tr>
+              <th scope="row">Full 5h cap</th>
+              <td>{{compact $tq.PerFull5h.InputTokens}}</td>
+              <td>{{compact $tq.PerFull5h.OutputTokens}}{{if gt $tq.PerFull5h.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.PerFull5h.ReasoningTokens}} rsn)</span>{{end}}</td>
+              <td>{{compact $tq.PerFull5h.CacheReadTokens}}</td>
+              <td><strong>{{compact $tq.PerFull5h.TotalTokens}}</strong></td>
+            </tr>
+            {{end}}
+            {{if $tq.HasWeekly}}
+            <tr>
+              <th scope="row">Per 1% of Weekly</th>
+              <td>{{compact $tq.Per1PctWeekly.InputTokens}}</td>
+              <td>{{compact $tq.Per1PctWeekly.OutputTokens}}{{if gt $tq.Per1PctWeekly.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.Per1PctWeekly.ReasoningTokens}} rsn)</span>{{end}}</td>
+              <td>{{compact $tq.Per1PctWeekly.CacheReadTokens}}</td>
+              <td><strong>{{compact $tq.Per1PctWeekly.TotalTokens}}</strong></td>
+            </tr>
+            <tr>
+              <th scope="row">Full 7d cap</th>
+              <td>{{compact $tq.PerFullWeekly.InputTokens}}</td>
+              <td>{{compact $tq.PerFullWeekly.OutputTokens}}{{if gt $tq.PerFullWeekly.ReasoningTokens 0}} <span class="step-delta">({{compact $tq.PerFullWeekly.ReasoningTokens}} rsn)</span>{{end}}</td>
+              <td>{{compact $tq.PerFullWeekly.CacheReadTokens}}</td>
+              <td><strong>{{compact $tq.PerFullWeekly.TotalTokens}}</strong></td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{end}}
+      {{if or $tq.PerTask $tq.PerSession}}
+      <div class="tq-work-grid">
+        {{if $tq.PerTask}}
+        <div class="tq-work-cell">
+          <div class="tq-work-label">Per task</div>
+          <div class="tq-work-val">{{formatTokenMixShort $tq.PerTask}}</div>
+          <div class="tq-work-sub">{{if $tq.HasTask5hQuotaPct}}{{printf "%.2f%%" $tq.Task5hQuotaPct}} of 5h{{end}}{{if and $tq.HasTask5hQuotaPct $tq.HasTaskWeeklyQuotaPct}} · {{end}}{{if $tq.HasTaskWeeklyQuotaPct}}{{printf "%.2f%%" $tq.TaskWeeklyQuotaPct}} of weekly{{end}}{{if and (not $tq.HasTask5hQuotaPct) (not $tq.HasTaskWeeklyQuotaPct)}}Window avg{{end}}</div>
+        </div>
+        {{end}}
+        {{if $tq.PerSession}}
+        <div class="tq-work-cell">
+          <div class="tq-work-label">Per chat</div>
+          <div class="tq-work-val">{{formatTokenMixShort $tq.PerSession}}</div>
+          <div class="tq-work-sub">{{if $tq.HasSession5hQuotaPct}}{{printf "%.2f%%" $tq.Session5hQuotaPct}} of 5h{{end}}{{if and $tq.HasSession5hQuotaPct $tq.HasSessionWeeklyQuotaPct}} · {{end}}{{if $tq.HasSessionWeeklyQuotaPct}}{{printf "%.2f%%" $tq.SessionWeeklyQuotaPct}} of weekly{{end}}{{if and (not $tq.HasSession5hQuotaPct) (not $tq.HasSessionWeeklyQuotaPct)}}Window avg{{end}}</div>
+        </div>
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+
+    {{renderHourlySparkline $u.Hourly24h}}
+
+    {{if $u.Completion}}
+    {{$c := $u.Completion}}
+    <details class="comp-details"{{if eq $idx 0}} open{{end}}>
+      <summary>Completion trends{{if $c.WeeklyCycles}} · {{len $c.WeeklyCycles}} weekly{{end}}{{if $c.FiveHourCount}} · {{$c.FiveHourCount}} 5h{{end}}</summary>
+      <div class="comp-body">
+        {{if $c.WeeklyCycles}}
+        <div class="comp-kpis" aria-label="Weekly reset-cycle completion KPIs">
+          <span>Avg: <strong class="accent">{{if $c.HasWeeklyAvg}}{{printf "%.0f%%" $c.WeeklyAvgCompletedPct}}{{else}}—{{end}}</strong></span>
+          {{if $c.HasWeeklyTrend}}<span>Trend: <strong class="{{if ge $c.WeeklyTrendDeltaPts 0.0}}accent{{else}}warm{{end}}">{{formatTrendDelta $c.WeeklyTrendDeltaPts}}</strong></span>{{end}}
+          <span>Cap hits: <strong class="warm">{{$c.WeeklyCapHitCount}} / {{$c.WeeklyCompletedCycles}}</strong></span>
+          <span>Under 50%: <strong>{{$c.WeeklyUnderUtilCount}}</strong></span>
+          {{if $c.HasWeeklyDaysToCap}}<span>Median days to cap: <strong>{{printf "%.1fd" $c.WeeklyMedianDaysToCap}}</strong></span>{{end}}
+          {{if $c.HasWeeklyUnusedUSD}}<span>Unused: <strong>{{money $c.WeeklyTotalUnusedUSD}}</strong></span>{{end}}
+        </div>
+        <div class="comp-charts-grid">
+          <div class="comp-chart-card">
+            <div class="comp-chart-title">Weekly cycles</div>
+            {{renderWeeklyCycleCompletion $c $u.Label}}
+          </div>
+          {{if $c.WeeklyPaceCurves}}
+          <div class="comp-chart-card">
+            <div class="comp-chart-title">Pace overlay</div>
+            {{renderWeeklyPaceCurve $c $u.Label}}
+          </div>
+          {{end}}
+        </div>
+        {{end}}
+
+        {{if $c.FiveHourWindows}}
+        <div class="comp-kpis" aria-label="5-hour window completion KPIs">
+          <span>Active 5h: <strong>{{$c.FiveHourCount}}</strong></span>
+          <span>Median fill %: <strong class="accent">{{if $c.HasFiveHourMedian}}{{printf "%.0f%%" $c.FiveHourMedianPct}}{{else}}—{{end}}</strong></span>
+          <span>Exhausted &ge;95%: <strong class="warm">{{$c.FiveHourExhaustedCount}} ({{printf "%.0f%%" $c.FiveHourExhaustedRate}})</strong></span>
+          {{if $c.HasFiveHourMinsToCap}}<span>Median time to cap: <strong>{{formatDurationMinutes $c.FiveHourMedianMinsToCap}}</strong></span>{{end}}
+        </div>
+        <div class="comp-chart-card">
+          <div class="comp-chart-title">5h history</div>
+          {{renderFiveHourCompletion $c $u.Label}}
+        </div>
+        {{end}}
+      </div>
+    </details>
+    {{end}}
+
+    {{if $u.Weeks}}
+    <details class="util-ledger-details"{{if and (eq $idx 0) (not $u.Completion)}} open{{end}}>
+      <summary>Weekly ledger ({{len $u.Weeks}} wk{{if ne (len $u.Weeks) 1}}s{{end}})</summary>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Weekly utilization and task ledger for {{$u.Label}}">
+        <table class="forensic-table util-ledger-table" aria-label="Weekly utilization and task ledger for {{$u.Label}}">
+          <thead>
+            <tr>
+              <th scope="col">Week</th>
+              <th scope="col">Used</th>
+              <th scope="col">API &times;</th>
+              <th scope="col">Weekly Used / Avail</th>
+              <th scope="col">5h Bursts</th>
+              <th scope="col">Tasks (L/M/H)</th>
+              <th scope="col">Chats</th>
+              <th scope="col">$/Task</th>
+              <th scope="col">$/Chat</th>
+              <th scope="col">Basis</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range $w := $u.Weeks}}
+            <tr>
+              <td>{{$w.WeekLabel}}{{if $w.IsCurrentWeek}} <span class="gen-badge ai">Now</span>{{end}}</td>
+              <td>{{compact $w.Tokens}}{{if $w.HasCost}} · {{money $w.APIUSD}}{{end}}</td>
+              <td>{{if $w.HasMultiplier}}{{printf "%.1f×" $w.ValueMultiplier}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+              <td>
+                {{if $w.HasWeeklyPct}}
+                <span class="util-inline-bar">
+                  <span class="util-inline-track" aria-hidden="true"><span class="util-inline-fill{{if ge $w.WeeklyUsedPct 95.0}} extreme{{else if ge $w.WeeklyUsedPct 80.0}} high{{end}}" style="width: {{printf "%.1f" (utilBarWidth $w.WeeklyUsedPct)}}%"></span></span>
+                  <span>{{printf "%.0f%%" $w.WeeklyUsedPct}} / {{printf "%.0f%%" $w.WeeklyAvailablePct}}{{if $w.HasCapUSD}} · ~{{money $w.ImpliedAvailableUSD}}{{end}}</span>
+                </span>
+                {{else}}
+                <span class="unknown-value">Unknown</span>
+                {{end}}
+              </td>
+              <td>{{$w.Active5hWindows}}{{if $w.Hits5h}} <span class="gen-badge expiry">{{$w.Hits5h}} hit{{if ne $w.Hits5h 1}}s{{end}}</span>{{end}}</td>
+              <td title="{{taskBasisLabel $w.TaskBasis}}">{{commas $w.Tasks}} ({{$w.LightTasks}}/{{$w.StandardTasks}}/{{$w.HeavyTasks}})</td>
+              <td>{{commas $w.Sessions}}</td>
+              <td>{{if $w.HasCostPerTask}}{{money $w.CostPerTask}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+              <td>{{if $w.HasCostPerSession}}{{money $w.CostPerSession}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+              <td>{{quotaBasisShortLabel $w.QuotaBasis}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {{end}}
+  </div>
+</details>
+{{end}}
