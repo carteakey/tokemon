@@ -123,11 +123,6 @@
     .filter-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
     .filter-toolbar-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
     .filter-details { flex: 1 1 auto; min-width: 0; }
-    .filter-summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 10px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface-raised); color: var(--text); font: 700 10px/1 var(--font-data); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; list-style: none; }
-    .filter-summary::-webkit-details-marker { display: none; }
-    .filter-summary:hover, .filter-summary:focus-visible { border-color: var(--accent); color: var(--accent); }
-    .filter-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .filter-count { color: var(--warm); }
     .filter-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 8px; }
     .filter-details[open] .filter-form { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
     label { display: grid; gap: 5px; color: var(--faint); font: 700 10px/1 var(--font-data); letter-spacing: .1em; text-transform: uppercase; }
@@ -136,13 +131,6 @@
     .filter-actions { display: flex; align-items: end; gap: 8px; }
     .filter-actions .action { min-height: 32px; padding: 7px 10px; border-color: var(--control-border); color: var(--muted); }
     .filter-actions .apply { border-color: var(--accent); color: var(--accent); }
-    .export-menu { position: relative; }
-    .export-summary { list-style: none; gap: 6px; min-height: 32px; padding: 6px 10px; }
-    .export-summary::-webkit-details-marker { display: none; }
-    .export-menu-list { display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; gap: 6px; min-width: 220px; padding: 6px; border: 1px solid var(--line-bright); border-radius: 6px; background: var(--surface-raised); }
-    .export-menu[open] .export-menu-list { display: grid; }
-    .export-item { width: 100%; justify-content: flex-start; }
-
     .period-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-raised); }
     .period-kpi { min-width: 0; }
     .period-kpi-val { margin-top: 4px; overflow: hidden; color: var(--text); font: 700 16px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
@@ -355,7 +343,6 @@
     .session-link { border-radius: 3px; color: var(--text); }
     .session-link:hover, .session-link:focus-visible { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
     .table-muted { display: block; margin-top: 2px; color: var(--faint); font-size: 10px; font-weight: 400; }
-    .duration-kind { color: var(--faint); font-size: 10px; font-weight: 400; }
     .sessions-table tbody tr .copy-id { border-color: var(--line-bright); }
     .sessions-table tbody tr:hover .copy-id, .sessions-table tbody tr:focus-within .copy-id { border-color: var(--control-border); }
     .empty-row td { padding: 26px 0 8px; color: var(--faint); font-size: 13px; font-weight: 400; text-align: left; }
@@ -383,9 +370,6 @@
       .power-value { column-gap: 2px; }
       .odometer-reel { flex-basis: .8em; }
       .odometer-separator { flex-basis: .18em; }
-    }
-    @media (max-width: 860px) {
-      .export-menu-list { max-width: calc(100vw - 40px); }
     }
     @media (max-width: 820px) {
       .hero { grid-template-columns: 1fr; }
@@ -920,13 +904,7 @@
             </div>
           </form>
         </details>
-        <details class="export-menu">
-          <summary class="action export-summary">Export <span aria-hidden="true">&#9662;</span></summary>
-          <div class="export-menu-list">
-            <a class="action export-item" download href="{{.ExportURL}}">Export analytics JSON</a>
-            <a class="action export-item" download href="{{.CSVURL}}">Export analytics CSV</a>
-          </div>
-        </details>
+        {{template "export_menu" (exportLinks .ExportURL .CSVURL "analytics ")}}
       </div>
     </div>
     {{if .ActiveFilters}}
@@ -1541,22 +1519,6 @@
         if (filterForm.requestSubmit) filterForm.requestSubmit();
         else filterForm.submit();
       });
-    });
-  }
-
-  const exportMenu = document.querySelector('details.export-menu');
-  if (exportMenu) {
-    const exportSummary = exportMenu.querySelector('.export-summary');
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && exportMenu.open) {
-        exportMenu.open = false;
-        if (exportSummary) exportSummary.focus();
-      }
-    });
-    document.addEventListener('click', (event) => {
-      if (exportMenu.open && !exportMenu.contains(event.target)) {
-        exportMenu.open = false;
-      }
     });
   }
 

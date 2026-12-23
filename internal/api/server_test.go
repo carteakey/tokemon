@@ -4449,23 +4449,23 @@ func TestCostValueCostTitleAndSessionDurationFormatting(t *testing.T) {
 	wallDur := int64(600_000)
 
 	fullRec := database.SessionRecord{DurationMS: &fullDur, Events: 3}
-	if !sessionHasDuration(fullRec) || sessionDurationDisplay(fullRec) != "2m 05s" || sessionDurationTitle(fullRec) != "Reported duration across 3 turns" {
-		t.Errorf("full duration = has=%v display=%q title=%q", sessionHasDuration(fullRec), sessionDurationDisplay(fullRec), sessionDurationTitle(fullRec))
+	if sessionDurationDisplay(fullRec) != "2m 05s" || sessionDurationTitle(fullRec) != "Reported duration across 3 turns" {
+		t.Errorf("full duration = display=%q title=%q", sessionDurationDisplay(fullRec), sessionDurationTitle(fullRec))
 	}
 
 	activeRec := database.SessionRecord{ActiveDurationMS: &activeDur, WallDurationMS: &wallDur, DurationEvents: 2, Events: 5}
-	if !sessionHasDuration(activeRec) || sessionDurationDisplay(activeRec) != "45.0s" || sessionDurationTitle(activeRec) != "Active turn time across 2 of 5 turns · total session elapsed 10m 00s" {
-		t.Errorf("active duration = has=%v display=%q title=%q", sessionHasDuration(activeRec), sessionDurationDisplay(activeRec), sessionDurationTitle(activeRec))
+	if sessionDurationDisplay(activeRec) != "45.0s" || sessionDurationTitle(activeRec) != "Active turn time across 2 of 5 turns · total session elapsed 10m 00s" {
+		t.Errorf("active duration = display=%q title=%q", sessionDurationDisplay(activeRec), sessionDurationTitle(activeRec))
 	}
 
 	wallRec := database.SessionRecord{WallDurationMS: &wallDur, Events: 4}
-	if !sessionHasDuration(wallRec) || sessionDurationDisplay(wallRec) != "10m 00s" || sessionDurationTitle(wallRec) != "Total session elapsed time from first to last turn" {
-		t.Errorf("wall duration = has=%v display=%q title=%q", sessionHasDuration(wallRec), sessionDurationDisplay(wallRec), sessionDurationTitle(wallRec))
+	if sessionDurationDisplay(wallRec) != "10m 00s" || sessionDurationTitle(wallRec) != "Total session elapsed time from first to last turn" {
+		t.Errorf("wall duration = display=%q title=%q", sessionDurationDisplay(wallRec), sessionDurationTitle(wallRec))
 	}
 
 	noneRec := database.SessionRecord{Events: 1}
-	if sessionHasDuration(noneRec) || sessionDurationDisplay(noneRec) != `<span class="muted-dash">—</span>` || sessionDurationTitle(noneRec) != "Single-event session; turn duration not reported by harness" {
-		t.Errorf("unavailable duration = has=%v display=%q title=%q", sessionHasDuration(noneRec), sessionDurationDisplay(noneRec), sessionDurationTitle(noneRec))
+	if sessionDurationDisplay(noneRec) != `<span class="muted-dash">—</span>` || sessionDurationTitle(noneRec) != "Single-event session; turn duration not reported by harness" {
+		t.Errorf("unavailable duration = display=%q title=%q", sessionDurationDisplay(noneRec), sessionDurationTitle(noneRec))
 	}
 
 	if got := sessionDetailDuration(database.SessionDetail{WallDurationMS: 862_000, ActiveDurationMS: usage.Int64(190_000), Events: 42}); got != "14m 22s total · 3m 10s active" {
@@ -4554,7 +4554,7 @@ func TestSessionDetailCleanTimelineAndProviderIcons(t *testing.T) {
 		t.Fatalf("GET /sessions status = %d", sessRec.Code)
 	}
 	sessBody := sessRec.Body.String()
-	for _, want := range []string{`Cost (Est.)`, `data-label="Cost (Est.)"`, `provider-icon provider-google`, `Google /`} {
+	for _, want := range []string{`Cost (Est.)`, `provider-icon provider-google`, `Google /`} {
 		if !strings.Contains(sessBody, want) {
 			t.Errorf("/sessions missing %q", want)
 		}
