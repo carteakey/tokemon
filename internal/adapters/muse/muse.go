@@ -22,17 +22,24 @@ import (
 
 const (
 	adapterID = "muse"
-	Version   = "0.1.0"
-	provider  = "meta"
+	Version   = "0.2.0"
+	// Raising cursorVersion re-reads every journal once, so events uploaded by
+	// an older version gain what it missed (2: projects). It must stay out of
+	// the event ID.
+	cursorVersion = "2"
+	provider      = "meta"
 	// Muse journals carry model input traces on some lines; observed lines
 	// peak around 150 KiB. Oversized records are skipped, not fatal.
 	maxLineBytes = 8 << 20
+	// The workspace is recorded in the first few records of a journal.
+	workspaceLines = 20
 )
 
 // Adapter reads Muse Code session journals (sessions/YYYY/MM/DD/<id>/
 // session.jsonl). Only model_completed usage counters, the model name, the
-// session stream ID and the record time are read; prompts, responses, tool
-// calls, titles and workspace paths are ignored.
+// session stream ID, the workspace and the record time are read, and only the
+// project name of the workspace leaves the machine. Prompts, responses, tool
+// calls and titles are ignored.
 type Adapter struct {
 	roots []string
 	cache *adapters.SnapshotCache
@@ -144,7 +151,10 @@ type record struct {
 	} `json:"payload"`
 }
 
-var completedMarker = []byte(`"model_completed"`)
+var (
+	completedMarker = []byte(`"model_completed"`)
+	workspaceMarker = []byte(`"workspace_root"`)
+)
 
 func (a *Adapter) parse(ctx context.Context, source adapters.Source, request adapters.ParseRequest, identity string) (adapters.ParseResult, error) {
 	file, err := os.Open(source.Path)
@@ -157,12 +167,14 @@ func (a *Adapter) parse(ctx context.Context, source adapters.Source, request ada
 		return adapters.ParseResult{}, err
 	}
 
+	project := usage.ResolveProject(workspaceRoot(file))
+	cursorIdentity := adapterID + ":" + cursorVersion + ":" + identity
 	offset := int64(0)
-	if request.Cursor.Identity == identity && request.Cursor.Offset > 0 && request.Cursor.Offset <= info.Size() {
+	if request.Cursor.Identity == cursorIdentity && request.Cursor.Offset > 0 && request.Cursor.Offset <= info.Size() {
 		offset = request.Cursor.Offset
-		if _, err := file.Seek(offset, io.SeekStart); err != nil {
-			return adapters.ParseResult{}, err
-		}
+	}
+	if _, err := file.Seek(offset, io.SeekStart); err != nil {
+		return adapters.ParseResult{}, err
 	}
 
 	fallbackSession := usage.HashSessionID(source.Path)
@@ -195,6 +207,7 @@ func (a *Adapter) parse(ctx context.Context, source adapters.Source, request ada
 		position += int64(len(line))
 		if bytes.Contains(line, completedMarker) {
 			if event, ok := normalize(line, request.MachineID, identity, fallbackSession, lineOffset); ok {
+				event.Project = project
 				events = append(events, event)
 			}
 		}
@@ -204,8 +217,32 @@ func (a *Adapter) parse(ctx context.Context, source adapters.Source, request ada
 	}
 	return adapters.ParseResult{
 		Events: events,
-		Cursor: adapters.Cursor{Identity: identity, Offset: position},
+		Cursor: adapters.Cursor{Identity: cursorIdentity, Offset: position},
 	}, nil
+}
+
+// workspaceRoot returns the folder a journal's session was started in.
+func workspaceRoot(journal io.Reader) string {
+	reader := bufio.NewReaderSize(journal, 64*1024)
+	for range workspaceLines {
+		line, _, tooLong, err := readLine(reader, maxLineBytes)
+		if !tooLong && bytes.Contains(line, workspaceMarker) {
+			var rec struct {
+				Payload struct {
+					Record struct {
+						WorkspaceRoot string `json:"workspace_root"`
+					} `json:"record"`
+				} `json:"payload"`
+			}
+			if json.Unmarshal(line, &rec) == nil && rec.Payload.Record.WorkspaceRoot != "" {
+				return rec.Payload.Record.WorkspaceRoot
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	return ""
 }
 
 func normalize(line []byte, machineID, identity, fallbackSession string, offset int64) (usage.Event, bool) {

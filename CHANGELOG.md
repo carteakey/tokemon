@@ -1,3 +1,12 @@
+## Unreleased
+
+- Mistral Vibe and Muse Code usage now shows its project. Agents re-read the
+  logs they still have once, and existing events are updated, not duplicated.
+- Vibe helper sessions report the model they ran on instead of `unknown`.
+- Prices for Claude Opus 5.6 and Sonnet 5.6, GPT-6.3 Astra, Gemini Helium,
+  Mistral 5 Flash and Nano, and Nemotron 3 Ultra. OpenCode's free models count
+  as $0. The hub prices past usage of these models when it starts.
+
 ## 0.6.0
 
 A new look led by the creature, live Claude and Mistral quotas, Muse Code and

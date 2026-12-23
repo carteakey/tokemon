@@ -202,6 +202,13 @@ func TestBundledCatalogPricingTiersAndArchiving(t *testing.T) {
 	activeChecks := []wantActive{
 		{"claude-opus-5-5", "S+", 1, "anthropic", 4, 20, f(0.2), f(5), false, 1000000},
 		{"gemini-4-carbon", "S+", 2, "google", 4, 20, f(0.2), nil, false, 1048576},
+		{"claude-opus-5-6", "S+", 1, "anthropic", 4, 20, f(0.2), f(5), false, 1000000},
+		{"claude-sonnet-5-6", "S", 1, "anthropic", 2, 10, f(0.1), f(2.5), false, 1000000},
+		{"gpt-6.3-astra", "S+", 5, "openai", 8, 40, f(0.4), f(10), false, 0},
+		{"gemini-helium", "A", 2, "google", 1.5, 7.5, f(0.075), nil, false, 1048576},
+		{"mistral-5-0-flash", "A", 7, "mistral", 0.21, 0.6, f(0.025), nil, true, 0},
+		{"mistral-5-0-nano", "B", 7, "mistral", 0.105, 0.3, f(0.0125), nil, true, 0},
+		{"nemotron-3-ultra-550b-a55b", "B", 6, "nvidia", 0.3, 1.2, f(0.06), nil, true, 0},
 		{"claude-fable-5-2", "S+", 3, "anthropic", 8, 40, f(0.2), f(10), false, 1000000},
 		{"gemini-4-neon", "S+", 4, "google", 3, 15, f(0.15), nil, false, 1048576},
 		{"gpt-6-astra", "S+", 5, "openai", 10, 50, f(1), f(12.5), false, 1050000},
@@ -286,10 +293,12 @@ func TestBundledCatalogPricingTiersAndArchiving(t *testing.T) {
 		"glm-5.3-flash-free", "pulse-alpha-free", "crouton-alpha-free",
 		"deepseek-v4-1-flash-free", "deepseek-v4-flash-free", "space-bunny-free",
 		"muse-spark-1.2-contributor-free", "seaglass-alpha-free",
+		"muse-ember-1.1-free",
 	} {
 		m, ok := cat.Models[freeID]
-		if !ok || !m.Archived || m.Pricing.Mode != "unknown" {
-			t.Errorf("archived alpha %s = %+v (ok=%v), want archived mode:unknown", freeID, m, ok)
+		event := usage.Event{InputTokens: usage.Int64(9), OutputTokens: usage.Int64(9), CacheReadTokens: usage.Int64(9), CacheWriteTokens: usage.Int64(9)}
+		if cost, priced := Estimate(event, m); !ok || !m.Archived || !priced || *cost != 0 {
+			t.Errorf("free model %s = %+v (ok=%v), want archived and priced at $0", freeID, m, ok)
 		}
 	}
 
@@ -306,6 +315,8 @@ func TestBundledCatalogPricingTiersAndArchiving(t *testing.T) {
 		"muse-ember-1.1":               "muse-ember-1.1",
 		"anthropic/claude-fable-5-1":   "claude-fable-5-1",
 		"opencode/seaglass-alpha-free": "seaglass-alpha-free",
+		"gemini-helium-xhigh":          "gemini-helium",
+		"claude-sonnet-5-5-medium":     "claude-sonnet-5-5",
 	}
 	for alias, wantID := range aliasChecks {
 		gotID, _, ok := cat.Resolve(alias)
