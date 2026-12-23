@@ -10,7 +10,7 @@ Privacy is the point: Tokemon stores usage metadata only. It does not collect pr
 
 Tokemon is an independent project made just for fun and is not affiliated with, endorsed by, or connected to Pokémon or The Pokémon Company.
 
-![Tokemon dashboard showing the evolving creature, lifetime token counter, activity field, and usage summaries using representative sample data](docs/tokemon-dashboard.png)
+![Tokemon dashboard showing the evolving creature, lifetime token counter, next evolution, and remaining quotas using representative sample data](docs/tokemon-dashboard.png)
 
 ## Supported providers
 
@@ -20,7 +20,7 @@ Tools without a native provider can use Tokemon's generic event import path.
 
 ## Install
 
-The latest release is v0.5.0. Release artifacts are Cosign-signed; see
+The latest release is v0.6.0. Release artifacts are Cosign-signed; see
 [release integrity and safe upgrades](DEPLOYMENT.md#release-integrity-and-safe-upgrades).
 
 ### Docker Compose hub (public image)
@@ -33,12 +33,12 @@ model catalog from it:
 
 ```bash
 git clone https://github.com/carteakey/tokemon.git && cd tokemon
-git checkout v0.5.0
+git checkout v0.6.0
 
 export TOKEMON_INGEST_TOKEN="$(openssl rand -hex 32)"
 export TOKEMON_UID="$(id -u)"
 export TOKEMON_GID="$(id -g)"
-export TOKEMON_VERSION=0.5.0
+export TOKEMON_VERSION=0.6.0
 # The release's image-digest.txt asset reads ghcr.io/carteakey/tokemon@sha256:<digest>
 export TOKEMON_IMAGE_DIGEST=sha256:<digest-from-image-digest.txt>
 
@@ -55,7 +55,7 @@ linux on amd64 and arm64, plus `checksums.txt` and Cosign signatures (`.sig` and
 `.pem`) for every asset. For example, on Linux amd64:
 
 ```bash
-v=0.5.0
+v=0.6.0
 base=https://github.com/carteakey/tokemon/releases/download/v$v
 curl -fLO "$base/tokemon_${v}_linux_amd64.tar.gz"
 curl -fLO "$base/checksums.txt"
@@ -72,7 +72,7 @@ tar -xzf "tokemon_${v}_linux_amd64.tar.gz" && ./tokemon version
 ```
 
 To install a verified agent as a launchd or systemd user service, use
-`deploy/install-agent.sh --version 0.5.0`; see
+`deploy/install-agent.sh --version 0.6.0`; see
 [Install an agent](DEPLOYMENT.md#install-an-agent).
 
 ### Build from source

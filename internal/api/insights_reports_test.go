@@ -320,7 +320,7 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 	aiForm := url.Values{
 		"csrf_token":  {server.csrfToken()},
 		"action":      {"save"},
-		"ai_base_url": {"http://yeti-cachy.llama-alnair.ts.net:8080/v1"},
+		"ai_base_url": {"http://gpu-box.example.ts.net:8080/v1"},
 		"ai_model":    {"inkling-2-mini"},
 		"ai_api_mode": {"chat_completions"},
 		"ai_api_key":  {"super-secret-ui-key"},

@@ -310,7 +310,7 @@ PRAGMA user_version = 8;
 	}
 
 	// Widened CHECK constraints accept account aliases and trial/local subscriptions.
-	if err := store.SetDisplayAlias(ctx, AliasKindAccount, "google-a5e9dbc3", "Google Ultra"); err != nil {
+	if err := store.SetDisplayAlias(ctx, AliasKindAccount, "google-1a2b3c4d", "Google Ultra"); err != nil {
 		t.Fatalf("SetDisplayAlias(account) after v9 migration failed: %v", err)
 	}
 	if _, err := store.UpsertSubscription(ctx, Subscription{

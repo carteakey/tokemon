@@ -33,7 +33,7 @@ func TestSubscriptionUtilizationContinuousAndAutoReset(t *testing.T) {
 	claudeSub, err := store.UpsertSubscription(ctx, Subscription{
 		Label:        "Claude Max",
 		Provider:     "anthropic",
-		AccountLabel: "anthropic-7683f964",
+		AccountLabel: "anthropic-5e6f7a8b",
 		BillingMode:  BillingModeSubscription,
 		MonthlyUSD:   200,
 		BillingDay:   1,
@@ -70,7 +70,7 @@ func TestSubscriptionUtilizationContinuousAndAutoReset(t *testing.T) {
 		{
 			SchemaVersion: usage.SchemaVersion, EventID: "u-claude-1",
 			Timestamp: c5hStart.Add(30 * time.Minute), MachineID: "m1", SessionID: "sc1",
-			AccountKey: "anthropic-7683f964", Provider: "anthropic", Model: "claude-sonnet-4-6", Tool: "claude-code",
+			AccountKey: "anthropic-5e6f7a8b", Provider: "anthropic", Model: "claude-sonnet-4-6", Tool: "claude-code",
 			InputTokens: usage.Int64(5_000_000), OutputTokens: usage.Int64(500_000), TotalTokens: usage.Int64(5_500_000),
 			Cost: usage.Float64(20.0), TokenAccuracy: usage.AccuracyReported,
 			Source: usage.Source{Adapter: "claude-code", AdapterVersion: "1.0"},
@@ -78,7 +78,7 @@ func TestSubscriptionUtilizationContinuousAndAutoReset(t *testing.T) {
 		{
 			SchemaVersion: usage.SchemaVersion, EventID: "u-claude-2",
 			Timestamp: c5hStart.Add(3 * time.Hour), MachineID: "m1", SessionID: "sc1",
-			AccountKey: "anthropic-7683f964", Provider: "anthropic", Model: "claude-sonnet-4-6", Tool: "claude-code",
+			AccountKey: "anthropic-5e6f7a8b", Provider: "anthropic", Model: "claude-sonnet-4-6", Tool: "claude-code",
 			InputTokens: usage.Int64(5_000_000), OutputTokens: usage.Int64(500_000), TotalTokens: usage.Int64(5_500_000),
 			Cost: usage.Float64(20.0), TokenAccuracy: usage.AccuracyReported,
 			Source: usage.Source{Adapter: "claude-code", AdapterVersion: "1.0"},
@@ -100,27 +100,27 @@ func TestSubscriptionUtilizationContinuousAndAutoReset(t *testing.T) {
 	op0, op60, os40 := 0.0, 60.0, 40.0
 	samples := []usage.RateLimitSample{
 		{
-			SampleID:   usage.DeterministicRateLimitID("m1", "claude-statusline", "anthropic", "anthropic-7683f964", "claude-code", c5hStart.Add(15*time.Minute).Format(time.RFC3339Nano), "1"),
+			SampleID:   usage.DeterministicRateLimitID("m1", "claude-statusline", "anthropic", "anthropic-5e6f7a8b", "claude-code", c5hStart.Add(15*time.Minute).Format(time.RFC3339Nano), "1"),
 			ObservedAt: c5hStart.Add(15 * time.Minute),
-			MachineID:  "m1", Provider: "anthropic", AccountKey: "anthropic-7683f964", Tool: "claude-code",
+			MachineID:  "m1", Provider: "anthropic", AccountKey: "anthropic-5e6f7a8b", Tool: "claude-code",
 			LimitID: "claude", PrimaryWindowMinutes: 300, PrimaryUsedPercent: &cp10, PrimaryResetsAt: &c5hReset,
 			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &cs5, SecondaryResetsAt: &c7dReset,
 			Source: "claude-statusline",
 		},
 		{
 			// claude-statusline hit sample must stay in continuous path and deduplicate claude-transcript below.
-			SampleID:   usage.DeterministicRateLimitID("m1", "claude-statusline", "anthropic", "anthropic-7683f964", "claude-code", c5hStart.Add(3*time.Hour+10*time.Minute).Format(time.RFC3339Nano), "2"),
+			SampleID:   usage.DeterministicRateLimitID("m1", "claude-statusline", "anthropic", "anthropic-5e6f7a8b", "claude-code", c5hStart.Add(3*time.Hour+10*time.Minute).Format(time.RFC3339Nano), "2"),
 			ObservedAt: c5hStart.Add(3*time.Hour + 10*time.Minute),
-			MachineID:  "m1", Provider: "anthropic", AccountKey: "anthropic-7683f964", Tool: "claude-code",
+			MachineID:  "m1", Provider: "anthropic", AccountKey: "anthropic-5e6f7a8b", Tool: "claude-code",
 			LimitID: "claude", PrimaryWindowMinutes: 300, PrimaryUsedPercent: &cp100, PrimaryResetsAt: &c5hReset,
 			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &cs25, SecondaryResetsAt: &c7dReset,
 			IsHit: true, HitWindow: "5h", Source: "claude-statusline",
 		},
 		{
 			// Duplicate claude-transcript hit for same reset cluster.
-			SampleID:   usage.DeterministicRateLimitID("m1", "claude-transcript", "anthropic", "anthropic-7683f964", "claude-code", c5hStart.Add(3*time.Hour+12*time.Minute).Format(time.RFC3339Nano), "dup"),
+			SampleID:   usage.DeterministicRateLimitID("m1", "claude-transcript", "anthropic", "anthropic-5e6f7a8b", "claude-code", c5hStart.Add(3*time.Hour+12*time.Minute).Format(time.RFC3339Nano), "dup"),
 			ObservedAt: c5hStart.Add(3*time.Hour + 12*time.Minute),
-			MachineID:  "m1", Provider: "anthropic", AccountKey: "anthropic-7683f964", Tool: "claude-code",
+			MachineID:  "m1", Provider: "anthropic", AccountKey: "anthropic-5e6f7a8b", Tool: "claude-code",
 			LimitID: "claude", PrimaryWindowMinutes: 300, PrimaryResetsAt: &c5hReset,
 			IsHit: true, HitWindow: "5h", Source: "claude-transcript",
 		},
@@ -226,7 +226,7 @@ func TestSubscriptionUtilizationMultiAccountIsolation(t *testing.T) {
 	subA, err := store.UpsertSubscription(ctx, Subscription{
 		Label:        "Google Pro A",
 		Provider:     "google",
-		AccountLabel: "google-a5e9dbc3",
+		AccountLabel: "google-1a2b3c4d",
 		BillingMode:  BillingModeSubscription,
 		MonthlyUSD:   20,
 		StartDate:    "2026-11-01",
@@ -245,7 +245,7 @@ func TestSubscriptionUtilizationMultiAccountIsolation(t *testing.T) {
 		{
 			SchemaVersion: usage.SchemaVersion, EventID: "g-a-1",
 			Timestamp: wStart.Add(30 * time.Minute), MachineID: "m1", SessionID: "sa1",
-			AccountKey: "google-a5e9dbc3", Provider: "google", Model: "gemini-4-neon", Tool: "antigravity",
+			AccountKey: "google-1a2b3c4d", Provider: "google", Model: "gemini-4-neon", Tool: "antigravity",
 			TotalTokens: usage.Int64(1_000_000), Cost: usage.Float64(10.0),
 			TokenAccuracy: usage.AccuracyReported, Source: usage.Source{Adapter: "antigravity", AdapterVersion: "0.3.0"},
 		},
@@ -265,17 +265,17 @@ func TestSubscriptionUtilizationMultiAccountIsolation(t *testing.T) {
 	pb0, pb25, sb10 := 0.0, 25.0, 10.0
 	samples := []usage.RateLimitSample{
 		{
-			SampleID:   usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-a5e9dbc3", "gemini", wStart.Add(5*time.Minute).Format(time.RFC3339Nano), "a1"),
+			SampleID:   usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-1a2b3c4d", "gemini", wStart.Add(5*time.Minute).Format(time.RFC3339Nano), "a1"),
 			ObservedAt: wStart.Add(5 * time.Minute),
-			MachineID:  "m1", Provider: "google", AccountKey: "google-a5e9dbc3", Tool: "antigravity", LimitID: "gemini",
+			MachineID:  "m1", Provider: "google", AccountKey: "google-1a2b3c4d", Tool: "antigravity", LimitID: "gemini",
 			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &pa0, PrimaryResetsAt: &resA,
 			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &sa20, SecondaryResetsAt: &res7dA,
 			Source: "antigravity-cli",
 		},
 		{
-			SampleID:   usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-a5e9dbc3", "gemini", wStart.Add(45*time.Minute).Format(time.RFC3339Nano), "a2"),
+			SampleID:   usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-1a2b3c4d", "gemini", wStart.Add(45*time.Minute).Format(time.RFC3339Nano), "a2"),
 			ObservedAt: wStart.Add(45 * time.Minute),
-			MachineID:  "m1", Provider: "google", AccountKey: "google-a5e9dbc3", Tool: "antigravity", LimitID: "gemini",
+			MachineID:  "m1", Provider: "google", AccountKey: "google-1a2b3c4d", Tool: "antigravity", LimitID: "gemini",
 			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &pa50, PrimaryResetsAt: &resA,
 			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &sa20, SecondaryResetsAt: &res7dA,
 			Source: "antigravity-cli",
@@ -756,7 +756,7 @@ func TestSubscriptionUtilizationIdleSlidingResetsNotOvercounted(t *testing.T) {
 	sub, err := store.UpsertSubscription(ctx, Subscription{
 		Label:        "Google Ultra",
 		Provider:     "google",
-		AccountLabel: "google-a5e9dbc3",
+		AccountLabel: "google-1a2b3c4d",
 		BillingMode:  BillingModeSubscription,
 		MonthlyUSD:   250,
 		StartDate:    "2026-12-01",
@@ -776,11 +776,11 @@ func TestSubscriptionUtilizationIdleSlidingResetsNotOvercounted(t *testing.T) {
 		pReset := obs.Add(5 * time.Hour).Unix()
 		sReset := obs.Add(7 * 24 * time.Hour).Unix()
 		samples = append(samples, usage.RateLimitSample{
-			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-a5e9dbc3", "gemini", obs.Format(time.RFC3339Nano), "idle"),
+			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-1a2b3c4d", "gemini", obs.Format(time.RFC3339Nano), "idle"),
 			ObservedAt:             obs,
 			MachineID:              "m1",
 			Provider:               "google",
-			AccountKey:             "google-a5e9dbc3",
+			AccountKey:             "google-1a2b3c4d",
 			Tool:                   "antigravity",
 			LimitID:                "gemini",
 			PrimaryWindowMinutes:   300,
@@ -802,11 +802,11 @@ func TestSubscriptionUtilizationIdleSlidingResetsNotOvercounted(t *testing.T) {
 	wReset := base.Add(6 * 24 * time.Hour).Unix()
 	samples = append(samples,
 		usage.RateLimitSample{
-			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-a5e9dbc3", "gemini", b1Obs.Format(time.RFC3339Nano), "b1"),
+			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-1a2b3c4d", "gemini", b1Obs.Format(time.RFC3339Nano), "b1"),
 			ObservedAt:             b1Obs,
 			MachineID:              "m1",
 			Provider:               "google",
-			AccountKey:             "google-a5e9dbc3",
+			AccountKey:             "google-1a2b3c4d",
 			Tool:                   "antigravity",
 			LimitID:                "gemini",
 			PrimaryWindowMinutes:   300,
@@ -818,11 +818,11 @@ func TestSubscriptionUtilizationIdleSlidingResetsNotOvercounted(t *testing.T) {
 			Source:                 "antigravity-cli",
 		},
 		usage.RateLimitSample{
-			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-a5e9dbc3", "gemini", b2Obs.Format(time.RFC3339Nano), "b2"),
+			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-1a2b3c4d", "gemini", b2Obs.Format(time.RFC3339Nano), "b2"),
 			ObservedAt:             b2Obs,
 			MachineID:              "m1",
 			Provider:               "google",
-			AccountKey:             "google-a5e9dbc3",
+			AccountKey:             "google-1a2b3c4d",
 			Tool:                   "antigravity",
 			LimitID:                "gemini",
 			PrimaryWindowMinutes:   300,
@@ -871,7 +871,7 @@ func TestSubscriptionUtilizationShowsEveryQuotaPoolAndHeadlinesBindingOne(t *tes
 	sub, err := store.UpsertSubscription(ctx, Subscription{
 		Label:        "Google AI Pro",
 		Provider:     "google",
-		AccountLabel: "google-a5e9dbc3",
+		AccountLabel: "google-1a2b3c4d",
 		BillingMode:  BillingModeSubscription,
 		MonthlyUSD:   20,
 		StartDate:    "2026-12-01",
@@ -890,11 +890,11 @@ func TestSubscriptionUtilizationShowsEveryQuotaPoolAndHeadlinesBindingOne(t *tes
 	zero, ext5 := 0.0, 10.0
 	sample := func(limitID string, obs time.Time, p *float64, pReset *int64, s *float64, sReset *int64) usage.RateLimitSample {
 		return usage.RateLimitSample{
-			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-a5e9dbc3", limitID, obs.Format(time.RFC3339Nano), "x"),
+			SampleID:               usage.DeterministicRateLimitID("m1", "antigravity-cli", "google", "google-1a2b3c4d", limitID, obs.Format(time.RFC3339Nano), "x"),
 			ObservedAt:             obs,
 			MachineID:              "m1",
 			Provider:               "google",
-			AccountKey:             "google-a5e9dbc3",
+			AccountKey:             "google-1a2b3c4d",
 			Tool:                   "antigravity",
 			LimitID:                limitID,
 			PrimaryWindowMinutes:   300,

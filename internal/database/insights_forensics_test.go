@@ -337,7 +337,7 @@ func TestInsightsForensicsSplitsMultipleGoogleAccountsWithMachines(t *testing.T)
 			Timestamp:     now.Add(-2 * time.Hour),
 			MachineID:     "m1",
 			SessionID:     "s1",
-			AccountKey:    "google-a5e9dbc3",
+			AccountKey:    "google-1a2b3c4d",
 			Provider:      "google",
 			Model:         "gemini-4-carbon",
 			Tool:          "antigravity",
@@ -354,7 +354,7 @@ func TestInsightsForensicsSplitsMultipleGoogleAccountsWithMachines(t *testing.T)
 			Timestamp:     now.Add(-90 * time.Minute),
 			MachineID:     "kpc",
 			SessionID:     "s2",
-			AccountKey:    "google-a5e9dbc3",
+			AccountKey:    "google-1a2b3c4d",
 			Provider:      "google",
 			Model:         "gemini-4-carbon",
 			Tool:          "antigravity",
@@ -396,7 +396,7 @@ func TestInsightsForensicsSplitsMultipleGoogleAccountsWithMachines(t *testing.T)
 	}
 	first := ins.Forensics.AccountEconomics[0]
 	second := ins.Forensics.AccountEconomics[1]
-	if first.AccountKey != "google-a5e9dbc3" || first.Label != "Google · a5e9dbc3" || first.APICostUSD != 20.0 {
+	if first.AccountKey != "google-1a2b3c4d" || first.Label != "Google · 1a2b3c4d" || first.APICostUSD != 20.0 {
 		t.Fatalf("unexpected primary Google account row: %+v", first)
 	}
 	if len(first.Machines) != 2 || first.Machines[0] != "kpc" || first.Machines[1] != "m1" {

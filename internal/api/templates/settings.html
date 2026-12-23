@@ -661,7 +661,7 @@
       <label for="sub-new-label">Plan label<input id="sub-new-label" name="label" maxlength="80" placeholder="e.g. Claude Max 20x" required></label>
       <label for="sub-new-provider">Provider<input id="sub-new-provider" name="provider" list="provider-suggestions" maxlength="64" placeholder="anthropic, openai, google" required></label>
       <label for="sub-new-tool">Harness (optional)<input id="sub-new-tool" name="tool" list="tool-suggestions" maxlength="64" placeholder="claude-code, codex, antigravity"></label>
-      <label for="sub-new-account">Account key / alias (optional)<input id="sub-new-account" name="account_label" list="account-suggestions" maxlength="80" placeholder="Personal, Work, google-a5e9dbc3"></label>
+      <label for="sub-new-account">Account key / alias (optional)<input id="sub-new-account" name="account_label" list="account-suggestions" maxlength="80" placeholder="Personal, Work, google-1a2b3c4d"></label>
       <label for="sub-new-mode">Billing mode
         <select id="sub-new-mode" name="billing_mode">
           <option value="subscription" selected>Flat subscription</option>
@@ -761,7 +761,7 @@
       </div>
       <form class="ai-form" style="margin-top:12px;border:0;padding:0;background:transparent" action="/settings/ai" method="post" aria-label="AI Insights endpoint configuration">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <label for="ai-base-url">OpenAI-compatible Base URL<input id="ai-base-url" name="ai_base_url" type="url" value="{{.AI.BaseURL}}" placeholder="http://yeti-cachy.llama-alnair.ts.net:8080/v1"></label>
+        <label for="ai-base-url">OpenAI-compatible Base URL<input id="ai-base-url" name="ai_base_url" type="url" value="{{.AI.BaseURL}}" placeholder="http://gpu-box.example.ts.net:8080/v1"></label>
         <label for="ai-model">Model<input id="ai-model" name="ai_model" value="{{.AI.Model}}" placeholder="inkling-2-mini"></label>
         <label for="ai-api-mode">API protocol
           <select id="ai-api-mode" name="ai_api_mode">

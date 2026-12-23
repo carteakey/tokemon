@@ -1,4 +1,9 @@
-## Unreleased
+## 0.6.0
+
+A new look led by the creature, live Claude and Mistral quotas, a simpler
+Overview, Insights and Sessions, more accurate Codex and Vibe totals, and
+security fixes. Read the `TOKEMON_DASHBOARD_TOKEN` note under Fixed before
+upgrading.
 
 ### Added
 
@@ -19,6 +24,32 @@
   a silhouette at the end of the evolution bar, quotas show as energy cells, and
   used-up quotas fold away under Recharging. The phone view no longer draws a
   handheld frame.
+- **Sessions on phones.** Two-line results, filters behind one button, and one
+  Export menu. Going back from a session keeps the list's place.
+- **Insights opens with findings.** Up to three lead Patterns, hours and weekdays
+  share one "When you work" panel, and report actions live under Reports.
+- **Four view groups replace the 43 view checkboxes.** Primary panels are always
+  shown. Overview links to Settings when a machine needs attention.
+- The dashboard reads only what its visible panels need.
+- **Simpler "Available now".** One line per quota pool, showing the window that
+  runs out first. Accounts without live data collapse into one list.
+- **Codex thread totals now carry a residual.** Detailed rollout totals
+  (`total_token_usage.total_tokens` deltas) remain the primary count. When a
+  thread's `tokens_used` counter exceeds the detailed total, the gap is stored
+  as an aggregate residual in the new `codex_thread_totals` table (schema v6),
+  and lifetime per thread is `max(detailed, tokens_used)`. Archived or deleted
+  rollouts no longer drop usage, and a stale counter no longer hides detailed
+  data. See `docs/codex-token-accounting.md`.
+- **Evolution forms naming and sprite cleanup pass.** Eliminated repeated
+  prefixes and late-game sci-fi drift across 9 sealed evolution forms (`03
+  Prompt Imp`, `04 Cache Cub`, `05 Vector Lynx`, `07 Agent Hound`, `11 Attention
+  Seraph`, `12 Latent Core`, `15 Tensor Weaver`, `16 Lattice Spire`, `17
+  Gradient Engine`) while keeping all 4 public forms unchanged. Cleaned 17
+  chroma-key speckle artifacts and green fringe pixels from `stage-09.png` and
+  padded it from `568×640` to `640×640` for a uniform square canvas across all
+  19 stages; rescaled `stage-18.png` (`The Singularity`, +`stage-18.webp`) and
+  `stage-01.png` (`Bitling`) cleanly via nearest-neighbor for better presence
+  and readability.
 
 ### Fixed
 
@@ -49,35 +80,6 @@
 
 - The Postgres Compose profile and `TOKEMON_DATABASE_URL`; the hub never read
   either.
-
-### Changed
-
-- **Sessions on phones.** Two-line results, filters behind one button, and one
-  Export menu. Going back from a session keeps the list's place.
-- **Insights opens with findings.** Up to three lead Patterns, hours and weekdays
-  share one "When you work" panel, and report actions live under Reports.
-- **Four view groups replace the 43 view checkboxes.** Primary panels are always
-  shown. Overview links to Settings when a machine needs attention.
-- The dashboard reads only what its visible panels need.
-- **Simpler "Available now".** One line per quota pool, showing the window that
-  runs out first. Accounts without live data collapse into one list.
-- **Codex thread totals now carry a residual.** Detailed rollout totals
-  (`total_token_usage.total_tokens` deltas) remain the primary count. When a
-  thread's `tokens_used` counter exceeds the detailed total, the gap is stored
-  as an aggregate residual in the new `codex_thread_totals` table (schema v6),
-  and lifetime per thread is `max(detailed, tokens_used)`. Archived or deleted
-  rollouts no longer drop usage, and a stale counter no longer hides detailed
-  data. See `docs/codex-token-accounting.md`.
-- **Evolution forms naming and sprite cleanup pass.** Eliminated repeated
-  prefixes and late-game sci-fi drift across 9 sealed evolution forms (`03
-  Prompt Imp`, `04 Cache Cub`, `05 Vector Lynx`, `07 Agent Hound`, `11 Attention
-  Seraph`, `12 Latent Core`, `15 Tensor Weaver`, `16 Lattice Spire`, `17
-  Gradient Engine`) while keeping all 4 public forms unchanged. Cleaned 17
-  chroma-key speckle artifacts and green fringe pixels from `stage-09.png` and
-  padded it from `568×640` to `640×640` for a uniform square canvas across all
-  19 stages; rescaled `stage-18.png` (`The Singularity`, +`stage-18.webp`) and
-  `stage-01.png` (`Bitling`) cleanly via nearest-neighbor for better presence
-  and readability.
 
 ## 0.5.0
 

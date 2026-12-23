@@ -318,7 +318,7 @@ func TestBuildLimitsPanel(t *testing.T) {
 			{Window: "7d", WindowMinutes: 10080, LimitID: "codex", RemainingPct: pct(30), ObservedAt: seen(3 * time.Hour), Stale: true},
 			{Window: "30d", LimitID: "codex", ResetDue: true, ObservedAt: seen(40 * 24 * time.Hour)},
 		}},
-		{Provider: "mistral", AccountKey: "mistral-11934362", DisplayLabel: "Mistral", Windows: []database.AvailableLimitWindow{
+		{Provider: "mistral", AccountKey: "mistral-9c0d1e2f", DisplayLabel: "Mistral", Windows: []database.AvailableLimitWindow{
 			{Window: "30d", LimitID: "vibe", RemainingPct: pct(62), LimitAmount: pct(30), RemainingAmount: pct(18.6), Currency: "USD", ResetsAt: at(8 * 24 * time.Hour), ObservedAt: seen(time.Minute)},
 		}},
 		{Provider: "mistral", AccountKey: "mistral-22222222", DisplayLabel: "Other Mistral"},
