@@ -218,7 +218,6 @@ type dashboardPage struct {
 	Analytics         database.Analytics
 	ModelAliases      map[string]string
 	MachineAliases    map[string]string
-	Machines          []database.MachineInfo
 	Sessions          []database.SessionRecord
 	Freshness         dataFreshness
 	Quotas            []quotaView
@@ -4551,7 +4550,6 @@ func (s *Server) loadDashboardPage(ctx context.Context, overview database.Overvi
 		Analytics:         analytics,
 		ModelAliases:      modelAliases,
 		MachineAliases:    machineAliases,
-		Machines:          overview.Machines,
 		Sessions:          sessions,
 		Freshness:         dataFreshnessFor(overview.NewestEvent, now),
 		Quotas:            quotas,
@@ -5072,11 +5070,6 @@ func sessionsPageCacheKey(query database.AnalyticsQuery, sort, dir string, page,
 		return base
 	}
 	return base + "\x1f" + strconv.Itoa(page) + "\x1f" + strconv.Itoa(pageSize)
-}
-
-func (s *Server) cachedSessions(ctx context.Context, query database.AnalyticsQuery, sort, dir string) ([]database.SessionRecord, error) {
-	result, err := s.cachedSessionsPage(ctx, query, sort, dir, 1, database.DefaultSessionsPageSize)
-	return result.Rows, err
 }
 
 // cachedRecentSessions serves the dashboard's list through the session cache.
