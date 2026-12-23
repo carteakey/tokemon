@@ -507,7 +507,7 @@ export default function Home() {
                 <li>Hub: Docker with Compose</li>
                 <li>Agents: macOS or Linux, arm64 or amd64</li>
                 <li>Installer requires Cosign</li>
-                <li>From source: Go 1.26.12+</li>
+                <li>From source: Go 1.26.11+</li>
               </ul>
               <div className="installLinks">
                 <a className="button buttonPrimary" href={links.release}>Download v{version} <Ext /></a>
