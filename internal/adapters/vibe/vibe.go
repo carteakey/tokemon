@@ -17,12 +17,16 @@ import (
 	"time"
 
 	"github.com/tokemon/tokemon/internal/adapters"
+	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/usage"
 )
 
 const (
 	adapterID = "vibe"
-	Version   = "0.1.0"
+	Version   = "0.2.0"
+	// cursorVersion 2 re-reads journals once so events uploaded before account
+	// keys were attached get theirs. It must stay out of the event ID.
+	cursorVersion = "2"
 	// Every model Vibe serves, including third-party publishers such as
 	// DeepSeek, is hosted and billed by Mistral against the Vibe plan.
 	provider     = "mistral"
@@ -34,8 +38,10 @@ const (
 // plus the active model name from the session's runtime state. Messages,
 // system instructions, tool calls and the working directory are ignored.
 type Adapter struct {
-	roots []string
-	cache *adapters.SnapshotCache
+	home        string
+	roots       []string
+	cache       *adapters.SnapshotCache
+	accountKeys *accounts.KeyCache
 }
 
 func New(home string) *Adapter {
@@ -45,7 +51,12 @@ func New(home string) *Adapter {
 			roots = append([]string{filepath.Join(vibeHome, "logs", "session", "unified")}, roots...)
 		}
 	}
-	return &Adapter{roots: dedupe(roots), cache: adapters.NewSnapshotCache()}
+	return &Adapter{
+		home:        home,
+		roots:       dedupe(roots),
+		cache:       adapters.NewSnapshotCache(),
+		accountKeys: accounts.NewKeyCache(),
+	}
 }
 
 func (a *Adapter) ID() string { return adapterID }
@@ -148,8 +159,9 @@ func (a *Adapter) parse(ctx context.Context, source adapters.Source, request ada
 	if err != nil {
 		return adapters.ParseResult{}, err
 	}
+	cursorIdentity := adapterID + ":" + cursorVersion + ":" + identity
 	offset := int64(0)
-	if request.Cursor.Identity == identity && request.Cursor.Offset > 0 && request.Cursor.Offset <= info.Size() {
+	if request.Cursor.Identity == cursorIdentity && request.Cursor.Offset > 0 && request.Cursor.Offset <= info.Size() {
 		offset = request.Cursor.Offset
 		if _, err := file.Seek(offset, io.SeekStart); err != nil {
 			return adapters.ParseResult{}, err
@@ -162,6 +174,7 @@ func (a *Adapter) parse(ctx context.Context, source adapters.Source, request ada
 		sessionID = usage.HashSessionID(sessionDir)
 	}
 	model := activeModel(sessionDir, journalGeneration(source.Path))
+	accountKey := a.accountKeys.ResolveMistralKey(a.home)
 
 	reader := bufio.NewReaderSize(file, 64*1024)
 	position := offset
@@ -183,6 +196,7 @@ func (a *Adapter) parse(ctx context.Context, source adapters.Source, request ada
 		position += consumed
 		if !tooLong && bytes.Contains(line, usageMarker) {
 			if event, ok := normalize(line, request.MachineID, identity, sessionID, model, lineOffset); ok {
+				event.AccountKey = accountKey
 				events = append(events, event)
 			}
 		}
@@ -190,7 +204,7 @@ func (a *Adapter) parse(ctx context.Context, source adapters.Source, request ada
 			break
 		}
 	}
-	return adapters.ParseResult{Events: events, Cursor: adapters.Cursor{Identity: identity, Offset: position}}, nil
+	return adapters.ParseResult{Events: events, Cursor: adapters.Cursor{Identity: cursorIdentity, Offset: position}}, nil
 }
 
 func normalize(line []byte, machineID, identity, sessionID, model string, offset int64) (usage.Event, bool) {

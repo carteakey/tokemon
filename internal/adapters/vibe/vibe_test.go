@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/tokemon/tokemon/internal/adapters"
+	"github.com/tokemon/tokemon/internal/usage"
 )
 
 const sessionUUID = "6ae6a314-afda-f4c1-fac9-e5899edd917c"
@@ -84,5 +85,42 @@ func TestHoldsBackPartialTail(t *testing.T) {
 	res, err := adapter.Parse(context.Background(), adapters.Source{Path: path, Identity: sourceIdentity(path)}, adapters.ParseRequest{MachineID: "m"})
 	if err != nil || len(res.Events) != 1 || res.Cursor.Offset != int64(len(coreInput)) {
 		t.Fatalf("events=%d offset=%d err=%v", len(res.Events), res.Cursor.Offset, err)
+	}
+}
+
+// Journals read before account keys existed are re-read once, and the event ID
+// stays the same so the hub updates those events instead of adding copies.
+func TestAttachesAccountToEventsReadByOlderVersions(t *testing.T) {
+	home := t.TempDir()
+	path := writeSession(t, home, coreInput)
+	source := adapters.Source{Path: path, Identity: sourceIdentity(path)}
+	old := adapters.Cursor{Identity: source.Identity, Offset: int64(len(coreInput))}
+
+	parse := func(cursor adapters.Cursor) adapters.ParseResult {
+		t.Helper()
+		res, err := New(home).Parse(context.Background(), source, adapters.ParseRequest{MachineID: "m", Cursor: cursor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	before := parse(old)
+	if len(before.Events) != 1 || before.Events[0].AccountKey != "" {
+		t.Fatalf("signed out: events = %+v, want one without an account", before.Events)
+	}
+
+	whoami := `{"a":{"format":1,"stored_at_timestamp":1,"payload":{"plan_name":"EDU","customer_id":"cust-1"}}}`
+	if err := os.WriteFile(filepath.Join(home, ".vibe", "whoami_cache.json"), []byte(whoami), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after := parse(old)
+	if len(after.Events) != 1 || after.Events[0].AccountKey != usage.HashAccountID("mistral", "cust-1") {
+		t.Fatalf("signed in: events = %+v, want the Mistral account key", after.Events)
+	}
+	if after.Events[0].EventID != before.Events[0].EventID {
+		t.Fatal("event ID changed, so the hub would count this usage twice")
+	}
+	if again := parse(after.Cursor); len(again.Events) != 0 {
+		t.Fatalf("journal re-read %d events after the one-time pass", len(again.Events))
 	}
 }

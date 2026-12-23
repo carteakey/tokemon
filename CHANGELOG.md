@@ -17,6 +17,10 @@
   Codex threads that are only partly covered by detailed events.
 - A source shows as synced only after its usage reached the hub. Undelivered
   scans report the `undelivered` error class.
+- Vibe usage is linked to the signed-in Mistral account. Existing events
+  are updated once if Vibe still keeps their journals; older ones stay
+  unlinked.
+- The lifetime counter no longer clips its last digit on phones.
 - Codex 30-day limit hits are no longer reported as weekly hits.
 - Saved Insights views reopen on the tab they were saved from, and a failed
   save now says so. The Brief link keeps the active filters.
