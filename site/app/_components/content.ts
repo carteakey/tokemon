@@ -1,11 +1,11 @@
 // Facts for the landing page. Every value here is sourced from the repository:
 // thresholds and names from internal/evolution/evolution.go, adapters from
-// internal/adapters/builtin, release details from CHANGELOG.md (0.5.0) and
+// internal/adapters/builtin, release details from CHANGELOG.md (0.6.0) and
 // DEPLOYMENT.md, and the event shape from docs/tokemon-spec-v0.2.md §13.
 
 export const links = {
   repo: "https://github.com/carteakey/tokemon",
-  release: "https://github.com/carteakey/tokemon/releases/tag/v0.5.0",
+  release: "https://github.com/carteakey/tokemon/releases/tag/v0.6.0",
   deployment: "https://github.com/carteakey/tokemon/blob/main/DEPLOYMENT.md",
   license: "https://github.com/carteakey/tokemon/blob/main/LICENSE",
   spec: "https://github.com/carteakey/tokemon/blob/main/docs/tokemon-spec-v0.2.md",
@@ -14,7 +14,7 @@ export const links = {
   catalog: "https://github.com/carteakey/tokemon/blob/main/catalog/models.yaml",
 } as const;
 
-export const version = "0.5.0";
+export const version = "0.6.0";
 
 export type Specimen = {
   stage: string;
@@ -90,18 +90,20 @@ export const adapters: Adapter[] = [
   { no: "06", name: "OpenClaw", id: "openclaw", habitat: "~/.openclaw/agents", format: "JSONL", enabled: "Default on" },
   { no: "07", name: "Hermes Agent", id: "hermes-agent", habitat: "~/.hermes/state.db", format: "SQLite", enabled: "Default on" },
   { no: "08", name: "ZCode", id: "zcode", habitat: "~/.zcode/cli/db/db.sqlite", format: "SQLite", enabled: "Default on" },
-  { no: "09", name: "Generic JSONL", id: "generic-jsonl", habitat: "Paths you configure", format: "Normalized JSONL", enabled: "Opt-in" },
+  { no: "09", name: "Muse Code", id: "muse", habitat: "~/.local/share/muse/sessions", format: "JSONL", enabled: "Default on" },
+  { no: "10", name: "Mistral Vibe", id: "vibe", habitat: "~/.vibe/logs/session", format: "JSONL", enabled: "Default on" },
+  { no: "11", name: "Generic JSONL", id: "generic-jsonl", habitat: "Paths you configure", format: "Normalized JSONL", enabled: "Opt-in" },
 ];
 
 export const releaseNotes = [
-  { tag: "SPEED", title: "Split SQLite & single-pass analytics", copy: "Dedicated read-only pools, incremental facets, SWR caches, gzip, and pre-rendered overview pages cut warm request latency to milliseconds." },
-  { tag: "LIVE UI", title: "Shared chrome & in-place refresh", copy: "Unified styles across all pages, clickable drill-downs from overview and charts, active filter pills, and ETag-driven live updates without full-page reloads." },
-  { tag: "QUOTAS", title: "Editable SQLite budgets & pace", copy: "Create and edit token or spend quotas in /settings, track period pace on /, and enable optional overage alerts with non-overlapping attribution." },
-  { tag: "ANALYTICS", title: "Cache savings, $/1M & streaks", copy: "Estimated cache savings, effective $/1M tokens, per-dimension cache hit rates, custom from/to date ranges, and daily activity streaks." },
-  { tag: "/SESSIONS", title: "Search, pagination & detail view", copy: "Filter metadata-only sessions by project or query, paginate cleanly, and inspect any session on its own /sessions/<id> page." },
-  { tag: "/TOKEDEX", title: "Model detail & 30-day what-if", copy: "Dedicated /tokedex/<model> pages with observed breakdowns, pricing provenance, and 30-day what-if cost comparisons across catalog models." },
-  { tag: "ADAPTERS", title: "Zstd rollouts & cache accounting", copy: "Codex reads .jsonl.zst archived rollouts, Claude distinguishes claude-desktop, and Antigravity captures cache_read_tokens and reasoning_tokens." },
-  { tag: "CLI + SVG", title: "Terminal status, auto-backups & card", copy: "Check hub health with tokemon status (--short/--json), run built-in daily WAL-safe SQLite backups, and fetch an authenticated /api/v1/card.svg." },
+  { tag: "Look", title: "A dashboard led by its creature", copy: "Plum and ember colours from the creature art, rounder type, pixel-stepped panels, and your next form waiting as a silhouette." },
+  { tag: "Limits", title: "What you can use right now", copy: "Available now shows what is left in each Claude, Codex, Antigravity, and Mistral quota, and when it resets. Used-up quotas fold away." },
+  { tag: "Adapters", title: "Muse Code and Mistral Vibe", copy: "Two more tools tracked by default, and more accurate Codex totals, even when .jsonl.zst rollouts are archived or deleted." },
+  { tag: "SSO", title: "Single sign-on", copy: "Sign in to the dashboard with your own OIDC provider, limited to the emails or groups you allow." },
+  { tag: "MCP", title: "Ask your agent about usage", copy: "An opt-in, read-only MCP server over HTTP or stdio. It is off until you turn it on." },
+  { tag: "Insights", title: "Findings first, plans included", copy: "Insights opens with what stands out, then compares each subscription with the work it did." },
+  { tag: "Agents", title: "Machine tokens and self-update", copy: "Give every machine its own token, revoke it in Settings, and update agents with tokemon agent update." },
+  { tag: "Phones", title: "Made for small screens", copy: "Two-line sessions, filters behind one button, and a bottom bar that stays out of the way." },
 ];
 
 export const trust = [
@@ -130,7 +132,7 @@ docker compose -f deploy/docker-compose.yml up -d --build
 curl --fail http://localhost:18787/healthz`;
 
 export const agentCommand = `bash deploy/install-agent.sh \\
-  --version 0.5.0 \\
+  --version 0.6.0 \\
   --server https://tokemon.example.ts.net \\
   --machine-id laptop \\
   --adapters claude-code,codex \\
@@ -138,7 +140,7 @@ export const agentCommand = `bash deploy/install-agent.sh \\
 replace-with-a-generated-secret
 TOKEN`;
 
-export const cloneCommand = `git clone --branch v0.5.0 https://github.com/carteakey/tokemon.git
+export const cloneCommand = `git clone --branch v0.6.0 https://github.com/carteakey/tokemon.git
 cd tokemon`;
 
 export const localCommand = `go run ./cmd/tokemon serve --addr 127.0.0.1:8080 \\

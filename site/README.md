@@ -14,8 +14,8 @@ Page facts live in `app/_components/content.ts`. The evolution archive is a
 teaser: only stages 00, 08, 13, and 18 are shown. Sealed forms render from the
 coarse 16×16 silhouettes in `app/_components/silhouettes.ts`, so the page never
 references a sealed stage image or name (the rendered-HTML test enforces this).
-`public/tokemon/dashboard-sample.webp` is `docs/tokemon-dashboard.png` with the
-sealed creature panel replaced by its silhouette.
+`public/tokemon/dashboard-sample.webp` is a sample-data
+screenshot that shows Context Dragon, one of the four public forms.
 
 ## Run locally
 
@@ -37,7 +37,7 @@ npm run lint
 ## Release links
 
 - [Tokemon source repository](https://github.com/carteakey/tokemon)
-- [Latest Tokemon release](https://github.com/carteakey/tokemon/releases/tag/v0.5.0)
+- [Latest Tokemon release](https://github.com/carteakey/tokemon/releases/tag/v0.6.0)
 - [Public deployment guide](https://github.com/carteakey/tokemon/blob/main/DEPLOYMENT.md)
 - [MIT license](https://github.com/carteakey/tokemon/blob/main/LICENSE)
 
