@@ -433,7 +433,7 @@ func (s *Server) deleteMachine(w http.ResponseWriter, r *http.Request) {
 		s.renderSettingsError(w, r, http.StatusInternalServerError, "Could not remove machine.")
 		return
 	}
-	s.dropOverviewHTMLCache()
+	s.clearOverviewCache()
 	http.Redirect(w, r, "/settings?machine_saved=deleted#machines-title", http.StatusSeeOther)
 }
 

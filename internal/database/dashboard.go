@@ -552,5 +552,7 @@ func (s *Store) DeleteMachine(ctx context.Context, machineID string) error {
 		return err
 	}
 	s.invalidateAliasesCache()
+	s.invalidateObservedCache()
+	s.invalidateRecentCache()
 	return nil
 }

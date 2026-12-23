@@ -2516,6 +2516,113 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		plansURL := startPopulatedPlansServer(t)
 		assertPageAtViewports(t, ctx, plansURL, "/plans", []string{plansPopulatedInvariantJS})
 	})
+
+	t.Run("settings-collapse-filter-and-health-width", func(t *testing.T) {
+		colStore, err := database.Open(filepath.Join(t.TempDir(), "settings-collapse-smoke.db"), smokeCatalog())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { colStore.Close() })
+
+		now := time.Now().UTC()
+		oldTS := now.AddDate(0, 0, -45)
+		freshSync := now.Add(-time.Minute)
+		if err := colStore.RecordHeartbeat(context.Background(), database.AgentHeartbeat{
+			MachineID:       "very-long-desktop-workstation-name",
+			OperatingSystem: "darwin",
+			Architecture:    "arm64",
+			SourceCount:     2,
+			Adapters:        []string{"claude-code", "codex", "opencode", "antigravity"},
+			Sources: []database.AgentSourceHealth{
+				{Adapter: "claude-code", SourceHash: "s-cc", LastSuccessfulSync: &freshSync},
+				{Adapter: "codex", SourceHash: "s-codex", LastSuccessfulSync: &freshSync},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := colStore.Ingest(context.Background(), []usage.Event{
+			{
+				SchemaVersion: usage.SchemaVersion, EventID: "set-col-recent", Timestamp: now.Add(-time.Hour),
+				MachineID: "very-long-desktop-workstation-name", Provider: "anthropic", Model: "claude-sonnet-4", Tool: "claude-code",
+				TotalTokens: usage.Int64(5000), TokenAccuracy: usage.AccuracyReported,
+				Source: usage.Source{Adapter: "claude-code", AdapterVersion: "smoke"},
+			},
+			{
+				SchemaVersion: usage.SchemaVersion, EventID: "set-col-old-aliased", Timestamp: oldTS,
+				MachineID: "very-long-desktop-workstation-name", Provider: "openai", Model: "legacy-aliased-model", Tool: "codex",
+				TotalTokens: usage.Int64(8000), TokenAccuracy: usage.AccuracyReported,
+				Source: usage.Source{Adapter: "codex", AdapterVersion: "smoke"},
+			},
+			{
+				SchemaVersion: usage.SchemaVersion, EventID: "set-col-old-hidden", Timestamp: oldTS,
+				MachineID: "very-long-desktop-workstation-name", Provider: "openai", Model: "legacy-hidden-model", Tool: "codex",
+				TotalTokens: usage.Int64(7000), TokenAccuracy: usage.AccuracyReported,
+				Source: usage.Source{Adapter: "codex", AdapterVersion: "smoke"},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := colStore.SetDisplayAlias(context.Background(), database.AliasKindModel, "legacy-aliased-model", "Legacy Star"); err != nil {
+			t.Fatal(err)
+		}
+
+		colURL := serveStore(t, colStore, true)
+		if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(1440, 900)); err != nil {
+			t.Fatalf("emulate 1440x900: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.Navigate(colURL+"/settings")); err != nil {
+			t.Fatalf("navigate /settings: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.WaitReady("table.health-table")); err != nil {
+			t.Fatalf("wait health-table: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](settleAnimationJS)); err != nil {
+			t.Fatalf("settle animations: %v", err)
+		}
+		assertNoProblems(t, ctx, sharedInvariantJS)
+		assertNoProblems(t, ctx, `(() => {
+			const problems = [];
+			const details = document.querySelector('details[data-alias-more="models"]');
+			if (!details) {
+				problems.push('missing details[data-alias-more="models"]');
+				return JSON.stringify(problems);
+			}
+			if (details.open) {
+				problems.push('details[data-alias-more="models"] should start collapsed');
+			}
+			const hiddenRow = details.querySelector('[data-alias-row][data-identity="legacy-hidden-model"]');
+			if (!hiddenRow) {
+				problems.push('legacy-hidden-model not inside collapsed details');
+			}
+			if (document.querySelector('[data-alias-more="models"] [data-identity="legacy-aliased-model"]')) {
+				problems.push('aliased old model should not be collapsed');
+			}
+			const filter = document.getElementById('alias-filter');
+			filter.value = 'legacy-hidden-model';
+			filter.dispatchEvent(new Event('input', { bubbles: true }));
+			if (!details.open) {
+				problems.push('filtering for collapsed model did not open details');
+			}
+			if (hiddenRow && hiddenRow.hidden) {
+				problems.push('matched collapsed model stayed hidden during filter');
+			}
+			filter.value = '';
+			filter.dispatchEvent(new Event('input', { bubbles: true }));
+			if (details.open) {
+				problems.push('clearing filter did not re-close auto-opened details');
+			}
+			const firstCell = document.querySelector('.health-table tbody td:first-child');
+			const statusPill = document.querySelector('.health-table tbody td:nth-child(2) .status-pill');
+			if (!firstCell || firstCell.getBoundingClientRect().width < 180) {
+				problems.push('machine health first column too narrow: ' + (firstCell ? Math.round(firstCell.getBoundingClientRect().width) : 0));
+			}
+			if (!statusPill || statusPill.getBoundingClientRect().height > 28) {
+				problems.push('machine health status pill wrapped vertically: ' + (statusPill ? Math.round(statusPill.getBoundingClientRect().height) : 0));
+			}
+			return JSON.stringify(problems);
+		})()`)
+		assertAxeAllowlist(t, ctx, "/settings")
+	})
 }
 
 // assertPageAtViewports renders one page at every gated viewport, runs the
