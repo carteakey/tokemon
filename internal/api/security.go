@@ -255,7 +255,7 @@ func (s *Server) authSummary() (mode, tokenSource string) {
 		mode = fmt.Sprintf("Password / %s (OIDC)", s.oidcProviderName())
 	case s.oidcConfigured():
 		mode = fmt.Sprintf("%s (OIDC)", s.oidcProviderName())
-	case s.config.DashboardUsername != "" && len(s.config.DashboardPasswordHash) > 0:
+	case s.passwordAccountConfigured():
 		mode = "Password account"
 	case s.config.DashboardToken != "":
 		mode = "Dashboard token"
@@ -780,7 +780,6 @@ func (s *Server) dashboardAuth(next http.Handler) http.Handler {
 					seconds++
 				}
 				w.Header().Set("Retry-After", strconv.Itoa(seconds))
-				w.Header().Set("Cache-Control", "no-store")
 				writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many failed dashboard login attempts; try again later"})
 				return
 			}
@@ -794,7 +793,6 @@ func (s *Server) dashboardAuth(next http.Handler) http.Handler {
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "dashboard authentication required"})
 				return
 			}
-			w.Header().Set("Cache-Control", "no-store")
 			// A password deployment sends browsers to the form; a token-only
 			// deployment keeps the Basic challenge so credentials embedded
 			// in the URL (and API clients) keep working — Chrome answers the
@@ -814,8 +812,6 @@ func (s *Server) dashboardAuth(next http.Handler) http.Handler {
 	})
 }
 
-// cookieSecure sets the Secure attribute when the connection is TLS or a
-// trusted proxy asserts the request arrived over HTTPS.
 // hasPresentedCredentials reports whether the request actually carried auth
 // material. Only rejected credentials consume the login throttle — a bare
 // navigation with no cookie must never burn the budget.
@@ -823,6 +819,8 @@ func (s *Server) hasPresentedCredentials(r *http.Request) bool {
 	return r.Header.Get("Authorization") != "" || s.trustedProxyUser(r) != ""
 }
 
+// cookieSecure sets the Secure attribute when the connection is TLS or a
+// trusted proxy asserts the request arrived over HTTPS.
 func (s *Server) cookieSecure(r *http.Request) bool {
 	return r.TLS != nil || s.trustedProxyHTTPS(r)
 }

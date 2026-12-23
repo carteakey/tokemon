@@ -1083,34 +1083,34 @@ func applyServerAlertConfig(flags *flag.FlagSet, values map[string]string, alert
 }
 
 func applyServerSecurityConfig(flags *flag.FlagSet, values map[string]string, devLoopback *bool, enableTokedex *bool, trustedProxyCIDRs *string, dashboardUsername *string, dashboardPasswordHash *string) {
-	if !flagWasSet(flags, "dashboard-username") && os.Getenv("TOKEMON_DASHBOARD_USERNAME") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_DASHBOARD_USERNAME"]); value != "" {
-			*dashboardUsername = value
+	for _, item := range []struct {
+		flagName, envName string
+		target            *string
+	}{
+		{"dashboard-username", "TOKEMON_DASHBOARD_USERNAME", dashboardUsername},
+		{"dashboard-password-hash", "TOKEMON_DASHBOARD_PASSWORD_HASH", dashboardPasswordHash},
+		{"trusted-proxy-cidrs", "TOKEMON_TRUSTED_PROXY_CIDRS", trustedProxyCIDRs},
+	} {
+		if value := fileOnlyValue(flags, values, item.flagName, item.envName); value != "" {
+			*item.target = value
 		}
 	}
-	if !flagWasSet(flags, "dashboard-password-hash") && os.Getenv("TOKEMON_DASHBOARD_PASSWORD_HASH") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_DASHBOARD_PASSWORD_HASH"]); value != "" {
-			*dashboardPasswordHash = value
-		}
+	applyFileBool(flags, values, "dev-loopback", "TOKEMON_DEV_LOOPBACK", devLoopback)
+	applyFileBool(flags, values, "enable-tokedex", "TOKEMON_ENABLE_TOKEDEX", enableTokedex)
+}
+
+// fileOnlyValue returns the server.env value of a setting that neither the flag
+// nor the environment configured.
+func fileOnlyValue(flags *flag.FlagSet, values map[string]string, flagName, envName string) string {
+	if flagWasSet(flags, flagName) || os.Getenv(envName) != "" {
+		return ""
 	}
-	if !flagWasSet(flags, "dev-loopback") && os.Getenv("TOKEMON_DEV_LOOPBACK") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_DEV_LOOPBACK"]); value != "" {
-			if parsed, err := strconv.ParseBool(value); err == nil {
-				*devLoopback = parsed
-			}
-		}
-	}
-	if !flagWasSet(flags, "enable-tokedex") && os.Getenv("TOKEMON_ENABLE_TOKEDEX") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_ENABLE_TOKEDEX"]); value != "" {
-			if parsed, err := strconv.ParseBool(value); err == nil {
-				*enableTokedex = parsed
-			}
-		}
-	}
-	if !flagWasSet(flags, "trusted-proxy-cidrs") && os.Getenv("TOKEMON_TRUSTED_PROXY_CIDRS") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_TRUSTED_PROXY_CIDRS"]); value != "" {
-			*trustedProxyCIDRs = value
-		}
+	return strings.TrimSpace(values[envName])
+}
+
+func applyFileBool(flags *flag.FlagSet, values map[string]string, flagName, envName string, target *bool) {
+	if parsed, err := strconv.ParseBool(fileOnlyValue(flags, values, flagName, envName)); err == nil {
+		*target = parsed
 	}
 }
 
@@ -1160,13 +1160,7 @@ func splitConfiguredScopes(value string) []string {
 // transcript vault opt-in when neither the flag nor the environment did.
 // Both stay off/empty unless explicitly configured somewhere.
 func applyServerTranscriptsConfig(flags *flag.FlagSet, values map[string]string, enableTranscripts *bool, transcriptsDatabase *string) {
-	if !flagWasSet(flags, "enable-transcripts") && os.Getenv("TOKEMON_ENABLE_TRANSCRIPTS") == "" {
-		if value := strings.TrimSpace(values["TOKEMON_ENABLE_TRANSCRIPTS"]); value != "" {
-			if parsed, err := strconv.ParseBool(value); err == nil {
-				*enableTranscripts = parsed
-			}
-		}
-	}
+	applyFileBool(flags, values, "enable-transcripts", "TOKEMON_ENABLE_TRANSCRIPTS", enableTranscripts)
 	if !flagWasSet(flags, "transcripts-database") && strings.TrimSpace(os.Getenv("TOKEMON_TRANSCRIPTS_DATABASE")) == "" {
 		if value := strings.TrimSpace(values["TOKEMON_TRANSCRIPTS_DATABASE"]); value != "" {
 			*transcriptsDatabase = value

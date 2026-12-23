@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -301,11 +302,9 @@ func startTestServer(t *testing.T, opts serverOpts) *testServer {
 	if opts.IngestToken != "" {
 		envMap["TOKEMON_INGEST_TOKEN"] = opts.IngestToken
 	}
-	effectiveDashToken := opts.DashboardToken
+	effectiveDashToken := cmp.Or(opts.DashboardToken, opts.IngestToken)
 	if opts.DashboardToken != "" {
 		envMap["TOKEMON_DASHBOARD_TOKEN"] = opts.DashboardToken
-	} else if opts.IngestToken != "" {
-		effectiveDashToken = opts.IngestToken
 	}
 	if passwordHash != "" {
 		envMap["TOKEMON_DASHBOARD_USERNAME"] = username
