@@ -755,10 +755,6 @@ func turnWord(count int64) string {
 	return "turns"
 }
 
-func sessionHasDuration(record database.SessionRecord) bool {
-	return record.DurationMS != nil || record.ActiveDurationMS != nil || (record.WallDurationMS != nil && *record.WallDurationMS > 0)
-}
-
 func sessionDurationDisplay(record database.SessionRecord) template.HTML {
 	switch {
 	case record.DurationMS != nil:
@@ -2909,7 +2905,6 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			}
 			return durationLabel(*value)
 		},
-		"sessionHasDuration":     sessionHasDuration,
 		"sessionDurationDisplay": sessionDurationDisplay,
 		"sessionDurationTitle":   sessionDurationTitle,
 		"sessionDetailDuration":  sessionDetailDuration,
