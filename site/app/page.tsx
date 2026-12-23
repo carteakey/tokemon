@@ -98,7 +98,7 @@ export default function Home() {
         <nav className="nav shell" aria-label="Primary">
           <a className="brand" href="#top" aria-label="Tokemon home">
             <img src="/tokemon/token-dex-96.webp" alt="" width="34" height="34" />
-            <span>TOKEMON</span>
+            <span>Tokemon</span>
           </a>
           <div className="navLinks">
             <a href="#how">How it works</a>
@@ -130,11 +130,10 @@ export default function Home() {
           <div className="shell heroLayout">
             <div className="heroCopy">
               <a className="releasePill" href={links.release}>
-                <span className="pillTag">NEW</span>
+                <span className="pillTag">New</span>
                 <span>v{version} · new look, live limits, single sign-on</span>
                 <Ext />
               </a>
-              <p className="eyebrow">LOCAL-FIRST TOKEN GARDEN</p>
               <h1 id="hero-title">Your coding tokens are <em>evolving.</em></h1>
               <p className="lede">
                 Tokemon reads your coding agents&rsquo; local usage logs, keeps only the metadata, and grows one strange little creature on a private hub you run. Token counts go in. Your prompts, code, and conversations never leave the machine.
@@ -155,13 +154,13 @@ export default function Home() {
               <div className="deviceBezel">
                 <div className="deviceTop" aria-hidden="true">
                   <span className="powerLed" />
-                  <span>TOKEDEX</span>
+                  <span>Tokedex</span>
                   <span className="grille"><i /><i /><i /></span>
                 </div>
                 <div className="screen">
                   <div className="screenHud" aria-hidden="true">
-                    <span>FORM 08 / 18</span>
-                    <span className="hudLive"><span className="liveDot" />DEMO FEED</span>
+                    <span>Form 8 of 18</span>
+                    <span className="hudLive"><span className="liveDot" />Demo</span>
                   </div>
                   <div className="screenHalo" aria-hidden="true" />
                   <div className="creature">
@@ -171,15 +170,15 @@ export default function Home() {
                   <div className="screenScan" aria-hidden="true" />
                   <div className="screenName">
                     <strong>Context Dragon</strong>
-                    <span>STAGE 08 · UNLOCKED AT 100M</span>
+                    <span>Unlocked at 100M tokens</span>
                   </div>
                 </div>
                 <div className="readout">
-                  <div className="readoutLabel"><span>LIFETIME TOKENS</span><span className="sampleTag">SAMPLE DATA</span></div>
+                  <div className="readoutLabel"><span>Lifetime tokens</span><span className="sampleTag">Sample data</span></div>
                   <Odometer value={DEMO_TOKENS} label="Sample lifetime token counter" />
                   <div className="nextForm">
-                    <span>NEXT · STAGE 09 · <span className="redacted" aria-label="classified">CLASSIFIED</span></span>
-                    <span>AT 1B</span>
+                    <span>Next evolution: <span className="redacted" aria-label="classified">Classified</span></span>
+                    <span>at 1B</span>
                   </div>
                   <div className="evoBar" role="img" aria-label={`Sample progress to the next form: ${DEMO_PROGRESS}%`}>
                     <i style={{ "--p": `${DEMO_PROGRESS}%` } as CSSProperties} />
@@ -209,7 +208,6 @@ export default function Home() {
         {/* ───────────── HOW IT WORKS ───────────── */}
         <section className="section shell" id="how" aria-labelledby="how-title">
           <div className="sectionHead">
-            <p className="eyebrow">01 / HOW IT GROWS</p>
             <h2 id="how-title">Three moving parts. <em>No conversation content.</em></h2>
             <p>Agents are outbound-only. The hub is the only component that needs a reachable port, and it belongs on Tailscale, WireGuard, or behind an authenticated proxy.</p>
           </div>
@@ -222,7 +220,7 @@ export default function Home() {
             </li>
             <li className="flowPipe" aria-hidden="true">
               <span className="packet" /><span className="packet" /><span className="packet" />
-              <b>METADATA ONLY</b>
+              <b>Metadata only</b>
             </li>
             <li className="flowNode">
               <span className="flowNo">B</span>
@@ -232,7 +230,7 @@ export default function Home() {
             </li>
             <li className="flowPipe" aria-hidden="true">
               <span className="packet" /><span className="packet" /><span className="packet" />
-              <b>LIFETIME TOTAL</b>
+              <b>Lifetime total</b>
             </li>
             <li className="flowNode flowNodeLive">
               <span className="flowNo">C</span>
@@ -254,7 +252,6 @@ export default function Home() {
           <div className="section shell">
             <div className="sectionHead sectionHeadSplit">
               <div>
-                <p className="eyebrow">02 / EVOLUTION ARCHIVE</p>
                 <h2 id="forms-title">One signal. <em>Nineteen forms.</em></h2>
               </div>
               <p>Powers of ten carry the creature through one billion tokens. After that, denser 1–2–5 checkpoints keep the late forms moving all the way to one trillion. Four specimens are public. The rest you meet on your own dashboard.</p>
@@ -272,15 +269,15 @@ export default function Home() {
                       </div>
                       <h3>{specimen.name}</h3>
                       <p>{specimen.blurb}</p>
-                      <span className="specimenUnlock">UNLOCKS AT {specimen.thresholdFull.toUpperCase()}</span>
+                      <span className="specimenUnlock">Unlocks at {specimen.thresholdFull}</span>
                     </div>
                   </li>,
                   group ? (
                     <li className="vault" key={group.range} aria-label={`Stages ${group.range}: ${group.label}, classified. Thresholds ${group.thresholdRange} tokens.`}>
                       <div className="vaultHead">
-                        <span className="stamp">CLASSIFIED</span>
+                        <span className="stamp">Classified</span>
                         <strong>{group.label}</strong>
-                        <span className="vaultRange">STAGES {group.range}</span>
+                        <span className="vaultRange">Stages {group.range}</span>
                       </div>
                       <ul className="vaultSlots" aria-hidden="true">
                         {group.stages.map((sealed) => (
@@ -297,14 +294,13 @@ export default function Home() {
                 ];
               })}
             </ol>
-            <p className="archiveNote"><span>4 / 19 DOCUMENTED</span> Four specimens shown · fifteen forms remain sealed as a teaser from the complete 19-form archive.</p>
+            <p className="archiveNote"><span>4 of 19 shown</span> The other fifteen stay sealed until you reach them.</p>
           </div>
         </section>
 
         {/* ───────────── DASHBOARD ───────────── */}
         <section className="section shell" id="dashboard" aria-labelledby="dash-title">
           <div className="sectionHead sectionHeadCenter">
-            <p className="eyebrow">03 / THE INSTRUMENT PANEL</p>
             <h2 id="dash-title">See exactly where <em>your tokens go.</em></h2>
             <p>Lifetime totals, token mix, budget pace, streaks, a 53-week activity field, machine health, and clickable breakdowns by project, harness, model, and machine. Quiet by default, detailed on demand.</p>
           </div>
@@ -314,7 +310,7 @@ export default function Home() {
               <div className="browserBar" aria-hidden="true">
                 <span className="dots"><i /><i /><i /></span>
                 <span className="url">tokemon.example.ts.net</span>
-                <span className="lock">AUTH</span>
+                <span className="lock">Sign-in</span>
               </div>
               <div className="browserView">
                 <img src="/tokemon/dashboard-sample.webp" alt="The Tokemon v0.6.0 dashboard with representative sample data: the Context Dragon form beside the lifetime token counter, next-evolution progress with a silhouette, today and this week, remaining Claude, Mistral, and ChatGPT quotas, and a daily token trend." width="1280" height="1552" loading="lazy" decoding="async" />
@@ -346,7 +342,6 @@ export default function Home() {
         <section className="tokedex" id="tokedex" aria-labelledby="dex-title">
           <div className="section shell dexLayout">
             <div className="sectionHead">
-              <p className="eyebrow">04 / TOKEDEX + ESTIMATES</p>
               <h2 id="dex-title">A catalog, not a <em>leaderboard.</em></h2>
               <p>The Tokedex is a static YAML model catalog: canonical names, aliases, provider, and a simple S–D or Unranked tier. Known models can show an estimated API-style cost with its pricing source. Unknown models stay unknown.</p>
               <ul className="tiers" aria-label="Tier scale">
@@ -359,7 +354,7 @@ export default function Home() {
               </ul>
             </div>
             <figure className="codeCard dexCard">
-              <div className="codeCardBar"><span>catalog/models.yaml</span><span className="tierBadge">TIER B</span></div>
+              <div className="codeCardBar"><span>catalog/models.yaml</span><span className="tierBadge">Tier B</span></div>
               <pre><YamlBlock source={catalogExcerpt} /></pre>
               <figcaption>Excerpt from the bundled catalog. <a href={links.catalog}>View the file <Ext /></a></figcaption>
             </figure>
@@ -370,7 +365,6 @@ export default function Home() {
         <section className="section shell" id="privacy" aria-labelledby="privacy-title">
           <div className="sectionHead sectionHeadSplit">
             <div>
-              <p className="eyebrow">05 / PRIVACY BY DEFAULT</p>
               <h2 id="privacy-title">It counts the fuel. <em>Not the conversation.</em></h2>
             </div>
             <p>One outbound guard runs before every upload. Unknown fields, content, credentials, and full paths are rejected before a request opens, and a rejected batch never advances the local cursor.</p>
@@ -378,12 +372,12 @@ export default function Home() {
 
           <div className="customs">
             <figure className="codeCard leaves">
-              <div className="codeCardBar"><span className="okDot" aria-hidden="true" /><span>WHAT LEAVES YOUR MACHINE</span><span className="muted">one normalized event</span></div>
+              <div className="codeCardBar"><span className="okDot" aria-hidden="true" /><span>What leaves your machine</span><span className="muted">one normalized event</span></div>
               <pre><JsonBlock value={sampleEvent} /></pre>
               <figcaption>The normalized event shape from the product spec. Projects are lowercase basenames, never paths.</figcaption>
             </figure>
 
-            <div className="guardLine" aria-hidden="true"><span>PRIVACY GUARD</span></div>
+            <div className="guardLine" aria-hidden="true"><span>Privacy guard</span></div>
 
             <div className="never">
               <div className="neverHead"><span className="noDot" aria-hidden="true" /><h3>What never does</h3></div>
@@ -406,7 +400,6 @@ export default function Home() {
           <div className="section shell">
             <div className="sectionHead sectionHeadSplit">
               <div>
-                <p className="eyebrow">06 / ADAPTERS IN THE FIELD</p>
                 <h2 id="adapters-title">Ten coding tools. <em>One creature.</em></h2>
               </div>
               <p>Provider quirks stay inside each adapter. Pick a subset with <code>TOKEMON_ADAPTERS</code>; anything without a native adapter can feed the generic JSONL path.</p>
@@ -431,7 +424,6 @@ export default function Home() {
         <section className="section shell" id="release" aria-labelledby="release-title">
           <div className="releaseLayout">
             <div className="sectionHead">
-              <p className="eyebrow">07 / PATCH NOTES</p>
               <h2 id="release-title">v{version}: a new look, <em>and live limits.</em></h2>
               <p>The dashboard now takes its look from your creature and shows what is left in every quota. It also tracks two more tools, supports single sign-on, and can answer your agents over MCP.</p>
               <a className="textLink" href={links.release}>Latest release <Ext /></a>
@@ -464,7 +456,6 @@ export default function Home() {
         <section className="install" id="install" aria-labelledby="install-title">
           <div className="section shell">
             <div className="sectionHead sectionHeadCenter">
-              <p className="eyebrow">08 / QUICK INSTALL</p>
               <h2 id="install-title">From zero to <em>hatched.</em></h2>
               <p>Raise a hub with Docker Compose, then enroll each machine with the signed native installer. Run both from a checkout of the release tag.</p>
             </div>
@@ -522,7 +513,6 @@ export default function Home() {
             <img src="/tokemon/stage-00.webp" alt="" width="640" height="640" loading="lazy" decoding="async" />
           </div>
           <div>
-            <p className="eyebrow">09 / ABOUT THE EXPERIMENT</p>
             <h2 id="about-title">A tiny observability tool that <em>accidentally hatched something.</em></h2>
             <p className="aboutCopy">Tokemon is an independent, MIT-licensed experiment in making invisible coding-agent usage feel tangible, without turning private work into telemetry. No maintainer telemetry by default, no hosted service, no sign-up. Your hub, your data.</p>
             <div className="resourceLinks" aria-label="Tokemon resources">
@@ -539,14 +529,14 @@ export default function Home() {
       <footer className="footer">
         <div className="shell">
           <div className="footerHero">
-            <p className="footerWord" aria-hidden="true">TOKEMON</p>
+            <p className="footerWord" aria-hidden="true">Tokemon</p>
             <p className="footerTag">Your coding tokens are evolving.</p>
             <a className="button buttonPrimary" href="#install">Start the hatch <Arrow /></a>
           </div>
           <div className="footerGrid">
             <div className="footerBrand">
               <img src="/tokemon/token-dex-96.webp" alt="" width="40" height="40" loading="lazy" />
-              <div><strong>TOKEMON</strong><span>LOCAL-FIRST TOKEN GARDEN</span></div>
+              <div><strong>Tokemon</strong><span>Local-first token garden</span></div>
             </div>
             <nav aria-label="Footer">
               <a href={links.repo}>GitHub</a>
