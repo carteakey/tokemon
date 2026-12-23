@@ -4554,7 +4554,7 @@ func TestSessionDetailCleanTimelineAndProviderIcons(t *testing.T) {
 		t.Fatalf("GET /sessions status = %d", sessRec.Code)
 	}
 	sessBody := sessRec.Body.String()
-	for _, want := range []string{`Cost (Est.)`, `data-label="Cost (Est.)"`, `provider-icon provider-google`, `Google /`} {
+	for _, want := range []string{`Cost (Est.)`, `provider-icon provider-google`, `Google /`} {
 		if !strings.Contains(sessBody, want) {
 			t.Errorf("/sessions missing %q", want)
 		}

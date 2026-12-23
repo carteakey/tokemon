@@ -27,6 +27,7 @@ import (
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 	"github.com/tokemon/tokemon/internal/api"
 	"github.com/tokemon/tokemon/internal/catalog"
 	"github.com/tokemon/tokemon/internal/database"
@@ -911,23 +912,45 @@ const sortInvariantJS = `(() => {
 
 const sessionsFilterInvariantJS = `(() => {
 	const problems = [];
-	for (const id of ['sessions-search', 'sessions-project', 'sessions-from', 'sessions-to', 'sessions-period', 'sessions-machine', 'sessions-provider', 'sessions-model', 'sessions-tool']) {
+	const details = document.querySelector('details.filter-details');
+	if (!details) return JSON.stringify(['missing details.filter-details']);
+	if (details.open) problems.push('details.filter-details should be collapsed by default');
+	const menu = document.querySelector('details.export-menu');
+	if (!menu || menu.open || menu.querySelectorAll('a[download]').length !== 2) {
+		problems.push('want one collapsed export menu holding the JSON and CSV downloads');
+	}
+	const check = (id, disclosed) => {
 		const control = document.getElementById(id);
-		if (!control) {
-			problems.push('missing filter control #' + id);
-			continue;
-		}
-		if (!document.querySelector('label[for="' + id + '"]')) {
-			problems.push('missing explicit label[for="' + id + '"]');
-		}
+		if (!control) return problems.push('missing filter control #' + id);
+		if (!document.querySelector('label[for="' + id + '"]')) problems.push('missing explicit label[for="' + id + '"]');
+		if (details.contains(control) !== disclosed) problems.push('#' + id + (disclosed ? ' belongs inside' : ' belongs outside') + ' the Filters disclosure');
 		control.focus();
-		if (document.activeElement !== control) {
-			problems.push('filter control #' + id + ' is not keyboard-reachable');
-		}
-	}
-	if (document.activeElement && document.activeElement !== document.body) {
-		document.activeElement.blur();
-	}
+		if (document.activeElement !== control) problems.push('filter control #' + id + ' is not keyboard-reachable');
+		control.blur();
+	};
+	check('sessions-search', false);
+	check('sessions-period', false);
+	details.open = true;
+	for (const id of ['sessions-from', 'sessions-to', 'sessions-project', 'sessions-machine', 'sessions-provider', 'sessions-model', 'sessions-tool']) check(id, true);
+	details.open = false;
+	return JSON.stringify(problems);
+})()`
+
+// sessionsPhoneInvariantJS pins the 390x844 contract: with default filters two
+// complete two-line results sit above the fixed bottom navigation.
+const sessionsPhoneInvariantJS = `(() => {
+	const problems = [];
+	const navTop = document.querySelector('.nav').getBoundingClientRect().top;
+	const rows = Array.from(document.querySelectorAll('.session-panel tbody tr')).slice(0, 2);
+	if (rows.length !== 2) return JSON.stringify(['want at least two results, got ' + rows.length]);
+	rows.forEach((row, i) => {
+		const box = row.getBoundingClientRect();
+		if (window.scrollY !== 0 || box.bottom > navTop) problems.push('result ' + (i + 1) + ' ends at ' + box.bottom + ', below the navigation at ' + navTop);
+		const shown = Array.from(row.cells).filter(cell => cell.getClientRects().length);
+		const lines = new Set(shown.map(cell => Math.round(cell.getBoundingClientRect().top / 8)));
+		if (shown.length !== 4 || lines.size !== 2 || box.height > 64) problems.push('result ' + (i + 1) + ' is not two lines: ' + shown.length + ' cells, ' + box.height + 'px');
+		if (/smoke-page|Copy ID/.test(row.innerText)) problems.push('result ' + (i + 1) + ' shows the raw session ID');
+	});
 	return JSON.stringify(problems);
 })()`
 
@@ -1291,6 +1314,102 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 	}
 	// Leave the browser at the desktop viewport for the subtests below, which
 	// predate the viewport loop and still exercise the wide layout.
+	if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(1280, 800)); err != nil {
+		t.Fatalf("could not restore the desktop viewport: %v", err)
+	}
+
+	t.Run("sessions-phone-and-return", func(t *testing.T) {
+		store := seedEmptyStore(t)
+		var events []usage.Event
+		for i := range 130 {
+			events = append(events, usage.Event{
+				SchemaVersion: usage.SchemaVersion,
+				EventID:       fmt.Sprintf("smoke-page-event-%03d", i),
+				Timestamp:     time.Now().UTC().Add(-time.Duration(i+1) * time.Minute),
+				MachineID:     "smoke-laptop",
+				Project:       "smoke-project-with-a-deliberately-long-repository-name",
+				Provider:      "anthropic",
+				Model:         "claude-sonnet-4-with-a-deliberately-long-model-suffix",
+				Tool:          "claude-code",
+				SessionID:     fmt.Sprintf("smoke-page-%03d", i),
+				InputTokens:   usage.Int64(int64(1000 + i)),
+				OutputTokens:  usage.Int64(500),
+				TotalTokens:   usage.Int64(int64(1500 + i)),
+				Currency:      "USD",
+				TokenAccuracy: usage.AccuracyReported,
+				Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "smoke"},
+			})
+		}
+		if _, err := store.Ingest(context.Background(), events); err != nil {
+			t.Fatal(err)
+		}
+		url := serveStore(t, store, false)
+		eval := func(script string) string {
+			t.Helper()
+			value, err := chromedp.Run(ctx, chromedp.Evaluate[string](script))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return value
+		}
+		// waitFor polls across navigations, where an evaluation can fail while the
+		// old document is being torn down.
+		waitFor := func(condition string) {
+			t.Helper()
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](condition))
+				if err == nil && ok {
+					return
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("timed out waiting for %s (last error %v)", condition, err)
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+
+		mustRun(t, ctx, chromedp.EmulateViewport(390, 844))
+		mustRun(t, ctx, chromedp.Navigate(url+"/sessions"))
+		assertNoProblems(t, ctx, sessionsPhoneInvariantJS)
+
+		// The disclosure is native, so the keyboard opens it with scripts off.
+		scripts := func(disabled bool) {
+			t.Helper()
+			if _, err := chromedp.Call(ctx, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: disabled}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		scripts(true)
+		mustRun(t, ctx, chromedp.Navigate(url+"/sessions"))
+		mustRun(t, ctx, chromedp.Focus("summary.filter-summary"))
+		mustRun(t, ctx, chromedp.KeyEvent(kb.Enter))
+		waitFor(`document.querySelector('details.filter-details').open`)
+		mustRun(t, ctx, chromedp.KeyEvent(kb.Tab))
+		if got := eval(`document.activeElement.id`); got != "sessions-from" {
+			t.Fatalf("Tab from the open Filters summary focused %q, want sessions-from", got)
+		}
+		assertNoProblems(t, ctx, sharedInvariantJS)
+		scripts(false)
+
+		for _, viewport := range []struct{ width, height int64 }{{1280, 800}, {390, 844}} {
+			mustRun(t, ctx, chromedp.EmulateViewport(viewport.width, viewport.height))
+			mustRun(t, ctx, chromedp.Navigate(url+"/sessions?period=all&machine=smoke-laptop&sort=tokens&dir=asc&page_size=50&page=2"))
+			eval(`(window.scrollTo(0, 600), '')`)
+			const state = `location.pathname + location.search + ' @' + Math.round(window.scrollY)`
+			before := eval(state)
+			if !strings.HasSuffix(before, "@600") {
+				t.Fatalf("list did not scroll: %s", before)
+			}
+			eval(`(Array.from(document.querySelectorAll('.session-link, .phone-link')).find(a => a.getClientRects().length && a.getBoundingClientRect().top > 200).click(), '')`)
+			waitFor(`location.pathname.startsWith('/sessions/') && document.readyState === 'complete'`)
+			eval(`(document.querySelector('.back-link').click(), '')`)
+			waitFor(`location.pathname === '/sessions' && document.readyState === 'complete' && window.scrollY > 0`)
+			if after := eval(state); after != before {
+				t.Fatalf("returning at %d wide restored %q, want %q", viewport.width, after, before)
+			}
+		}
+	})
 	if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(1280, 800)); err != nil {
 		t.Fatalf("could not restore the desktop viewport: %v", err)
 	}
@@ -2650,6 +2769,13 @@ func assertPageAtViewports(t *testing.T, ctx context.Context, baseURL, path stri
 			}
 			assertAxeAllowlist(t, ctx, path)
 		})
+	}
+}
+
+func mustRun[T any](t *testing.T, ctx context.Context, action chromedp.Action[T]) {
+	t.Helper()
+	if _, err := chromedp.Run(ctx, action); err != nil {
+		t.Fatal(err)
 	}
 }
 
