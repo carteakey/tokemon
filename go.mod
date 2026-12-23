@@ -1,6 +1,6 @@
 module github.com/tokemon/tokemon
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/chromedp/cdproto v0.159.0

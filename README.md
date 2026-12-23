@@ -81,7 +81,7 @@ The source path below is for development or unreleased changes.
 
 ## Run locally (from source)
 
-Requires Go 1.26.11 or newer.
+Requires Go 1.26.12 or newer.
 
 Start the dashboard:
 

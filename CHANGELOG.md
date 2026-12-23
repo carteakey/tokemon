@@ -8,6 +8,8 @@
 
 ### Fixed
 
+- **Security: Go 1.26.12.** Fixes GO-2026-7037, 7039, 7049, 7051 and 7052 in
+  `net/http` and `mime/multipart`, all reachable from the hub or the agent.
 - Claude transcripts containing a very large request record no longer lose all
   their usage; only that record is skipped.
 - Several dashboard loads at once could exhaust the read pool and hang.
