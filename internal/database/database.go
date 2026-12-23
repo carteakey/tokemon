@@ -1787,8 +1787,7 @@ func codexDetailedTotal(ctx context.Context, tx *sql.Tx, machineID, sessionID st
 	var total int64
 	err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(COALESCE(total_tokens, 0)), 0)
 FROM usage_events
-WHERE machine_id = ? AND session_id = ? AND adapter = 'codex'
-AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL OR cache_read_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL)`,
+WHERE machine_id = ? AND session_id = ? AND `+codexDetailedRows,
 		machineID, sessionID).Scan(&total)
 	if err != nil {
 		return 0, fmt.Errorf("sum Codex detailed events: %w", err)
@@ -3885,9 +3884,38 @@ func (s *Store) invalidateFacetsCache() {
 	s.facetsMu.Unlock()
 }
 
+// codexDetailedRows selects the rows that rollout events wrote, as opposed to
+// thread aggregates.
+const codexDetailedRows = `adapter = 'codex'
+AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL OR cache_read_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL)`
+
+// ExportEvents returns the stored events in a form that Ingest can replay into
+// another store. A Codex residual row holds only the uncovered part of its
+// thread total, but Ingest reads an aggregate event as the whole total, so the
+// recorded total is put back. It is capped at what this store still counts for
+// the thread, because a purge can remove detailed rows and leave the total.
+func (s *Store) ExportEvents(ctx context.Context) ([]usage.Event, error) {
+	// One statement, so residual rows and thread totals share a snapshot.
+	return s.queryEvents(ctx, `CASE WHEN adapter = 'codex'
+AND input_tokens IS NULL AND output_tokens IS NULL
+AND cache_read_tokens IS NULL AND cache_write_tokens IS NULL
+AND total_tokens IS NOT NULL
+THEN COALESCE((SELECT MIN(t.source_total, usage_events.total_tokens + (
+  SELECT COALESCE(SUM(total_tokens), 0) FROM usage_events AS detail
+  WHERE detail.machine_id = t.machine_id AND detail.session_id = t.session_id AND `+codexDetailedRows+`))
+FROM codex_thread_totals AS t
+WHERE t.machine_id = usage_events.machine_id AND t.session_id = usage_events.session_id), total_tokens)
+ELSE total_tokens END`)
+}
+
+// Events returns the stored rows as accounting sees them.
 func (s *Store) Events(ctx context.Context) ([]usage.Event, error) {
-	rows, err := s.readHandle().QueryContext(ctx, `SELECT event_id, timestamp, machine_id, project, provider, raw_model, canonical_model, tool,
-input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens,
+	return s.queryEvents(ctx, "total_tokens")
+}
+
+func (s *Store) queryEvents(ctx context.Context, totalColumn string) ([]usage.Event, error) {
+	rows, err := s.readHandle().QueryContext(ctx, `SELECT event_id, timestamp, machine_id, project, account_key, provider, raw_model, canonical_model, tool,
+input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, `+totalColumn+`,
 cost, cost_estimated, currency, session_id, duration_ms, token_accuracy, adapter, adapter_version,
 user_turns, tool_calls
 FROM usage_events ORDER BY timestamp, event_id`)
@@ -3906,7 +3934,7 @@ FROM usage_events ORDER BY timestamp, event_id`)
 		var session sql.NullString
 		var accuracy, adapter, adapterVersion string
 		var userTurns, toolCalls int64
-		if err := rows.Scan(&event.EventID, &timestamp, &event.MachineID, &event.Project, &event.Provider, &event.Model, &canonicalModel, &event.Tool,
+		if err := rows.Scan(&event.EventID, &timestamp, &event.MachineID, &event.Project, &event.AccountKey, &event.Provider, &event.Model, &canonicalModel, &event.Tool,
 			&input, &output, &cacheRead, &cacheWrite, &reasoning, &total, &cost, &costEstimated, &event.Currency, &session, &duration, &accuracy, &adapter, &adapterVersion,
 			&userTurns, &toolCalls); err != nil {
 			return nil, err

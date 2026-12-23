@@ -464,7 +464,7 @@ func runExport(args []string) error {
 		return err
 	}
 	defer store.Close()
-	events, err := store.Events(context.Background())
+	events, err := store.ExportEvents(context.Background())
 	if err != nil {
 		return err
 	}
