@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Mix the Tokemon trailer: align the 120 BPM score so beats land one frame after visual cuts,
-apply the 27.0-28.0s tape-stop blackout and 30.0s final chord reverb tail, synthesize all 21
+apply the 27.0-28.0s tape-stop blackout and 30.0s final chord reverb tail, synthesize all
 SFX types from build/sfx.json, sidechain-duck hero SFX, and master to -14.0 LUFS.
 
 usage:
-  python3 tools/mix.py [--music music/eleven-tokemon.flac] [--trim SEC] [--sfx build/sfx.json]
+  python3 tools/mix.py [--music music/eleven-tokemon-060.mp3] [--trim SEC] [--sfx build/sfx.json]
                        [--out build/mix.wav] [--stems] [--procedural]
 """
 import argparse
@@ -26,31 +26,6 @@ CRASH = 27.0
 BACK = 28.0
 
 rnd = np.random.default_rng(42)
-
-SFX_TYPES = (
-    "key",
-    "enter",
-    "print",
-    "switch",
-    "tick",
-    "flap",
-    "riser",
-    "whoosh",
-    "swish",
-    "slam",
-    "pop",
-    "card",
-    "packet",
-    "buzz",
-    "stamp",
-    "evolve",
-    "success",
-    "crt",
-    "boot",
-    "shimmer",
-    "tapestop",
-)
-
 
 def db(x):
     return 10 ** (x / 20.0)
@@ -361,6 +336,31 @@ def make(e):
             add_at(out, b, int(round(at * SR)))
         return out, float(e.get("pan", 0.0))
 
+    if k == "bonk":
+        # Hollow wooden knock with a springy tail
+        d = 0.42
+        t = t_(d)
+        knock = np.sin(2 * np.pi * np.cumsum(520.0 * (260.0 / 520.0) ** np.minimum(1.0, t / 0.05)) / SR) * env_exp(len(t), 0.045) * 0.5
+        boing = np.sin(2 * np.pi * np.cumsum(330.0 + 90.0 * np.sin(2 * np.pi * 17.0 * t)) / SR) * env_exp(len(t), 0.12) * 0.16
+        return attack(knock + boing), float(e.get("pan", 0.0))
+
+    if k == "gulp":
+        # Swallow: a short pitch dip, then a round upward pop
+        d = 0.13
+        t = t_(d)
+        base = 210.0 * 2.0 ** (float(e.get("n", 0)) / 12.0)
+        f = np.where(t < 0.045, base * (1.0 - 7.0 * t), base * 0.69 * 2.6 ** ((t - 0.045) / 0.085))
+        out = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * np.minimum(1.0, t / d)) ** 0.6 * 0.42
+        return attack(out), float(e.get("pan", 0.12))
+
+    if k == "burp":
+        d = 0.34
+        t = t_(d)
+        f = 92.0 + 26.0 * np.sin(np.pi * t / d) + 7.0 * np.sin(2 * np.pi * 31.0 * t)
+        saw = 2.0 * ((np.cumsum(f) / SR) % 1.0) - 1.0
+        out = (bp(saw, 180, 900) + 0.5 * bp(saw, 900, 1700)) * np.sin(np.pi * t / d) ** 0.5 * 0.6
+        return attack(out, ms=8.0), float(e.get("pan", 0.12))
+
     if k == "tapestop":
         return None, 0.0
 
@@ -368,30 +368,33 @@ def make(e):
 
 
 GAIN = {
-    "key": 7,
+    "key": 12,
     "enter": 12,
-    "print": 9,
+    "print": 19,
     "switch": 9,
-    "tick": 12,
+    "tick": 19,
     "flap": 6,
-    "riser": 6,
-    "whoosh": 3,
-    "swish": 7,
+    "riser": 9,
+    "whoosh": 12,
+    "swish": 12,
     "slam": 1,
-    "pop": -1,
+    "pop": 3,
     "card": 4,
     "packet": 6,
-    "buzz": 2,
-    "stamp": 3,
+    "buzz": -1,
+    "stamp": 1,
     "evolve": 5,
     "success": 9,
     "crt": 4,
     "boot": 5,
     "shimmer": 0,
+    "bonk": 3,
+    "gulp": 3,
+    "burp": 3,
 }
 
 # Score dips -3 dB under hero SFX
-DUCK = {"buzz", "stamp", "evolve", "success", "slam", "packet"}
+DUCK = {"bonk", "burp", "buzz", "stamp", "evolve", "success", "slam", "packet"}
 
 
 def reverb(x, secs=2.2, wet=0.18, rng=None):
@@ -404,8 +407,8 @@ def reverb(x, secs=2.2, wet=0.18, rng=None):
     return np.stack([fftconvolve(x[:, c], ir[:, c])[: len(x)] for c in range(2)], 1) * wet
 
 
-def limiter(x, ceiling=db(-2.3), look=0.003, release=0.08):
-    """4x oversampled lookahead true-peak limiter (-2.3 dB ceiling leaves room for AAC encode overshoot)."""
+def limiter(x, ceiling=db(-2.8), look=0.003, release=0.08):
+    """4x oversampled lookahead true-peak limiter (-2.8 dB ceiling leaves room for AAC encode overshoot)."""
     up = resample_poly(x, 4, 1, axis=0)
     pk = np.abs(up).reshape(-1, 4, 2).max(axis=(1, 2))[: len(x)]
     g = np.minimum(1.0, ceiling / np.maximum(pk, 1e-9))
@@ -655,16 +658,16 @@ def load_music(path, use_procedural, default_music):
 
 
 def resolve_trim(is_procedural, trim_arg, music_path):
-    """Never trim the built-in procedural bed; default to 2.0 s for eleven-tokemon.flac."""
+    """Never trim the built-in procedural bed; default to 2.0 s for eleven-tokemon-060.mp3."""
     if is_procedural:
         return 0.0
     if trim_arg is not None:
         return float(trim_arg)
-    return 2.0 if os.path.basename(music_path) == "eleven-tokemon.flac" else 0.0
+    return 2.0 if os.path.basename(music_path) == "eleven-tokemon-060.mp3" else 0.0
 
 
 def main():
-    default_music = os.path.join(HERE, "music", "eleven-tokemon.flac")
+    default_music = os.path.join(HERE, "music", "eleven-tokemon-060.mp3")
     default_sfx = os.path.join(HERE, "build", "sfx.json")
     default_out = os.path.join(HERE, "build", "mix.wav")
 
@@ -674,7 +677,13 @@ def main():
         "--trim",
         type=float,
         default=None,
-        help="seconds to trim from external music start before beat alignment (default 2.0 for eleven-tokemon.flac; ignored for --procedural)",
+        help="seconds to trim from external music start before beat alignment (default 2.0 for eleven-tokemon-060.mp3; ignored for --procedural)",
+    )
+    ap.add_argument(
+        "--jump",
+        type=float,
+        default=8.0,
+        help="seconds of score skipped inside the 27-28 s blackout, so a longer take still ends on the end card",
     )
     ap.add_argument("--sfx", default=default_sfx)
     ap.add_argument("--out", default=default_out)
@@ -723,6 +732,11 @@ def main():
     n = int(round(TOTAL * SR))
     bed = np.zeros((n, 2), dtype=np.float64)
     bed[: min(n, len(music))] = music[:n]
+    if a.jump and not is_procedural:
+        i0, j = int(round(BACK * SR)), int(round((BACK + a.jump) * SR))
+        seg = music[j : j + n - i0]
+        bed[i0:] = 0.0
+        bed[i0 : i0 + len(seg)] = seg
 
     # Tape-stop on music bed from CRASH+FRAME (27.0) to BACK+FRAME (28.0) over 0.35 s
     bed = apply_tape_stop(bed, CRASH + FRAME, BACK + FRAME, stop_dur=0.35)
@@ -800,7 +814,7 @@ def main():
     fo = int(round(0.5 * SR))
     mix[-fo:] *= (np.linspace(1.0, 0.0, fo) ** 2)[:, None]
 
-    # Iterative loudness matching to -14.0 LUFS with 4x oversampled lookahead true-peak limiter (-2.3 dB)
+    # Iterative loudness matching to -14.0 LUFS with 4x oversampled lookahead true-peak limiter (-2.8 dB)
     meter = pyln.Meter(SR)
     for _ in range(3):
         L = meter.integrated_loudness(limiter(mix))

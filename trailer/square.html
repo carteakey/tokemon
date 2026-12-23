@@ -4,20 +4,7 @@
 <meta charset="utf-8">
 <title>Tokemon trailer — 1:1 square frame</title>
 <style>
-@font-face {
-  font-family: "Pixelify Sans";
-  src: url("/trailer/fonts/pixelify-sans-latin.woff2") format("woff2");
-  font-weight: 400 700;
-  font-style: normal;
-  font-display: block;
-}
-@font-face {
-  font-family: "Silkscreen";
-  src: url("/trailer/fonts/silkscreen-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: block;
-}
+@font-face { font-family: "Fredoka"; src: url("/trailer/fonts/fredoka.woff2") format("woff2"); font-weight: 300 700; font-display: block; }
 @font-face {
   font-family: "JetBrains Mono";
   src: url("/trailer/fonts/jetbrainsmono.woff2") format("woff2");
@@ -27,12 +14,12 @@
 }
 
 :root {
-  --bg: #10110f;
-  --surface: #171916;
-  --line: #30352d;
-  --cream: #f0ede5;
-  --muted: #a2a69b;
-  --sage: #9bbba0;
+  --bg: #17141d;
+  --surface: #211d2a;
+  --line: #352f42;
+  --text: #fff1e3;
+  --muted: #c3b5c4;
+  --accent: #ff9a6b;
 }
 
 * {
@@ -67,7 +54,6 @@ body {
 
 .top {
   top: 0;
-  border-bottom: 3px solid var(--line);
   padding: 0 64px;
   display: flex;
   align-items: center;
@@ -92,26 +78,24 @@ body {
 }
 
 .wordmark {
-  font-family: "Pixelify Sans", sans-serif;
+  font-family: "Fredoka", sans-serif;
   font-weight: 700;
   font-size: 104px;
   line-height: 1;
-  letter-spacing: 0.01em;
-  color: var(--cream);
+  letter-spacing: -0.03em;
+  color: var(--text);
   white-space: nowrap;
 }
 
 .badge {
-  font-family: "Silkscreen", monospace;
-  font-weight: 400;
-  font-size: 18px;
+  font-family: "Fredoka", sans-serif;
+  font-weight: 600;
+  font-size: 30px;
   line-height: 1;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--sage);
+  letter-spacing: 0;
+  color: var(--accent);
   background: var(--surface);
-  border: 2px solid var(--line);
-  border-radius: 6px;
+  border-radius: 999px;
   padding: 12px 18px;
   white-space: nowrap;
   flex-shrink: 0;
@@ -119,7 +103,6 @@ body {
 
 .bot {
   top: 844px;
-  border-top: 3px solid var(--line);
   padding: 0 64px;
   display: flex;
   flex-direction: column;
@@ -133,19 +116,19 @@ body {
   font-weight: 500;
   font-size: 32px;
   line-height: 1.25;
-  color: var(--cream);
+  color: var(--text);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .cmd .prompt {
-  color: var(--sage);
+  color: var(--accent);
 }
 
 .sub {
-  font-family: "JetBrains Mono", monospace;
+  font-family: "Fredoka", sans-serif;
   font-weight: 500;
-  font-size: 24px;
+  font-size: 34px;
   line-height: 1.25;
   letter-spacing: 0.02em;
   color: var(--muted);
@@ -158,14 +141,14 @@ body {
     <header class="band top">
       <div class="brand">
         <img src="/site/public/tokemon/token-dex.png" alt="Tokemon" width="112" height="112">
-        <span class="wordmark">TOKEMON</span>
+        <span class="wordmark">Tokemon</span>
       </div>
-      <span class="badge">METADATA ONLY</span>
+      <span class="badge">v0.6.0</span>
     </header>
 
     <footer class="band bot">
       <div class="cmd"><span class="prompt">$</span> go run ./cmd/tokemon serve --dev-loopback</div>
-      <div class="sub">tokemon.lol  ·  local-first token garden</div>
+      <div class="sub">Your coding tokens are evolving.  tokemon.lol</div>
     </footer>
   </div>
 
