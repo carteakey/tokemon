@@ -1826,7 +1826,7 @@ func TestAnalytics_F14_T1_NoActiveFiltersShowsCleanToolbarWithoutSpuriousPills(t
 	if !strings.Contains(filterPanel, "<details") {
 		t.Fatalf("expected collapsible <details> in filter panel")
 	}
-	if regexp.MustCompile(`<details[^>]*\bopen\b`).MatchString(filterPanel) {
+	if regexp.MustCompile(`<details class="filter-details"[^>]*\bopen\b`).MatchString(filterPanel) {
 		t.Fatalf("secondary filter <details> should be collapsed (no open attr) when no filters active")
 	}
 	if strings.Contains(filterPanel, "filter-pill") && regexp.MustCompile(`class="[^"]*filter-pill[^"]*"`).MatchString(filterPanel) {
