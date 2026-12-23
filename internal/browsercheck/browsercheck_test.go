@@ -1107,6 +1107,68 @@ const insightsRovingInvariantJS = `(() => {
 	return JSON.stringify(problems);
 })()`
 
+// insightsWhenInvariantJS checks the Hour / Day switch of "When you work",
+// keyboard reach of every bar, and the thinned hour axis on phones.
+const insightsWhenInvariantJS = `(() => {
+	const problems = [];
+	const pane = (key) => document.querySelector('[data-when="' + key + '"]');
+	const toggle = (key) => document.querySelector('[data-when-toggle="' + key + '"]');
+	if (!pane('hour') || !pane('day') || !toggle('hour') || !toggle('day')) {
+		return JSON.stringify(['missing When you work panes or toggles']);
+	}
+	const text = (id) => document.getElementById(id).textContent;
+	const readout = () => text('rhythm-readout-kicker') + ' | ' + text('rhythm-readout-value');
+	const shown = (key) => getComputedStyle(pane(key)).display !== 'none';
+
+	const labels = Array.from(pane('hour').querySelectorAll('.hour-label'))
+		.filter((l) => getComputedStyle(l).visibility === 'visible')
+		.map((l) => l.textContent.slice(0, 2)).join();
+	const wantLabels = window.innerWidth <= 700
+		? '00,04,08,12,16,20'
+		: Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).join();
+	if (labels !== wantLabels) {
+		problems.push('visible hour labels = ' + labels + ', want ' + wantLabels);
+	}
+
+	// Walk every bar of one pane with ArrowRight and count distinct readouts.
+	const walk = (key, want) => {
+		const bars = Array.from(pane(key).querySelectorAll('.hour'));
+		if (bars.length !== want) {
+			problems.push(key + ' bars = ' + bars.length + ', want ' + want);
+			return;
+		}
+		bars[0].focus();
+		const seen = new Set([readout()]);
+		for (let i = 1; i < bars.length; i++) {
+			document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+			seen.add(readout());
+		}
+		if (document.activeElement !== bars[want - 1] || seen.size !== want) {
+			problems.push('arrow keys reached ' + seen.size + ' of ' + want + ' ' + key + ' readouts');
+		}
+	};
+
+	walk('hour', 24);
+	const hourReadout = readout();
+	toggle('day').click();
+	if (!shown('day') || shown('hour')) {
+		problems.push('Day toggle did not swap the panes');
+	}
+	if (toggle('day').getAttribute('aria-pressed') !== 'true' || toggle('hour').getAttribute('aria-pressed') !== 'false') {
+		problems.push('aria-pressed did not move to Day');
+	}
+	if (!/ day \| (Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day · /.test(readout())) {
+		problems.push('Day readout does not name a day: ' + readout());
+	}
+	walk('day', 7);
+	toggle('hour').click();
+	if (!shown('hour') || shown('day') || readout() !== hourReadout) {
+		problems.push('Hour toggle did not restore the hour readout: ' + readout());
+	}
+	document.activeElement.blur();
+	return JSON.stringify(problems);
+})()`
+
 // settingsAliasInvariantJS checks /settings usage-sorted aliases, live filter,
 // per-row Reset focus restoration, and Analytics/Tokedex cross-links.
 const settingsAliasInvariantJS = `(() => {
@@ -1277,7 +1339,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		{path: "/tokedex/claude-sonnet-4", invariants: []string{tokedexDetailInvariantJS}},
 		{path: "/sessions", invariants: []string{exportInvariantJS, sortInvariantJS, sessionsFilterInvariantJS}},
 		{path: "/sessions/smoke-sess-alpha", invariants: []string{sessionDetailInvariantJS}},
-		{path: "/insights", invariants: []string{insightsRovingInvariantJS}},
+		{path: "/insights", invariants: []string{insightsRovingInvariantJS, insightsWhenInvariantJS}},
 		{path: "/insights?tab=efficiency", invariants: nil},
 		{path: "/insights?tab=value", invariants: []string{plansSmokeInvariantJS}},
 		{path: "/insights?tab=reports", invariants: nil},
