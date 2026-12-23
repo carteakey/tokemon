@@ -96,14 +96,14 @@ export const adapters: Adapter[] = [
 ];
 
 export const releaseNotes = [
-  { tag: "LOOK", title: "A dashboard led by its creature", copy: "Plum and ember colours from the creature art, rounder type, pixel-stepped panels, and your next form waiting as a silhouette." },
-  { tag: "LIMITS", title: "What you can use right now", copy: "Available now shows what is left in each Claude, Codex, Antigravity, and Mistral quota, and when it resets. Used-up quotas fold away." },
-  { tag: "ADAPTERS", title: "Muse Code and Mistral Vibe", copy: "Two more tools tracked by default, and more accurate Codex totals, even when .jsonl.zst rollouts are archived or deleted." },
+  { tag: "Look", title: "A dashboard led by its creature", copy: "Plum and ember colours from the creature art, rounder type, pixel-stepped panels, and your next form waiting as a silhouette." },
+  { tag: "Limits", title: "What you can use right now", copy: "Available now shows what is left in each Claude, Codex, Antigravity, and Mistral quota, and when it resets. Used-up quotas fold away." },
+  { tag: "Adapters", title: "Muse Code and Mistral Vibe", copy: "Two more tools tracked by default, and more accurate Codex totals, even when .jsonl.zst rollouts are archived or deleted." },
   { tag: "SSO", title: "Single sign-on", copy: "Sign in to the dashboard with your own OIDC provider, limited to the emails or groups you allow." },
   { tag: "MCP", title: "Ask your agent about usage", copy: "An opt-in, read-only MCP server over HTTP or stdio. It is off until you turn it on." },
-  { tag: "INSIGHTS", title: "Findings first, plans included", copy: "Insights opens with what stands out, then compares each subscription with the work it did." },
-  { tag: "AGENTS", title: "Machine tokens and self-update", copy: "Give every machine its own token, revoke it in Settings, and update agents with tokemon agent update." },
-  { tag: "PHONES", title: "Made for small screens", copy: "Two-line sessions, filters behind one button, and a bottom bar that stays out of the way." },
+  { tag: "Insights", title: "Findings first, plans included", copy: "Insights opens with what stands out, then compares each subscription with the work it did." },
+  { tag: "Agents", title: "Machine tokens and self-update", copy: "Give every machine its own token, revoke it in Settings, and update agents with tokemon agent update." },
+  { tag: "Phones", title: "Made for small screens", copy: "Two-line sessions, filters behind one button, and a bottom bar that stays out of the way." },
 ];
 
 export const trust = [

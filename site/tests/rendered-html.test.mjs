@@ -29,10 +29,10 @@ test("server-renders the Tokemon landing page", async () => {
   const page = await html();
   assert.match(page, /<title>Tokemon — Your coding tokens are evolving<\/title>/i);
   assert.match(page, /Your coding tokens are/);
-  assert.match(page, /HOW IT GROWS/);
-  assert.match(page, /QUICK INSTALL/);
-  assert.match(page, /PRIVACY BY DEFAULT/);
-  assert.match(page, /TOKEDEX \+ ESTIMATES/);
+  assert.match(page, /Three moving parts/);
+  assert.match(page, /id="install"/);
+  assert.match(page, /It counts the fuel/);
+  assert.match(page, /A catalog, not a/);
   assert.match(page, /static YAML model catalog/);
   assert.match(page, /usage share/);
   assert.match(page, /Representative sample data/);
@@ -42,14 +42,14 @@ test("server-renders the Tokemon landing page", async () => {
 
 test("keeps the evolution archive a teaser", async () => {
   const page = await html();
-  assert.match(page, /EVOLUTION ARCHIVE/);
+  assert.match(page, /id="forms-title"/);
   assert.match(page, /Nineteen forms/);
   assert.match(page, /1–2–5 checkpoints/);
   for (const name of ["Egg", "Context Dragon", "Inference Leviathan", "The Singularity"]) {
     assert.match(page, new RegExp(name));
   }
-  assert.match(page, /CLASSIFIED/);
-  assert.match(page, /fifteen forms remain sealed/);
+  assert.match(page, /Classified/);
+  assert.match(page, /other fifteen stay sealed/);
   // Sealed art and names must never reach the page.
   assert.doesNotMatch(page, /stage-14\.png/);
   assert.doesNotMatch(page, /stage-(0[1-7]|09|1[0-2]|1[4-7])\.(png|webp)/);
