@@ -226,7 +226,7 @@ func TestGzipMiddlewareSkipsBinaryNonGzipAndEdgeStatuses(t *testing.T) {
 	t.Run("skips PNG and WOFF2", func(t *testing.T) {
 		for _, path := range []string{
 			"/static/tokemon/stage-00.png",
-			"/static/tokemon/fonts/pixelify-sans-latin.woff2",
+			"/static/tokemon/fonts/fredoka.woff2",
 		} {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			req.Header.Set("Accept-Encoding", "gzip")
@@ -481,7 +481,7 @@ func TestStaticAssetVersioningDeterminismAndCacheHeaders(t *testing.T) {
 
 	for _, path := range []string{
 		"/static/tokemon/stage-00.png?v=" + server.assetVersion,
-		"/static/tokemon/fonts/pixelify-sans-latin.woff2?v=" + server.assetVersion,
+		"/static/tokemon/fonts/fredoka.woff2?v=" + server.assetVersion,
 		"/static/tokemon/base.css?v=" + server.assetVersion,
 	} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -538,7 +538,7 @@ func TestAllSevenTemplatesServeVersionedStaticURLsFontPreloadLCPAndContentVisibi
 	server := passwordAccountServer(t, store)
 	defer func() { _ = server.Close() }()
 
-	wantFontURL := "/static/tokemon/fonts/pixelify-sans-latin.woff2?v=" + server.assetVersion
+	wantFontURL := "/static/tokemon/fonts/fredoka.woff2?v=" + server.assetVersion
 	wantPreload := `<link rel="preload" as="font" type="font/woff2" href="` + wantFontURL + `" crossorigin>`
 	wantFontFace := `url("` + wantFontURL + `") format("woff2")`
 	wantBaseCSS := `<link rel="stylesheet" href="/static/tokemon/base.css?v=` + server.assetVersion + `">`
@@ -571,8 +571,8 @@ func TestAllSevenTemplatesServeVersionedStaticURLsFontPreloadLCPAndContentVisibi
 
 	dashboardBody := renderAccessiblePage(t, server, "/")
 	for _, want := range []string{
-		`width: auto; max-width: min(100%, 278px); height: auto; max-height: 252px; object-fit: contain;`,
-		`.sessions-panel { margin-top: 8px; padding: 12px 16px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }`,
+		`width: auto; max-width: min(100%, 380px); height: auto; max-height: 340px; object-fit: contain;`,
+		`.sessions-panel { margin-top: 16px; padding: 18px 20px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }`,
 		`fetchpriority="high"`,
 	} {
 		if !strings.Contains(dashboardBody, want) {
@@ -583,7 +583,7 @@ func TestAllSevenTemplatesServeVersionedStaticURLsFontPreloadLCPAndContentVisibi
 	analyticsBody := renderAccessiblePage(t, server, "/analytics")
 	for _, want := range []string{
 		`.share-panel { position: relative; min-width: 0; margin-top: 10px; overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }`,
-		`.sessions-panel { margin-top: 8px; padding: 12px 16px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }`,
+		`.sessions-panel { margin-top: 16px; padding: 18px 20px; content-visibility: auto; contain-intrinsic-size: auto none auto 320px; }`,
 	} {
 		if !strings.Contains(analyticsBody, want) {
 			t.Fatalf("/analytics missing content-visibility contract %q", want)

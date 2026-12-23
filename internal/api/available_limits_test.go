@@ -216,7 +216,7 @@ func TestOverviewAvailableNowTopFoldAndFilterScope(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		`Lifetime tokens <span class="power-scope">· all machines</span>`,
+		`Lifetime tokens <span class="power-scope">across all machines</span>`,
 		`data-view-id="ov.hero"`,
 		`data-view-id="ov.stats"`,
 		`data-view-id="ov.limits"`,
@@ -264,8 +264,8 @@ func TestOverviewAvailableNowTopFoldAndFilterScope(t *testing.T) {
 	fBody := fRec.Body.String()
 	for _, want := range []string{
 		`Filters apply below`,
-		`Today <span class="stat-scope">· all machines</span>`,
-		`This week <span class="stat-scope">· all machines</span>`,
+		`Today <span class="stat-scope">across all machines</span>`,
+		`This week <span class="stat-scope">across all machines</span>`,
 		`id="quota-title">Available now</h2>`,
 	} {
 		if !strings.Contains(fBody, want) {

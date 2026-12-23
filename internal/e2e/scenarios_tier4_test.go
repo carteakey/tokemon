@@ -25,7 +25,7 @@ import (
 var (
 	s4BaseCSSRe  = regexp.MustCompile(`/static/tokemon/base\.css\?v=[^"'\s>]+`)
 	s4StagePNGRe = regexp.MustCompile(`/static/tokemon/stage-\d+\.png\?v=[^"'\s>]+`)
-	s4FontRe     = regexp.MustCompile(`/static/tokemon/fonts/pixelify-sans-latin\.woff2\?v=[^"'\s>]+`)
+	s4FontRe     = regexp.MustCompile(`/static/tokemon/fonts/fredoka\.woff2\?v=[^"'\s>]+`)
 	s4TokenDexRe = regexp.MustCompile(`/static/tokemon/token-dex\.png\?v=[^"'\s>]+`)
 	s4PreloadRe  = regexp.MustCompile(`(?i)<link\b[^>]*\brel="preload"[^>]*>`)
 	s4CreatureRe = regexp.MustCompile(`<img\b[^>]*class="[^"]*\bcreature-art\b[^"]*"[^>]*>`)
@@ -1119,7 +1119,7 @@ func TestScenario_05_HardenedAuthenticatedHubAndShareCard(t *testing.T) {
 			fontURL = s4FontRe.FindString(htmlStr)
 			var hasPreload bool
 			for _, tag := range s4PreloadRe.FindAllString(htmlStr, -1) {
-				if strings.Contains(tag, `as="font"`) && strings.Contains(tag, `pixelify-sans-latin.woff2`) && strings.Contains(tag, `crossorigin`) {
+				if strings.Contains(tag, `as="font"`) && strings.Contains(tag, `fredoka.woff2`) && strings.Contains(tag, `crossorigin`) {
 					hasPreload = true
 					break
 				}

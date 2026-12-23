@@ -2223,6 +2223,14 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady("a.breakdown-link")); err != nil {
 			t.Fatalf("breakdown-link missing on /: %v", err)
 		}
+		// The panel starts below the fold and uses content-visibility: auto, so
+		// it needs a rendered frame in view before Chrome will hit-test it.
+		if _, err := chromedp.Run(ctx, chromedp.ScrollIntoView("a.breakdown-link")); err != nil {
+			t.Fatalf("scroll to overview row-link: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`, chromedp.EvalAwaitPromise)); err != nil {
+			t.Fatalf("await render frame: %v", err)
+		}
 		resp, err := chromedp.RunResponse(ctx, chromedp.Click("a.breakdown-link"))
 		if err != nil {
 			t.Fatalf("click overview row-link: %v", err)

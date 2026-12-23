@@ -11,6 +11,15 @@
   5-hour and 7-day limits with Claude Code's sign-in, even while Claude Code is
   idle. Off by default.
 
+### Changed
+
+- **New look, led by the creature.** The dashboard takes its plum and ember
+  palette from the creature art. Fredoka replaces the pixel font, small all-caps
+  labels are gone, and panels have pixel-stepped corners. The next form waits as
+  a silhouette at the end of the evolution bar, quotas show as energy cells, and
+  used-up quotas fold away under Recharging. The phone view no longer draws a
+  handheld frame.
+
 ### Fixed
 
 - **Security: Go 1.26.12.** Fixes GO-2026-7037, 7039, 7049, 7051 and 7052 in

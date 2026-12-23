@@ -116,7 +116,7 @@ func TestMobileNavigation390BrowserRegression(t *testing.T) {
 				t.Fatalf("%s linked CSS missing mobile breakpoint %q", path, media)
 			}
 		}
-		if !strings.Contains(compactCSS, `.nav-link{padding:6px7px;font-size:10px;}`) {
+		if !strings.Contains(compactCSS, `.nav-link{padding:6px7px;font-size:12px;}`) {
 			t.Fatalf("%s linked CSS missing compact mobile navigation contract", path)
 		}
 		if !strings.Contains(compactCSS, `.topbar-actions{margin-left:auto;}`) {

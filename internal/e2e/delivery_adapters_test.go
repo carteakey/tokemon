@@ -197,7 +197,7 @@ func TestDelivery_StaticAssetsImmutableCacheAndVersionedURLs(t *testing.T) {
 	patterns := []string{
 		`/static/tokemon/token-dex\.png\?v=[^"'\s>]+`,
 		`/static/tokemon/stage-\d+\.png\?v=[^"'\s>]+`,
-		`/static/tokemon/fonts/pixelify-sans-latin\.woff2\?v=[^"'\s>]+`,
+		`/static/tokemon/fonts/fredoka\.woff2\?v=[^"'\s>]+`,
 	}
 	for _, pat := range patterns {
 		re := regexp.MustCompile(pat)
@@ -251,14 +251,14 @@ func TestDelivery_LCPPreloadDimensionsAndContentVisibility(t *testing.T) {
 	var hasFontPreload bool
 	for _, tag := range preloadLinkRe.FindAllString(html, -1) {
 		if strings.Contains(tag, `as="font"`) &&
-			strings.Contains(tag, `pixelify-sans-latin.woff2`) &&
+			strings.Contains(tag, `fredoka.woff2`) &&
 			strings.Contains(tag, `crossorigin`) {
 			hasFontPreload = true
 			break
 		}
 	}
 	if !hasFontPreload {
-		t.Fatalf("GET / missing <link rel=\"preload\" ... as=\"font\" ... pixelify-sans-latin.woff2 ... crossorigin>")
+		t.Fatalf("GET / missing <link rel=\"preload\" ... as=\"font\" ... fredoka.woff2 ... crossorigin>")
 	}
 	imgTag := creatureImgRe.FindString(html)
 	if imgTag == "" {
@@ -372,7 +372,7 @@ func TestDelivery_GzipSkipsBinaryPNGAndWoff2(t *testing.T) {
 	}{
 		{"/static/tokemon/stage-00.png", []byte("\x89PNG\r\n\x1a\n")},
 		{"/static/tokemon/token-dex.png", []byte("\x89PNG\r\n\x1a\n")},
-		{"/static/tokemon/fonts/pixelify-sans-latin.woff2", []byte("wOF2")},
+		{"/static/tokemon/fonts/fredoka.woff2", []byte("wOF2")},
 	}
 	for _, tc := range cases {
 		resp, raw := doRawHTTP(t, client, http.MethodGet, s.BaseURL+tc.path, "", map[string]string{

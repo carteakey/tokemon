@@ -5,22 +5,22 @@
   <style>
     body { min-height:100vh; display:grid; place-items:center; padding:20px; }
     .login-card { width:min(360px,100%); padding:26px 24px; border:1px solid var(--line-bright); border-radius:12px; background:var(--surface); }
-    .brand-row { display:flex; align-items:center; gap:10px; margin-bottom:6px; } .login-card .brand-mark { width:30px; height:30px; image-rendering:pixelated; } .login-card .brand-name { font:700 15px/1 var(--font-display); letter-spacing:.08em; color:var(--text); }
-    .login-lead { margin:0 0 18px; color:var(--muted); font-size:13px; }
-    .login-card label { display:grid; gap:6px; margin-top:12px; color:var(--faint); font:700 10px/1 var(--font-data); letter-spacing:.1em; text-transform:uppercase; }
-    .login-card input { width:100%; padding:10px 11px; border:1px solid var(--control-border); border-radius:4px; background:#11130f; color:var(--text); font:13px var(--font-data); }
+    .brand-row { display:flex; align-items:center; gap:10px; margin-bottom:6px; } .login-card .brand-mark { width:30px; height:30px; image-rendering:pixelated; } .login-card .brand-name { font:600 16px/1 var(--font-ui); color:var(--text); }
+    .login-lead { margin:0 0 18px; color:var(--muted); font-size:14px; }
+    .login-card label { display:grid; gap:6px; margin-top:12px; color:var(--faint); font:600 12px/1 var(--font-data); }
+    .login-card input { width:100%; padding:10px 11px; border:1px solid var(--control-border); border-radius:4px; background:#15121b; color:var(--text); font:14px var(--font-data); }
     .login-card input:focus-visible { border-color:var(--accent); outline:2px solid var(--accent); outline-offset:2px; }
-    .login-card button, .login-sso-btn { width:100%; margin-top:16px; min-height:40px; border:1px solid var(--accent); border-radius:5px; background:transparent; color:var(--accent); font:700 11px/1 var(--font-data); letter-spacing:.07em; text-transform:uppercase; cursor:pointer; }
+    .login-card button, .login-sso-btn { width:100%; margin-top:16px; min-height:40px; border:1px solid var(--accent); border-radius:5px; background:transparent; color:var(--accent); font:600 12px/1 var(--font-data); cursor:pointer; }
     .login-sso-btn { display:flex; align-items:center; justify-content:center; margin-top:4px; padding:0 12px; text-decoration:none; box-sizing:border-box; }
-    .login-card button:hover,.login-card button:focus-visible,.login-sso-btn:hover,.login-sso-btn:focus-visible { background:rgba(155,187,160,.12); outline:2px solid var(--accent); outline-offset:2px; }
-    .login-divider { display:flex; align-items:center; gap:10px; margin:16px 0 6px; color:var(--faint); font:700 10px/1 var(--font-data); letter-spacing:.1em; text-transform:uppercase; }
+    .login-card button:hover,.login-card button:focus-visible,.login-sso-btn:hover,.login-sso-btn:focus-visible { background:rgba(255,154,107,.12); outline:2px solid var(--accent); outline-offset:2px; }
+    .login-divider { display:flex; align-items:center; gap:10px; margin:16px 0 6px; color:var(--faint); font:600 12px/1 var(--font-data); }
     .login-divider::before, .login-divider::after { content:""; flex:1; height:1px; background:var(--line); }
-    .login-error { margin:0 0 10px; padding:9px 11px; border:1px solid var(--warm); border-radius:5px; color:var(--warm); font:12px/1.4 var(--font-data); }
-    .login-note { margin:16px 0 0; color:var(--faint); font-size:10px; }
+    .login-error { margin:0 0 10px; padding:9px 11px; border:1px solid var(--warm); border-radius:5px; color:var(--warm); font:13px/1.4 var(--font-data); }
+    .login-note { margin:16px 0 0; color:var(--faint); font-size:12px; }
   </style>
 </head>
 <body><a class="skip-link" href="#main-content">Skip to content</a><main id="main-content" class="login-card">
-  <div class="brand-row"><img class="brand-mark" src="{{staticURL "/static/tokemon/token-dex.png"}}" alt="" width="30" height="30"><span class="brand-name">TOKEMON</span></div>
+  <div class="brand-row"><img class="brand-mark" src="{{staticURL "/static/tokemon/token-dex.png"}}" alt="" width="30" height="30"><span class="brand-name">Tokemon</span></div>
   <h1 class="sr-only">Sign in</h1>
   <p class="login-lead">Sign in to the usage dashboard.</p>
   {{if .Error}}<p class="login-error" role="alert">{{.Error}}</p>{{end}}
