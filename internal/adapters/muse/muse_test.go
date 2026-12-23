@@ -87,6 +87,34 @@ func TestResumesFromCursorAndHoldsPartialLine(t *testing.T) {
 	}
 }
 
+// Journals read before projects were recorded are re-read once, and the event
+// ID stays the same so the hub updates those events instead of adding copies.
+func TestAddsProjectToEventsReadByOlderVersions(t *testing.T) {
+	const started = `{"record_type":"event","payload":{"record":{"workspace_root":"/home/someone/repos/webapp"}}}` + "\n"
+	home := t.TempDir()
+	path := writeSession(t, home, "{}\n"+started+completed)
+	source := adapters.Source{Path: path, Identity: sourceIdentity(path)}
+	parse := func(cursor adapters.Cursor) adapters.ParseResult {
+		t.Helper()
+		res, err := New(home).Parse(context.Background(), source, adapters.ParseRequest{MachineID: "m", Cursor: cursor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	fresh := parse(adapters.Cursor{})
+	reread := parse(adapters.Cursor{Identity: source.Identity, Offset: fresh.Cursor.Offset})
+	if len(fresh.Events) != 1 || len(reread.Events) != 1 {
+		t.Fatalf("events = %d fresh, %d re-read; want 1 each", len(fresh.Events), len(reread.Events))
+	}
+	if got := reread.Events[0]; got.Project != "webapp" || got.EventID != fresh.Events[0].EventID {
+		t.Fatalf("project = %q, same ID = %v", got.Project, got.EventID == fresh.Events[0].EventID)
+	}
+	if again := parse(reread.Cursor); len(again.Events) != 0 {
+		t.Fatalf("journal re-read %d events after the one-time pass", len(again.Events))
+	}
+}
+
 func TestSkipsOversizedLines(t *testing.T) {
 	home := t.TempDir()
 	huge := `{"x":"` + strings.Repeat("a", maxLineBytes+10) + `"}` + "\n"

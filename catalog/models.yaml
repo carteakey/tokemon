@@ -5,6 +5,24 @@ models:
   # Active Generation Roster — Tier S+
   # ============================================================================
 
+  claude-opus-5-6:
+    provider: anthropic
+    display_name: Claude Opus 5.6
+    aliases: [claude-opus-5-6, anthropic/claude-opus-5-6, claude-opus-5-6-medium]
+    tier: S+
+    rank: 1
+    context_window: 1000000
+    verdict: Anthropic's current flagship Opus for long-running coding work, at Opus 5.5 prices.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://platform.claude.com/docs/en/about-claude/pricing
+      input_per_million: 4
+      cached_input_per_million: 0.2
+      cache_write_per_million: 5
+      output_per_million: 20
+
   claude-opus-5-5:
     provider: anthropic
     display_name: Claude Opus 5.5
@@ -75,6 +93,23 @@ models:
       cached_input_per_million: 0.15
       output_per_million: 15
 
+  gpt-6.3-astra:
+    provider: openai
+    display_name: GPT-6.3 Astra
+    aliases: [gpt-6.3-astra, openai/gpt-6.3-astra]
+    tier: S+
+    rank: 5
+    verdict: OpenAI reasoning model for complex coding, visual design and research.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://developers.openai.com/api/docs/models/gpt-6.3-astra
+      input_per_million: 8
+      cached_input_per_million: 0.4
+      cache_write_per_million: 10
+      output_per_million: 40
+
   gpt-6-astra:
     provider: openai
     display_name: GPT-6 Astra
@@ -97,10 +132,28 @@ models:
   # Active Generation Roster — Tier S
   # ============================================================================
 
+  claude-sonnet-5-6:
+    provider: anthropic
+    display_name: Claude Sonnet 5.6
+    aliases: [claude-sonnet-5-6, anthropic/claude-sonnet-5-6, claude-sonnet-5-6-medium]
+    tier: S
+    rank: 1
+    context_window: 1000000
+    verdict: Anthropic's current everyday coding model, at Sonnet 5.5 prices.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://platform.claude.com/docs/en/about-claude/pricing
+      input_per_million: 2
+      cached_input_per_million: 0.1
+      cache_write_per_million: 2.5
+      output_per_million: 10
+
   claude-sonnet-5-5:
     provider: anthropic
     display_name: Claude Sonnet 5.5
-    aliases: [claude-sonnet-5-5, anthropic/claude-sonnet-5-5]
+    aliases: [claude-sonnet-5-5, anthropic/claude-sonnet-5-5, claude-sonnet-5-5-medium]
     tier: S
     rank: 1
     context_window: 1000000
@@ -223,6 +276,23 @@ models:
       input_per_million: 0.15
       cached_input_per_million: 0.03
       output_per_million: 0.5
+
+  gemini-helium:
+    provider: google
+    display_name: Gemini Helium
+    aliases: [gemini-helium, gemini-helium-low, gemini-helium-medium, gemini-helium-high, gemini-helium-xhigh, google/gemini-helium]
+    tier: A
+    rank: 2
+    context_window: 1048576
+    verdict: Fast Google model for high-volume work, parallel subagents and everyday coding.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://ai.google.dev/gemini-api/docs/pricing
+      input_per_million: 1.5
+      cached_input_per_million: 0.075
+      output_per_million: 7.5
 
   gemini-4-hydrogen:
     provider: google
@@ -371,6 +441,40 @@ models:
       cached_input_per_million: 0.007
       output_per_million: 1.2
 
+  mistral-5-0-flash:
+    provider: mistral
+    display_name: Mistral 5 Flash
+    aliases: [mistral-5-0-flash, mistral-5-flash, mistral/mistral-5-0-flash]
+    tier: A
+    rank: 7
+    open_weights: true
+    verdict: Open-weight Mistral workhorse and the default model in Vibe.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://mistral.ai/pricing/api
+      input_per_million: 0.21
+      cached_input_per_million: 0.025
+      output_per_million: 0.6
+
+  mistral-5-0-nano:
+    provider: mistral
+    display_name: Mistral 5 Nano
+    aliases: [mistral-5-0-nano, mistral-5-nano, mistral/mistral-5-0-nano]
+    tier: B
+    rank: 7
+    open_weights: true
+    verdict: Small open-weight Mistral model for cheap, quick subtasks.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://mistral.ai/pricing/api
+      input_per_million: 0.105
+      cached_input_per_million: 0.0125
+      output_per_million: 0.3
+
   mistral-large-4-0:
     provider: mistral
     display_name: Mistral Large 4
@@ -456,6 +560,23 @@ models:
       source: https://www.alibabacloud.com/help/en/model-studio/model-pricing
       input_per_million: 0.6
       output_per_million: 3.6
+
+  nemotron-3-ultra-550b-a55b:
+    provider: nvidia
+    display_name: Nemotron 3 Ultra 550B-A55B
+    aliases: [nemotron-3-ultra-550b-a55b, nvidia/nemotron-3-ultra-550b-a55b]
+    tier: B
+    rank: 6
+    open_weights: true
+    verdict: NVIDIA's largest open-weight Nemotron 3 model.
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://openrouter.ai/nvidia/nemotron-3-ultra-550b-a55b
+      input_per_million: 0.3
+      cached_input_per_million: 0.06
+      output_per_million: 1.2
 
   nemotron-3.5-super-vl-120b-a12b:
     provider: nvidia
@@ -824,8 +945,13 @@ models:
     archived: true
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://opencode.ai/docs/zen/
+      input_per_million: 0
+      cached_input_per_million: 0
+      cache_write_per_million: 0
+      output_per_million: 0
 
   pulse-alpha-free:
     provider: opencode
@@ -834,8 +960,13 @@ models:
     archived: true
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://opencode.ai/docs/zen/
+      input_per_million: 0
+      cached_input_per_million: 0
+      cache_write_per_million: 0
+      output_per_million: 0
 
   crouton-alpha-free:
     provider: opencode
@@ -844,8 +975,13 @@ models:
     archived: true
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://opencode.ai/docs/zen/
+      input_per_million: 0
+      cached_input_per_million: 0
+      cache_write_per_million: 0
+      output_per_million: 0
 
   deepseek-v4-1-flash-free:
     provider: deepseek
@@ -854,8 +990,13 @@ models:
     archived: true
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-11-23
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://opencode.ai/docs/zen/
+      input_per_million: 0
+      cached_input_per_million: 0
+      cache_write_per_million: 0
+      output_per_million: 0
 
   deepseek-v4-flash-free:
     provider: deepseek
@@ -864,8 +1005,13 @@ models:
     archived: true
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-11-07
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://opencode.ai/docs/zen/
+      input_per_million: 0
+      cached_input_per_million: 0
+      cache_write_per_million: 0
+      output_per_million: 0
 
   space-bunny-free:
     provider: opencode
@@ -874,8 +1020,13 @@ models:
     archived: true
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-11-07
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://opencode.ai/docs/zen/
+      input_per_million: 0
+      cached_input_per_million: 0
+      cache_write_per_million: 0
+      output_per_million: 0
 
   muse-spark-1.2-contributor-free:
     provider: opencode
@@ -884,8 +1035,13 @@ models:
     archived: true
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-11-07
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://opencode.ai/docs/zen/
+      input_per_million: 0
+      cached_input_per_million: 0
+      cache_write_per_million: 0
+      output_per_million: 0
 
   seaglass-alpha-free:
     provider: opencode
@@ -894,5 +1050,25 @@ models:
     archived: true
     pricing:
       currency: USD
-      mode: unknown
-      verified_at: 2026-12-02
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://opencode.ai/docs/zen/
+      input_per_million: 0
+      cached_input_per_million: 0
+      cache_write_per_million: 0
+      output_per_million: 0
+
+  muse-ember-1.1-free:
+    provider: opencode
+    display_name: Muse Ember 1.1 (free tier)
+    aliases: [muse-ember-1.1-free, opencode/muse-ember-1.1-free]
+    archived: true
+    pricing:
+      currency: USD
+      mode: standard
+      verified_at: 2026-12-23
+      source: https://opencode.ai/docs/zen/
+      input_per_million: 0
+      cached_input_per_million: 0
+      cache_write_per_million: 0
+      output_per_million: 0

@@ -26,7 +26,7 @@ func writeSession(t *testing.T, home, journal string) string {
 		if err := os.MkdirAll(gdir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		state := `{"core_system_instructions":"SECRET","session_metadata":{"active_model":"` + model + `","cwd":"/home/someone/private"}}`
+		state := `{"core_system_instructions":"SECRET","session_metadata":{"active_model":"` + model + `","cwd":"/home/someone/repos/webapp"}}`
 		if err := os.WriteFile(filepath.Join(gdir, "runtime-state.json"), []byte(state), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -73,7 +73,10 @@ func TestParsesCompletionUsageOncePerCall(t *testing.T) {
 	if e.Timestamp.UnixMilli() != 1795715810738 {
 		t.Fatalf("timestamp = %v", e.Timestamp)
 	}
-	if strings.Contains(e.Project+e.Model+e.SessionID, "SECRET") || strings.Contains(e.Project, "private") {
+	if e.Project != "webapp" {
+		t.Fatalf("project = %q, want only the folder name", e.Project)
+	}
+	if strings.Contains(e.Project+e.Model+e.SessionID, "SECRET") {
 		t.Fatal("content leaked")
 	}
 }
@@ -85,6 +88,44 @@ func TestHoldsBackPartialTail(t *testing.T) {
 	res, err := adapter.Parse(context.Background(), adapters.Source{Path: path, Identity: sourceIdentity(path)}, adapters.ParseRequest{MachineID: "m"})
 	if err != nil || len(res.Events) != 1 || res.Cursor.Offset != int64(len(coreInput)) {
 		t.Fatalf("events=%d offset=%d err=%v", len(res.Events), res.Cursor.Offset, err)
+	}
+}
+
+// A helper session records no model of its own because it runs on its parent's.
+func TestHelperSessionsUseTheirParentsModel(t *testing.T) {
+	const helperUUID = "0b1c2d3e-0000-4000-8000-000000000001"
+	for name, tc := range map[string]struct{ metadata, want string }{
+		"inherits":             {`"parent_session_id":"` + sessionUUID + `"`, "devstral-2"},
+		"named agent may pin":  {`"parent_session_id":"` + sessionUUID + `","agent_name":"reviewer"`, "unknown"},
+		"parent gone":          {`"parent_session_id":"0b1c2d3e-0000-4000-8000-00000000dead"`, "unknown"},
+		"parent outside store": {`"parent_session_id":"../` + sessionUUID + `"`, "unknown"},
+		"own parent":           {`"parent_session_id":"` + helperUUID + `"`, "unknown"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			writeSession(t, home, coreInput)
+			dir := filepath.Join(home, ".vibe", "logs", "session", "unified", helperUUID)
+			for file, body := range map[string]string{
+				"generations/0000000000000001/runtime-state.json": `{"session_metadata":{"active_model":null,"cwd":"/home/someone/repos/webapp",` + tc.metadata + `}}`,
+				"journal/0000000000000002.jsonl":                  coreInput,
+			} {
+				path := filepath.Join(dir, file)
+				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path := filepath.Join(dir, "journal", "0000000000000002.jsonl")
+			res, err := New(home).Parse(context.Background(), adapters.Source{Path: path, Identity: sourceIdentity(path)}, adapters.ParseRequest{MachineID: "m"})
+			if err != nil || len(res.Events) != 1 {
+				t.Fatalf("events = %d, err = %v", len(res.Events), err)
+			}
+			if e := res.Events[0]; e.Model != tc.want || e.Project != "webapp" {
+				t.Fatalf("model = %q, project = %q; want %q, webapp", e.Model, e.Project, tc.want)
+			}
+		})
 	}
 }
 

@@ -74,10 +74,10 @@ test("guards product facts", async () => {
   }
   assert.match(page, /MIT licensed/);
   assert.match(page, /Latest release/);
-  assert.match(page, /https:\/\/github\.com\/carteakey\/tokemon\/releases\/tag\/v0\.6\.0/);
+  assert.match(page, /https:\/\/github\.com\/carteakey\/tokemon\/releases\/tag\/v0\.6\.1/);
   assert.match(page, /https:\/\/github\.com\/carteakey\/tokemon\/blob\/main\/DEPLOYMENT\.md/);
   assert.match(page, /https:\/\/github\.com\/carteakey\/tokemon\/blob\/main\/LICENSE/);
-  assert.match(page, /v0\.6\.0/);
+  assert.match(page, /v0\.6\.1/);
   assert.match(page, /Go 1\.26\.12\+/);
   assert.match(page, /tokemon agent update/);
   assert.match(page, /MCP server/);
@@ -90,7 +90,7 @@ test("guards product facts", async () => {
 test("shows the real installer flags and release trust signals", async () => {
   const page = await html();
   assert.match(page, /install-agent\.sh/);
-  assert.match(page, /--version<\/span> 0\.6\.0/);
+  assert.match(page, /--version<\/span> 0\.6\.1/);
   assert.match(page, /--token-stdin/);
   assert.doesNotMatch(page, /--token [^-]/);
   assert.match(page, /Cosign/);

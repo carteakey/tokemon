@@ -5,6 +5,7 @@ package vibe
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,10 +24,11 @@ import (
 
 const (
 	adapterID = "vibe"
-	Version   = "0.2.0"
-	// cursorVersion 2 re-reads journals once so events uploaded before account
-	// keys were attached get theirs. It must stay out of the event ID.
-	cursorVersion = "2"
+	Version   = "0.3.0"
+	// Raising cursorVersion re-reads every journal once, so events uploaded by
+	// an older version gain what it missed (2: account keys, 3: projects and
+	// helper sessions' models). It must stay out of the event ID.
+	cursorVersion = "3"
 	// Every model Vibe serves, including third-party publishers such as
 	// DeepSeek, is hosted and billed by Mistral against the Vibe plan.
 	provider     = "mistral"
@@ -35,8 +37,9 @@ const (
 
 // Adapter reads ~/.vibe/logs/session/unified/<session>/journal/*.jsonl.
 // Only completion usage counters and their deterministic timestamps are read,
-// plus the active model name from the session's runtime state. Messages,
-// system instructions, tool calls and the working directory are ignored.
+// plus the active model, parent session and working directory from the
+// session's runtime state; only the project name leaves the machine. Messages,
+// system instructions and tool calls are ignored.
 type Adapter struct {
 	home        string
 	roots       []string
@@ -173,7 +176,9 @@ func (a *Adapter) parse(ctx context.Context, source adapters.Source, request ada
 	if sessionID == "" {
 		sessionID = usage.HashSessionID(sessionDir)
 	}
-	model := activeModel(sessionDir, journalGeneration(source.Path))
+	metadata := readSessionMetadata(sessionDir, journalGeneration(source.Path))
+	model := sessionModel(sessionDir, metadata)
+	project := usage.ResolveProject(metadata.CWD)
 	accountKey := a.accountKeys.ResolveMistralKey(a.home)
 
 	reader := bufio.NewReaderSize(file, 64*1024)
@@ -197,6 +202,7 @@ func (a *Adapter) parse(ctx context.Context, source adapters.Source, request ada
 		if !tooLong && bytes.Contains(line, usageMarker) {
 			if event, ok := normalize(line, request.MachineID, identity, sessionID, model, lineOffset); ok {
 				event.AccountKey = accountKey
+				event.Project = project
 				events = append(events, event)
 			}
 		}
@@ -285,10 +291,40 @@ func journalGeneration(path string) int64 {
 	return n
 }
 
-// activeModel reads session_metadata.active_model from the newest runtime
-// state checkpoint at or before the journal's generation, falling back to the
-// newest checkpoint overall. Nothing else in the state file is retained.
-func activeModel(sessionDir string, generation int64) string {
+// sessionMetadata is the only part of a runtime state checkpoint that is read.
+type sessionMetadata struct {
+	ActiveModel     string `json:"active_model"`
+	AgentName       string `json:"agent_name"`
+	CWD             string `json:"cwd"`
+	ParentSessionID string `json:"parent_session_id"`
+}
+
+// maxParentDepth bounds the walk from a helper session to the one it inherits
+// its model from.
+const maxParentDepth = 8
+
+// sessionModel returns the model a session ran on. Helper sessions record none
+// because they run on their parent's model, unless a named agent profile may
+// have pinned another one; that case stays unknown.
+func sessionModel(sessionDir string, metadata sessionMetadata) string {
+	for range maxParentDepth {
+		if model := strings.TrimSpace(metadata.ActiveModel); model != "" {
+			return model
+		}
+		parent := metadata.ParentSessionID
+		if metadata.AgentName != "" || parent == "" || parent == ".." || parent != filepath.Base(parent) {
+			break
+		}
+		sessionDir = filepath.Join(filepath.Dir(sessionDir), parent)
+		metadata = readSessionMetadata(sessionDir, -1)
+	}
+	return "unknown"
+}
+
+// readSessionMetadata merges the runtime state checkpoints, preferring the
+// newest one at or before the journal's generation and falling back to the
+// newest overall for whatever that leaves empty.
+func readSessionMetadata(sessionDir string, generation int64) sessionMetadata {
 	paths, _ := filepath.Glob(filepath.Join(sessionDir, "generations", "*", "runtime-state.json"))
 	type checkpoint struct {
 		gen  int64
@@ -303,35 +339,32 @@ func activeModel(sessionDir string, generation int64) string {
 		checkpoints = append(checkpoints, checkpoint{n, path})
 	}
 	sort.Slice(checkpoints, func(i, j int) bool { return checkpoints[i].gen > checkpoints[j].gen })
-	ordered := make([]checkpoint, 0, len(checkpoints))
+	ordered := make([]checkpoint, 0, 2*len(checkpoints))
 	for _, c := range checkpoints {
 		if generation >= 0 && c.gen <= generation {
 			ordered = append(ordered, c)
 		}
 	}
 	ordered = append(ordered, checkpoints...)
+	var merged sessionMetadata
 	for _, c := range ordered {
-		if model := readActiveModel(c.path); model != "" {
-			return model
+		var state struct {
+			SessionMetadata sessionMetadata `json:"session_metadata"`
+		}
+		raw, err := os.ReadFile(c.path)
+		if err != nil || json.Unmarshal(raw, &state) != nil {
+			continue
+		}
+		found := state.SessionMetadata
+		merged.ActiveModel = cmp.Or(merged.ActiveModel, found.ActiveModel)
+		merged.AgentName = cmp.Or(merged.AgentName, found.AgentName)
+		merged.CWD = cmp.Or(merged.CWD, found.CWD)
+		merged.ParentSessionID = cmp.Or(merged.ParentSessionID, found.ParentSessionID)
+		if merged.ActiveModel != "" && merged.CWD != "" {
+			break
 		}
 	}
-	return "unknown"
-}
-
-func readActiveModel(path string) string {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	var state struct {
-		SessionMetadata struct {
-			ActiveModel string `json:"active_model"`
-		} `json:"session_metadata"`
-	}
-	if json.Unmarshal(raw, &state) != nil {
-		return ""
-	}
-	return strings.TrimSpace(state.SessionMetadata.ActiveModel)
+	return merged
 }
 
 // readLine reads one newline-terminated record. Records longer than limit are
