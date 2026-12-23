@@ -17,7 +17,7 @@ const (
 	mistralBudgetURL        = "https://api.mistral.ai/v1/billing/budget"
 	mistralPollInterval     = 5 * time.Minute
 	mistralHeartbeatGap     = 20 * time.Minute // below the hub's 30m stale cutoff
-	mistralProbeTimeout     = 10 * time.Second
+	providerProbeTimeout    = 10 * time.Second
 	maxMistralResponseBytes = 64 << 10
 	monthlyWindowMinutes    = 30 * 24 * 60
 )
@@ -52,7 +52,7 @@ func (c *Collector) EnableMistralBudget(apiKey string) {
 }
 
 func fetchMistralBudget(ctx context.Context, url, apiKey string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, mistralProbeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, providerProbeTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -60,7 +60,7 @@ func fetchMistralBudget(ctx context.Context, url, apiKey string) ([]byte, error)
 	}
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("x-api-key", apiKey)
-	return doMistralRequest(request, maxMistralResponseBytes)
+	return doProviderRequest(request, maxMistralResponseBytes)
 }
 
 func (c *Collector) collectMistralBudget(ctx context.Context, machineID string, now time.Time) ([]usage.RateLimitSample, map[string]mistralBudgetState) {

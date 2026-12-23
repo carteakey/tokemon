@@ -342,7 +342,7 @@ func TestBuildLimitsPanel(t *testing.T) {
 	if row := panel.Rows[3]; !row.Spent || row.Window != "Week" || row.Others != "" || row.Level != "low" {
 		t.Errorf("spent gemini row = %+v, want it last with no moot windows", row)
 	}
-	if len(panel.Waiting) == 2 && (panel.Waiting[1].Label != "Anthropic" || !strings.Contains(panel.Waiting[1].Note, "claude-statusline") || !strings.Contains(panel.Waiting[1].Note, "13d")) {
+	if len(panel.Waiting) == 2 && (panel.Waiting[1].Label != "Anthropic" || !strings.Contains(panel.Waiting[1].Note, "TOKEMON_CLAUDE_LIMITS") || !strings.Contains(panel.Waiting[1].Note, "13d")) {
 		t.Errorf("anthropic waiting = %+v", panel.Waiting[1])
 	}
 	if len(panel.Waiting) != 2 || !strings.Contains(panel.Waiting[0].Note, "TOKEMON_MISTRAL_API_KEY") {

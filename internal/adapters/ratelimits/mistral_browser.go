@@ -29,9 +29,14 @@ const (
 var errMistralSignedOut = errors.New("no signed-in session; sign in at admin.mistral.ai in the configured browser")
 
 // EnableMistralBrowser opts in to reading the same plan allowances with the
-// Mistral session of a local Firefox-family browser. The session cookie is
-// read again for every poll and is only ever sent to admin.mistral.ai.
+// Mistral sign-in of a local browser. Ardia is asked to load the page itself.
+// For Zen and Firefox, the session cookie is read again for every poll and is
+// only ever sent to admin.mistral.ai.
 func (c *Collector) EnableMistralBrowser(browser string) error {
+	if strings.EqualFold(strings.TrimSpace(browser), "ardia") {
+		c.mistralProbe = c.probeMistralArdia
+		return nil
+	}
 	roots, err := browserProfileRoots(c.home, runtime.GOOS, browser)
 	if err != nil || len(roots) == 0 {
 		return err
@@ -60,7 +65,7 @@ func browserProfileRoots(home, goos, browser string) ([]string, error) {
 	case browser == "firefox":
 		return []string{filepath.Join(home, ".mozilla", "firefox"), filepath.Join(home, ".config", "mozilla", "firefox")}, nil
 	default:
-		return nil, fmt.Errorf("TOKEMON_MISTRAL_BROWSER must be zen or firefox, not %q", browser)
+		return nil, fmt.Errorf("TOKEMON_MISTRAL_BROWSER must be ardia, zen, or firefox, not %q", browser)
 	}
 }
 
@@ -128,7 +133,7 @@ ORDER BY lastAccessed DESC`, len(mistralSessionPrefix), mistralSessionPrefix)
 }
 
 func fetchMistralSubscription(ctx context.Context, url string, session *http.Cookie) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, mistralProbeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, providerProbeTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -136,7 +141,7 @@ func fetchMistralSubscription(ctx context.Context, url string, session *http.Coo
 	}
 	request.Header.Set("Accept", "text/html")
 	request.AddCookie(session)
-	page, err := doMistralRequest(request, maxMistralPageBytes)
+	page, err := doProviderRequest(request, maxMistralPageBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -212,9 +217,9 @@ func collectMistralBudgets(value any, found map[string]struct{}) {
 	}
 }
 
-// doMistralRequest never follows a redirect: Go would forward the credential,
-// and Mistral redirects to its login page when a session is no longer valid.
-func doMistralRequest(request *http.Request, limit int64) ([]byte, error) {
+// doProviderRequest never follows a redirect: Go would forward the credential,
+// and providers redirect to a login page when a session is no longer valid.
+func doProviderRequest(request *http.Request, limit int64) ([]byte, error) {
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Do(request)
 	if err != nil {

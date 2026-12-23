@@ -151,3 +151,32 @@ func TestEnableMistralBrowserRejectsUnknownBrowser(t *testing.T) {
 		t.Errorf("zen: err = %v enabled = %v", err, collector.mistralProbe != nil)
 	}
 }
+
+func TestMistralArdiaRunsTheCommandAndReadsBothQuotas(t *testing.T) {
+	bin := t.TempDir()
+	reply := func(body string) {
+		script := "#!/bin/sh\ncat <<'END'\n" + body + "\nEND\n"
+		if err := os.WriteFile(filepath.Join(bin, "ardia"), []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	collector := NewCollector(t.TempDir())
+	if err := collector.EnableMistralBrowser("Ardia"); err != nil {
+		t.Fatal(err)
+	}
+
+	reply("<page-data nonce=\"a\">\n{\"signed_out\": true}\n</page-data>")
+	if _, err := collector.mistralProbe(context.Background()); !errors.Is(err, errMistralSignedOut) {
+		t.Fatalf("signed out err = %v", err)
+	}
+	reply("<page-data nonce=\"a\">\n" + `{"api_budget":{"usage_percentage":12,"initial_budget":10,"currency":"USD"},"vibe_budget":{"usage_percentage":38,"initial_budget":30,"currency":"USD"}}` + "\n</page-data>")
+	samples, _ := collector.collectMistralBudget(context.Background(), "m1", time.Now().UTC())
+	if len(samples) != 2 || *samples[0].PrimaryUsedPercent != 38 || *samples[1].PrimaryUsedPercent != 12 {
+		t.Fatalf("samples = %+v, want vibe 38 and api 12", samples)
+	}
+	reply("no page data")
+	if _, err := collector.mistralProbe(context.Background()); err == nil {
+		t.Fatal("unreadable output accepted")
+	}
+}

@@ -506,8 +506,10 @@ TOKEMON_STATE=/Users/example/.local/share/tokemon/state.db
 TOKEMON_AGENT_REQUEST_TIMEOUT=30s
 # Optional: read Mistral Vibe and API credit balances.
 TOKEMON_MISTRAL_API_KEY=replace-with-a-mistral-api-key
-# Or, without a key: use the Mistral sign-in of this browser (zen or firefox).
-# TOKEMON_MISTRAL_BROWSER=zen
+# Or, without a key: use a browser's Mistral sign-in (ardia, zen, or firefox).
+# TOKEMON_MISTRAL_BROWSER=ardia
+# Live Claude 5h/7d limits with this machine's Claude Code sign-in.
+# TOKEMON_CLAUDE_LIMITS=true
 ```
 
 `TOKEMON_MISTRAL_API_KEY` is off by default. When set, the agent asks
@@ -517,14 +519,28 @@ time. The key stays on that machine. Set it on one agent that is signed in to
 the same account in Vibe; the budget is account-wide. The key needs permission
 to view organization usage, otherwise the balance stays unknown.
 
-Without a key, set `TOKEMON_MISTRAL_BROWSER` to `zen` or `firefox` and sign in
-at `admin.mistral.ai` in that browser, with the account Vibe uses. The agent
-then reads both allowances from the subscription page every five minutes. It
-reads only Mistral's session cookie, which gives access to the whole Mistral
-account, sends it only to `admin.mistral.ai`, and never stores, logs, or
-uploads it. If the page changes or the session expires, the balance stays
-unknown. After signing in, a running browser can take a while to save the
-session; restarting it saves it at once. A key wins if both are set.
+Without a key, set `TOKEMON_MISTRAL_BROWSER` to `ardia`, `zen`, or `firefox` and
+sign in at `admin.mistral.ai` in that browser, with the account Vibe uses. The
+agent then reads both allowances from the subscription page every five minutes.
+If the page changes or the session expires, the balance stays unknown. A key
+wins if both are set.
+
+- **Ardia** loads the page in a background tab through its `ardia` command and
+  closes it. Ardia must be running, with command control on in its settings.
+- **Zen and Firefox**: the agent reads only Mistral's session cookie, which
+  gives access to the whole Mistral account, sends it only to
+  `admin.mistral.ai`, and never stores, logs, or uploads it. After signing in, a
+  running browser can take a while to save the session; restarting it saves it
+  at once.
+
+`TOKEMON_CLAUDE_LIMITS=true` asks Anthropic for the account's 5-hour and 7-day
+limits every ten minutes, using the Claude Code sign-in in
+`~/.claude/.credentials.json`. It is off by default. The sign-in is sent only to
+`api.anthropic.com` and is never renewed by Tokemon, so readings pause when it
+expires and resume the next time Claude Code runs. Limits are account-wide: set
+it on one agent that uses Claude Code often. On macOS, Claude Code may keep its
+sign-in in the Keychain, which Tokemon does not read; use
+`tokemon claude-statusline` there.
 
 Explicit command-line flags override environment variables. The agent state contains cursors and sync metadata only. Provider files are read locally and are never uploaded as source content.
 

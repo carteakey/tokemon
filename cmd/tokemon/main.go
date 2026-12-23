@@ -745,6 +745,15 @@ func runAgent(args []string) error {
 		return cachedDetected
 	}
 	rlCollector := ratelimits.NewCollector(*home)
+	if raw := strings.TrimSpace(cmp.Or(os.Getenv("TOKEMON_CLAUDE_LIMITS"), configValues["TOKEMON_CLAUDE_LIMITS"])); raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			return errors.New("TOKEMON_CLAUDE_LIMITS must be true or false")
+		}
+		if enabled {
+			rlCollector.EnableClaudeLimits()
+		}
+	}
 	if err := rlCollector.EnableMistralBrowser(cmp.Or(os.Getenv("TOKEMON_MISTRAL_BROWSER"), configValues["TOKEMON_MISTRAL_BROWSER"])); err != nil {
 		return err
 	}
