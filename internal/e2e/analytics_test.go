@@ -1191,8 +1191,7 @@ func TestAnalytics_F8_T2_UnknownTotalsRemainUnknownNotZero(t *testing.T) {
 	})
 
 	client := s.authClient(t)
-	var api analyticsAPIPayload
-	api = analyticsWaitTokens(t, client, s.BaseURL+"/api/v1/analytics?period=30d", 200)
+	api := analyticsWaitTokens(t, client, s.BaseURL+"/api/v1/analytics?period=30d", 200)
 	if api.Summary.UnknownEvents != 1 || api.Summary.Events != 2 {
 		t.Fatalf("expected unknown_events=1 events=2, got %+v", api.Summary)
 	}

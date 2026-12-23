@@ -427,10 +427,6 @@ func overviewHasStreakValue(actHeaderNoLegend string, n int) bool {
 	return re.MatchString(plain)
 }
 
-func overviewHasToken(s, sub string) bool {
-	return strings.Contains(s, sub)
-}
-
 func overviewParsePeakDayDate(raw json.RawMessage) string {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "null" {
@@ -2084,9 +2080,9 @@ func TestOverview_F13_T1_FollowingOverviewDrillDownLinksFiltersResults(t *testin
 		}
 		targetHTML := overviewGetHTML(t, client, s.BaseURL+targetHref)
 		// The activity calendar covers all usage whatever the filter.
-		if start := strings.Index(targetHTML, `<details class="panel activity-panel"`); start >= 0 {
-			calendar := overviewSectionBetween(t, targetHTML, `<details class="panel activity-panel"`, `</details>`)
-			targetHTML = targetHTML[:start] + targetHTML[start+len(calendar):]
+		if before, calendar, found := strings.Cut(targetHTML, `<details class="panel activity-panel"`); found {
+			_, after, _ := strings.Cut(calendar, `</details>`)
+			targetHTML = before + after
 		}
 		if !strings.Contains(targetHTML, "777") {
 			t.Fatalf("following %s did not display filtered total 777", targetHref)

@@ -1284,10 +1284,10 @@ func TestScenario_06_AliasedFleetAnalyticsAndUncatalogedDiscovery(t *testing.T) 
 	setHTML := s4GetHTML(t, client, s.BaseURL+"/settings")
 	modSec := s4SectionBetween(t, setHTML, `id="settings-form-title"`, `id="machines-title"`)
 	machSec := s4SectionBetween(t, setHTML, `id="machines-title"`, `</form>`)
-	if strings.Index(modSec, "gpt-5.4") < 0 || strings.Index(modSec, "custom-uncataloged-70b") < 0 || strings.Index(modSec, "gpt-5.4") > strings.Index(modSec, "custom-uncataloged-70b") {
+	if !strings.Contains(modSec, "gpt-5.4") || !strings.Contains(modSec, "custom-uncataloged-70b") || strings.Index(modSec, "gpt-5.4") > strings.Index(modSec, "custom-uncataloged-70b") {
 		t.Fatalf("/settings models not sorted DESC by usage: %s", modSec)
 	}
-	if strings.Index(machSec, "raw-mac-studio-01") < 0 || strings.Index(machSec, "raw-linux-box-02") < 0 || strings.Index(machSec, "raw-mac-studio-01") > strings.Index(machSec, "raw-linux-box-02") {
+	if !strings.Contains(machSec, "raw-mac-studio-01") || !strings.Contains(machSec, "raw-linux-box-02") || strings.Index(machSec, "raw-mac-studio-01") > strings.Index(machSec, "raw-linux-box-02") {
 		t.Fatalf("/settings machines not sorted DESC by usage: %s", machSec)
 	}
 	if !strings.Contains(modSec, "/analytics") || !strings.Contains(modSec, "/tokedex") {
