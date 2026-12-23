@@ -467,7 +467,7 @@ For v0.2:
 - Protect dashboard, settings, analytics, export, machines, and evolution
   routes with Basic auth (`tokemon:<token>`) or Bearer auth. The dashboard
   token defaults to the ingest token and may be separated with
-  `TOKEMON_DASHBOARD_TOKEN`.
+  `TOKEMON_DASHBOARD_TOKEN`; setting it explicitly empty closes token access.
 - A reverse proxy may provide `X-Forwarded-User` only when its source is in
   the configured `TOKEMON_TRUSTED_PROXY_CIDRS`; the proxy must strip incoming
   copies of that header. Do not trust forwarded identity from arbitrary

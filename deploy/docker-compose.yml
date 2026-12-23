@@ -19,7 +19,8 @@ services:
       - /tmp:rw,noexec,nosuid,size=64m
     environment:
       TOKEMON_INGEST_TOKEN: ${TOKEMON_INGEST_TOKEN:?Set TOKEMON_INGEST_TOKEN before deploying}
-      TOKEMON_DASHBOARD_TOKEN: ${TOKEMON_DASHBOARD_TOKEN:-}
+      # No value: unset stays unset (inherits the ingest token); set but empty closes.
+      TOKEMON_DASHBOARD_TOKEN:
       TOKEMON_DASHBOARD_USERNAME: ${TOKEMON_DASHBOARD_USERNAME:-}
       TOKEMON_DASHBOARD_PASSWORD_HASH: ${TOKEMON_DASHBOARD_PASSWORD_HASH:-}
       TOKEMON_OIDC_ISSUER_URL: ${TOKEMON_OIDC_ISSUER_URL:-}

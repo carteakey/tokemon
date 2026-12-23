@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -109,6 +110,8 @@ type serverOpts struct {
 	BackupRetention int
 	AlertWebhookURL string
 	ExtraEnv        map[string]string
+	ExtraArgs       []string
+	ServerEnv       string
 	DBPath          string
 }
 
@@ -285,7 +288,7 @@ func startTestServer(t *testing.T, opts serverOpts) *testServer {
 	}
 
 	configPath := filepath.Join(workDir, "server.env")
-	if err := os.WriteFile(configPath, []byte("# isolated e2e server.env\n"), 0o600); err != nil {
+	if err := os.WriteFile(configPath, []byte("# isolated e2e server.env\n"+opts.ServerEnv), 0o600); err != nil {
 		t.Fatalf("write empty server.env: %v", err)
 	}
 
@@ -299,11 +302,9 @@ func startTestServer(t *testing.T, opts serverOpts) *testServer {
 	if opts.IngestToken != "" {
 		envMap["TOKEMON_INGEST_TOKEN"] = opts.IngestToken
 	}
-	effectiveDashToken := opts.DashboardToken
+	effectiveDashToken := cmp.Or(opts.DashboardToken, opts.IngestToken)
 	if opts.DashboardToken != "" {
 		envMap["TOKEMON_DASHBOARD_TOKEN"] = opts.DashboardToken
-	} else if opts.IngestToken != "" {
-		effectiveDashToken = opts.IngestToken
 	}
 	if passwordHash != "" {
 		envMap["TOKEMON_DASHBOARD_USERNAME"] = username
@@ -338,6 +339,8 @@ func startTestServer(t *testing.T, opts serverOpts) *testServer {
 	if quotasPath != "" {
 		args = append(args, "--quotas", quotasPath)
 	}
+
+	args = append(args, opts.ExtraArgs...)
 
 	cmd := exec.Command(tokemonBin, args...)
 	cmd.Env = isolatedBaseEnv(homeDir, envMap)

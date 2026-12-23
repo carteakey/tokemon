@@ -41,8 +41,8 @@ const (
 )
 
 // Config defines the trust boundaries for the HTTP server. An empty ingest
-// token is never accepted on a non-loopback listener. DashboardToken falls
-// back to IngestToken when omitted.
+// token is never accepted on a non-loopback listener. An empty DashboardToken
+// means no token opens the dashboard; see ResolveDashboardToken.
 type Config struct {
 	IngestToken       string
 	DashboardToken    string
@@ -51,8 +51,8 @@ type Config struct {
 	// it and DashboardUsername are both set, the dashboard accepts that
 	// username and password as an alternative to the raw dashboard token.
 	DashboardPasswordHash []byte
-	// DashboardTokenFallback records that the dashboard token came from the
-	// documented ingest-token default rather than explicit configuration.
+	// DashboardTokenFallback records that the dashboard token was inherited
+	// from the ingest token.
 	DashboardTokenFallback bool
 	AllowLoopbackDev       bool
 	// EnableTokedex exposes the /tokedex catalog page and its navigation
@@ -110,9 +110,6 @@ const (
 )
 
 func (c Config) normalized() Config {
-	if c.DashboardToken == "" {
-		c.DashboardToken = c.IngestToken
-	}
 	if c.Logger == nil {
 		c.Logger = slog.Default()
 	}
@@ -258,7 +255,7 @@ func (s *Server) authSummary() (mode, tokenSource string) {
 		mode = fmt.Sprintf("Password / %s (OIDC)", s.oidcProviderName())
 	case s.oidcConfigured():
 		mode = fmt.Sprintf("%s (OIDC)", s.oidcProviderName())
-	case s.config.DashboardUsername != "" && len(s.config.DashboardPasswordHash) > 0:
+	case s.passwordAccountConfigured():
 		mode = "Password account"
 	case s.config.DashboardToken != "":
 		mode = "Dashboard token"
@@ -272,6 +269,8 @@ func (s *Server) authSummary() (mode, tokenSource string) {
 		tokenSource = "ingest token (documented fallback)"
 	case s.config.DashboardToken != "":
 		tokenSource = "explicit dashboard token"
+	case s.config.IngestToken != "":
+		tokenSource = "closed"
 	default:
 		tokenSource = "none configured"
 	}
@@ -321,7 +320,7 @@ func (s *Server) validCSRFToken(value string) bool {
 //
 // The login form exchanges verified credentials for a stateless, HMAC-signed
 // session cookie. The signing key is domain-separated from the dashboard
-// token (explicit or ingest fallback); a deployment without any token gets a
+// token (explicit or inherited); a deployment without a dashboard token gets a
 // random per-process key, which means sessions reset on restart. The bcrypt
 // hash is a verifier, not a secret: it only appears inside the signed
 // payload as a short fingerprint, so rotating credentials invalidates
@@ -591,23 +590,18 @@ func (s *Server) dashboardAuthorized(r *http.Request) bool {
 	if s.trustedProxyUser(r) != "" {
 		return true
 	}
-	token := s.config.DashboardToken
-	if token == "" {
-		return false
-	}
-	if username, password, ok := r.BasicAuth(); ok && username != "" && constantTimeEqual(password, token) {
-		return true
-	}
-	if provided, ok := bearerToken(r); ok && constantTimeEqual(provided, token) {
-		return true
+	if token := s.config.DashboardToken; token != "" {
+		if username, password, ok := r.BasicAuth(); ok && username != "" && constantTimeEqual(password, token) {
+			return true
+		}
+		if provided, ok := bearerToken(r); ok && constantTimeEqual(provided, token) {
+			return true
+		}
 	}
 	// Optional password account: configured via `tokemon passwd` plus
 	// TOKEMON_DASHBOARD_USERNAME, letting a human sign in without sharing the
 	// raw dashboard token. Token credentials keep working.
-	if dashboardPasswordAuthorized(r, s.config.DashboardUsername, s.config.DashboardPasswordHash) {
-		return true
-	}
-	return false
+	return dashboardPasswordAuthorized(r, s.config.DashboardUsername, s.config.DashboardPasswordHash)
 }
 
 const (
@@ -786,7 +780,6 @@ func (s *Server) dashboardAuth(next http.Handler) http.Handler {
 					seconds++
 				}
 				w.Header().Set("Retry-After", strconv.Itoa(seconds))
-				w.Header().Set("Cache-Control", "no-store")
 				writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many failed dashboard login attempts; try again later"})
 				return
 			}
@@ -800,7 +793,6 @@ func (s *Server) dashboardAuth(next http.Handler) http.Handler {
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "dashboard authentication required"})
 				return
 			}
-			w.Header().Set("Cache-Control", "no-store")
 			// A password deployment sends browsers to the form; a token-only
 			// deployment keeps the Basic challenge so credentials embedded
 			// in the URL (and API clients) keep working — Chrome answers the
@@ -820,8 +812,6 @@ func (s *Server) dashboardAuth(next http.Handler) http.Handler {
 	})
 }
 
-// cookieSecure sets the Secure attribute when the connection is TLS or a
-// trusted proxy asserts the request arrived over HTTPS.
 // hasPresentedCredentials reports whether the request actually carried auth
 // material. Only rejected credentials consume the login throttle — a bare
 // navigation with no cookie must never burn the budget.
@@ -829,6 +819,8 @@ func (s *Server) hasPresentedCredentials(r *http.Request) bool {
 	return r.Header.Get("Authorization") != "" || s.trustedProxyUser(r) != ""
 }
 
+// cookieSecure sets the Secure attribute when the connection is TLS or a
+// trusted proxy asserts the request arrived over HTTPS.
 func (s *Server) cookieSecure(r *http.Request) bool {
 	return r.TLS != nil || s.trustedProxyHTTPS(r)
 }
