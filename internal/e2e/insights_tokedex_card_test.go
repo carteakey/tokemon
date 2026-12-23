@@ -106,7 +106,6 @@ type itcSVGDocument struct {
 var (
 	itcHourButtonRe      = regexp.MustCompile(`(?is)<button\b([^>]*class="[^"]*\bhour\b[^"]*"[^>]*)>`)
 	itcAriaLiveOpenRe    = regexp.MustCompile(`(?is)<([a-z][a-z0-9]*)\b[^>]*\baria-live\s*=\s*(?:"polite"|'polite')[^>]*>`)
-	itcPeakNoteOpenRe    = regexp.MustCompile(`(?is)<([a-z][a-z0-9]*)\b[^>]*class="(?:[^"]*\s)?peak-note(?:\s[^"]*)?"[^>]*>`)
 	itcSROnlyTableRe     = regexp.MustCompile(`(?is)(?:<div\b[^>]*class="(?:[^"]*\s)?sr-only(?:\s[^"]*)?"[^>]*>\s*(<table\b.*?</table>)|(<table\b[^>]*class="(?:[^"]*\s)?sr-only(?:\s[^"]*)?"[^>]*>.*?</table>))`)
 	itcTopbarBlockRe     = regexp.MustCompile(`(?is)<header\b[^>]*class="(?:[^"]*\s)?topbar(?:\s[^"]*)?"[^>]*>.*?</header>`)
 	itcTierSectionOpenRe = regexp.MustCompile(`(?is)<section\b[^>]*class="(?:[^"]*\s)?tier(?:-row)?(?:\s[^"]*)?"[^>]*>`)
@@ -277,23 +276,6 @@ func itcExtractBalancedAriaLive(fragment string) (string, bool) {
 		return "", false
 	}
 	return block, true
-}
-
-func itcExtractPeakSummary(htmlBody string) string {
-	var out strings.Builder
-	for _, loc := range itcPeakNoteOpenRe.FindAllStringSubmatchIndex(htmlBody, -1) {
-		tag := strings.ToLower(htmlBody[loc[2]:loc[3]])
-		if block := itcBalancedTagBlock(htmlBody[loc[0]:], tag); block != "" {
-			out.WriteString(block)
-			out.WriteByte('\n')
-		}
-	}
-	rhythmSec := itcExtractSection(htmlBody, "24-hour rhythm", "Weekday distribution")
-	if live, ok := itcExtractBalancedAriaLive(rhythmSec); ok {
-		out.WriteString(live)
-		out.WriteByte('\n')
-	}
-	return out.String()
 }
 
 func itcExtractSROnlyTable(section string) (string, bool) {
@@ -847,7 +829,7 @@ func TestInsights_F17_T1_24HourRhythmButtonsAndSingleRovingTabStop(t *testing.T)
 	})
 
 	htmlBody := itcGetHTML(t, client, s.BaseURL+"/insights")
-	rhythmSec := itcExtractSection(htmlBody, "24-hour rhythm", "Weekday distribution")
+	rhythmSec := itcExtractSection(htmlBody, `id="when-you-work"`, `data-view-id="ins.weekday"`)
 	if rhythmSec == "" {
 		t.Fatalf("/insights missing 24-hour rhythm section")
 	}
@@ -906,7 +888,7 @@ func TestInsights_F17_T1_AriaLiveReadoutAndKeyboardNavScript(t *testing.T) {
 	})
 
 	htmlBody := itcGetHTML(t, client, s.BaseURL+"/insights")
-	rhythmSec := itcExtractSection(htmlBody, "24-hour rhythm", "Weekday distribution")
+	rhythmSec := itcExtractSection(htmlBody, `id="when-you-work"`, `data-view-id="ins.weekday"`)
 	liveReadout, ok := itcExtractBalancedAriaLive(rhythmSec)
 	if !ok {
 		t.Fatalf("24-hour rhythm section missing aria-live=\"polite\" readout element: %s", rhythmSec)
@@ -944,7 +926,7 @@ func TestInsights_F17_T1_SROnlyTableAccessibilityParity(t *testing.T) {
 	})
 
 	htmlBody := itcGetHTML(t, client, s.BaseURL+"/insights")
-	rhythmSec := itcExtractSection(htmlBody, "24-hour rhythm", "Weekday distribution")
+	rhythmSec := itcExtractSection(htmlBody, `id="when-you-work"`, `data-view-id="ins.weekday"`)
 	tbl, ok := itcExtractSROnlyTable(rhythmSec)
 	if !ok {
 		t.Fatalf("24-hour rhythm missing .sr-only accessible data <table>: %s", rhythmSec)
@@ -1001,12 +983,14 @@ func TestInsights_F17_T1_WeekdayDistributionAndPeakNotesMatchAPI(t *testing.T) {
 	})
 
 	htmlBody := itcGetHTML(t, client, s.BaseURL+"/insights")
-	peakSummary := itcExtractPeakSummary(htmlBody)
-	if peakSummary == "" {
-		t.Fatalf("/insights missing .peak-note / peak summary elements")
+	readout, ok := itcExtractBalancedAriaLive(htmlBody)
+	if !ok || !strings.Contains(readout, ins.PeakHour) {
+		t.Fatalf("/insights busiest readout %q missing PeakHour %q", readout, ins.PeakHour)
 	}
-	if !strings.Contains(peakSummary, ins.PeakHour) || !strings.Contains(peakSummary, ins.PeakWeekday) {
-		t.Fatalf("/insights peak summary %q missing PeakHour %q or PeakWeekday %q", peakSummary, ins.PeakHour, ins.PeakWeekday)
+	for _, label := range []string{ins.PeakHour, ins.PeakWeekday} {
+		if !regexp.MustCompile(`class="hour peak[^"]*"[^>]*data-label="` + label + `"`).MatchString(htmlBody) {
+			t.Fatalf("/insights does not mark %q as the busiest bar", label)
+		}
 	}
 	if !strings.Contains(htmlBody, "90.0%") {
 		t.Fatalf("/insights weekday distribution missing 90.0%% share")
@@ -1045,7 +1029,7 @@ func TestInsights_F17_T2_EmptyAndZeroTokenHoursStillExposeSafeRovingDefault(t *t
 	if strings.Contains(htmlBody, "NaN") {
 		t.Fatalf("empty /insights contains NaN")
 	}
-	rhythmSec := itcExtractSection(htmlBody, "24-hour rhythm", "Weekday distribution")
+	rhythmSec := itcExtractSection(htmlBody, `id="when-you-work"`, `data-view-id="ins.weekday"`)
 	if _, hasSRTable := itcExtractSROnlyTable(rhythmSec); strings.Contains(rhythmSec, `role="img"`) && !hasSRTable {
 		t.Fatalf("24-hour rhythm uses role=img without accessible table")
 	}

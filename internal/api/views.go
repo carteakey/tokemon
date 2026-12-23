@@ -40,10 +40,10 @@ var viewRegistry = []ViewSpec{
 
 	// Insights (/insights)
 	{ID: "ins.filters", Page: "insights", PageLabel: "Insights", Title: "Insights filters", Description: "Time window, provider, model, harness, and machine scope for forensics.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
-	{ID: "ins.rhythm-24h", Page: "insights", PageLabel: "Insights", Title: "24-hour rhythm", Description: "Token activity distribution by hour of day.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
-	{ID: "ins.weekday", Page: "insights", PageLabel: "Insights", Title: "Weekday distribution", Description: "Token activity distribution across days of the week.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
-	{ID: "ins.session-types", Page: "insights", PageLabel: "Insights", Title: "Session types", Description: "Session archetype breakdown across short, deep, and switched threads.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
-	{ID: "ins.evidence-cards", Page: "insights", PageLabel: "Insights", Title: "Evidence-backed insights", Description: "Rule-based efficiency and anomaly cards derived from stored metadata.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
+	{ID: "ins.rhythm-24h", Page: "insights", PageLabel: "Insights", Title: "When you work: hour", Description: "Token activity by hour of day.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
+	{ID: "ins.weekday", Page: "insights", PageLabel: "Insights", Title: "When you work: day", Description: "Token activity by day of the week.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
+	{ID: "ins.session-types", Page: "insights", PageLabel: "Insights", Title: "Events per session", Description: "Recorded events per session and model switches.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
+	{ID: "ins.evidence-cards", Page: "insights", PageLabel: "Insights", Title: "Findings", Description: "Up to three evidence-backed findings at the top of Patterns.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
 	{ID: "ins.cache-survival", Page: "insights", PageLabel: "Insights", Title: "Cache survival", Description: "Prompt cache hit rate and turn-to-turn survival curve.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
 	{ID: "ins.context-bloat", Page: "insights", PageLabel: "Insights", Title: "Context bloat", Description: "Average prompt size growth per turn across long sessions.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
 	{ID: "ins.reasoning-cost", Page: "insights", PageLabel: "Insights", Title: "Reasoning cost", Description: "Reasoning-token share and cost breakdown for top models.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},

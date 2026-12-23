@@ -340,8 +340,7 @@ type insightsPageData struct {
 	Facets               database.AnalyticsFacets
 	ModelAliases         map[string]string
 	MachineAliases       map[string]string
-	HourlyMax            int64
-	WeekdayMax           int64
+	Patterns             patternsView
 	Recap                InsightsRecap
 	ActiveTab            string // "patterns", "efficiency", "value", "reports"
 	FleetSummary         PlansFleetSummary
@@ -2721,7 +2720,6 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"formatTokenMixShort":           formatTokenMixShort,
 		"accountEconomicsForUtil":       accountEconomicsForUtil,
 		"hasHarnessEconomicsRows":       hasHarnessEconomicsRows,
-		"insightBar":                    insightBarPercent,
 		"insightCoverage":               insightCoverage,
 		"insightRecapLabel":             insightRecapLabel,
 		"renderReportChart":             renderReportChartHTML,
@@ -4874,8 +4872,6 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 	modelAliases, machineAliases := aliasMaps(aliases)
 
 	var (
-		hourlyMax     int64
-		weekdayMax    int64
 		fleetSummary  PlansFleetSummary
 		reports       []database.InsightReportSummary
 		pinnedReports []database.InsightReportSummary
@@ -4884,9 +4880,6 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		recap         InsightsRecap
 	)
 	switch activeTab {
-	case "patterns":
-		hourlyMax = insightDistributionMax(result.Hourly)
-		weekdayMax = insightDistributionMax(result.Weekdays)
 	case "value":
 		fleetSummary = buildPlansFleetSummary(result.Forensics)
 	case "reports":
@@ -4944,8 +4937,6 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		Facets:               facets,
 		ModelAliases:         modelAliases,
 		MachineAliases:       machineAliases,
-		HourlyMax:            hourlyMax,
-		WeekdayMax:           weekdayMax,
 		Recap:                recap,
 		ActiveTab:            activeTab,
 		FleetSummary:         fleetSummary,
@@ -4960,6 +4951,9 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		UnknownEventsMessage: unknownMsg,
 		TodayDate:            todayDate,
 		CurrentURL:           currentURL,
+	}
+	if activeTab == "patterns" {
+		page.Patterns = buildPatternsView(result)
 	}
 	if err := s.template.ExecuteTemplate(w, "insights", page); err != nil {
 		return

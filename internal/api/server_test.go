@@ -2867,7 +2867,7 @@ func TestInsightsPageAndAPIRespectAnalyticsFilters(t *testing.T) {
 		t.Fatalf("insights page status = %d, want %d: %s", pageResponse.Code, http.StatusOK, pageResponse.Body.String())
 	}
 	body := pageResponse.Body.String()
-	for _, want := range []string{"<title>Tokemon · Insights</title>", "Overview", "Analytics", "Insights", "Privacy boundary", "prompts", "responses", "source paths", "24-hour rhythm", "Weekday distribution", "How this is calculated", "Evidence", "Basis", "Open this slice in Analytics", "unknown token totals", "@media (max-width: 700px)", "name=\"dimension\"", "name=\"machine\"", "name=\"provider\"", "name=\"model\"", "name=\"tool\""} {
+	for _, want := range []string{"<title>Tokemon · Insights</title>", "Overview", "Analytics", "Insights", "Privacy boundary", "prompts", "responses", "source paths", "When you work", `data-view-id="ins.weekday"`, "How this is calculated", "Evidence", "Basis", "Open this slice in Analytics", "unknown token totals", "@media (max-width: 700px)", "name=\"dimension\"", "name=\"machine\"", "name=\"provider\"", "name=\"model\"", "name=\"tool\""} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("insights page does not contain %q: %s", want, body)
 		}

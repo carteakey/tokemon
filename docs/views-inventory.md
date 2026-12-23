@@ -32,10 +32,10 @@ Template: `internal/api/templates/insights.html` · Handler: `Server.insightsPag
 | ID | Title | Primary Data / DB Query | Related API | Toggleable |
 | --- | --- | --- | --- | --- |
 | `ins.filters` | Insights filters | `Store.Facets`, `InsightsDataQuality` | `GET /api/v1/insights` | Yes |
-| `ins.rhythm-24h` | 24-hour rhythm | `InsightsResult.Hourly` | `GET /api/v1/insights` | Yes |
-| `ins.weekday` | Weekday distribution | `InsightsResult.Weekdays` | `GET /api/v1/insights` | Yes |
-| `ins.session-types` | Session types | `Forensics.SessionArchetypes`, `ModelSwitches` | `GET /api/v1/insights` | Yes |
-| `ins.evidence-cards` | Evidence-backed insights | `InsightsResult.Cards` | `GET /api/v1/insights` | Yes |
+| `ins.rhythm-24h` | When you work: hour (Hour mode) | `InsightsResult.Hourly` | `GET /api/v1/insights` | Yes |
+| `ins.weekday` | When you work: day (Day mode) | `InsightsResult.Weekdays` | `GET /api/v1/insights` | Yes |
+| `ins.session-types` | Events per session | `Forensics.SessionArchetypes`, `ModelSwitches` | `GET /api/v1/insights` | Yes |
+| `ins.evidence-cards` | Findings (top three, first on Patterns) | `InsightsResult.Cards` | `GET /api/v1/insights` | Yes |
 | `ins.cache-survival` | Cache survival | `Forensics.CacheSurvival` | `GET /api/v1/insights` | Yes |
 | `ins.context-bloat` | Context bloat | `Forensics.ContextGrowth` | `GET /api/v1/insights` | Yes |
 | `ins.reasoning-cost` | Reasoning cost | `Forensics.ModelEconomics` | `GET /api/v1/insights` | Yes |
