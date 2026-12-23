@@ -62,6 +62,8 @@ font: pixel art belongs in shapes and creatures, not in lettering.
   when low, red when nearly empty. The number is always written beside them.
 - **Recharging.** Used-up quotas fold away under one line, so the list shows
   what you can use now.
+- **Pixel icons.** The stats beside the trend chart keep the small pixel-art
+  icons from the first design.
 
 ## Motion and access
 
@@ -76,3 +78,13 @@ font: pixel art belongs in shapes and creatures, not in lettering.
 2. Is it the plan or project name first, with IDs small and muted?
 3. Could space do the job of the box or label you are about to add?
 4. Does it work at 390px wide?
+
+## Earlier designs
+
+Kept for reference, all with sample data:
+
+- [July 2026, the first dashboard](design-history/2026-07-first.png)
+- [November 2026, v0.5](design-history/2026-11-v0.5.png)
+- [December 2026, just before v0.6](design-history/2026-12-before-0.6.png), with
+  its [Insights](design-history/2026-12-before-0.6-insights.png) and
+  [phone](design-history/2026-12-before-0.6-phone.png) views

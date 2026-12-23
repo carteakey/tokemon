@@ -133,7 +133,9 @@
     .filter-actions .action { min-height: 32px; padding: 7px 10px; border-color: var(--control-border); color: var(--muted); }
     .filter-actions .apply { border-color: var(--accent); color: var(--accent); }
     .period-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin: 4px 0 16px; }
-    .period-kpi { min-width: 0; }
+    .period-kpi { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; align-content: start; min-width: 0; }
+    .period-kpi > * { grid-column: 2; min-width: 0; }
+    .period-kpi > .stat-icon { grid-column: 1; grid-row: 1 / span 3; align-self: center; width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; }
     .period-kpi-val { margin-top: 4px; overflow: hidden; color: var(--text); font: 600 22px/1.15 var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
     .period-kpi-val.muted { color: var(--muted); font-size: 14px; }
     .stat-meta { margin-top: 3px; overflow: hidden; color: var(--faint); font: 12px/1.15 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
@@ -194,7 +196,7 @@
     .trend-annotation strong { color: var(--text); font-size: 12px; }
     .empty-chart { display: grid; min-height: 180px; place-items: center; color: var(--faint); font: 13px var(--font-data); }
 
-    /* 53-week Activity calendar (collapsed by default) */
+    /* 53-week Activity calendar */
     .machine-alert:not(:empty) { margin-bottom: 8px; text-align: right; }
     .machine-alert .section-link { color: var(--warm); }
     .activity-panel { margin-top: 16px; margin-bottom: 0; padding: 18px 20px; }
@@ -641,11 +643,11 @@
   <article class="panel trend-panel" data-view-id="ov.trend" aria-labelledby="trend-title">
     <div class="section-head"><h2 class="section-title" id="trend-title">Token trend</h2><div class="section-meta">{{if eq .Analytics.Bucket "month"}}Monthly{{else if eq .Analytics.Bucket "hour"}}Hourly{{else}}Daily{{end}} buckets · {{commas .Analytics.Summary.Events}} events</div></div>
     <div class="period-summary" aria-label="Window summary">
-      <div class="period-kpi"><div class="stat-label">Window tokens</div><div class="period-kpi-val" data-count="{{.Analytics.Summary.Tokens}}">{{commas .Analytics.Summary.Tokens}}</div>{{if .Analytics.Comparison}}{{if .Analytics.Comparison.TokenChangePercent}}<div class="stat-meta comparison {{analyticsChangeClass .Analytics.Comparison.TokenChangePercent}}"><strong>{{analyticsChange .Analytics.Comparison.TokenChangePercent}}</strong><span>vs previous window</span></div>{{else}}<div class="stat-meta">No earlier baseline</div>{{end}}{{else}}<div class="stat-meta">{{analyticsDateRangeLabel .Analytics.Filter .Analytics.StartDate .Analytics.EndDate}}</div>{{end}}</div>
-      <div class="period-kpi"><div class="stat-label">Active days</div><div class="period-kpi-val" data-count="{{.Analytics.Summary.ActiveDays}}">{{commas .Analytics.Summary.ActiveDays}}</div><div class="stat-meta">{{analyticsDateRangeLabel .Analytics.Filter .Analytics.StartDate .Analytics.EndDate}}</div></div>
-      <div class="period-kpi"><div class="stat-label">Average thread</div><div class="period-kpi-val" data-count="{{.AverageThread}}">{{commas .AverageThread}}</div><div class="stat-meta">Across {{commas .Analytics.Summary.Threads}} thread{{if ne .Analytics.Summary.Threads 1}}s{{end}}</div></div>
-      <div class="period-kpi"><div class="stat-label">Window cache</div>{{if .Analytics.Summary.Cache.EligibleTokens}}<div class="period-kpi-val">{{printf "%.1f%%" (percent .Analytics.Summary.Cache.HitRate)}}</div><div class="stat-meta">{{commas .Analytics.Summary.Cache.CachedTokens}} cached{{if .Analytics.Summary.HasCacheSavings}} · {{money .Analytics.Summary.CacheSavings}} saved{{end}}</div>{{else}}<div class="period-kpi-val muted">—</div><div class="stat-meta">No eligible input tokens{{if .Analytics.Summary.HasCacheSavings}} · {{money .Analytics.Summary.CacheSavings}} saved{{end}}</div>{{end}}</div>
-      <div class="period-kpi"><div class="stat-label">Window cost</div>{{if .Analytics.Summary.EstimatedCost.PricedTokens}}<div class="period-kpi-val">{{money .Analytics.Summary.EstimatedCost.Amount}}</div><div class="stat-meta">{{if .Analytics.Summary.HasEffectiveCost}}{{money .Analytics.Summary.EffectiveCostPerMillion}}/1M · {{end}}Priced: {{compact .Analytics.Summary.EstimatedCost.PricedTokens}}{{if .Analytics.Summary.EstimatedCost.UnpricedTokens}} · unpriced: {{compact .Analytics.Summary.EstimatedCost.UnpricedTokens}}{{end}}</div>{{else}}<div class="period-kpi-val muted">—</div><div class="stat-meta">No priced tokens{{if .Analytics.Summary.EstimatedCost.UnpricedTokens}} · {{compact .Analytics.Summary.EstimatedCost.UnpricedTokens}} unpriced{{end}}</div>{{end}}</div>
+      <div class="period-kpi"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/model.png"}}" alt="" width="36" height="36" loading="lazy"><div class="stat-label">Window tokens</div><div class="period-kpi-val" data-count="{{.Analytics.Summary.Tokens}}">{{commas .Analytics.Summary.Tokens}}</div>{{if .Analytics.Comparison}}{{if .Analytics.Comparison.TokenChangePercent}}<div class="stat-meta comparison {{analyticsChangeClass .Analytics.Comparison.TokenChangePercent}}"><strong>{{analyticsChange .Analytics.Comparison.TokenChangePercent}}</strong><span>vs previous window</span></div>{{else}}<div class="stat-meta">No earlier baseline</div>{{end}}{{else}}<div class="stat-meta">{{analyticsDateRangeLabel .Analytics.Filter .Analytics.StartDate .Analytics.EndDate}}</div>{{end}}</div>
+      <div class="period-kpi"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/active-days.png"}}" alt="" width="36" height="36" loading="lazy"><div class="stat-label">Active days</div><div class="period-kpi-val" data-count="{{.Analytics.Summary.ActiveDays}}">{{commas .Analytics.Summary.ActiveDays}}</div><div class="stat-meta">{{analyticsDateRangeLabel .Analytics.Filter .Analytics.StartDate .Analytics.EndDate}}</div></div>
+      <div class="period-kpi"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/threads.png"}}" alt="" width="36" height="36" loading="lazy"><div class="stat-label">Average thread</div><div class="period-kpi-val" data-count="{{.AverageThread}}">{{commas .AverageThread}}</div><div class="stat-meta">Across {{commas .Analytics.Summary.Threads}} thread{{if ne .Analytics.Summary.Threads 1}}s{{end}}</div></div>
+      <div class="period-kpi"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/cache-hit.png"}}" alt="" width="36" height="36" loading="lazy"><div class="stat-label">Window cache</div>{{if .Analytics.Summary.Cache.EligibleTokens}}<div class="period-kpi-val">{{printf "%.1f%%" (percent .Analytics.Summary.Cache.HitRate)}}</div><div class="stat-meta">{{compact .Analytics.Summary.Cache.CachedTokens}} cached{{if .Analytics.Summary.HasCacheSavings}} · {{money .Analytics.Summary.CacheSavings}} saved{{end}}</div>{{else}}<div class="period-kpi-val muted">—</div><div class="stat-meta">No eligible input tokens{{if .Analytics.Summary.HasCacheSavings}} · {{money .Analytics.Summary.CacheSavings}} saved{{end}}</div>{{end}}</div>
+      <div class="period-kpi"><img class="stat-icon" src="{{staticURL "/static/tokemon/icons/api-cost.png"}}" alt="" width="36" height="36" loading="lazy"><div class="stat-label">Window cost</div>{{if .Analytics.Summary.EstimatedCost.PricedTokens}}<div class="period-kpi-val">{{money .Analytics.Summary.EstimatedCost.Amount}}</div><div class="stat-meta">{{if .Analytics.Summary.HasEffectiveCost}}{{money .Analytics.Summary.EffectiveCostPerMillion}}/1M · {{end}}Priced: {{compact .Analytics.Summary.EstimatedCost.PricedTokens}}{{if .Analytics.Summary.EstimatedCost.UnpricedTokens}} · unpriced: {{compact .Analytics.Summary.EstimatedCost.UnpricedTokens}}{{end}}</div>{{else}}<div class="period-kpi-val muted">—</div><div class="stat-meta">No priced tokens{{if .Analytics.Summary.EstimatedCost.UnpricedTokens}} · {{compact .Analytics.Summary.EstimatedCost.UnpricedTokens}} unpriced{{end}}</div>{{end}}</div>
     </div>
     <div class="trend-legend" aria-label="Token trend legend"><span class="legend-item"><i class="legend-swatch"></i>Input</span><span class="legend-item"><i class="legend-swatch cached"></i>Cached</span><span class="legend-item"><i class="legend-swatch output"></i>Output</span><span class="legend-item"><i class="legend-swatch unknown"></i>Unknown total</span></div>
     {{if .Analytics.Points}}
@@ -773,7 +775,7 @@
   {{end}}
 
   {{if .ViewEnabled "ov.activity"}}
-  <details class="panel activity-panel" data-view-id="ov.activity">
+  <details class="panel activity-panel" data-view-id="ov.activity" open>
     <summary class="section-head activity-summary">
       <span class="activity-summary-left">
         <span class="activity-caret" aria-hidden="true">&#9656;</span>
@@ -786,13 +788,13 @@
           <span class="streak-stat">Best <strong>{{.Activity.LongestStreak}}d</strong></span>
           {{if .Activity.PeakDay}}<span class="streak-stat" title="{{.Activity.PeakDay.Label}} · {{commas .Activity.PeakDay.Tokens}} tokens">Peak <strong>{{compact .Activity.PeakDay.Tokens}}</strong> ({{.Activity.PeakDay.Date}})</span>{{else}}<span class="streak-stat">Peak <strong class="unknown-value">—</strong></span>{{end}}
         </span>
-        <span class="activity-legend"><span>LOW</span><span class="activity-cell level-0" aria-hidden="true"></span><span class="activity-cell level-1" aria-hidden="true"></span><span class="activity-cell level-2" aria-hidden="true"></span><span class="activity-cell level-3" aria-hidden="true"></span><span class="activity-cell level-4" aria-hidden="true"></span><span>HIGH</span></span>
+        <span class="activity-legend"><span>Low</span><span class="activity-cell level-0" aria-hidden="true"></span><span class="activity-cell level-1" aria-hidden="true"></span><span class="activity-cell level-2" aria-hidden="true"></span><span class="activity-cell level-3" aria-hidden="true"></span><span class="activity-cell level-4" aria-hidden="true"></span><span>High</span></span>
       </span>
       {{end}}
     </summary>
     <div class="activity-body">
       <div class="activity-shell">
-        <div class="activity-weekday-labels" aria-hidden="true"><span></span><span>MON</span><span></span><span>WED</span><span></span><span>FRI</span><span></span></div>
+        <div class="activity-weekday-labels" aria-hidden="true"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span></div>
         <div class="activity-scroll" tabindex="0" role="region" aria-label="Daily token activity, scrollable">
           <div class="activity-grid" role="grid" aria-label="Daily token activity for the last 53 weeks">
             {{$initialTab := activityInitialTab .Activity}}

@@ -1488,10 +1488,7 @@ func TestDashboardRendersCacheHitAndThreads(t *testing.T) {
 		}
 	}
 	for _, omitted := range []string{
-		"/static/tokemon/icons/cache-hit.png",
-		"/static/tokemon/icons/threads.png",
 		"/static/tokemon/icons/top-machine.png",
-		"/static/tokemon/icons/api-cost.png",
 		"cached of",
 		"distinct provider sessions",
 	} {
@@ -4715,7 +4712,7 @@ func TestMergedOverviewIncludesLimitsAllowanceAndRouteAliases(t *testing.T) {
 			`data-usage-mode="share"`,
 			`data-view-id="ov.share"`,
 			`id="sessions-title">Recent sessions</h2>`,
-			`<details class="panel activity-panel" data-view-id="ov.activity">`,
+			`<details class="panel activity-panel" data-view-id="ov.activity" open>`,
 			`id="activity-title">Activity calendar</h2>`,
 		}
 		lastIdx := -1

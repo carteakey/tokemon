@@ -23,7 +23,8 @@ upgrading.
   labels are gone, and panels have pixel-stepped corners. The next form waits as
   a silhouette at the end of the evolution bar, quotas show as energy cells, and
   used-up quotas fold away under Recharging. The phone view no longer draws a
-  handheld frame.
+  handheld frame. The pixel-art stat icons are back, and the activity
+  calendar is open by default.
 - **Sessions on phones.** Two-line results, filters behind one button, and one
   Export menu. Going back from a session keeps the list's place.
 - **Insights opens with findings.** Up to three lead Patterns, hours and weekdays
