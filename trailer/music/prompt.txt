@@ -1,0 +1,7 @@
+ElevenLabs Music (eleven_music_v2_5), made 2026-12-23 through the ElevenLabs connector, one take, 450 credits.
+Saved as music/eleven-tokemon-060.mp3 (55 s, 119.9 BPM). Not in git, like earlier scores.
+Measured: drop at 8.0 s, drum dropout 23.5-24.0 s, last beat 40.0 s, then a long tail.
+The mix trims 2 s, and skips 8 s of groove inside the 27-28 s blackout, so the tail starts on the end card.
+
+Prompt:
+Instrumental, 37 seconds, exactly 120 BPM, 4/4. Tactile warm indie electronic for a creature-raising product film: round plucky synth bass, warm retro-hardware synth plucks, punchy live drums, crisp claps on 2 and 4, bright arpeggiated lead. A minor resolving to C major. Polished, loud, modern mix. Structure: 0:00-0:06 curious sparse intro, ticking hats and a soft staccato arpeggio, snare roll and riser in the last second. 0:06 drop: bright C major hit on beat 1, bouncy bass, catchy lead hook, four-on-the-floor kick. 0:14-0:22 lighter groove with headroom for sound effects, building. 0:22-0:28 lift, rising chords and returning lead hook. 0:28-0:30 sudden strip-back to one warm pad with a quick percussive pickup. 0:30 triumphant C major chord hit on beat 1, sparkling arpeggio tail ringing out to silence. No vocals, no choir, no chiptune, no orchestral strings.

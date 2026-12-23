@@ -2,7 +2,7 @@
 
 A 34.0-second product trailer rendered from code: `scene.html` draws every frame as a pure function of time (`window.__seek(t)`), `build.mjs` drives headless Chromium and `ffmpeg` to render frames, mux audio, and export every companion cut, and `tools/mix.py` mixes the score with sound effects scheduled from `build/sfx.json`.
 
-See [direction.md](direction.md) for the complete creative spec, palette, typography, 120 BPM shot list, and guardrails.
+See [direction.md](direction.md) for the idea, the shots, and the look.
 
 ## Prerequisites
 
@@ -31,7 +31,7 @@ Run commands from the repository root (or inside `trailer/`):
 
 ```bash
 # 1. Inspect key frames as PNG stills -> trailer/build/stills/
-node trailer/build.mjs --at 0.3,4.8,7.6,10.0,15.0,19.5,25.0,28.5,33.5
+node trailer/build.mjs --at 0,3.45,5.2,7.6,10.4,13.4,16.95,19.3,22.3,24.6,33.5
 
 # Optional: contact-sheet sample every Nth frame
 node trailer/build.mjs --sample 30
@@ -42,7 +42,7 @@ node trailer/build.mjs --workers 5
 # Optional range / fps override for partial checks:
 # node trailer/build.mjs --from 17.5 --to 23.0 --fps 60
 
-# 3. Mix score + SFX -> trailer/build/mix.wav (-14.0 LUFS; defaults to trim=2.0s for music/eleven-tokemon.flac, or pass --procedural offline)
+# 3. Mix score + SFX -> trailer/build/mix.wav (-14.0 LUFS; uses music/eleven-tokemon-060.mp3 if present, see music/prompt.txt; --procedural works offline)
 ~/repos/k-squared/.venv/bin/python trailer/tools/mix.py --stems
 #    (If trailer/build/mix.wav is absent, --mux writes a silent master copy.)
 
@@ -82,15 +82,7 @@ All bundled fonts live in `trailer/fonts/` under the SIL Open Font License 1.1:
 
 | Typeface | Font file | License |
 | --- | --- | --- |
-| Pixelify Sans | `fonts/pixelify-sans-latin.woff2` | `fonts/OFL-pixelify.txt` |
-| Silkscreen | `fonts/silkscreen-400.woff2` | `fonts/OFL-silkscreen.txt` |
 | JetBrains Mono | `fonts/jetbrainsmono.woff2` | `fonts/OFL-jetbrainsmono.txt` |
 | Fredoka | `fonts/fredoka.woff2` | `fonts/OFL-fredoka.txt` |
 
 `trailer/.gitignore` excludes `build/` as well as raw/unlicensed audio files (`music/*.flac`, `music/*.wav`, `music/*.mp3`) so rendered artifacts and score takes never enter git.
-
-## Guardrails
-
-- **Only public evolution forms:** `00 Egg`, `08 Context Dragon`, `13 Inference Leviathan`, and `18 The Singularity`. All 15 sealed stages (`01–07`, `09–12`, `14–17`) remain silhouette-only.
-- **No gradients, glow, or blurred shadows:** Follow `STYLE_GUIDE.md` (`#10110f` dark canvas, `#f0ede5` cream, `#9bbba0` sage, `#d2a477` amber, `#d86d60` refusal/error only, hard `0 10px 0 #060705` shadows).
-- **Real Tokemon strings only:** All CLI commands, refusal lines, and status output match `cmd/tokemon/main.go`, `internal/usage/privacy.go`, and `site/app/_components/content.ts`.
