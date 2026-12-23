@@ -2697,27 +2697,23 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"insightsBriefURL": func(query database.AnalyticsQuery) string {
 			return "/api/v1/insights/brief?" + analyticsQueryValues(query).Encode()
 		},
-		"renderWeeklyCycleCompletion":   renderWeeklyCycleCompletionHTML,
-		"renderWeeklyPaceCurve":         renderWeeklyPaceCurveHTML,
-		"renderFiveHourCompletion":      renderFiveHourCompletionHTML,
-		"formatPaceProjection":          formatPaceProjection,
-		"formatTrendDelta":              formatTrendDelta,
-		"formatDurationMinutes":         formatDurationMinutes,
-		"formatTokenMixShort":           formatTokenMixShort,
-		"accountEconomicsForUtil":       accountEconomicsForUtil,
-		"hasHarnessEconomicsRows":       hasHarnessEconomicsRows,
-		"insightCoverage":               insightCoverage,
-		"insightRecapLabel":             insightRecapLabel,
-		"renderReportChart":             renderReportChartHTML,
-		"renderCacheSurvival":           renderForensicCacheSurvivalHTML,
-		"renderContextGrowth":           renderForensicContextGrowthHTML,
-		"renderRateLimitTimeline":       renderRateLimitTimelineHTML,
-		"renderRateLimitWeeklyTimeline": renderRateLimitWeeklyTimelineHTML,
-		"renderRateLimitWeeklyShare":    renderRateLimitWeeklyShareHTML,
-		"renderHourlySparkline":         renderHourlySparklineHTML,
-		"renderWeeklyUtilizationChart":  renderWeeklyUtilizationChartHTML,
-		"partitionPlanValue":            partitionPlanValue,
-		"makeUtilRowData":               makeUtilRowData,
+		"renderWeeklyCycleCompletion":  renderWeeklyCycleCompletionHTML,
+		"renderWeeklyPaceCurve":        renderWeeklyPaceCurveHTML,
+		"renderFiveHourCompletion":     renderFiveHourCompletionHTML,
+		"formatPaceProjection":         formatPaceProjection,
+		"formatTrendDelta":             formatTrendDelta,
+		"formatDurationMinutes":        formatDurationMinutes,
+		"formatTokenMixShort":          formatTokenMixShort,
+		"hasHarnessEconomicsRows":      hasHarnessEconomicsRows,
+		"insightCoverage":              insightCoverage,
+		"insightRecapLabel":            insightRecapLabel,
+		"renderReportChart":            renderReportChartHTML,
+		"renderCacheSurvival":          renderForensicCacheSurvivalHTML,
+		"renderContextGrowth":          renderForensicContextGrowthHTML,
+		"renderHourlySparkline":        renderHourlySparklineHTML,
+		"renderWeeklyUtilizationChart": renderWeeklyUtilizationChartHTML,
+		"partitionPlanValue":           partitionPlanValue,
+		"makeUtilRowData":              makeUtilRowData,
 		"hasSubscriptionUtilization": func(f *database.InsightsForensics) bool {
 			return f != nil && len(f.SubscriptionUtilization) > 0
 		},
@@ -2747,27 +2743,8 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 			}
 			return pct
 		},
-		"hasRateLimitWeeklyShare": func(rl *database.RateLimitForensics) bool {
-			if rl == nil {
-				return false
-			}
-			for _, w := range rl.Windows {
-				if w.HasWeeklyShare && w.WeeklySharePct > 0 {
-					return true
-				}
-			}
-			for _, ps := range rl.Providers {
-				if ps.HasWeeklyShare && ps.WeeklySharePer5hPct > 0 {
-					return true
-				}
-			}
-			return false
-		},
 		"hasCacheSurvival": func(f *database.InsightsForensics) bool {
 			return f != nil && (len(f.CacheSurvival.ByProvider) > 0 || len(f.CacheSurvival.Overall) > 0)
-		},
-		"hasRateLimits": func(f *database.InsightsForensics) bool {
-			return f != nil && f.RateLimits != nil && (len(f.RateLimits.Providers) > 0 || len(f.RateLimits.ModelBurn) > 0)
 		},
 		"maxModelBurnPct": func(rows []database.ModelQuotaBurnRow) float64 {
 			maxVal := 0.0
