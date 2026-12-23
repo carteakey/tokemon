@@ -146,7 +146,7 @@ export default function Home() {
               <ul className="heroFacts" aria-label="Product facts">
                 <li><b>Metadata</b> only</li>
                 <li><b>Go</b> + SQLite</li>
-                <li><b>8</b> adapters</li>
+                <li><b>10</b> coding tools</li>
                 <li><b>MIT</b> licensed</li>
               </ul>
             </div>
@@ -218,7 +218,7 @@ export default function Home() {
               <span className="flowNo">A</span>
               <h3>Agents read locally</h3>
               <p>On each macOS or Linux machine, a small agent reads the usage logs your coding tools already write, with durable cursors so nothing is counted twice.</p>
-              <ul className="chips" aria-label="Example sources"><li>claude-code</li><li>codex</li><li>+6 more</li></ul>
+              <ul className="chips" aria-label="Example sources"><li>claude-code</li><li>codex</li><li>+8 more</li></ul>
             </li>
             <li className="flowPipe" aria-hidden="true">
               <span className="packet" /><span className="packet" /><span className="packet" />
