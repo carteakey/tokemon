@@ -221,10 +221,27 @@ count. This bounds password guessing without touching token-authenticated
 agent upload or `/healthz`; point uptime monitors at `/healthz`.
 
 Precedence for every setting: command-line flag first, then the environment
-variable, then the `--config` server.env file. `TOKEMON_DASHBOARD_TOKEN`
-defaults to `TOKEMON_INGEST_TOKEN` when unset, so a single token secures both
-agent upload and the dashboard; setting `TOKEMON_DASHBOARD_TOKEN` explicitly
-empty closes the dashboard entirely (agent upload keeps working).
+variable, then the `--config` server.env file.
+
+Dashboard token access has three states, shown on Settings:
+
+| `TOKEMON_DASHBOARD_TOKEN` | Result |
+| --- | --- |
+| not set anywhere | Inherited: the ingest token also opens the dashboard and read APIs |
+| set to a value | Separate: only that token opens them |
+| set, but empty | Closed: no token opens them; agent upload keeps working |
+
+The first source that sets it wins, so an empty environment variable overrides a
+value in server.env. A configured password account, OIDC or trusted proxy still
+signs in when token access is closed. `--dev-loopback` with no ingest token
+still admits loopback requests.
+
+Upgrading: an empty `TOKEMON_DASHBOARD_TOKEN` in the environment or server.env
+previously inherited the ingest token and now closes access. Remove the line to
+keep inheriting. In a copied Compose file, replace
+`TOKEMON_DASHBOARD_TOKEN: ${TOKEMON_DASHBOARD_TOKEN:-}` with a bare
+`TOKEMON_DASHBOARD_TOKEN:`, which passes the variable only when it is set.
+The server logs `dashboard_token_closed` at startup in the closed state.
 
 The server uses bounded HTTP read, header, write, idle, and graceful-shutdown
 timeouts. Set `TOKEMON_SERVER_READ_TIMEOUT`,

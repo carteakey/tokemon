@@ -15,6 +15,10 @@
 - Saved Insights views reopen on the tab they were saved from, and a failed
   save now says so. The Brief link keeps the active filters.
 - Saving aliases is all-or-nothing.
+- An empty `TOKEMON_DASHBOARD_TOKEN` now closes token access from the
+  environment and server.env too, as documented. **Before upgrading**, remove
+  empty assignments you want to keep inheriting, including
+  `${TOKEMON_DASHBOARD_TOKEN:-}` in copied Compose files. See DEPLOYMENT.md.
 - Antigravity's reported adapter version matches the one on its events.
 
 ### Removed

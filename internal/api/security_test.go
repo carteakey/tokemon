@@ -245,7 +245,7 @@ func TestDashboardPasswordAuthGrantsAndLimitsAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := NewWithConfig(store, Config{IngestToken: "secret", DashboardUsername: "kim", DashboardPasswordHash: hash})
+	server, err := NewWithConfig(store, Config{IngestToken: "secret", DashboardToken: "secret", DashboardUsername: "kim", DashboardPasswordHash: hash})
 	if err != nil {
 		t.Fatal(err)
 	}

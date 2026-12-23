@@ -162,7 +162,7 @@ func runServe(args []string) error {
 	addr := flags.String("addr", envOr("TOKEMON_SERVER_ADDR", ":8080"), "HTTP listen address")
 	databasePath := flags.String("database", envOr("TOKEMON_DATABASE", defaultDatabase), "SQLite database path")
 	ingestToken := flags.String("ingest-token", os.Getenv("TOKEMON_INGEST_TOKEN"), "shared token for event ingestion")
-	dashboardToken := flags.String("dashboard-token", os.Getenv("TOKEMON_DASHBOARD_TOKEN"), "token for dashboard and read API access (defaults to ingest token)")
+	dashboardToken := flags.String("dashboard-token", "", "token for dashboard and read API access (env TOKEMON_DASHBOARD_TOKEN; unset inherits the ingest token, empty closes token access)")
 	dashboardUsername := flags.String("dashboard-username", os.Getenv("TOKEMON_DASHBOARD_USERNAME"), "dashboard login username for password authentication")
 	dashboardPasswordHash := flags.String("dashboard-password-hash", os.Getenv("TOKEMON_DASHBOARD_PASSWORD_HASH"), "bcrypt hash of the dashboard login password (generate with: tokemon passwd)")
 	oidcIssuerURL := flags.String("oidc-issuer-url", os.Getenv("TOKEMON_OIDC_ISSUER_URL"), "OIDC issuer URL for dashboard SSO (e.g. Pocket ID)")
@@ -209,7 +209,7 @@ func runServe(args []string) error {
 	}
 	applyServerConfig(flags, configValues, addr, databasePath, ingestToken, catalogPath, timezone, quotasPath, backupDir, backupRetention, backupInterval)
 	applyServerAlertConfig(flags, configValues, alertWebhookURL, alertNtfyURL)
-	applyServerSecurityConfig(flags, configValues, dashboardToken, devLoopback, enableTokedex, trustedProxyCIDRs, dashboardUsername, dashboardPasswordHash)
+	applyServerSecurityConfig(flags, configValues, devLoopback, enableTokedex, trustedProxyCIDRs, dashboardUsername, dashboardPasswordHash)
 	applyServerOIDCConfig(flags, configValues, oidcIssuerURL, oidcClientID, oidcClientSecret, oidcRedirectURL, oidcProviderName, oidcScopes, oidcAllowedEmails, oidcAllowedGroups)
 	// TOKEMON_ENABLE_MCP may also come from the server config file; the flag
 	// default already covers the process environment.
@@ -219,9 +219,11 @@ func runServe(args []string) error {
 		}
 	}
 	applyServerTranscriptsConfig(flags, configValues, enableTranscripts, transcriptsDatabase)
-	dashboardTokenBefore := *dashboardToken
-	*dashboardToken = applyDashboardTokenFallback(*dashboardToken, *ingestToken, flags)
-	dashboardTokenFallback := dashboardTokenBefore == "" && *dashboardToken != ""
+	var dashboardTokenFlag *string
+	if flagWasSet(flags, "dashboard-token") {
+		dashboardTokenFlag = dashboardToken
+	}
+	resolvedDashboardToken, dashboardTokenInherited := api.ResolveDashboardToken(dashboardTokenFlag, configValues, *ingestToken)
 	applyServerTimeoutConfig(flags, configValues, readTimeout, readHeaderTimeout, writeTimeout, idleTimeout, shutdownTimeout)
 	if *readTimeout <= 0 || *readHeaderTimeout <= 0 || *writeTimeout <= 0 || *idleTimeout <= 0 || *shutdownTimeout <= 0 {
 		return errors.New("server timeouts must be positive")
@@ -264,10 +266,13 @@ func runServe(args []string) error {
 		insightsSynthesizer = insightai.New(insightsCfg)
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	if resolvedDashboardToken == "" && *ingestToken != "" {
+		logger.Warn("dashboard_token_closed", "reason", "the dashboard token is set to an empty value; unset it to inherit the ingest token")
+	}
 	server, err := api.NewWithConfigAndInsightsAI(store, api.Config{
 		IngestToken:            *ingestToken,
-		DashboardToken:         *dashboardToken,
-		DashboardTokenFallback: dashboardTokenFallback,
+		DashboardToken:         resolvedDashboardToken,
+		DashboardTokenFallback: dashboardTokenInherited,
 		DashboardUsername:      *dashboardUsername,
 		DashboardPasswordHash:  []byte(*dashboardPasswordHash),
 		OIDCIssuerURL:          *oidcIssuerURL,
@@ -1077,12 +1082,7 @@ func applyServerAlertConfig(flags *flag.FlagSet, values map[string]string, alert
 	}
 }
 
-func applyServerSecurityConfig(flags *flag.FlagSet, values map[string]string, dashboardToken *string, devLoopback *bool, enableTokedex *bool, trustedProxyCIDRs *string, dashboardUsername *string, dashboardPasswordHash *string) {
-	if !flagWasSet(flags, "dashboard-token") && os.Getenv("TOKEMON_DASHBOARD_TOKEN") == "" {
-		if value := values["TOKEMON_DASHBOARD_TOKEN"]; value != "" {
-			*dashboardToken = value
-		}
-	}
+func applyServerSecurityConfig(flags *flag.FlagSet, values map[string]string, devLoopback *bool, enableTokedex *bool, trustedProxyCIDRs *string, dashboardUsername *string, dashboardPasswordHash *string) {
 	if !flagWasSet(flags, "dashboard-username") && os.Getenv("TOKEMON_DASHBOARD_USERNAME") == "" {
 		if value := strings.TrimSpace(values["TOKEMON_DASHBOARD_USERNAME"]); value != "" {
 			*dashboardUsername = value
@@ -1114,9 +1114,6 @@ func applyServerSecurityConfig(flags *flag.FlagSet, values map[string]string, da
 	}
 }
 
-// applyServerTranscriptsConfig lets the server dotenv file supply the
-// transcript vault opt-in when neither the flag nor the environment did.
-// Both stay off/empty unless explicitly configured somewhere.
 func applyServerOIDCConfig(flags *flag.FlagSet, values map[string]string, issuerURL, clientID, clientSecret, redirectURL, providerName, scopes, allowedEmails, allowedGroups *string) {
 	items := []struct {
 		flagName string
@@ -1159,6 +1156,9 @@ func splitConfiguredScopes(value string) []string {
 	return result
 }
 
+// applyServerTranscriptsConfig lets the server dotenv file supply the
+// transcript vault opt-in when neither the flag nor the environment did.
+// Both stay off/empty unless explicitly configured somewhere.
 func applyServerTranscriptsConfig(flags *flag.FlagSet, values map[string]string, enableTranscripts *bool, transcriptsDatabase *string) {
 	if !flagWasSet(flags, "enable-transcripts") && os.Getenv("TOKEMON_ENABLE_TRANSCRIPTS") == "" {
 		if value := strings.TrimSpace(values["TOKEMON_ENABLE_TRANSCRIPTS"]); value != "" {
@@ -1172,18 +1172,6 @@ func applyServerTranscriptsConfig(flags *flag.FlagSet, values map[string]string,
 			*transcriptsDatabase = value
 		}
 	}
-}
-
-// applyDashboardTokenFallback implements the --dashboard-token flag's
-// documented default: with no dashboard token configured (flag, env, or config
-// file) the ingest token governs the dashboard too, so one secret works for
-// both ingestion and the web UI. An explicitly empty --dashboard-token keeps
-// the dashboard closed.
-func applyDashboardTokenFallback(dashboardToken, ingestToken string, flags *flag.FlagSet) string {
-	if dashboardToken != "" || ingestToken == "" || flagWasSet(flags, "dashboard-token") {
-		return dashboardToken
-	}
-	return ingestToken
 }
 
 func applyServerTimeoutConfig(flags *flag.FlagSet, values map[string]string, readTimeout, readHeaderTimeout, writeTimeout, idleTimeout, shutdownTimeout *time.Duration) {

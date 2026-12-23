@@ -114,7 +114,7 @@ The dashboard accepts either credential:
   the password (`tokemon:<dashboard-token>`), or `Authorization: Bearer
   <dashboard-token>`. With no dashboard token configured it defaults to the
   ingest token; `--dashboard-token` / `TOKEMON_DASHBOARD_TOKEN` overrides
-  it, and setting it explicitly empty closes the dashboard entirely.
+  it, and setting it explicitly empty closes token access.
 - **Password account** — for humans who should not hold the raw token.
   Generate a bcrypt hash and set the pair:
 
