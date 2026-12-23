@@ -78,7 +78,7 @@ binary without rerunning the installer:
 
 ```bash
 tokemon agent update --check           # report whether an update is available
-tokemon agent update --version 0.6.0   # install a pinned release
+tokemon agent update --version 0.6.1   # install a pinned release
 tokemon agent update --dry-run         # verify the download, change nothing
 ```
 
@@ -453,7 +453,7 @@ Use the shared installer to install a checksum-verified release binary and a use
 
 ```bash
 bash deploy/install-agent.sh \
-  --version 0.6.0 \
+  --version 0.6.1 \
   --server https://tokemon.example.ts.net \
   --machine-id laptop \
   --adapters claude-code,codex \
@@ -464,7 +464,7 @@ TOKEN
 
 The installer selects the matching macOS or Linux architecture, writes a mode-`0600` configuration, preserves the local state database across upgrades, and installs launchd or systemd without requiring root. Use a private server base URL; the installer adds the API paths itself.
 
-For a locally built binary, replace `--version 0.6.0` with `--binary ./tokemon`:
+For a locally built binary, replace `--version 0.6.1` with `--binary ./tokemon`:
 
 ```bash
 bash deploy/install-agent.sh \

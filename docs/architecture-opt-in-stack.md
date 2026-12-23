@@ -55,7 +55,7 @@ path without rerunning the installer:
 
 ```bash
 tokemon agent update --check            # report whether a newer release exists
-tokemon agent update --version 0.6.0    # install a pinned release
+tokemon agent update --version 0.6.1    # install a pinned release
 tokemon agent update --dry-run          # verify the download, change nothing
 ```
 
