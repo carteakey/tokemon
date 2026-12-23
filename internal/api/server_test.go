@@ -3798,7 +3798,7 @@ func TestCatalogSessionsInsightsSWRCoalescingAndBounds(t *testing.T) {
 	// LRU cap 64 on sessionsCache and insightsCache.
 	for i := 0; i < 80; i++ {
 		m := fmt.Sprintf("lru-m-%02d", i)
-		if _, err := server.cachedSessions(context.Background(), database.AnalyticsQuery{Period: "30d", Machine: m}, "when", "desc"); err != nil {
+		if _, err := server.cachedSessionsPage(context.Background(), database.AnalyticsQuery{Period: "30d", Machine: m}, "when", "desc", 1, database.DefaultSessionsPageSize); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := server.cachedInsights(context.Background(), database.AnalyticsQuery{Period: "30d", Dimension: "projects", Machine: m}); err != nil {

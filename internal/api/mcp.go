@@ -220,7 +220,7 @@ func (s *Server) mcpDailySummaryForMachine(ctx context.Context, summary database
 		if err != nil {
 			return nil, nil, err
 		}
-		result, err := s.store.Analytics(ctx, query)
+		result, err := s.store.AnalyticsWithoutSessions(ctx, query)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -331,7 +331,7 @@ func (s *Server) mcpGetUsageOverview(ctx context.Context, raw json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.store.Analytics(ctx, query)
+	result, err := s.store.AnalyticsWithoutSessions(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -365,7 +365,7 @@ func (s *Server) mcpGetUsageBreakdown(ctx context.Context, raw json.RawMessage) 
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.store.Analytics(ctx, query)
+	result, err := s.store.AnalyticsWithoutSessions(ctx, query)
 	if err != nil {
 		return nil, err
 	}

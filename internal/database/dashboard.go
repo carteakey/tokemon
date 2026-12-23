@@ -214,6 +214,7 @@ func (s *Store) SessionsWithLimit(ctx context.Context, query AnalyticsQuery, sor
 	if limit <= 0 {
 		limit = 100
 	}
+	s.observeRead("sessions")
 	query, start, end := s.normalizeAnalyticsQuery(query)
 	where, args := analyticsWhere(query, start, end)
 	rows, err := s.readHandle().QueryContext(ctx, sessionSelectSQL+where+` AND NULLIF(session_id, '') IS NOT NULL
@@ -239,6 +240,7 @@ func (s *Store) SessionsPage(ctx context.Context, query AnalyticsQuery, sort, di
 	query, start, end := s.normalizeAnalyticsQuery(query)
 	where, args := analyticsWhere(query, start, end)
 
+	s.observeRead("sessions-count")
 	var total int
 	countSQL := `SELECT COUNT(*) FROM (
 SELECT 1 FROM usage_events
@@ -270,6 +272,7 @@ GROUP BY session_id, machine_id, provider, tool
 		return result, nil
 	}
 
+	s.observeRead("sessions")
 	offset := (page - 1) * pageSize
 	queryArgs := make([]any, 0, len(args)+2)
 	queryArgs = append(queryArgs, args...)
