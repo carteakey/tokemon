@@ -121,7 +121,7 @@ var viewGroups = []viewGroup{
 	{Key: "activity", Title: "Activity calendar", Preview: "Overview · 53-week heatmap and streaks", IDs: []string{"ov.activity"}},
 	{Key: "share", Title: "Usage share", Preview: "Overview · Over time chart in the Usage panel", IDs: []string{"ov.share"}},
 	{Key: "recent", Title: "Recent sessions", Preview: "Overview · latest five sessions", IDs: []string{"ov.recent-sessions"}},
-	{Key: "advanced", Title: "Advanced analysis", Preview: "Insights · session types, cache survival, context bloat, reasoning cost, quota burn, harness ROI", IDs: []string{
+	{Key: "advanced", Title: "Advanced analysis", Preview: "Insights · events per session, cache survival, context bloat, reasoning cost, quota burn, harness ROI", IDs: []string{
 		"ins.session-types", "ins.cache-survival", "ins.context-bloat", "ins.reasoning-cost", "ins.quota-burn", "ins.harness-roi",
 	}},
 }

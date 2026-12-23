@@ -13,6 +13,10 @@
 - Claude transcripts containing a very large request record no longer lose all
   their usage; only that record is skipped.
 - Several dashboard loads at once could exhaust the read pool and hang.
+- JSONL export and import reproduce the same totals and account keys, including
+  Codex threads that are only partly covered by detailed events.
+- A source shows as synced only after its usage reached the hub. Undelivered
+  scans report the `undelivered` error class.
 - Codex 30-day limit hits are no longer reported as weekly hits.
 - Saved Insights views reopen on the tab they were saved from, and a failed
   save now says so. The Brief link keeps the active filters.
@@ -30,6 +34,13 @@
 
 ### Changed
 
+- **Sessions on phones.** Two-line results, filters behind one button, and one
+  Export menu. Going back from a session keeps the list's place.
+- **Insights opens with findings.** Up to three lead Patterns, hours and weekdays
+  share one "When you work" panel, and report actions live under Reports.
+- **Four view groups replace the 43 view checkboxes.** Primary panels are always
+  shown. Overview links to Settings when a machine needs attention.
+- The dashboard reads only what its visible panels need.
 - **Simpler "Available now".** One line per quota pool, showing the window that
   runs out first. Accounts without live data collapse into one list.
 - **Codex thread totals now carry a residual.** Detailed rollout totals
