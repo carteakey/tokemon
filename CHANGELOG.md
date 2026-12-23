@@ -5,6 +5,8 @@
 - **Mistral credits.** With `TOKEMON_MISTRAL_API_KEY` set on one agent, the
   Overview shows remaining Vibe and API credits for the month. Off by default.
   Quota samples gain an optional allowance and currency (schema v13).
+  Without a key, `TOKEMON_MISTRAL_BROWSER=zen` or `firefox` uses that browser's
+  Mistral sign-in instead.
 
 ### Fixed
 

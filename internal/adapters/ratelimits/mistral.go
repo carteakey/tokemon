@@ -3,9 +3,7 @@ package ratelimits
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"math"
 	"net/http"
@@ -62,17 +60,7 @@ func fetchMistralBudget(ctx context.Context, url, apiKey string) ([]byte, error)
 	}
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("x-api-key", apiKey)
-	// Go forwards custom headers across redirects, so never follow one.
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	response, err := client.Do(request)
-	if err != nil {
-		return nil, errors.New("request failed")
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("status %d", response.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(response.Body, maxMistralResponseBytes))
+	return doMistralRequest(request, maxMistralResponseBytes)
 }
 
 func (c *Collector) collectMistralBudget(ctx context.Context, machineID string, now time.Time) ([]usage.RateLimitSample, map[string]mistralBudgetState) {

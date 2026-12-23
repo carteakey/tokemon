@@ -745,6 +745,10 @@ func runAgent(args []string) error {
 		return cachedDetected
 	}
 	rlCollector := ratelimits.NewCollector(*home)
+	if err := rlCollector.EnableMistralBrowser(cmp.Or(os.Getenv("TOKEMON_MISTRAL_BROWSER"), configValues["TOKEMON_MISTRAL_BROWSER"])); err != nil {
+		return err
+	}
+	// A key uses the documented API, so it wins over the browser session.
 	rlCollector.EnableMistralBudget(cmp.Or(os.Getenv("TOKEMON_MISTRAL_API_KEY"), configValues["TOKEMON_MISTRAL_API_KEY"]))
 	poller := localagent.Poller{
 		State:        stateStore,

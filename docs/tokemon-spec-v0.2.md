@@ -646,9 +646,12 @@ state:
 
 The local state database stores cursors and machine state only.
 
-The agent contacts a provider's API only when the operator opts in with that
-provider's key. Today that is `TOKEMON_MISTRAL_API_KEY`, which reads the
-account's monthly budget and nothing else. The key never leaves the agent.
+The agent contacts a provider only when the operator opts in for that provider.
+Today that is Mistral, for the account's monthly budgets and nothing else.
+`TOKEMON_MISTRAL_API_KEY` uses the billing API. `TOKEMON_MISTRAL_BROWSER` uses
+the Mistral session cookie of the named browser: the agent reads no other
+cookie, sends it only to `admin.mistral.ai`, and never stores, logs, or uploads
+it. Neither credential reaches the hub.
 
 The native agent enforces this boundary again at the shared outbound client and
 the `inspect` command. Unknown fields and sensitive metadata are rejected

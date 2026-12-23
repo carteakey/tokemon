@@ -200,7 +200,7 @@ func limitWaitingNote(account database.AvailableLimitAccount, now time.Time) str
 	case !latest.IsZero():
 		return "Last seen " + coarseAge(now.Sub(latest)) + " ago"
 	case account.Provider == "mistral" && strings.HasPrefix(account.AccountKey, "mistral-"):
-		return "Set TOKEMON_MISTRAL_API_KEY on one agent to track credits"
+		return "Set TOKEMON_MISTRAL_API_KEY or TOKEMON_MISTRAL_BROWSER on one agent to track credits"
 	case account.Provider == "anthropic":
 		return "Connect tokemon claude-statusline to track limits"
 	default:

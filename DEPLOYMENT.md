@@ -506,6 +506,8 @@ TOKEMON_STATE=/Users/example/.local/share/tokemon/state.db
 TOKEMON_AGENT_REQUEST_TIMEOUT=30s
 # Optional: read Mistral Vibe and API credit balances.
 TOKEMON_MISTRAL_API_KEY=replace-with-a-mistral-api-key
+# Or, without a key: use the Mistral sign-in of this browser (zen or firefox).
+# TOKEMON_MISTRAL_BROWSER=zen
 ```
 
 `TOKEMON_MISTRAL_API_KEY` is off by default. When set, the agent asks
@@ -514,6 +516,15 @@ uploads only the percentage used, the allowance, its currency, and the reset
 time. The key stays on that machine. Set it on one agent that is signed in to
 the same account in Vibe; the budget is account-wide. The key needs permission
 to view organization usage, otherwise the balance stays unknown.
+
+Without a key, set `TOKEMON_MISTRAL_BROWSER` to `zen` or `firefox` and sign in
+at `admin.mistral.ai` in that browser, with the account Vibe uses. The agent
+then reads both allowances from the subscription page every five minutes. It
+reads only Mistral's session cookie, which gives access to the whole Mistral
+account, sends it only to `admin.mistral.ai`, and never stores, logs, or
+uploads it. If the page changes or the session expires, the balance stays
+unknown. After signing in, a running browser can take a while to save the
+session; restarting it saves it at once. A key wins if both are set.
 
 Explicit command-line flags override environment variables. The agent state contains cursors and sync metadata only. Provider files are read locally and are never uploaded as source content.
 
