@@ -1250,7 +1250,8 @@ The app has one global Tokemon in v0.2. Per-machine creatures are a later possib
 
 ## 25. Visual Design
 
-The interface is a quiet technical dashboard containing one evolving creature.
+The interface is a playful, legible dashboard that takes its look from one evolving
+creature. See [the design language](design-language.md).
 
 Think:
 
@@ -1258,11 +1259,12 @@ Think:
 
 ### Visual Personality
 
-- Dark, nearly black background
+- Dark plum background, sampled from the creature art
 - Warm off-white text
-- One muted accent per Tokemon stage
+- Ember orange as the accent, shared by every Tokemon stage
 - Restrained red for warnings or spend
-- Green only for connected machines
+- Mint only for quota that is left
+- Pixel art in shapes and creatures, never in lettering
 - Monospace or tabular numerals
 - Clean sans-serif labels
 - Thin borders
@@ -1287,24 +1289,27 @@ The later forms may look increasingly alarming, but the dashboard itself should 
 
 ### Typography
 
-- Interface: system sans-serif
-- Numbers and code: system monospace
+- Headings, creature names, and headline figures: Fredoka, self-hosted
+- Interface and other numbers: system sans-serif with tabular figures
+- Code: system monospace
+- Sentence case, and nothing smaller than 11px
 
-No custom font download should be required.
+The page must stay usable with system fonts when Fredoka does not load.
 
 ### Colour Tokens
 
 ```css
 :root {
-  --bg: #11110f;
-  --surface: #181815;
-  --surface-raised: #1f1f1b;
-  --text: #eee9df;
-  --text-muted: #9f9a90;
-  --border: #333129;
-  --accent: #8aa18a;
-  --danger: #b85c50;
-  --success: #5f8f69;
+  --bg: #17141d;
+  --surface: #211d2a;
+  --surface-raised: #2b2636;
+  --text: #fff1e3;
+  --muted: #c3b5c4;
+  --line: #352f42;
+  --accent: #ff9a6b;
+  --warm: #ffd37a;
+  --danger: #ff7d8a;
+  --good: #7fe3b4;
 }
 ```
 

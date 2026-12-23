@@ -554,10 +554,10 @@ func TestDashboardDoesNotDuplicateStageWatermarkBesideFormChip(t *testing.T) {
 	response := httptest.NewRecorder()
 	testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := response.Body.String()
-	if !strings.Contains(body, `<div class="stage-chip">FORM / 09</div>`) {
+	if !strings.Contains(body, `<div class="stage-chip">Form 9 of 18</div>`) {
 		t.Fatalf("dashboard does not render the stage-nine form chip")
 	}
-	if !strings.Contains(body, `<strong>2B lifetime target</strong>`) {
+	if !strings.Contains(body, `<strong>at 2B</strong>`) {
 		t.Fatalf("dashboard does not identify the next lifetime target")
 	}
 	if strings.Contains(body, `.creature-panel::after`) || strings.Contains(body, `content: "STAGE " attr(data-stage)`) {
@@ -619,7 +619,7 @@ func TestDashboardRendersPopulatedEmptyAndBoundaryEvolutionStages(t *testing.T) 
 				fmt.Sprintf(`src="/static/tokemon/stage-%02d.png?v=%s"`, test.stage, server.assetVersion),
 				`width="640" height="640" fetchpriority="high"`,
 				fmt.Sprintf(`alt="%s, stage %d"`, test.label, test.stage),
-				fmt.Sprintf(`<div class="stage-chip">FORM / %02d</div>`, test.stage),
+				fmt.Sprintf(`<div class="stage-chip">Form %d of 18</div>`, test.stage),
 			} {
 				if !strings.Contains(body, want) {
 					t.Fatalf("dashboard missing %q: %s", want, body)
@@ -654,7 +654,7 @@ func TestDashboardMissingAssetFallbackRuntimeContract(t *testing.T) {
 	body := page.Body.String()
 	for _, want := range []string{
 		`onerror="this.hidden=true;this.nextElementSibling.hidden=false"`,
-		`<div class="creature-fallback" hidden>STAGE 0</div>`,
+		`<div class="creature-fallback" hidden>Stage 0</div>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("dashboard missing fallback contract %q: %s", want, body)
@@ -695,7 +695,6 @@ func TestDashboardPollsAndUpdatesLifetimeCounter(t *testing.T) {
 		`>Output</span>`,
 		`.odometer-reel::after`,
 		`.odometer-reel { flex-basis: .8em; }`,
-		`linear-gradient(180deg, #292c26`,
 		`fetch('/api/v1/evolution'`,
 		`const updateComposition = (composition)`,
 		`const total = input + output`,
@@ -721,131 +720,56 @@ func TestDashboardPollsAndUpdatesLifetimeCounter(t *testing.T) {
 	}
 }
 
-func TestDashboardMobileHandheldHeroContracts(t *testing.T) {
-	t.Run("empty database keeps unknown freshness honest", func(t *testing.T) {
-		store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer store.Close()
-		server, err := newTestServer(store, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		response := httptest.NewRecorder()
-		testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
-		if response.Code != http.StatusOK {
-			t.Fatalf("dashboard status = %d, want 200", response.Code)
-		}
-		body := response.Body.String()
-		for _, want := range []string{
-			`<div class="handheld-top" aria-hidden="true">`,
-			`<span>FORM 00 / 18</span>`,
-			`<span>Unknown · no events yet</span>`,
-			`<div class="stage-unlock">STAGE 00 · UNLOCKED AT 0</div>`,
-			`<div class="power-freshness " title="Newest stored event: no events yet">Unknown</div>`,
-			`<span class="progress-label-mobile">NEXT · STAGE 01</span>`,
-		} {
-			if !strings.Contains(body, want) {
-				t.Fatalf("empty dashboard missing handheld contract %q", want)
+func TestDashboardHeroShowsFormFreshnessAndNextEvolution(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		tokens int64
+		want   []string
+		reject string
+	}{
+		{"empty", 0, []string{`Form 0 of 18`, `Unknown · no events yet`, `class="next-form" src="/static/tokemon/stage-01.png`}, ""},
+		{"stage 8", 412_906_318, []string{`Form 8 of 18`, `Fresh · `, `class="next-form" src="/static/tokemon/stage-09.png`}, ""},
+		{"final stage", 1_000_000_000_000, []string{`Form 18 of 18`, `Maximum stage`}, `class="next-form"`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-		if strings.Contains(body, `DEMO FEED`) || strings.Contains(body, `SAMPLE DATA`) {
-			t.Fatal("dashboard should not contain marketing sample labels")
-		}
-	})
-
-	t.Run("populated stage 8 keeps single DOM IDs and accessibility contracts", func(t *testing.T) {
-		store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer store.Close()
-		server, err := newTestServer(store, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		event := usage.Event{
-			SchemaVersion: usage.SchemaVersion,
-			EventID:       "handheld-stage-8",
-			Timestamp:     time.Now().UTC().Add(-2 * time.Minute),
-			MachineID:     "mac-studio",
-			Provider:      "anthropic",
-			Model:         "claude-sonnet-4",
-			Tool:          "claude-code",
-			InputTokens:   usage.Int64(362_400_000),
-			OutputTokens:  usage.Int64(50_506_318),
-			TotalTokens:   usage.Int64(412_906_318),
-			TokenAccuracy: usage.AccuracyReported,
-			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1"},
-		}
-		if _, err := store.Ingest(context.Background(), []usage.Event{event}); err != nil {
-			t.Fatal(err)
-		}
-		response := httptest.NewRecorder()
-		testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
-		if response.Code != http.StatusOK {
-			t.Fatalf("dashboard status = %d, want 200", response.Code)
-		}
-		body := response.Body.String()
-		for _, want := range []string{
-			`<span>FORM 08 / 18</span>`,
-			`<div class="stage-unlock">STAGE 08 · UNLOCKED AT 100M</div>`,
-			`<span class="progress-label-mobile">NEXT · STAGE 09</span>`,
-			`Fresh · `,
-			`<div class="power-freshness connected"`,
-			`<div class="handheld-halo" aria-hidden="true"></div>`,
-			`<div class="handheld-shadow" aria-hidden="true"></div>`,
-			`<div class="handheld-scan" aria-hidden="true"></div>`,
-			`@media (max-width: 640px)`,
-			`@media (prefers-reduced-motion: reduce)`,
-		} {
-			if !strings.Contains(body, want) {
-				t.Fatalf("populated dashboard missing handheld contract %q", want)
+			defer store.Close()
+			server, err := newTestServer(store, "")
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-		for _, id := range []string{`id="lifetime-counter"`, `id="token-composition"`, `id="live-progress"`} {
-			if count := strings.Count(body, id); count != 1 {
-				t.Fatalf("expected single DOM %s, got %d occurrences", id, count)
+			if test.tokens > 0 {
+				event := usage.Event{
+					SchemaVersion: usage.SchemaVersion, EventID: "hero", Timestamp: time.Now().UTC().Add(-2 * time.Minute),
+					MachineID: "mac-studio", Provider: "anthropic", Model: "claude-sonnet-4", Tool: "claude-code",
+					TotalTokens: usage.Int64(test.tokens), TokenAccuracy: usage.AccuracyReported,
+					Source: usage.Source{Adapter: "claude-code", AdapterVersion: "1"},
+				}
+				if _, err := store.Ingest(context.Background(), []usage.Event{event}); err != nil {
+					t.Fatal(err)
+				}
 			}
-		}
-		if strings.Contains(body, `handheld-controls`) {
-			t.Fatal("compact bezel option B should omit decorative footer controls")
-		}
-	})
-
-	t.Run("final stage 18 renders final label", func(t *testing.T) {
-		store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer store.Close()
-		server, err := newTestServer(store, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		event := usage.Event{
-			SchemaVersion: usage.SchemaVersion,
-			EventID:       "handheld-stage-18",
-			Timestamp:     time.Now().UTC(),
-			MachineID:     "mac-studio",
-			Provider:      "anthropic",
-			Model:         "claude-sonnet-4",
-			Tool:          "claude-code",
-			TotalTokens:   usage.Int64(1_000_000_000_000),
-			TokenAccuracy: usage.AccuracyReported,
-			Source:        usage.Source{Adapter: "claude-code", AdapterVersion: "1"},
-		}
-		if _, err := store.Ingest(context.Background(), []usage.Event{event}); err != nil {
-			t.Fatal(err)
-		}
-		response := httptest.NewRecorder()
-		testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
-		body := response.Body.String()
-		if !strings.Contains(body, `<span>FORM 18 / 18</span>`) || !strings.Contains(body, `<span class="progress-label-mobile">FINAL · STAGE 18</span>`) {
-			t.Fatalf("stage 18 dashboard missing final stage handheld labels")
-		}
-	})
+			response := httptest.NewRecorder()
+			testHandler(server).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+			body := response.Body.String()
+			for _, want := range test.want {
+				if !strings.Contains(body, want) {
+					t.Errorf("dashboard missing %q", want)
+				}
+			}
+			if test.reject != "" && strings.Contains(body, test.reject) {
+				t.Errorf("dashboard contains %q", test.reject)
+			}
+			for _, id := range []string{`id="lifetime-counter"`, `id="token-composition"`, `id="live-progress"`} {
+				if count := strings.Count(body, id); count != 1 {
+					t.Errorf("%s appears %d times, want once", id, count)
+				}
+			}
+		})
+	}
 }
 
 func TestEvolutionEndpointIncludesTokenComposition(t *testing.T) {
@@ -1564,10 +1488,7 @@ func TestDashboardRendersCacheHitAndThreads(t *testing.T) {
 		}
 	}
 	for _, omitted := range []string{
-		"/static/tokemon/icons/cache-hit.png",
-		"/static/tokemon/icons/threads.png",
 		"/static/tokemon/icons/top-machine.png",
-		"/static/tokemon/icons/api-cost.png",
 		"cached of",
 		"distinct provider sessions",
 	} {
@@ -1878,7 +1799,7 @@ func TestAnalyticsPageAndJSONExport(t *testing.T) {
 	if pageResponse.Code != http.StatusOK {
 		t.Fatalf("analytics page status = %d, want %d: %s", pageResponse.Code, http.StatusOK, pageResponse.Body.String())
 	}
-	for _, want := range []string{"<title>Tokemon · Overview</title>", "Export analytics JSON", "Token trend", "Usage by model", "Totals", "Over time", `aria-pressed="true"`, `aria-pressed="false"`, "Usage share", "Models · top 5", "share-bars", "share-column", "share-stack", "share-segment", "share-hit-grid", "aria-label=\"Share scale\"", "share-tooltip", "role=\"tooltip\"", "data-share-tooltip-date", "data-share-tooltip-total", "data-share-tooltip-series", "Unknown totals present", "data-share-value", "aria-describedby=\"share-tooltip\"", "point.addEventListener('pointerenter'", "point.addEventListener('focus'", "point.addEventListener('click'", "Recent sessions", "name=\"period\"", "All machines", ">24H</a>", ">Providers</a>", "data-count=", "data-label=", "prefers-reduced-motion", "trend-y-axis", "trend-annotation", "Peak bucket", "tick-start"} {
+	for _, want := range []string{"<title>Tokemon · Overview</title>", "Export analytics JSON", "Token trend", "Usage by model", "Totals", "Over time", `aria-pressed="true"`, `aria-pressed="false"`, "Usage share", "Models · top 5", "share-bars", "share-column", "share-stack", "share-segment", "share-hit-grid", "aria-label=\"Share scale\"", "share-tooltip", "role=\"tooltip\"", "data-share-tooltip-date", "data-share-tooltip-total", "data-share-tooltip-series", "Unknown totals present", "data-share-value", "aria-describedby=\"share-tooltip\"", "point.addEventListener('pointerenter'", "point.addEventListener('focus'", "point.addEventListener('click'", "Recent sessions", "name=\"period\"", "All machines", ">24h</a>", ">Providers</a>", "data-count=", "data-label=", "prefers-reduced-motion", "trend-y-axis", "trend-annotation", "Peak bucket", "tick-start"} {
 		if !bytes.Contains(pageResponse.Body.Bytes(), []byte(want)) {
 			t.Fatalf("analytics page does not contain %q: %s", want, pageResponse.Body.String())
 		}
@@ -4791,7 +4712,7 @@ func TestMergedOverviewIncludesLimitsAllowanceAndRouteAliases(t *testing.T) {
 			`data-usage-mode="share"`,
 			`data-view-id="ov.share"`,
 			`id="sessions-title">Recent sessions</h2>`,
-			`<details class="panel activity-panel" data-view-id="ov.activity">`,
+			`<details class="panel activity-panel" data-view-id="ov.activity" open>`,
 			`id="activity-title">Activity calendar</h2>`,
 		}
 		lastIdx := -1

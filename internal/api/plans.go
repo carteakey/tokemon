@@ -414,9 +414,9 @@ func renderWeeklyCycleCompletionHTML(c *database.CompletionTrends, label string)
 	var b strings.Builder
 	b.WriteString(`<div class="viz-chart comp-chart">`)
 	b.WriteString(`<div class="viz-legend-bar"><div class="viz-legend" aria-label="Weekly completion legend">`)
-	b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#d2a477" aria-hidden="true"></i>Capped (&ge;99%)</span>`)
-	b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#9bbba0" aria-hidden="true"></i>Healthy (50–98%)</span>`)
-	b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#607864" aria-hidden="true"></i>Under 50%</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#ffd37a" aria-hidden="true"></i>Capped (&ge;99%)</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#ff9a6b" aria-hidden="true"></i>Healthy (50–98%)</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#a8573f" aria-hidden="true"></i>Under 50%</span>`)
 	b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#7fa7c5" aria-hidden="true"></i>Current (Now)</span>`)
 	b.WriteString(`</div></div>`)
 
@@ -426,18 +426,18 @@ func renderWeeklyCycleCompletionHTML(c *database.CompletionTrends, label string)
 	// Horizontal reference lines (0%, 50%, 100%)
 	for _, tick := range []float64{0, 50, 100} {
 		y := yFor(tick)
-		stroke := "#30352d"
+		stroke := "#352f42"
 		dash := ""
 		if tick == 50 {
 			stroke = "#262b24"
 			dash = ` stroke-dasharray="3 3"`
 		} else if tick == 100 {
-			stroke = "#d2a477"
+			stroke = "#ffd37a"
 			dash = ` stroke-dasharray="4 3"`
 		}
 		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-opacity="0.7" stroke-width="1"%s/>`,
 			padL, y, plotRight, y, stroke, dash)
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#a5ad9c" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.0f%%</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#b0a2b4" font-size="%.1f" font-family="ui-sans-serif,system-ui,sans-serif">%.0f%%</text>`,
 			padL-6, y+3, axisFont, tick)
 	}
 
@@ -452,15 +452,15 @@ func renderWeeklyCycleCompletionHTML(c *database.CompletionTrends, label string)
 		}
 		y := baseY - h
 
-		fill := "#607864"
+		fill := "#a8573f"
 		extra := ""
 		if cy.IsCurrent {
 			fill = "#7fa7c5"
-			extra = ` stroke="#9bbba0" stroke-width="1" stroke-dasharray="2 2"`
+			extra = ` stroke="#ff9a6b" stroke-width="1" stroke-dasharray="2 2"`
 		} else if cy.HitCap || pct >= 99.0 {
-			fill = "#d2a477"
+			fill = "#ffd37a"
 		} else if pct >= 50.0 {
-			fill = "#9bbba0"
+			fill = "#ff9a6b"
 		}
 
 		tipParts := []string{
@@ -522,7 +522,7 @@ func renderWeeklyCycleCompletionHTML(c *database.CompletionTrends, label string)
 			anchor = "end"
 			cx = math.Min(plotRight, cx+barW/2.0)
 		}
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a5ad9c" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#b0a2b4" font-size="%.1f" font-family="ui-sans-serif,system-ui,sans-serif">%s</text>`,
 			cx, height-7, anchor, axisFont, template.HTMLEscapeString(lbl))
 		lastShownX = cx
 	}
@@ -614,13 +614,13 @@ func renderWeeklyPaceCurveHTML(c *database.CompletionTrends, label string) templ
 	b.WriteString(`<div class="viz-legend-bar"><div class="viz-legend" aria-label="Weekly pace curve legend">`)
 	b.WriteString(`<span class="viz-legend-item"><i class="rl-swatch-dash" aria-hidden="true"></i>1:1 steady pace</span>`)
 	if len(pastCurves) > 0 {
-		b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#607864" aria-hidden="true"></i>Past cycles</span>`)
+		b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#a8573f" aria-hidden="true"></i>Past cycles</span>`)
 	}
 	activeLegendLabel := "Latest cycle"
 	if activeCurve.IsCurrent {
 		activeLegendLabel = "Current cycle"
 	}
-	fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="viz-swatch" style="background:#9bbba0" aria-hidden="true"></i>%s (%s)</span>`,
+	fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="viz-swatch" style="background:#ff9a6b" aria-hidden="true"></i>%s (%s)</span>`,
 		activeLegendLabel, template.HTMLEscapeString(shortSeriesLabel(activeCurve.Label, 14)))
 	b.WriteString(`</div></div>`)
 
@@ -630,18 +630,18 @@ func renderWeeklyPaceCurveHTML(c *database.CompletionTrends, label string) templ
 	// Gridlines & Y ticks
 	for _, tick := range []float64{0, 50, 100} {
 		y := yFor(tick)
-		stroke := "#30352d"
+		stroke := "#352f42"
 		dash := ""
 		if tick == 50 {
 			stroke = "#262b24"
 			dash = ` stroke-dasharray="3 3"`
 		} else if tick == 100 {
-			stroke = "#d2a477"
+			stroke = "#ffd37a"
 			dash = ` stroke-dasharray="4 3"`
 		}
 		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-opacity="0.65" stroke-width="1"%s/>`,
 			padL, y, plotRight, y, stroke, dash)
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#a5ad9c" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.0f%%</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#b0a2b4" font-size="%.1f" font-family="ui-sans-serif,system-ui,sans-serif">%.0f%%</text>`,
 			padL-6, y+3, axisFont, tick)
 	}
 
@@ -662,12 +662,12 @@ func renderWeeklyPaceCurveHTML(c *database.CompletionTrends, label string) templ
 			fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#262b24" stroke-width="1" stroke-dasharray="3 3"/>`,
 				x, padT, x, baseY)
 		}
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a5ad9c" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#b0a2b4" font-size="%.1f" font-family="ui-sans-serif,system-ui,sans-serif">%s</text>`,
 			x, height-7, xt.anchor, axisFont, xt.lbl)
 	}
 
 	// 1:1 steady-pace diagonal
-	fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#858b80" stroke-opacity="0.55" stroke-width="1.3" stroke-dasharray="4 4"/>`,
+	fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#b0a2b4" stroke-opacity="0.55" stroke-width="1.3" stroke-dasharray="4 4"/>`,
 		xFor(0), yFor(0), xFor(100), yFor(100))
 
 	// Faint past curves
@@ -681,7 +681,7 @@ func renderWeeklyPaceCurveHTML(c *database.CompletionTrends, label string) templ
 		}
 		lastPt := cv.Points[len(cv.Points)-1]
 		tip := fmt.Sprintf("%s · %.0f%% used at %.0f%% elapsed", cv.Label, lastPt.UsedPct, lastPt.ElapsedPct)
-		fmt.Fprintf(&b, `<polyline fill="none" stroke="#858b80" stroke-opacity="0.38" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" points="%s"><title>%s</title></polyline>`,
+		fmt.Fprintf(&b, `<polyline fill="none" stroke="#b0a2b4" stroke-opacity="0.38" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" points="%s"><title>%s</title></polyline>`,
 			strings.Join(pts, " "), template.HTMLEscapeString(tip))
 	}
 
@@ -692,9 +692,9 @@ func renderWeeklyPaceCurveHTML(c *database.CompletionTrends, label string) templ
 			pts = append(pts, fmt.Sprintf("%.1f,%.1f", xFor(pt.ElapsedPct), yFor(pt.UsedPct)))
 		}
 		lastPt := activeCurve.Points[len(activeCurve.Points)-1]
-		accentColor := "#9bbba0"
+		accentColor := "#ff9a6b"
 		if lastPt.UsedPct >= 95.0 {
-			accentColor = "#d2a477"
+			accentColor = "#ffd37a"
 		}
 		if len(pts) >= 2 {
 			fmt.Fprintf(&b, `<polyline class="viz-line-path" pathLength="100" fill="none" stroke="%s" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="%s"/>`,
@@ -704,7 +704,7 @@ func renderWeeklyPaceCurveHTML(c *database.CompletionTrends, label string) templ
 		ey := yFor(lastPt.UsedPct)
 		tip := fmt.Sprintf("%s · %.0f%% used at %.0f%% elapsed (Day %.1f / 7)",
 			activeCurve.Label, lastPt.UsedPct, lastPt.ElapsedPct, (lastPt.ElapsedPct/100.0)*7.0)
-		fmt.Fprintf(&b, `<circle class="viz-dot" cx="%.1f" cy="%.1f" r="4.2" fill="%s" stroke="#11130f" stroke-width="1.4"><title>%s</title></circle>`,
+		fmt.Fprintf(&b, `<circle class="viz-dot" cx="%.1f" cy="%.1f" r="4.2" fill="%s" stroke="#15121b" stroke-width="1.4"><title>%s</title></circle>`,
 			ex, ey, accentColor, template.HTMLEscapeString(tip))
 	}
 
@@ -765,8 +765,8 @@ func renderFiveHourCompletionHTML(c *database.CompletionTrends, label string) te
 	var b strings.Builder
 	b.WriteString(`<div class="viz-chart comp-chart">`)
 	b.WriteString(`<div class="viz-legend-bar"><div class="viz-legend" aria-label="5-hour completion legend">`)
-	b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#d2a477" aria-hidden="true"></i>Exhausted (&ge;95%)</span>`)
-	b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#9bbba0" aria-hidden="true"></i>Under cap (&lt;95%)</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#ffd37a" aria-hidden="true"></i>Exhausted (&ge;95%)</span>`)
+	b.WriteString(`<span class="viz-legend-item"><i class="viz-swatch" style="background:#ff9a6b" aria-hidden="true"></i>Under cap (&lt;95%)</span>`)
 	if c.HasFiveHourMedian {
 		fmt.Fprintf(&b, `<span class="viz-legend-item"><i class="rl-swatch-dash" aria-hidden="true"></i>Median %.0f%%</span>`, c.FiveHourMedianPct)
 	}
@@ -777,18 +777,18 @@ func renderFiveHourCompletionHTML(c *database.CompletionTrends, label string) te
 
 	for _, tick := range []float64{0, 50, 100} {
 		y := yFor(tick)
-		stroke := "#30352d"
+		stroke := "#352f42"
 		dash := ""
 		if tick == 50 {
 			stroke = "#262b24"
 			dash = ` stroke-dasharray="3 3"`
 		} else if tick == 100 {
-			stroke = "#485044"
+			stroke = "#51485f"
 			dash = ` stroke-dasharray="3 3"`
 		}
 		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"%s/>`,
 			padL, y, plotRight, y, stroke, dash)
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#a5ad9c" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.0f%%</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#b0a2b4" font-size="%.1f" font-family="ui-sans-serif,system-ui,sans-serif">%.0f%%</text>`,
 			padL-6, y+3, axisFont, tick)
 	}
 
@@ -803,9 +803,9 @@ func renderFiveHourCompletionHTML(c *database.CompletionTrends, label string) te
 		}
 		y := baseY - h
 
-		fill := "#9bbba0"
+		fill := "#ff9a6b"
 		if w.HitCap || pct >= 95.0 {
-			fill = "#d2a477"
+			fill = "#ffd37a"
 		} else if w.IsCurrent {
 			fill = "#7fa7c5"
 		}
@@ -834,7 +834,7 @@ func renderFiveHourCompletionHTML(c *database.CompletionTrends, label string) te
 	// Median dashed line rendered on top so it remains clearly legible
 	if c.HasFiveHourMedian {
 		medY := yFor(c.FiveHourMedianPct)
-		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#f0ede5" stroke-opacity="0.7" stroke-width="1.3" stroke-dasharray="5 4"><title>Median 5h completion: %.0f%%</title></line>`,
+		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#fff1e3" stroke-opacity="0.7" stroke-width="1.3" stroke-dasharray="5 4"><title>Median 5h completion: %.0f%%</title></line>`,
 			padL, medY, plotRight, medY, c.FiveHourMedianPct)
 	}
 
@@ -869,7 +869,7 @@ func renderFiveHourCompletionHTML(c *database.CompletionTrends, label string) te
 			anchor = "end"
 			cx = math.Min(plotRight, cx+barW/2.0)
 		}
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a5ad9c" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#b0a2b4" font-size="%.1f" font-family="ui-sans-serif,system-ui,sans-serif">%s</text>`,
 			cx, height-6, anchor, axisFont, template.HTMLEscapeString(lbl))
 		lastShownX = cx
 	}

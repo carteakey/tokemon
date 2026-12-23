@@ -27,7 +27,7 @@ var (
 	p3DupDimSelectRe      = regexp.MustCompile(`(?i)<select[^>]*\bname=["']dimension["']`)
 	p3BaseCSSVersionedRe  = regexp.MustCompile(`/static/tokemon/base\.css\?v=[^"'\s>]+`)
 	p3StagePNGVersionedRe = regexp.MustCompile(`/static/tokemon/stage-\d+\.png\?v=[^"'\s>]+`)
-	p3FontVersionedRe     = regexp.MustCompile(`/static/tokemon/fonts/pixelify-sans-latin\.woff2\?v=[^"'\s>]+`)
+	p3FontVersionedRe     = regexp.MustCompile(`/static/tokemon/fonts/fredoka\.woff2\?v=[^"'\s>]+`)
 	p3PreloadLinkRe       = regexp.MustCompile(`(?i)<link\b[^>]*\brel="preload"[^>]*>`)
 	p3CreatureImgRe       = regexp.MustCompile(`<img\b[^>]*class="[^"]*\bcreature-art\b[^"]*"[^>]*>`)
 	p3WidthAttrRe         = regexp.MustCompile(`\bwidth="\d+"`)
@@ -1492,7 +1492,7 @@ func TestPairwise_F1_F3_F11_LCPAndLocalizedHealthTimestamps(t *testing.T) {
 
 	var hasPreload bool
 	for _, tag := range p3PreloadLinkRe.FindAllString(ovHTML, -1) {
-		if strings.Contains(tag, `as="font"`) && strings.Contains(tag, `pixelify-sans-latin.woff2`) && strings.Contains(tag, `crossorigin`) {
+		if strings.Contains(tag, `as="font"`) && strings.Contains(tag, `fredoka.woff2`) && strings.Contains(tag, `crossorigin`) {
 			hasPreload = true
 			break
 		}

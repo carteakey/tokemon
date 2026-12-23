@@ -1,7 +1,28 @@
-## Unreleased
+## 0.6.0
+
+A new look led by the creature, live Claude and Mistral quotas, Muse Code and
+Mistral Vibe tracking, single sign-on, an MCP server, and a simpler Overview,
+Insights and Sessions.
+
+**Before upgrading:** Tokedex is now off by default, the Postgres profile is
+gone, and an empty `TOKEMON_DASHBOARD_TOKEN` now closes token access. Details
+are below.
 
 ### Added
 
+- **Muse Code and Mistral Vibe** usage, both on by default.
+- **Single sign-on.** The dashboard can use an OIDC provider, with allowlists for
+  emails and groups. See DEPLOYMENT.md.
+- **Read-only MCP server** over HTTP (`TOKEMON_ENABLE_MCP=true`) or stdio
+  (`tokemon mcp`), so agents can ask about usage. Off by default.
+- **Per-machine ingest tokens**, created and revoked in Settings.
+- **`tokemon agent update`** installs a newer release after checking its
+  checksum.
+- **Daily summary** of usage metadata, from `tokemon insights daily` or the API.
+- **Plan value.** Insights compares what each subscription costs with the work
+  it did, and shows how full its 5-hour and weekly limits get.
+- **Transcript vault.** An opt-in, separate database for chat transcripts. Off by
+  default; the core hub still stores usage metadata only.
 - **Mistral credits.** With `TOKEMON_MISTRAL_API_KEY` set on one agent, the
   Overview shows remaining Vibe and API credits for the month. Off by default.
   Quota samples gain an optional allowance and currency (schema v13).
@@ -10,6 +31,44 @@
 - **Live Claude limits.** `TOKEMON_CLAUDE_LIMITS=true` on one agent reads the
   5-hour and 7-day limits with Claude Code's sign-in, even while Claude Code is
   idle. Off by default.
+
+### Changed
+
+- **Tokedex is off by default.** Set `TOKEMON_ENABLE_TOKEDEX=true` to keep the
+  page.
+- **New look, led by the creature.** The dashboard takes its plum and ember
+  palette from the creature art. Fredoka replaces the pixel font, small all-caps
+  labels are gone, and panels have pixel-stepped corners. The next form waits as
+  a silhouette at the end of the evolution bar, quotas show as energy cells, and
+  used-up quotas fold away under Recharging. The phone view no longer draws a
+  handheld frame. The pixel-art stat icons are back, and the activity
+  calendar is open by default.
+- **Sessions on phones.** Two-line results, filters behind one button, and one
+  Export menu. Going back from a session keeps the list's place.
+- **Insights opens with findings.** Up to three lead Patterns, hours and weekdays
+  share one "When you work" panel, and report actions live under Reports.
+- **Four view groups replace the 43 view checkboxes.** Primary panels are always
+  shown. Overview links to Settings when a machine needs attention.
+- The dashboard reads only what its visible panels need.
+- **Simpler "Available now".** One line per quota pool, showing the window that
+  runs out first. Accounts without live data collapse into one list.
+- **Codex thread totals now carry a residual.** Detailed rollout totals
+  (`total_token_usage.total_tokens` deltas) remain the primary count. When a
+  thread's `tokens_used` counter exceeds the detailed total, the gap is stored
+  as an aggregate residual in the new `codex_thread_totals` table (schema v6),
+  and lifetime per thread is `max(detailed, tokens_used)`. Archived or deleted
+  rollouts no longer drop usage, and a stale counter no longer hides detailed
+  data. See `docs/codex-token-accounting.md`.
+- **Evolution forms naming and sprite cleanup pass.** Eliminated repeated
+  prefixes and late-game sci-fi drift across 9 sealed evolution forms (`03
+  Prompt Imp`, `04 Cache Cub`, `05 Vector Lynx`, `07 Agent Hound`, `11 Attention
+  Seraph`, `12 Latent Core`, `15 Tensor Weaver`, `16 Lattice Spire`, `17
+  Gradient Engine`) while keeping all 4 public forms unchanged. Cleaned 17
+  chroma-key speckle artifacts and green fringe pixels from `stage-09.png` and
+  padded it from `568×640` to `640×640` for a uniform square canvas across all
+  19 stages; rescaled `stage-18.png` (`The Singularity`, +`stage-18.webp`) and
+  `stage-01.png` (`Bitling`) cleanly via nearest-neighbor for better presence
+  and readability.
 
 ### Fixed
 
@@ -40,35 +99,6 @@
 
 - The Postgres Compose profile and `TOKEMON_DATABASE_URL`; the hub never read
   either.
-
-### Changed
-
-- **Sessions on phones.** Two-line results, filters behind one button, and one
-  Export menu. Going back from a session keeps the list's place.
-- **Insights opens with findings.** Up to three lead Patterns, hours and weekdays
-  share one "When you work" panel, and report actions live under Reports.
-- **Four view groups replace the 43 view checkboxes.** Primary panels are always
-  shown. Overview links to Settings when a machine needs attention.
-- The dashboard reads only what its visible panels need.
-- **Simpler "Available now".** One line per quota pool, showing the window that
-  runs out first. Accounts without live data collapse into one list.
-- **Codex thread totals now carry a residual.** Detailed rollout totals
-  (`total_token_usage.total_tokens` deltas) remain the primary count. When a
-  thread's `tokens_used` counter exceeds the detailed total, the gap is stored
-  as an aggregate residual in the new `codex_thread_totals` table (schema v6),
-  and lifetime per thread is `max(detailed, tokens_used)`. Archived or deleted
-  rollouts no longer drop usage, and a stale counter no longer hides detailed
-  data. See `docs/codex-token-accounting.md`.
-- **Evolution forms naming and sprite cleanup pass.** Eliminated repeated
-  prefixes and late-game sci-fi drift across 9 sealed evolution forms (`03
-  Prompt Imp`, `04 Cache Cub`, `05 Vector Lynx`, `07 Agent Hound`, `11 Attention
-  Seraph`, `12 Latent Core`, `15 Tensor Weaver`, `16 Lattice Spire`, `17
-  Gradient Engine`) while keeping all 4 public forms unchanged. Cleaned 17
-  chroma-key speckle artifacts and green fringe pixels from `stage-09.png` and
-  padded it from `568×640` to `640×640` for a uniform square canvas across all
-  19 stages; rescaled `stage-18.png` (`The Singularity`, +`stage-18.webp`) and
-  `stage-01.png` (`Bitling`) cleanly via nearest-neighbor for better presence
-  and readability.
 
 ## 0.5.0
 

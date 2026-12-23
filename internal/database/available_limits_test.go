@@ -569,8 +569,8 @@ func TestAvailableLimitsCreditAllowance(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	used, limit, reset := 38.0, 30.0, now.Add(8*24*time.Hour).Unix()
 	sample := usage.RateLimitSample{
-		SampleID:   usage.DeterministicRateLimitID("m1", "mistral-billing", "mistral", "mistral-11934362", "vibe", now.Format(time.RFC3339), "1"),
-		ObservedAt: now, MachineID: "m1", Provider: "mistral", AccountKey: "mistral-11934362", Tool: "vibe", LimitID: "vibe",
+		SampleID:   usage.DeterministicRateLimitID("m1", "mistral-billing", "mistral", "mistral-9c0d1e2f", "vibe", now.Format(time.RFC3339), "1"),
+		ObservedAt: now, MachineID: "m1", Provider: "mistral", AccountKey: "mistral-9c0d1e2f", Tool: "vibe", LimitID: "vibe",
 		PrimaryWindowMinutes: 43200, PrimaryUsedPercent: &used, PrimaryResetsAt: &reset, LimitAmount: &limit, Currency: "USD", Source: "mistral-billing",
 	}
 	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{sample}); err != nil {

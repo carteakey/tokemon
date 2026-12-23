@@ -295,17 +295,17 @@ func shortSeriesLabel(name string, maxRunes int) string {
 func chartToneColor(tone string) string {
 	switch strings.ToLower(strings.TrimSpace(tone)) {
 	case "warm":
-		return "#d2a477"
+		return "#ffd37a"
 	case "blue":
 		return "#7fa7c5"
 	case "violet":
 		return "#a995d3"
 	case "danger":
-		return "#d88b7e"
+		return "#ff7d8a"
 	case "muted":
-		return "#858b80"
+		return "#b0a2b4"
 	default:
-		return "#9bbba0"
+		return "#ff9a6b"
 	}
 }
 
@@ -558,12 +558,12 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 		stroke := "#262b24"
 		dash := ` stroke-dasharray="3 3"`
 		if step == 0 {
-			stroke = "#30352d"
+			stroke = "#352f42"
 			dash = ""
 		}
 		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"%s/>`,
 			padL, y, plotRight, y, stroke, dash)
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#858b80" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#b0a2b4" font-size="%.1f" font-family="ui-sans-serif,system-ui,sans-serif">%s</text>`,
 			padL-7, y+3, axisFont, template.HTMLEscapeString(formatChartValue(val, chart.Unit)))
 	}
 	// X labels
@@ -582,12 +582,12 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 		} else if i == len(chart.Labels)-1 {
 			anchor = "end"
 		}
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a2a69b" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#c3b5c4" font-size="%.1f" font-family="ui-sans-serif,system-ui,sans-serif">%s</text>`,
 			x, height-9, anchor, axisFont, template.HTMLEscapeString(lbl))
 	}
 
 	// Interactive vertical hover crosshair
-	fmt.Fprintf(&b, `<line class="viz-crosshair" x1="0" y1="%.1f" x2="0" y2="%.1f" stroke="#485044" stroke-width="1" stroke-dasharray="3 2" visibility="hidden"/>`, padT, baselineY)
+	fmt.Fprintf(&b, `<line class="viz-crosshair" x1="0" y1="%.1f" x2="0" y2="%.1f" stroke="#51485f" stroke-width="1" stroke-dasharray="3 2" visibility="hidden"/>`, padT, baselineY)
 
 	// Series groups: area wash, animated line path, dots, and direct end-of-line label
 	for sIdx, s := range chart.Series {
@@ -649,7 +649,7 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 			}
 			x, y := xFor(i), yFor(*v)
 			tip := fmt.Sprintf("%s · %s: %s", s.Name, chart.Labels[i], formatChartValue(*v, chart.Unit))
-			fmt.Fprintf(&b, `<circle class="viz-dot" style="--i:%d" cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="#11130f" stroke-width="1.3"><title>%s</title></circle>`,
+			fmt.Fprintf(&b, `<circle class="viz-dot" style="--i:%d" cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="#15121b" stroke-width="1.3"><title>%s</title></circle>`,
 				dotOrder, x, y, dotR, color, template.HTMLEscapeString(tip))
 			dotOrder++
 		}
@@ -660,7 +660,7 @@ func renderLineChartWithOptions(chart *insightai.ReportChart, opts lineChartOpti
 					xFor(el.lastIdx)+4, el.rawY, plotRight+3, el.y, color)
 			}
 			endText := fmt.Sprintf("%s %s", shortSeriesLabel(s.Name, 11), formatChartValue(el.lastVal, chart.Unit))
-			fmt.Fprintf(&b, `<text class="viz-end-label" data-raw-y="%.1f" x="%.1f" y="%.1f" fill="%s" font-size="%.1f" font-weight="500" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+			fmt.Fprintf(&b, `<text class="viz-end-label" data-raw-y="%.1f" x="%.1f" y="%.1f" fill="%s" font-size="%.1f" font-weight="500" font-family="ui-sans-serif,system-ui,sans-serif">%s</text>`,
 				el.rawY, plotRight+7, el.y+3, color, endFont, template.HTMLEscapeString(endText))
 		}
 		b.WriteString(`</g>`)
@@ -881,7 +881,7 @@ func renderScatterChartHTML(chart *insightai.ReportChart) template.HTML {
 		y := padT + plotH*(1-frac)
 		valY := minY + frac*(maxY-minY)
 		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#262b24" stroke-width="1" stroke-dasharray="3 3"/>`, padL, y, width-padR, y)
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#858b80" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.1f</text>`, padL-7, y+3, valY)
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#b0a2b4" font-size="9" font-family="ui-sans-serif,system-ui,sans-serif">%.1f</text>`, padL-7, y+3, valY)
 	}
 	for step := 0; step <= 2; step++ {
 		frac := float64(step) / 2.0
@@ -893,10 +893,10 @@ func renderScatterChartHTML(chart *insightai.ReportChart) template.HTML {
 		} else if step == 2 {
 			anchor = "end"
 		}
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#858b80" font-size="8.5" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.1f</text>`, x, padT+plotH+13, anchor, valX)
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#b0a2b4" font-size="8.5" font-family="ui-sans-serif,system-ui,sans-serif">%.1f</text>`, x, padT+plotH+13, anchor, valX)
 	}
 	if chart.XLabel != "" {
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" fill="#a2a69b" font-size="9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" fill="#c3b5c4" font-size="9" font-family="ui-sans-serif,system-ui,sans-serif">%s</text>`,
 			padL+plotW/2, height-6, template.HTMLEscapeString(chart.XLabel))
 	}
 	for i, p := range chart.Points {
@@ -919,7 +919,7 @@ func renderScatterChartHTML(chart *insightai.ReportChart) template.HTML {
 			lblX = cx - r - 5
 			anchor = "end"
 		}
-		fmt.Fprintf(&b, `<text class="viz-scatter-label" style="--i:%d" x="%.1f" y="%.1f" text-anchor="%s" fill="#d8dcd2" font-size="8.5" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+		fmt.Fprintf(&b, `<text class="viz-scatter-label" style="--i:%d" x="%.1f" y="%.1f" text-anchor="%s" fill="#fff1e3" font-size="8.5" font-family="ui-sans-serif,system-ui,sans-serif">%s</text>`,
 			i, lblX, cy+3, anchor, template.HTMLEscapeString(shortSeriesLabel(p.Label, 14)))
 	}
 	b.WriteString(`</svg></div>`)
@@ -955,7 +955,7 @@ func renderHeatmapChartHTML(chart *insightai.ReportChart) template.HTML {
 				v = chart.Rows[rIdx][cIdx]
 			}
 			alpha := 0.08 + 0.55*math.Max(0, math.Min(1, v/maxVal))
-			fmt.Fprintf(&b, `<td style="background:rgba(155,187,160,%.2f)">%s</td>`, alpha, template.HTMLEscapeString(formatChartValue(v, chart.Unit)))
+			fmt.Fprintf(&b, `<td style="background:rgba(255,154,107,%.2f)">%s</td>`, alpha, template.HTMLEscapeString(formatChartValue(v, chart.Unit)))
 		}
 		b.WriteString(`</tr>`)
 	}
@@ -1123,7 +1123,7 @@ func renderHourlySparklineHTML(points []database.HourlyUsagePoint) template.HTML
 	fmt.Fprintf(&b, `<span class="util-spark-meta">%s</span></div>`, template.HTMLEscapeString(totalSummary))
 	fmt.Fprintf(&b, `<svg class="util-spark-svg" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s"><title>%s</title>`,
 		width, height, template.HTMLEscapeString(ariaLabel), template.HTMLEscapeString(ariaLabel))
-	fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#30352d" stroke-width="1"/>`,
+	fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#352f42" stroke-width="1"/>`,
 		padL, baseY, width-padR, baseY)
 
 	for i, pt := range points {
@@ -1133,9 +1133,9 @@ func renderHourlySparklineHTML(points []database.HourlyUsagePoint) template.HTML
 		if maxTokens > 0 && pt.Tokens > 0 {
 			h = math.Max(3.0, (float64(pt.Tokens)/float64(maxTokens))*plotH)
 			if i == peakIdx {
-				fill = "#d2a477"
+				fill = "#ffd37a"
 			} else {
-				fill = "#9bbba0"
+				fill = "#ff9a6b"
 			}
 		}
 		y := baseY - h
@@ -1170,7 +1170,7 @@ func renderHourlySparklineHTML(points []database.HourlyUsagePoint) template.HTML
 			anchor = "end"
 			x = width - padR
 		}
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a5ad9c" font-size="8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#b0a2b4" font-size="8" font-family="ui-sans-serif,system-ui,sans-serif">%s</text>`,
 			x, height-1.5, anchor, template.HTMLEscapeString(points[ptIdx].HourLabel))
 	}
 	b.WriteString(`</svg>`)
@@ -1193,7 +1193,7 @@ func renderWeeklyUtilizationChartHTML(items []database.SubscriptionUtilization) 
 		color string
 		byWk  map[string]float64
 	}
-	palette := []string{"#9bbba0", "#d2a477", "#7fa7c5", "#a995d3", "#d88b7e"}
+	palette := []string{"#ff9a6b", "#ffd37a", "#7fa7c5", "#a995d3", "#ff7d8a"}
 
 	var series []subSeries
 	for _, item := range items {
@@ -1294,15 +1294,15 @@ func renderWeeklyUtilizationChartHTML(items []database.SubscriptionUtilization) 
 		stroke := "#262b24"
 		dash := ` stroke-dasharray="3 3"`
 		if pctTick == 0 {
-			stroke = "#30352d"
+			stroke = "#352f42"
 			dash = ""
 		} else if pctTick == 100 {
-			stroke = "#d2a477"
+			stroke = "#ffd37a"
 			dash = ` stroke-dasharray="5 4"`
 		}
 		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-opacity="0.7" stroke-width="1"%s/>`,
 			padL, y, plotRight, y, stroke, dash)
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#a5ad9c" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%.0f%%</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="end" fill="#b0a2b4" font-size="%.1f" font-family="ui-sans-serif,system-ui,sans-serif">%.0f%%</text>`,
 			padL-7, y+3, axisFont, pctTick)
 	}
 
@@ -1322,7 +1322,7 @@ func renderWeeklyUtilizationChartHTML(items []database.SubscriptionUtilization) 
 		} else if len(weeks) > 1 && i == len(weeks)-1 {
 			anchor = "end"
 		}
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#a5ad9c" font-size="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">%s</text>`,
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s" fill="#b0a2b4" font-size="%.1f" font-family="ui-sans-serif,system-ui,sans-serif">%s</text>`,
 			x, height-9, anchor, axisFont, template.HTMLEscapeString(w.label))
 	}
 	_ = baselineY
@@ -1355,7 +1355,7 @@ func renderWeeklyUtilizationChartHTML(items []database.SubscriptionUtilization) 
 			cx := xFor(i)
 			cy := yFor(v)
 			tip := fmt.Sprintf("%s · %s · %.0f%% used", s.label, w.label, v)
-			fmt.Fprintf(&b, `<circle class="viz-dot" style="--i:%d" cx="%.1f" cy="%.1f" r="4" fill="%s" stroke="#11130f" stroke-width="1.3"><title>%s</title></circle>`,
+			fmt.Fprintf(&b, `<circle class="viz-dot" style="--i:%d" cx="%.1f" cy="%.1f" r="4" fill="%s" stroke="#15121b" stroke-width="1.3"><title>%s</title></circle>`,
 				i, cx, cy, s.color, template.HTMLEscapeString(tip))
 		}
 	}

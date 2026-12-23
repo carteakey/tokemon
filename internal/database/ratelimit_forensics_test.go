@@ -63,7 +63,7 @@ func TestRateLimitForensics5hWeeklyAndModelBurn(t *testing.T) {
 		{
 			SchemaVersion: usage.SchemaVersion, EventID: "rl-ev-claude-5h",
 			Timestamp: cHit.Add(-90 * time.Minute), MachineID: "m2", SessionID: "s3",
-			AccountKey: "anthropic-7683f964", Provider: "anthropic", Model: "claude-sonnet-4-6", Tool: "claude-code",
+			AccountKey: "anthropic-5e6f7a8b", Provider: "anthropic", Model: "claude-sonnet-4-6", Tool: "claude-code",
 			InputTokens: usage.Int64(9_000_000), OutputTokens: usage.Int64(1_000_000), TotalTokens: usage.Int64(10_000_000),
 			Cost: usage.Float64(18.0), TokenAccuracy: usage.AccuracyReported,
 			Source: usage.Source{Adapter: "claude-code", AdapterVersion: "0.2.0"},
@@ -71,7 +71,7 @@ func TestRateLimitForensics5hWeeklyAndModelBurn(t *testing.T) {
 		{
 			SchemaVersion: usage.SchemaVersion, EventID: "rl-ev-claude-week-extra",
 			Timestamp: cWeekHit.Add(-2 * 24 * time.Hour), MachineID: "m2", SessionID: "s4",
-			AccountKey: "anthropic-7683f964", Provider: "anthropic", Model: "claude-opus-4-6", Tool: "claude-code",
+			AccountKey: "anthropic-5e6f7a8b", Provider: "anthropic", Model: "claude-opus-4-6", Tool: "claude-code",
 			InputTokens: usage.Int64(20_000_000), OutputTokens: usage.Int64(2_000_000), TotalTokens: usage.Int64(22_000_000),
 			Cost: usage.Float64(102.0), TokenAccuracy: usage.AccuracyReported,
 			Source: usage.Source{Adapter: "claude-code", AdapterVersion: "0.2.0"},
@@ -122,17 +122,17 @@ func TestRateLimitForensics5hWeeklyAndModelBurn(t *testing.T) {
 			Source: "codex-rollout",
 		},
 		{
-			SampleID:   usage.DeterministicRateLimitID("m2", "claude-transcript", "anthropic", "anthropic-7683f964", "claude", cHit.Format(time.RFC3339Nano), "5h"),
+			SampleID:   usage.DeterministicRateLimitID("m2", "claude-transcript", "anthropic", "anthropic-5e6f7a8b", "claude", cHit.Format(time.RFC3339Nano), "5h"),
 			ObservedAt: cHit,
-			MachineID:  "m2", Provider: "anthropic", AccountKey: "anthropic-7683f964", Tool: "claude-code",
+			MachineID:  "m2", Provider: "anthropic", AccountKey: "anthropic-5e6f7a8b", Tool: "claude-code",
 			LimitID:              "claude",
 			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p100, PrimaryResetsAt: &cReset5h,
 			IsHit: true, HitWindow: "5h", Source: "claude-transcript",
 		},
 		{
-			SampleID:   usage.DeterministicRateLimitID("m2", "claude-transcript", "anthropic", "anthropic-7683f964", "claude", cWeekHit.Format(time.RFC3339Nano), "wk"),
+			SampleID:   usage.DeterministicRateLimitID("m2", "claude-transcript", "anthropic", "anthropic-5e6f7a8b", "claude", cWeekHit.Format(time.RFC3339Nano), "wk"),
 			ObservedAt: cWeekHit,
-			MachineID:  "m2", Provider: "anthropic", AccountKey: "anthropic-7683f964", Tool: "claude-code",
+			MachineID:  "m2", Provider: "anthropic", AccountKey: "anthropic-5e6f7a8b", Tool: "claude-code",
 			LimitID:                "claude",
 			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &p100, SecondaryResetsAt: &cWeekReset,
 			IsHit: true, HitWindow: "weekly", Source: "claude-transcript",
@@ -214,7 +214,7 @@ func TestRateLimitForensicsGoogleAntigravityLogAndLiveCLI(t *testing.T) {
 
 	ctx := context.Background()
 	now := time.Date(2026, 12, 3, 8, 0, 0, 0, time.UTC)
-	acct := "google-a5e9dbc3"
+	acct := "google-1a2b3c4d"
 
 	// 1) Historical 5h log hit on Dec 2: 20M tokens, $40 API cost of gemini-4-neon.
 	hit5hAt := time.Date(2026, 12, 2, 17, 30, 0, 0, time.UTC)

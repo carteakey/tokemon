@@ -1,10 +1,10 @@
 {{define "head"}}<meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10110f">
+  <meta name="theme-color" content="#17141d">
   <link rel="icon" type="image/png" href="{{staticURL "/static/tokemon/token-dex.png"}}">
-  <link rel="preload" as="font" type="font/woff2" href="{{staticURL "/static/tokemon/fonts/pixelify-sans-latin.woff2"}}" crossorigin>
   <title>{{if .Title}}{{.Title}}{{else}}Tokemon{{end}}</title>
-  <style>@font-face{font-family:"Pixelify Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url("{{staticURL "/static/tokemon/fonts/pixelify-sans-latin.woff2"}}") format("woff2");}</style>
+  <link rel="preload" as="font" type="font/woff2" href="{{staticURL "/static/tokemon/fonts/fredoka.woff2"}}" crossorigin>
+  <style>@font-face{font-family:"Fredoka";font-style:normal;font-weight:300 700;font-display:swap;src:url("{{staticURL "/static/tokemon/fonts/fredoka.woff2"}}") format("woff2");}</style>
   <link rel="stylesheet" href="{{staticURL "/static/tokemon/base.css"}}">{{end}}
 
 {{define "topbar"}}<a class="skip-link" href="#main-content">Skip to content</a>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <a class="brand" href="/" aria-label="Tokemon overview">
       <img class="brand-mark" src="{{staticURL "/static/tokemon/token-dex.png"}}" alt="" width="34" height="34">
-      <span class="brand-name">TOKEMON</span>
+      <span class="brand-name">Tokemon</span>
     </a>
     <nav class="nav" aria-label="Primary navigation">
       <a class="nav-link{{if or (eq .ActiveNav "overview") (eq .ActiveNav "analytics")}} active{{end}}" href="/"{{if or (eq .ActiveNav "overview") (eq .ActiveNav "analytics")}} aria-current="page"{{end}}>Overview</a>

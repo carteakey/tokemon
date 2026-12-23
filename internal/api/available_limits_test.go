@@ -216,7 +216,7 @@ func TestOverviewAvailableNowTopFoldAndFilterScope(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		`Lifetime tokens <span class="power-scope">· all machines</span>`,
+		`Lifetime tokens <span class="power-scope">across all machines</span>`,
 		`data-view-id="ov.hero"`,
 		`data-view-id="ov.stats"`,
 		`data-view-id="ov.limits"`,
@@ -264,8 +264,8 @@ func TestOverviewAvailableNowTopFoldAndFilterScope(t *testing.T) {
 	fBody := fRec.Body.String()
 	for _, want := range []string{
 		`Filters apply below`,
-		`Today <span class="stat-scope">· all machines</span>`,
-		`This week <span class="stat-scope">· all machines</span>`,
+		`Today <span class="stat-scope">across all machines</span>`,
+		`This week <span class="stat-scope">across all machines</span>`,
 		`id="quota-title">Available now</h2>`,
 	} {
 		if !strings.Contains(fBody, want) {
@@ -318,7 +318,7 @@ func TestBuildLimitsPanel(t *testing.T) {
 			{Window: "7d", WindowMinutes: 10080, LimitID: "codex", RemainingPct: pct(30), ObservedAt: seen(3 * time.Hour), Stale: true},
 			{Window: "30d", LimitID: "codex", ResetDue: true, ObservedAt: seen(40 * 24 * time.Hour)},
 		}},
-		{Provider: "mistral", AccountKey: "mistral-11934362", DisplayLabel: "Mistral", Windows: []database.AvailableLimitWindow{
+		{Provider: "mistral", AccountKey: "mistral-9c0d1e2f", DisplayLabel: "Mistral", Windows: []database.AvailableLimitWindow{
 			{Window: "30d", LimitID: "vibe", RemainingPct: pct(62), LimitAmount: pct(30), RemainingAmount: pct(18.6), Currency: "USD", ResetsAt: at(8 * 24 * time.Hour), ObservedAt: seen(time.Minute)},
 		}},
 		{Provider: "mistral", AccountKey: "mistral-22222222", DisplayLabel: "Other Mistral"},

@@ -703,17 +703,18 @@ const activityGridInvariantJS = `(() => {
 	if (!details) {
 		return JSON.stringify(['overview lacks details.activity-panel']);
 	}
-	if (details.open) {
-		problems.push('activity calendar should be collapsed by default');
+	if (!details.open) {
+		problems.push('activity calendar should be open by default');
 	}
 	const summary = details.querySelector('summary');
 	if (!summary) {
 		return JSON.stringify(['details.activity-panel lacks summary']);
 	}
 	summary.click();
-	if (!details.open) {
-		problems.push('clicking activity calendar summary did not expand it');
+	if (details.open) {
+		problems.push('clicking activity calendar summary did not collapse it');
 	}
+	summary.click();
 	const grid = document.querySelector('.activity-grid');
 	if (!grid) {
 		return JSON.stringify(['overview lacks the .activity-grid']);
@@ -2223,6 +2224,14 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady("a.breakdown-link")); err != nil {
 			t.Fatalf("breakdown-link missing on /: %v", err)
 		}
+		// The panel starts below the fold and uses content-visibility: auto, so
+		// it needs a rendered frame in view before Chrome will hit-test it.
+		if _, err := chromedp.Run(ctx, chromedp.ScrollIntoView("a.breakdown-link")); err != nil {
+			t.Fatalf("scroll to overview row-link: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`, chromedp.EvalAwaitPromise)); err != nil {
+			t.Fatalf("await render frame: %v", err)
+		}
 		resp, err := chromedp.RunResponse(ctx, chromedp.Click("a.breakdown-link"))
 		if err != nil {
 			t.Fatalf("click overview row-link: %v", err)
@@ -2237,9 +2246,6 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		}
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`details.activity-panel > summary`)); err != nil {
 			t.Fatalf("activity calendar summary missing: %v", err)
-		}
-		if _, err := chromedp.Run(ctx, chromedp.Click(`details.activity-panel > summary`)); err != nil {
-			t.Fatalf("expand activity calendar: %v", err)
 		}
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`.activity-cell[data-date]`)); err != nil {
 			t.Fatalf("heatmap cell missing data-date: %v", err)
@@ -2516,15 +2522,12 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 			return JSON.stringify(problems);
 		})()`)
 
-		// Resume auto-refresh, expand activity calendar, focus active .activity-cell, ingest +400 -> 1,000 (Stage 3 Prompt Imp).
+		// Resume auto-refresh, focus active .activity-cell, ingest +400 -> 1,000 (Stage 3 Prompt Imp).
 		if _, err := chromedp.Run(ctx, chromedp.Click("#auto-refresh-toggle")); err != nil {
 			t.Fatalf("resume auto-refresh: %v", err)
 		}
 		if _, err := chromedp.Run(ctx, chromedp.ScrollIntoView("details.activity-panel > summary")); err != nil {
 			t.Fatalf("scroll activity-panel summary: %v", err)
-		}
-		if _, err := chromedp.Run(ctx, chromedp.Click("details.activity-panel > summary")); err != nil {
-			t.Fatalf("expand activity-panel: %v", err)
 		}
 		focusedDate, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(() => {
 			const cell = document.querySelector('.activity-cell[tabindex="0"]');

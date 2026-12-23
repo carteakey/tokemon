@@ -22,4 +22,4 @@ go run ./cmd/tokemon art validate --dir web/static/tokemon
 The public visual and release checklist is in
 [`docs/evolution-art-qa.md`](../../../docs/evolution-art-qa.md).
 
-The dashboard self-hosts the Latin subset of Pixelify Sans at `fonts/pixelify-sans-latin.woff2` for creature names, stage labels, and display headings. Body copy remains system sans-serif, while token values and code remain system monospace. The font is distributed under the SIL Open Font License 1.1; see `fonts/OFL.txt`.
+The dashboard self-hosts Fredoka at `fonts/fredoka.woff2` for creature names, headings, and headline figures. Everything else is system sans-serif, except code, which is system monospace. The font is distributed under the SIL Open Font License 1.1; see `fonts/OFL.txt`.

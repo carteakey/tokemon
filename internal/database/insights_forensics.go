@@ -297,8 +297,8 @@ func normalizeForensicProvider(provider string) string {
 
 func accountDisplayLabel(normProvider, accountKey string) string {
 	if trimmed := strings.TrimSpace(accountKey); trimmed != "" {
-		// Format opaque hashed provider keys such as "google-a5e9dbc3" as
-		// "Google · a5e9dbc3" while keeping user-defined labels verbatim.
+		// Format opaque hashed provider keys such as "google-1a2b3c4d" as
+		// "Google · 1a2b3c4d" while keeping user-defined labels verbatim.
 		if prefix, suffix, ok := strings.Cut(trimmed, "-"); ok && isShortHexHash(suffix) {
 			provName := providerShortName(normalizeForensicProvider(prefix))
 			if provName != "" {

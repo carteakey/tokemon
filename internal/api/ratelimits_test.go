@@ -104,7 +104,7 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 		{
 			SchemaVersion: usage.SchemaVersion, EventID: "api-rl-ev-3",
 			Timestamp: cHit.Add(-90 * time.Minute), MachineID: "m2", SessionID: "s-api-3",
-			AccountKey: "anthropic-7683f964", Provider: "anthropic", Model: "claude-sonnet-4", Tool: "claude-code",
+			AccountKey: "anthropic-5e6f7a8b", Provider: "anthropic", Model: "claude-sonnet-4", Tool: "claude-code",
 			InputTokens: usage.Int64(9_000_000), OutputTokens: usage.Int64(1_000_000), TotalTokens: usage.Int64(10_000_000),
 			Cost: usage.Float64(19.5), TokenAccuracy: usage.AccuracyReported,
 			Source: usage.Source{Adapter: "claude-code", AdapterVersion: "0.2.0"},
@@ -164,9 +164,9 @@ func TestRateLimitBatchIngestPrivacyAndInsightsPanels(t *testing.T) {
 				Source: "codex-rollout",
 			},
 			{
-				SampleID:   usage.DeterministicRateLimitID("m2", "claude-transcript", "anthropic", "anthropic-7683f964", "claude", cHit.Format(time.RFC3339Nano), "5h"),
+				SampleID:   usage.DeterministicRateLimitID("m2", "claude-transcript", "anthropic", "anthropic-5e6f7a8b", "claude", cHit.Format(time.RFC3339Nano), "5h"),
 				ObservedAt: cHit,
-				MachineID:  "m2", Provider: "anthropic", AccountKey: "anthropic-7683f964", Tool: "claude-code",
+				MachineID:  "m2", Provider: "anthropic", AccountKey: "anthropic-5e6f7a8b", Tool: "claude-code",
 				LimitID:              "claude",
 				PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p100, PrimaryResetsAt: &cReset5h,
 				IsHit: true, HitWindow: "5h", Source: "claude-transcript",

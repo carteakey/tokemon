@@ -227,12 +227,12 @@ func TestPinnedReportsSavedViewsAndAISettingsPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	savedAI, err := store.SaveInsightsAISettings(ctx, "http://yeti-cachy.llama-alnair.ts.net:8080/v1", "inkling-2-mini", "chat_completions", "secret-key", true, false)
+	savedAI, err := store.SaveInsightsAISettings(ctx, "http://gpu-box.example.ts.net:8080/v1", "inkling-2-mini", "chat_completions", "secret-key", true, false)
 	if err != nil || !savedAI.Configured || !savedAI.HasAPIKey || savedAI.APIKey != "secret-key" {
 		t.Fatalf("SaveInsightsAISettings = %+v, %v", savedAI, err)
 	}
 	// Updating model while leaving key blank preserves existing key.
-	savedAI, err = store.SaveInsightsAISettings(ctx, "http://yeti-cachy.llama-alnair.ts.net:8080/v1", "inkling-3", "auto", "", true, false)
+	savedAI, err = store.SaveInsightsAISettings(ctx, "http://gpu-box.example.ts.net:8080/v1", "inkling-3", "auto", "", true, false)
 	if err != nil || savedAI.Model != "inkling-3" || savedAI.APIKey != "secret-key" {
 		t.Fatalf("expected key preserved: %+v, %v", savedAI, err)
 	}
