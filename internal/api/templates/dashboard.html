@@ -192,6 +192,8 @@
     .empty-chart { display: grid; min-height: 180px; place-items: center; color: var(--faint); font: 12px var(--font-data); }
 
     /* 53-week Activity calendar (collapsed by default) */
+    .machine-alert:not(:empty) { margin-bottom: 8px; text-align: right; }
+    .machine-alert .section-link { color: var(--warm); }
     .activity-panel { margin-top: 8px; margin-bottom: 0; padding: 10px 13px; border-radius: 7px; }
     .activity-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding-bottom: 0; border-bottom: 0; cursor: pointer; list-style: none; }
     .activity-summary::-webkit-details-marker { display: none; }
@@ -720,6 +722,8 @@
 <body{{if .ShowViewIDs}} data-show-view-ids="1"{{end}}>
   {{template "topbar" .}}
 
+  <div class="machine-alert">{{with .MachineProblems}}<a class="section-link" href="/settings#machine-health">{{.}} machine{{if eq . 1}} needs{{else}}s need{{end}} attention &rarr;</a>{{end}}</div>
+
   {{if .ViewEnabled "ov.hero"}}
   <section class="hero" data-view-id="ov.hero" aria-labelledby="hero-title">
     <h1 id="hero-title" class="sr-only">Current Tokemon and lifetime usage</h1>
@@ -777,14 +781,11 @@
   </section>
   {{end}}
 
-  {{if .ViewEnabled "ov.stats"}}
   <section class="stat-grid" data-view-id="ov.stats" aria-label="Usage summary">
     <article class="stat stat-period"><div class="stat-copy"><div class="stat-head"><div class="stat-label">Today{{if .ActiveFilterCount}} <span class="stat-scope">· all machines</span>{{end}}</div><span class="status-pill {{.Freshness.Class}}" title="Newest stored event: {{.Freshness.Age}}">{{.Freshness.State}} · {{.Freshness.Age}}</span></div><div class="stat-value">{{commas .Today.Tokens}}</div><small class="stat-detail">{{commas .Today.Events}} events · {{compact .Today.InputTokens}} in · {{compact .Today.OutputTokens}} out{{if .Today.UnknownTokens}} · {{commas .Today.UnknownTokens}} unknown{{end}}</small></div></article>
     <article class="stat stat-period"><div class="stat-copy"><div class="stat-label">This week{{if .ActiveFilterCount}} <span class="stat-scope">· all machines</span>{{end}}</div><div class="stat-value">{{commas .Week.Tokens}}</div><small class="stat-detail">{{commas .Week.Events}} events · {{compact .Week.InputTokens}} in · {{compact .Week.OutputTokens}} out{{if .Week.UnknownTokens}} · {{commas .Week.UnknownTokens}} unknown{{end}}</small></div></article>
   </section>
-  {{end}}
 
-  {{if .ViewEnabled "ov.limits"}}
   {{if or .Limits.Rows .Limits.Waiting .Quotas}}
   <section class="panel quota-panel quota-pace-panel" data-view-id="ov.limits" aria-labelledby="quota-title">
     <div class="section-head">
@@ -838,9 +839,7 @@
     {{end}}
   </section>
   {{end}}
-  {{end}}
 
-  {{if .ViewEnabled "ov.filters"}}
   <section class="panel filter-panel" data-view-id="ov.filters" aria-label="Analytics filters">
     <div class="filter-toolbar">
       <nav class="window-nav" aria-label="Time window">
@@ -914,13 +913,11 @@
     </div>
     {{end}}
   </section>
-  {{end}}
 
   {{if .Analytics.Summary.UnknownEvents}}<div class="note" role="status">{{commas .Analytics.Summary.UnknownEvents}} event{{if ne .Analytics.Summary.UnknownEvents 1}}s{{end}} in this view have unavailable token totals. They remain visible as unknown.</div>{{end}}
 
   {{if and (.ViewEnabled "ov.insights-strip") .AnalyticsInsights}}<section class="insights-strip" data-view-id="ov.insights-strip" aria-label="Usage insights">{{range .AnalyticsInsights}}<article class="insight"><div class="stat-label">{{.Label}}</div><div class="insight-value">{{.Value}}{{if .State}}<span class="comparison {{.State}}"><strong aria-hidden="true">{{if eq .State "up"}}▲{{else if eq .State "down"}}▼{{else}}—{{end}}</strong><span class="sr-only">{{if eq .State "up"}}rising{{else if eq .State "down"}}falling{{else}}flat{{end}}</span></span>{{end}}</div><div class="insight-detail">{{.Detail}}</div>{{if .LinkURL}}<div class="insight-action"><a class="insight-link" href="{{.LinkURL}}">{{.LinkLabel}} &rarr;</a></div>{{end}}</article>{{end}}</section>{{end}}
 
-  {{if .ViewEnabled "ov.trend"}}
   <article class="panel trend-panel" data-view-id="ov.trend" aria-labelledby="trend-title">
     <div class="section-head"><h2 class="section-title" id="trend-title">Token trend</h2><div class="section-meta">{{if eq .Analytics.Bucket "month"}}Monthly{{else if eq .Analytics.Bucket "hour"}}Hourly{{else}}Daily{{end}} buckets · {{commas .Analytics.Summary.Events}} events</div></div>
     <div class="period-summary" aria-label="Window summary">
@@ -969,20 +966,17 @@
       <p>Window totals sum stored event metadata inside the active date and filter range. Cache savings estimate the cost avoided by cached input reads relative to uncached input pricing for cataloged models; unpriced models remain unpriced rather than zero.</p>
     </details>
   </article>
-  {{end}}
 
   {{$activeDim := .Analytics.Filter.Dimension}}{{if eq $activeDim ""}}{{$activeDim = "projects"}}{{end}}
-  {{$showBreakdown := .ViewEnabled "ov.breakdown"}}
   {{$showShare := .ViewEnabled "ov.share"}}
-  {{if or $showBreakdown $showShare}}
-  <article class="panel breakdown-panel"{{if $showBreakdown}} data-view-id="ov.breakdown"{{end}} aria-labelledby="breakdown-title">
+  <article class="panel breakdown-panel" data-view-id="ov.breakdown" aria-labelledby="breakdown-title">
     <div class="section-head breakdown-head">
       <div class="breakdown-title-group">
         <h2 class="section-title" id="breakdown-title">Usage by {{if eq $activeDim "projects"}}project{{else if eq $activeDim "harnesses"}}harness{{else if eq $activeDim "providers"}}provider{{else if eq $activeDim "models"}}model{{else}}machine{{end}}</h2>
-        {{if $showBreakdown}}<div class="section-meta" data-usage-meta="totals">Token share · {{len .Analytics.Breakdown}} rows</div>{{end}}
-        {{if $showShare}}<div class="section-meta" data-usage-meta="share"{{if $showBreakdown}} hidden{{end}}>{{dimensionLabel $activeDim}} · top 5{{if gt (len .Analytics.ShareSeries) 5}} + Other{{end}} · {{if eq .Analytics.Bucket "month"}}monthly{{else if eq .Analytics.Bucket "hour"}}hourly{{else}}daily{{end}}</div>{{end}}
+        <div class="section-meta" data-usage-meta="totals">Token share · {{len .Analytics.Breakdown}} rows</div>
+        {{if $showShare}}<div class="section-meta" data-usage-meta="share" hidden>{{dimensionLabel $activeDim}} · top 5{{if gt (len .Analytics.ShareSeries) 5}} + Other{{end}} · {{if eq .Analytics.Bucket "month"}}monthly{{else if eq .Analytics.Bucket "hour"}}hourly{{else}}daily{{end}}</div>{{end}}
       </div>
-      {{if and $showBreakdown $showShare}}
+      {{if $showShare}}
       <div class="usage-mode-toggle" role="group" aria-label="Usage view mode">
         <button type="button" class="usage-mode-btn active" data-usage-mode="totals" aria-pressed="true">Totals</button>
         <button type="button" class="usage-mode-btn" data-usage-mode="share" aria-pressed="false">Over time</button>
@@ -996,7 +990,6 @@
       <a class="dimension-link{{if eq $activeDim "models"}} active{{end}}" href="{{analyticsURL .Analytics.Filter "models"}}"{{if eq $activeDim "models"}} aria-current="page"{{end}}>Models</a>
       <a class="dimension-link{{if eq $activeDim "machines"}} active{{end}}" href="{{analyticsURL .Analytics.Filter "machines"}}"{{if eq $activeDim "machines"}} aria-current="page"{{end}}>Machines</a>
     </nav>
-    {{if $showBreakdown}}
     <div class="table-scroll breakdown-scroll" data-usage-panel="totals" tabindex="0" role="region" aria-label="Analytics breakdown table, scrollable">
       <table aria-label="Analytics breakdown"><caption class="sr-only">Analytics breakdown</caption><thead><tr><th scope="col">Name</th><th scope="col">Tokens</th><th scope="col">Share</th><th scope="col">Threads</th><th scope="col">Cache hit</th><th scope="col">Cost</th><th scope="col">$/1M</th><th scope="col">Saved</th></tr></thead><tbody>
         {{range .Analytics.Breakdown}}
@@ -1005,9 +998,8 @@
         {{else}}<tr class="empty-row"><td colspan="8">No usage matches these filters.</td></tr>{{end}}
       </tbody></table>
     </div>
-    {{end}}
     {{if $showShare}}
-    <section class="share-panel" data-view-id="ov.share" data-usage-panel="share" aria-label="Usage share over time"{{if $showBreakdown}} hidden{{end}}>
+    <section class="share-panel" data-view-id="ov.share" data-usage-panel="share" aria-label="Usage share over time" hidden>
       {{if .Analytics.SharePoints}}
       <div class="share-legend" aria-label="Usage share legend">
         {{range $index, $series := .Analytics.ShareSeries}}<span class="legend-item{{if eq $series.Name "Other"}} other{{end}}"><i class="share-swatch series-{{$index}}"></i><strong>{{if isUnknownName $series.Name}}<span class="unknown-value">{{unknownLabel $activeDim}}</span>{{else}}{{breakdownName $activeDim $.ModelAliases $.MachineAliases $series.Name}}{{end}}</strong> {{printf "%.1f%%" (mul $series.Share 100)}}</span>{{end}}
@@ -1052,7 +1044,6 @@
     </section>
     {{end}}
   </article>
-  {{end}}
 
   {{if .ViewEnabled "ov.recent-sessions"}}
   <section class="panel sessions-panel" data-view-id="ov.recent-sessions" aria-labelledby="sessions-title">
@@ -1808,6 +1799,12 @@
           }
         }
       }
+    }
+
+    const curAlert = document.querySelector('.machine-alert');
+    const nxtAlert = doc.querySelector('.machine-alert');
+    if (curAlert && nxtAlert && curAlert.innerHTML !== nxtAlert.innerHTML) {
+      replaceChildrenFrom(curAlert, nxtAlert);
     }
 
     const curStat = document.querySelector('.stat-grid');

@@ -244,7 +244,7 @@
   {{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}</div>{{end}}
 
   <section class="settings-group" id="sources" data-view-id="set.sources" aria-labelledby="sources-title">
-    <h2 id="sources-title" class="settings-group-title">Sources</h2>
+    <h2 id="sources-title" class="settings-group-title">Sources <span class="quota-badge">Hub-wide</span></h2>
     <details class="calc-details">
       <summary>How this is calculated</summary>
       <p>Aliases change dashboard labels only; stored usage records and analytics identifiers stay unchanged. Machine health marks agents Connected within 5 minutes, Stale within 30 minutes, and Offline after 30 minutes.</p>
@@ -418,7 +418,7 @@
     </details>
 
   <section class="settings-section" id="quotas" data-view-id="set.quotas" aria-labelledby="quotas-title">
-    <h3 id="quotas-title">Monthly quotas</h3>
+    <h3 id="quotas-title">Monthly quotas <span class="quota-badge">Hub-wide</span></h3>
     {{if .Quotas}}
     <div class="quota-list">
       {{range $index, $q := .Quotas}}
@@ -479,7 +479,7 @@
   </section>
 
   <section class="settings-section" id="subscriptions" data-view-id="set.subscriptions" aria-labelledby="subscriptions-title">
-    <h3 id="subscriptions-title">Subscriptions</h3>
+    <h3 id="subscriptions-title">Subscriptions <span class="quota-badge">Hub-wide</span></h3>
     {{if or .ActiveSubscriptions .DetectedUntracked}}
     <div class="subs-summary" aria-label="Active subscriptions summary">
       <div class="subs-kpi">
@@ -713,42 +713,44 @@
     </details>
 
   <section class="settings-section" id="views" data-view-id="set.views" aria-labelledby="views-title">
-    <h3 id="views-title">Dashboard views</h3>
-    <p class="intro">Enable or hide individual panels across Overview, Insights, Sessions, and Tokedex, or toggle the View-ID Inspector to see each panel&rsquo;s canonical ID on-page.{{if .ViewsDisabledCount}} <strong>{{.ViewsDisabledCount}}</strong> view{{if ne .ViewsDisabledCount 1}}s{{end}} currently hidden.{{end}}</p>
-    <form class="panel views-panel" action="/settings/views" method="post" aria-label="Dashboard view inventory">
+    <h3 id="views-title">Dashboard views <span class="quota-badge">Hub-wide</span></h3>
+    <form class="panel views-panel" action="/settings/views" method="post" aria-label="Dashboard view groups">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <div class="views-toolbar">
-        <label class="views-check-inline"><input type="checkbox" name="show_view_ids" value="1"{{if .ViewsShowIDs}} checked{{end}}> Show view IDs on pages (Inspector)</label>
-        <a class="section-link" href="/api/v1/views">Inventory JSON</a>
-      </div>
-      <div class="views-groups">
-        {{range .ViewGroups}}
-        <div class="views-group">
-          <h4 class="views-group-title">{{.PageLabel}}</h4>
-          <div class="views-grid">
-            {{range .Views}}
-            <label class="views-item">
-              <input type="checkbox" name="enabled_view" value="{{.ID}}"{{if .Enabled}} checked{{end}}>
-              <span class="views-item-copy">
-                <span class="views-item-head"><span class="views-item-title">{{.Title}}</span><code class="views-id-pill">{{.ID}}</code></span>
-                <span class="views-item-desc">{{.Description}}</span>
-              </span>
-            </label>
-            {{end}}
-          </div>
-        </div>
+      <div class="views-grid">
+        {{range .Views.Groups}}
+        <label class="views-item">
+          <input type="checkbox" name="group" value="{{.Key}}"{{if .Shown}} checked{{end}}>
+          <span class="views-item-copy">
+            <span class="views-item-head"><span class="views-item-title">{{.Title}}</span>{{if .Partly}}<span class="quota-badge">Partly hidden</span>{{end}}</span>
+            <span class="views-item-desc">{{.Preview}}</span>
+          </span>
+        </label>
+        {{if .Shown}}<input type="hidden" name="was_shown" value="{{.Key}}">{{end}}
         {{end}}
       </div>
+      {{with .Views.OtherHidden}}<div class="views-item-desc">{{.}} other panel{{if ne . 1}}s{{end}} hidden by earlier settings</div>{{end}}
       <div class="views-actions">
         <button class="save-aliases" type="submit" name="action" value="save">Save view settings</button>
-        <button class="quota-delete" type="submit" name="action" value="reset">Reset all views</button>
+        <button class="quota-delete" type="submit" name="action" value="reset">Restore defaults</button>
       </div>
     </form>
+    <details class="calc-details">
+      <summary>Diagnostics</summary>
+      <form class="views-toolbar" action="/settings/views" method="post" aria-label="View-ID inspector">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <label class="views-check-inline"><input type="checkbox" name="show_view_ids" value="1"{{if .Views.ShowIDs}} checked{{end}}> Show view IDs on pages</label>
+        <button class="quota-save" type="submit" name="action" value="inspector">Save inspector</button>
+        <a class="section-link" href="/api/v1/views">Inventory JSON</a>
+      </form>
+      <ul class="views-ids">
+        {{range .Views.Inventory}}<li><code class="views-id-pill">{{.ID}}</code> {{.Title}}{{if not .Enabled}} <span class="quota-badge">Hidden</span>{{end}}</li>{{end}}
+      </ul>
+    </details>
   </section>
 
   <div class="system-grid">
   <section class="settings-section" id="ai-insights" data-view-id="set.ai-insights" aria-labelledby="ai-insights-title">
-    <h3 id="ai-insights-title">AI Insights</h3>
+    <h3 id="ai-insights-title">AI Insights <span class="quota-badge">Hub-wide</span></h3>
     <div class="quota-card" style="margin-top:12px">
       <div class="quota-card-head">
         <div class="quota-card-title">
@@ -787,7 +789,7 @@
   </section>
 
   <section class="settings-section" id="backups" data-view-id="set.backups" aria-labelledby="backup-title">
-    <h3 id="backup-title">Database backups</h3>
+    <h3 id="backup-title">Database backups <span class="quota-badge">Hub-wide</span></h3>
     <div class="panel backup-panel">
       <div class="backup-grid">
         <div class="backup-item">
