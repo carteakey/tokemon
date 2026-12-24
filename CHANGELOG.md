@@ -1,3 +1,10 @@
+## Unreleased
+
+- Claude Code usage counts each message once. Claude Code logs a row per content
+  block and repeats the message's usage on every one, and agents counted them
+  all, so totals could read two to three times too high. Update every agent.
+  Usage already on the hub is not corrected.
+
 ## 0.6.1
 
 - Mistral Vibe and Muse Code usage now shows its project. Agents re-read the

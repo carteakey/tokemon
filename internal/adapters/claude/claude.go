@@ -21,7 +21,7 @@ import (
 
 const (
 	adapterID      = "claude-code"
-	Version        = "0.2.0"
+	Version        = "0.3.0"
 	maxRecordBytes = 4 << 20
 )
 
@@ -177,6 +177,7 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 	pendingUserTurns := state.PendingUserTurns
 	lastLine := state.LastLine
 	lastUserTurns := state.LastUserTurns
+	open := state.Open
 	if _, err := file.Seek(offset, io.SeekStart); err != nil {
 		return adapters.ParseResult{}, err
 	}
@@ -192,7 +193,11 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 				offset = start
 				lineNumber--
 				if lastLine == lineNumber+1 {
-					pendingUserTurns = lastUserTurns
+					if open.ID != "" {
+						open.ToolCalls -= open.LastToolCalls
+					} else {
+						pendingUserTurns = lastUserTurns
+					}
 				}
 				if _, err := file.Seek(offset, io.SeekStart); err != nil {
 					return adapters.ParseResult{}, err
@@ -288,17 +293,30 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 		if eventCWD == "" {
 			eventCWD = lastCWD
 		}
-		event := normalize(record, rawUsage, machineID, identity, lineNumber, sessionID, timestamp)
+		// Claude Code writes one row per content block and repeats the message's
+		// usage on each. Later rows update the first row's event, whose ID
+		// therefore stays the same across polls and rescans.
+		toolCalls := countAssistantToolCalls(record.Message.Content)
+		continued := record.Message.ID != "" && record.Message.ID == open.ID
+		if !continued {
+			open = claudeOpenMessage{ID: record.Message.ID, Line: lineNumber, Timestamp: timestamp, UserTurns: pendingUserTurns}
+			lastUserTurns = pendingUserTurns
+			pendingUserTurns = 0
+		}
+		open.ToolCalls += toolCalls
+		open.LastToolCalls = toolCalls
+		event := normalize(record, rawUsage, machineID, identity, open.Line, sessionID, open.Timestamp)
 		event.Project = claudeProjectLabel(eventCWD, source.Path)
 		event.AccountKey = accountKey
-		toolCalls := countAssistantToolCalls(record.Message.Content)
-		if metadata := structuralMetadata(pendingUserTurns, toolCalls); metadata != nil {
+		if metadata := structuralMetadata(open.UserTurns, open.ToolCalls); metadata != nil {
 			event.Metadata = metadata
 		}
 		lastLine = lineNumber
-		lastUserTurns = pendingUserTurns
-		pendingUserTurns = 0
-		events = append(events, event)
+		if continued && len(events) > 0 {
+			events[len(events)-1] = event
+		} else {
+			events = append(events, event)
+		}
 		if errors.Is(readErr, io.EOF) {
 			break
 		}
@@ -314,6 +332,7 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 			PendingUserTurns: pendingUserTurns,
 			LastLine:         lastLine,
 			LastUserTurns:    lastUserTurns,
+			Open:             open,
 		}),
 	}}, nil
 }
@@ -409,6 +428,7 @@ type transcriptRecord struct {
 }
 
 type messageRecord struct {
+	ID      string          `json:"id"`
 	Model   string          `json:"model"`
 	Content json.RawMessage `json:"content"`
 	Usage   *tokenUsage     `json:"usage"`
@@ -421,10 +441,23 @@ type claudeParseState struct {
 	PendingUserTurns int   `json:"pending_user_turns,omitempty"`
 	LastLine         int64 `json:"last_line,omitempty"`
 	LastUserTurns    int   `json:"last_user_turns,omitempty"`
+
+	Open claudeOpenMessage `json:"open,omitzero"`
+}
+
+// claudeOpenMessage is the latest assistant message, which more rows may still
+// continue. Line and Timestamp are its first row's.
+type claudeOpenMessage struct {
+	ID            string    `json:"id,omitempty"`
+	Line          int64     `json:"line,omitempty"`
+	Timestamp     time.Time `json:"timestamp,omitzero"`
+	UserTurns     int       `json:"user_turns,omitempty"`
+	ToolCalls     int       `json:"tool_calls,omitempty"`
+	LastToolCalls int       `json:"last_tool_calls,omitempty"` // on LastLine, which a replay reads again
 }
 
 func encodeClaudeParseState(state claudeParseState) string {
-	if state.PendingUserTurns == 0 && state.LastUserTurns == 0 {
+	if state.PendingUserTurns == 0 && state.LastUserTurns == 0 && state.Open.ID == "" {
 		return ""
 	}
 	state.Version = claudeParseStateVersion

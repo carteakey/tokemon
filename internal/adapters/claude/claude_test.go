@@ -3,8 +3,10 @@ package claude
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -123,7 +125,7 @@ func TestNormalizedPayloadIsExactAndMetadataOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = `{"schema_version":"1","event_id":"sha256:18ff56ed97210f57f21a30ce17b70bd266d25b66b52f13bf6f9c6ed26ef90ecf","timestamp":"2026-07-12T12:00:01Z","machine_id":"machine","session_id":"session-123","project":"repo","provider":"anthropic","model":"claude-sonnet-4","tool":"claude-code","input_tokens":10,"output_tokens":20,"cache_read_tokens":30,"cache_write_tokens":40,"reasoning_tokens":null,"total_tokens":100,"duration_ms":1234,"cost":null,"currency":"USD","token_accuracy":"derived","source":{"adapter":"claude-code","adapter_version":"0.2.0","identity":"sha256:51e816557d9eccffd61d80ae073d8208c3a0b2b46332013f8cbb292ad8f9d7c1","offset":1}}`
+	const want = `{"schema_version":"1","event_id":"sha256:18ff56ed97210f57f21a30ce17b70bd266d25b66b52f13bf6f9c6ed26ef90ecf","timestamp":"2026-07-12T12:00:01Z","machine_id":"machine","session_id":"session-123","project":"repo","provider":"anthropic","model":"claude-sonnet-4","tool":"claude-code","input_tokens":10,"output_tokens":20,"cache_read_tokens":30,"cache_write_tokens":40,"reasoning_tokens":null,"total_tokens":100,"duration_ms":1234,"cost":null,"currency":"USD","token_accuracy":"derived","source":{"adapter":"claude-code","adapter_version":"0.3.0","identity":"sha256:51e816557d9eccffd61d80ae073d8208c3a0b2b46332013f8cbb292ad8f9d7c1","offset":1}}`
 	if string(payload) != want {
 		t.Fatalf("payload mismatch\n got: %s\nwant: %s", payload, want)
 	}
@@ -602,5 +604,76 @@ func TestParseSkipsOversizedRecordAndKeepsTheRest(t *testing.T) {
 	result = parse(adapters.Cursor{})
 	if len(result.Events) != 1 || result.Cursor.Offset != int64(len(assistant("a"))) || result.Cursor.Line != 1 {
 		t.Fatalf("partial blob: events = %d cursor = %+v", len(result.Events), result.Cursor)
+	}
+}
+
+// Claude Code repeats a message's usage on every content-block row. The
+// message must count once however the polls split its rows.
+func TestParseCountsEachMessageOnce(t *testing.T) {
+	assistant := func(second int, id string, output int, content string) string {
+		return fmt.Sprintf(`{"type":"assistant","timestamp":"2026-12-24T10:00:%02dZ","sessionId":"s1","message":{"id":%q,"model":"claude-opus-5-6","content":[%s],"usage":{"input_tokens":1,"output_tokens":%d,"cache_read_input_tokens":10,"cache_creation_input_tokens":2}}}`, second, id, content, output)
+	}
+	const tool, text = `{"type":"tool_use","name":"x"}`, `{"type":"text","text":"hi"}`
+	rows := []string{
+		`{"type":"user","sessionId":"s1","message":{"content":"go"}}`,
+		assistant(1, "msg_1", 50, text),
+		assistant(2, "msg_1", 100, tool),
+		`{"type":"user","sessionId":"s1","message":{"content":[{"type":"tool_result"}]}}`,
+		assistant(3, "msg_1", 100, tool),
+		`{"type":"system","subtype":"turn_duration","sessionId":"s1","durationMs":900}`,
+		assistant(4, "msg_2", 7, text),
+	}
+
+	parse := func(t *testing.T, splits ...int) map[string]usage.Event {
+		t.Helper()
+		home := t.TempDir()
+		path := filepath.Join(home, ".claude", "projects", "p", "s1.jsonl")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		adapter := New(home)
+		stored := map[string]usage.Event{}
+		var cursor adapters.Cursor
+		for _, end := range append(splits, len(rows)) {
+			if err := os.WriteFile(path, []byte(strings.Join(rows[:end], "\n")+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			result, err := adapter.Parse(context.Background(), adapters.Source{Path: path}, adapters.ParseRequest{MachineID: "m", Cursor: cursor})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, event := range result.Events {
+				stored[event.EventID] = event // the hub refreshes a repeated ID
+			}
+			cursor = result.Cursor
+		}
+		return stored
+	}
+
+	want := parse(t)
+	if len(want) != 2 {
+		t.Fatalf("events = %d, want one per message", len(want))
+	}
+	firstRow := usage.DeterministicID("m", adapterID, New("/h").sourceIdentity("/h/.claude/projects/p/s1.jsonl"), 2, "2026-12-24T10:00:01Z", "s1")
+	event, ok := want[firstRow]
+	if !ok {
+		t.Fatal("the message must keep its first row's event ID, which hubs already store")
+	}
+	if *event.OutputTokens != 100 || *event.TotalTokens != 113 {
+		t.Fatalf("output = %d, total = %d, want the message's final usage", *event.OutputTokens, *event.TotalTokens)
+	}
+	if event.DurationMS == nil || *event.DurationMS != 900 {
+		t.Fatalf("duration = %v, want 900", event.DurationMS)
+	}
+	if !reflect.DeepEqual(event.Metadata, structuralMetadata(1, 2)) {
+		t.Fatalf("metadata = %v, want 1 user turn and 2 tool calls", event.Metadata)
+	}
+
+	for first := 1; first < len(rows); first++ {
+		for second := first; second < len(rows); second++ {
+			if got := parse(t, first, second); !reflect.DeepEqual(got, want) {
+				t.Errorf("polls ending at rows %d and %d stored %+v, want %+v", first, second, got, want)
+			}
+		}
 	}
 }

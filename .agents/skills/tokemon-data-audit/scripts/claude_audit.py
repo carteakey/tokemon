@@ -2,6 +2,8 @@
 """Aggregate Claude Code usage per session from ~/.claude/projects.
 
 Reads only the numeric usage fields; prompts and responses are never printed.
+Claude Code repeats a message's usage on each of its rows, so each message
+counts once per file, at its last row's usage.
 Output: JSON object keyed by session ID.
 
     python3 claude_audit.py > /tmp/claude.json
@@ -25,8 +27,9 @@ for path in glob.glob(root + "/**/*.jsonl", recursive=True):
         handle = open(path, "rb")
     except OSError:
         continue
+    messages = {}
     with handle:
-        for line in handle:
+        for number, line in enumerate(handle):
             try:
                 record = json.loads(line)
             except Exception:
@@ -53,19 +56,22 @@ for path in glob.glob(root + "/**/*.jsonl", recursive=True):
             session = record.get("sessionId") or record.get("session_id") or ""
             if not session:
                 session = "sha256:" + hashlib.sha256(path.encode()).hexdigest()
-            item = agg.setdefault(session, {
-                "n": 0, "total": 0, "input": 0, "output": 0,
-                "cache_read": 0, "cache_write": 0, "min": None, "max": None,
-            })
-            item["n"] += 1
-            item["total"] += sum(values)
-            item["input"] += inp or 0
-            item["output"] += outp or 0
-            item["cache_read"] += cache_read or 0
-            item["cache_write"] += cache_write or 0
-            ts = record.get("timestamp")
-            if ts:
-                item["min"] = ts if item["min"] is None else min(item["min"], ts)
-                item["max"] = ts if item["max"] is None else max(item["max"], ts)
+            key = message.get("id") or number
+            ts = messages[key][-1] if key in messages else record.get("timestamp")
+            messages[key] = (session, sum(values), inp, outp, cache_read, cache_write, ts)
+    for session, total, inp, outp, cache_read, cache_write, ts in messages.values():
+        item = agg.setdefault(session, {
+            "n": 0, "total": 0, "input": 0, "output": 0,
+            "cache_read": 0, "cache_write": 0, "min": None, "max": None,
+        })
+        item["n"] += 1
+        item["total"] += total
+        item["input"] += inp or 0
+        item["output"] += outp or 0
+        item["cache_read"] += cache_read or 0
+        item["cache_write"] += cache_write or 0
+        if ts:
+            item["min"] = ts if item["min"] is None else min(item["min"], ts)
+            item["max"] = ts if item["max"] is None else max(item["max"], ts)
 
 print(json.dumps(agg, separators=(",", ":")))

@@ -85,8 +85,10 @@ Expect exactly equal.
 
 ### Claude Code (includes Claude Desktop coding sessions)
 
-Source: `~/.claude/projects/**/*.jsonl`. One event per `type:"assistant"`
-record carrying usage. Total = input + output + cache_read +
+Source: `~/.claude/projects/**/*.jsonl`. One event per assistant message: Claude
+Code writes a row per content block and repeats the usage on each, so count each
+`message.id` once per file. Adapters before 0.3.0 stored every row, so their
+events read high. Total = input + output + cache_read +
 cache_creation (cache_creation can be nested `ephemeral_5m_input_tokens` /
 `ephemeral_1h_input_tokens`). Use `scripts/claude_audit.py`:
 
@@ -95,7 +97,11 @@ python3 scripts/claude_audit.py > /tmp/claude.json   # run on the machine
 ```
 
 Then group the hub DB by `session_id` for `adapter='claude-code'` and compare
-per session. Expect exactly equal.
+per session. Expect exactly equal for sessions collected entirely by 0.3.0.
+
+Check the source side against Claude's own daily totals too, in
+`dailyModelTokens` of `~/.claude/stats-cache.json` (local days). Claude also
+counts a message once across forked files, so days with forks read lower there.
 
 Desktop: records with `"entrypoint":"claude-desktop"` live in the same
 transcripts and are already counted. Check with:
