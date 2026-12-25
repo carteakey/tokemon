@@ -447,6 +447,11 @@ ORDER BY observed_at ASC`)
 			account.Windows = append(account.Windows, cand.window)
 		}
 		account.HasSample = len(account.Windows) > 0
+		if strings.EqualFold(acc.provider, "openai") && strings.EqualFold(acc.latestPlanType, "free") && codexMonthlyOnly(account.Windows) {
+			// A 30d-only Codex sample with plan_type="free" is authoritative
+			// even if another machine still caches a stale paid auth token.
+			account.PlanName = "ChatGPT Free"
+		}
 		out = append(out, account)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -466,4 +471,22 @@ ORDER BY observed_at ASC`)
 		return am < bm
 	})
 	return out, nil
+}
+
+// codexMonthlyOnly reports whether an OpenAI/Codex account has a live 30d
+// window and no live 5h or 7d window.
+func codexMonthlyOnly(windows []AvailableLimitWindow) bool {
+	hasMonthly := false
+	for _, w := range windows {
+		if w.RemainingPct == nil || w.ResetDue {
+			continue
+		}
+		switch w.Window {
+		case "30d":
+			hasMonthly = true
+		case "5h", "7d":
+			return false
+		}
+	}
+	return hasMonthly
 }

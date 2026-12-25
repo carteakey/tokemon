@@ -594,3 +594,62 @@ func TestAvailableLimitsCreditAllowance(t *testing.T) {
 		t.Fatal("amount without a currency passed validation")
 	}
 }
+
+func TestAvailableLimitsFreeCodexOverridesStalePlusDetection(t *testing.T) {
+	store := openCompletionTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	used30d := 60.0
+	reset30d := now.Add(11 * 24 * time.Hour).Unix()
+	past5h := now.Add(-20 * 24 * time.Hour).Unix()
+	usedOld5h := 10.0
+
+	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{
+		{
+			SampleID:             usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-a96f03a9", "codex", now.Add(-21*24*time.Hour).Format(time.RFC3339), "1"),
+			ObservedAt:           now.Add(-21 * 24 * time.Hour),
+			MachineID:            "m1",
+			Provider:             "openai",
+			AccountKey:           "openai-a96f03a9",
+			Tool:                 "codex",
+			LimitID:              "codex",
+			PlanType:             "plus",
+			PrimaryWindowMinutes: 300,
+			PrimaryUsedPercent:   &usedOld5h,
+			PrimaryResetsAt:      &past5h,
+			Source:               "codex-rollout",
+		},
+		{
+			SampleID:             usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-a96f03a9", "codex", now.Add(-15*24*time.Hour).Format(time.RFC3339), "2"),
+			ObservedAt:           now.Add(-15 * 24 * time.Hour),
+			MachineID:            "m1",
+			Provider:             "openai",
+			AccountKey:           "openai-a96f03a9",
+			Tool:                 "codex",
+			LimitID:              "codex",
+			PlanType:             "free",
+			PrimaryWindowMinutes: 43200,
+			PrimaryUsedPercent:   &used30d,
+			PrimaryResetsAt:      &reset30d,
+			Source:               "codex-rollout",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate another machine (e.g. fx505) still reporting a stale Plus auth cache.
+	if err := store.UpsertDetectedAccounts(context.Background(), "fx505", []usage.DetectedAccount{
+		{Provider: "openai", Tool: "codex", AccountKey: "openai-a96f03a9", PlanName: "ChatGPT Plus", PlanTier: "plus", BillingMode: "subscription"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	accounts, err := store.AvailableLimits(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(accounts) != 1 {
+		t.Fatalf("accounts = %d, want 1", len(accounts))
+	}
+	if accounts[0].PlanName != "ChatGPT Free" {
+		t.Fatalf("PlanName = %q, want %q", accounts[0].PlanName, "ChatGPT Free")
+	}
+}

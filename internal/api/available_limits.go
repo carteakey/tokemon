@@ -39,8 +39,23 @@ type limitsPanel struct {
 	Spent   int
 }
 
+// limitBar is a single live window bar rendered inside a pool row (for example
+// 5h and Week side by side).
+type limitBar struct {
+	Window   string
+	Value    string
+	Of       string
+	Fill     float64
+	Level    string // "", "mid", "low"
+	Spent    bool
+	Reset    string
+	ResetsAt int64
+	Note     string
+}
+
 // limitRow describes a pool by its tightest window, since that is the one that
-// decides whether the account can be used right now.
+// decides whether the account can be used right now, and carries Bars for every
+// live window so multi-window pools render side by side.
 type limitRow struct {
 	Provider string
 	Label    string
@@ -55,6 +70,7 @@ type limitRow struct {
 	Spent    bool
 	Reset    string
 	ResetsAt int64
+	Bars     []limitBar
 	Others   string // the pool's remaining windows, e.g. "5h 98%"
 	Note     string // sample caveats: age when stale, "estimated"
 }
@@ -128,29 +144,8 @@ func limitRowFor(windows []database.AvailableLimitWindow, now time.Time) (limitR
 	if tightest < 0 {
 		return limitRow{}, false
 	}
-	window := windows[tightest]
-	remaining := *window.RemainingPct
-	row := limitRow{
-		Window: limitWindowName(window.Window),
-		Value:  fmt.Sprintf("%.0f%%", remaining),
-		Fill:   remaining,
-		Spent:  window.IsHit || remaining < 1,
-		Reset:  availableWindowResetLabelAt(window, now),
-	}
-	if window.ResetsAt != nil {
-		row.ResetsAt = *window.ResetsAt
-	}
-	if window.LimitAmount != nil && window.RemainingAmount != nil {
-		row.Value = currencyAmount(*window.RemainingAmount, window.Currency)
-		row.Of = currencyAmount(*window.LimitAmount, window.Currency)
-	}
-	switch {
-	case row.Spent || remaining <= 15:
-		row.Level = "low"
-	case remaining <= 35:
-		row.Level = "mid"
-	}
-	observed := observedTime(window.ObservedAt)
+	row := limitRowFromWindow(windows[tightest], now)
+	observed := observedTime(windows[tightest].ObservedAt)
 	if !row.Spent {
 		var others []string
 		for i, other := range windows {
@@ -165,16 +160,63 @@ func limitRowFor(windows []database.AvailableLimitWindow, now time.Time) (limitR
 			}
 		}
 		row.Others = strings.Join(others, " · ")
+		for _, window := range windows {
+			if limitWindowLive(window, now) {
+				row.Bars = append(row.Bars, limitBarFor(window, now))
+			}
+		}
+	} else {
+		row.Bars = []limitBar{limitBarFor(windows[tightest], now)}
+	}
+	return row, true
+}
+
+func limitRowFromWindow(window database.AvailableLimitWindow, now time.Time) limitRow {
+	bar := limitBarFor(window, now)
+	return limitRow{
+		Window:   bar.Window,
+		Value:    bar.Value,
+		Of:       bar.Of,
+		Fill:     bar.Fill,
+		Level:    bar.Level,
+		Spent:    bar.Spent,
+		Reset:    bar.Reset,
+		ResetsAt: bar.ResetsAt,
+		Note:     bar.Note,
+	}
+}
+
+func limitBarFor(window database.AvailableLimitWindow, now time.Time) limitBar {
+	remaining := *window.RemainingPct
+	bar := limitBar{
+		Window: limitWindowName(window.Window),
+		Value:  fmt.Sprintf("%.0f%%", remaining),
+		Fill:   remaining,
+		Spent:  window.IsHit || remaining < 1,
+		Reset:  availableWindowResetLabelAt(window, now),
+	}
+	if window.ResetsAt != nil {
+		bar.ResetsAt = *window.ResetsAt
+	}
+	if window.LimitAmount != nil && window.RemainingAmount != nil {
+		bar.Value = currencyAmount(*window.RemainingAmount, window.Currency)
+		bar.Of = currencyAmount(*window.LimitAmount, window.Currency)
+	}
+	switch {
+	case bar.Spent || remaining <= 15:
+		bar.Level = "low"
+	case remaining <= 35:
+		bar.Level = "mid"
 	}
 	var notes []string
 	if window.Stale {
-		notes = append(notes, "seen "+coarseAge(now.Sub(observed))+" ago")
+		notes = append(notes, "seen "+coarseAge(now.Sub(observedTime(window.ObservedAt)))+" ago")
 	}
 	if window.DataConfidence == usage.DataConfidenceEstimated {
 		notes = append(notes, "estimated")
 	}
-	row.Note = strings.Join(notes, " · ")
-	return row, true
+	bar.Note = strings.Join(notes, " · ")
+	return bar
 }
 
 // limitWindowLive reports whether a window still says something about now. A

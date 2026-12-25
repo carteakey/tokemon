@@ -330,16 +330,16 @@ func TestBuildLimitsPanel(t *testing.T) {
 	if panel.Ready != 3 || panel.Spent != 1 || len(panel.Rows) != 4 {
 		t.Fatalf("panel = %+v, want 3 ready and 1 spent", panel)
 	}
-	if row := panel.Rows[0]; row.Pool != "Claude & GPT models" || row.Window != "Week" || row.Value != "98%" || row.Others != "5h 100%" {
+	if row := panel.Rows[0]; row.Pool != "Claude & GPT models" || row.Window != "Week" || row.Value != "98%" || row.Others != "5h 100%" || len(row.Bars) != 2 || row.Bars[0].Window != "5h" || row.Bars[0].Value != "100%" || row.Bars[1].Window != "Week" || row.Bars[1].Value != "98%" {
 		t.Errorf("third-party pool = %+v", row)
 	}
-	if row := panel.Rows[1]; row.Window != "Week" || row.Level != "mid" || row.Others != "5h —" || row.Note != "seen 3h ago" {
+	if row := panel.Rows[1]; row.Window != "Week" || row.Level != "mid" || row.Others != "5h —" || row.Note != "seen 3h ago" || len(row.Bars) != 1 || row.Bars[0].Window != "Week" {
 		t.Errorf("codex row = %+v, want the recent 5h unknown kept and the old 30d dropped", row)
 	}
-	if row := panel.Rows[2]; row.Pool != "Vibe Code" || row.Window != "Month" || row.Value != "$18.60" || row.Of != "$30.00" || row.Reset != "Resets in 8d 0h" {
+	if row := panel.Rows[2]; row.Pool != "Vibe Code" || row.Window != "Month" || row.Value != "$18.60" || row.Of != "$30.00" || row.Reset != "Resets in 8d 0h" || len(row.Bars) != 1 || row.Bars[0].Window != "Month" {
 		t.Errorf("vibe credits row = %+v", row)
 	}
-	if row := panel.Rows[3]; !row.Spent || row.Window != "Week" || row.Others != "" || row.Level != "low" {
+	if row := panel.Rows[3]; !row.Spent || row.Window != "Week" || row.Others != "" || row.Level != "low" || len(row.Bars) != 1 || row.Bars[0].Window != "Week" {
 		t.Errorf("spent gemini row = %+v, want it last with no moot windows", row)
 	}
 	if len(panel.Waiting) == 2 && (panel.Waiting[1].Label != "Anthropic" || !strings.Contains(panel.Waiting[1].Note, "TOKEMON_CLAUDE_LIMITS") || !strings.Contains(panel.Waiting[1].Note, "13d")) {
