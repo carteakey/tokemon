@@ -103,6 +103,10 @@ Check the source side against Claude's own daily totals too, in
 `dailyModelTokens` of `~/.claude/stats-cache.json` (local days). Claude also
 counts a message once across forked files, so days with forks read lower there.
 
+A hub whose old history was corrected has fork copies removed too, so its forked
+sessions read lower than their transcripts. See
+`docs/claude-token-accounting.md`.
+
 Desktop: records with `"entrypoint":"claude-desktop"` live in the same
 transcripts and are already counted. Check with:
 
