@@ -260,16 +260,7 @@ func (s *Server) plansPage(w http.ResponseWriter, r *http.Request) {
 	s.renderInsightsPage(w, r, "value")
 }
 
-func (s *Server) plansAPI(w http.ResponseWriter, r *http.Request) {
-	result, err := s.cachedInsightsForScope(r.Context(), analyticsQueryFromRequest(r), "value")
-	if err != nil {
-		if clientGone(err) {
-			return
-		}
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-
+func buildPlansAPIResponse(result database.Insights) PlansAPIResponse {
 	resp := PlansAPIResponse{
 		Filter:       result.Filter,
 		Timezone:     result.Timezone,
@@ -283,7 +274,20 @@ func (s *Server) plansAPI(w http.ResponseWriter, r *http.Request) {
 		resp.RateLimits = result.Forensics.RateLimits
 		resp.UnattributedAPICostUSD = result.Forensics.UnattributedAPICostUSD
 	}
-	writeJSON(w, http.StatusOK, resp)
+	return resp
+}
+
+func (s *Server) plansAPI(w http.ResponseWriter, r *http.Request) {
+	result, err := s.cachedInsightsForScope(r.Context(), analyticsQueryFromRequest(r), "value")
+	if err != nil {
+		if clientGone(err) {
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, buildPlansAPIResponse(result))
 }
 
 // --- Completion Trend SVG Renderers & Formatters ---

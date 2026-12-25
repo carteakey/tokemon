@@ -84,6 +84,24 @@ func (s *Server) mcpTools() []mcp.ToolDef {
 			InputSchema: json.RawMessage(mcpEmptySchema),
 			Handler:     s.mcpListMachines,
 		},
+		{
+			Name:        "get_plans",
+			Description: "Subscription ROI, API-equivalent multipliers, utilization, account/harness economics, and rate-limit forensics for a period or date range (mirrors GET /api/v1/plans).",
+			InputSchema: json.RawMessage(mcpOverviewSchema),
+			Handler:     s.mcpGetPlans,
+		},
+		{
+			Name:        "get_available_limits",
+			Description: "Live normalized provider rate-limit headroom per account (remaining fractions, spent/ready state, reset times, plan names, and reporting machines).",
+			InputSchema: json.RawMessage(mcpEmptySchema),
+			Handler:     s.mcpGetAvailableLimits,
+		},
+		{
+			Name:        "get_rate_limit_forensics",
+			Description: "Historical 5-hour and weekly rate-limit windows, cap hits, per-provider medians, and per-model quota burn for a period or date range.",
+			InputSchema: json.RawMessage(mcpOverviewSchema),
+			Handler:     s.mcpGetRateLimitForensics,
+		},
 	}
 }
 
@@ -432,4 +450,73 @@ func (s *Server) mcpListMachines(ctx context.Context, raw json.RawMessage) (any,
 		machines = []database.MachineInfo{}
 	}
 	return mcpMachinesResult{Machines: machines, Count: len(machines)}, nil
+}
+
+func (s *Server) mcpGetPlans(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args mcpUsageArgs
+	if err := decodeMCPArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	query, err := mcpAnalyticsQuery(args.Period, args.Dimension, args.Machine, args.Provider, args.Model, args.Tool, args.Project, args.From, args.To)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.cachedInsightsForScope(ctx, query, "value")
+	if err != nil {
+		return nil, err
+	}
+	return buildPlansAPIResponse(result), nil
+}
+
+type mcpAvailableLimitsResult struct {
+	Accounts []database.AvailableLimitAccount `json:"accounts"`
+	Count    int                              `json:"count"`
+}
+
+func (s *Server) mcpGetAvailableLimits(ctx context.Context, raw json.RawMessage) (any, error) {
+	if err := validateMCPEmptyArgs(raw); err != nil {
+		return nil, err
+	}
+	accounts, err := s.store.AvailableLimits(ctx, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if accounts == nil {
+		accounts = []database.AvailableLimitAccount{}
+	}
+	return mcpAvailableLimitsResult{Accounts: accounts, Count: len(accounts)}, nil
+}
+
+type mcpRateLimitForensicsResult struct {
+	Timezone   string                       `json:"timezone"`
+	Filter     database.AnalyticsQuery      `json:"filter"`
+	StartDate  string                       `json:"start_date"`
+	EndDate    string                       `json:"end_date"`
+	RateLimits *database.RateLimitForensics `json:"rate_limits,omitempty"`
+}
+
+func (s *Server) mcpGetRateLimitForensics(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args mcpUsageArgs
+	if err := decodeMCPArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	query, err := mcpAnalyticsQuery(args.Period, args.Dimension, args.Machine, args.Provider, args.Model, args.Tool, args.Project, args.From, args.To)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.cachedInsightsForScope(ctx, query, "value")
+	if err != nil {
+		return nil, err
+	}
+	var rl *database.RateLimitForensics
+	if result.Forensics != nil {
+		rl = result.Forensics.RateLimits
+	}
+	return mcpRateLimitForensicsResult{
+		Timezone:   result.Timezone,
+		Filter:     result.Filter,
+		StartDate:  result.StartDate,
+		EndDate:    result.EndDate,
+		RateLimits: rl,
+	}, nil
 }

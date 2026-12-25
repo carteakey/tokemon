@@ -212,7 +212,17 @@ func TestMCPToolsEndToEnd(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("tools/list status = %d: %s", rec.Code, rec.Body.String())
 	}
-	for _, name := range []string{"get_daily_summary", "get_quota_status", "get_usage_overview", "get_usage_breakdown", "list_recent_sessions", "list_machines"} {
+	for _, name := range []string{
+		"get_daily_summary",
+		"get_quota_status",
+		"get_usage_overview",
+		"get_usage_breakdown",
+		"list_recent_sessions",
+		"list_machines",
+		"get_plans",
+		"get_available_limits",
+		"get_rate_limit_forensics",
+	} {
 		if !bytes.Contains(rec.Body.Bytes(), []byte(`"name":"`+name+`"`)) {
 			t.Fatalf("tools/list missing %s: %s", name, rec.Body.String())
 		}
@@ -282,6 +292,21 @@ func TestMCPToolsEndToEnd(t *testing.T) {
 		if strings.Contains(strings.ToLower(text), `"`+forbidden+`"`) {
 			t.Fatalf("tool output leaked forbidden field %q: %s", forbidden, text)
 		}
+	}
+
+	structured, _ = callMCPTool(t, server, 10, "get_plans", `{"from":"2026-01-15","to":"2026-01-15"}`)
+	if _, ok := structured["fleet_summary"]; !ok {
+		t.Fatalf("get_plans missing fleet_summary: %v", structured)
+	}
+
+	structured, _ = callMCPTool(t, server, 11, "get_available_limits", `{}`)
+	if _, ok := structured["accounts"]; !ok {
+		t.Fatalf("get_available_limits missing accounts: %v", structured)
+	}
+
+	structured, _ = callMCPTool(t, server, 12, "get_rate_limit_forensics", `{"from":"2026-01-15","to":"2026-01-15"}`)
+	if structured["start_date"] != "2026-01-15" || structured["end_date"] != "2026-01-15" {
+		t.Fatalf("get_rate_limit_forensics dates = %v..%v, want 2026-01-15", structured["start_date"], structured["end_date"])
 	}
 }
 
