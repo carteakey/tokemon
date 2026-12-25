@@ -26,7 +26,7 @@ starts, which removes duplicate Codex rate-limit samples.
 - **Claude Code usage counts each message once.** Claude Code logs a row per
   content block and repeats the message's usage on every one, and agents counted
   them all, so totals could read two to three times too high. Usage already on
-  the hub is not corrected.
+  the hub is not corrected. See `docs/claude-token-accounting.md`.
 - **Codex rate-limit samples are stored once.** Switching accounts could record
   the same sample again under another account.
 - A free Codex account that only has a 30-day limit is marked as free.
