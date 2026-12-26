@@ -544,6 +544,7 @@ export default function Home() {
               <a href={links.deployment}>Deployment</a>
               <a href={links.security}>Security</a>
               <a href={links.license}>License</a>
+              <a href={links.support}>Support</a>
               <a href="#top">Back to top ↑</a>
             </nav>
           </div>

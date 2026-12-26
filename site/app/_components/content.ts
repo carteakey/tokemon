@@ -12,6 +12,7 @@ export const links = {
   changelog: "https://github.com/carteakey/tokemon/blob/main/CHANGELOG.md",
   security: "https://github.com/carteakey/tokemon/blob/main/SECURITY.md",
   catalog: "https://github.com/carteakey/tokemon/blob/main/catalog/models.yaml",
+  support: "https://ko-fi.com/carteakey",
 } as const;
 
 export const version = "0.6.1";

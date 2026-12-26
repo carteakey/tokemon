@@ -77,6 +77,7 @@ test("guards product facts", async () => {
   assert.match(page, /https:\/\/github\.com\/carteakey\/tokemon\/releases\/tag\/v0\.6\.1/);
   assert.match(page, /https:\/\/github\.com\/carteakey\/tokemon\/blob\/main\/DEPLOYMENT\.md/);
   assert.match(page, /https:\/\/github\.com\/carteakey\/tokemon\/blob\/main\/LICENSE/);
+  assert.match(page, /href="https:\/\/ko-fi\.com\/carteakey">Support<\/a>/);
   assert.match(page, /v0\.6\.1/);
   assert.match(page, /Go 1\.26\.12\+/);
   assert.match(page, /tokemon agent update/);
