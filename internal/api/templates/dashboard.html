@@ -257,6 +257,7 @@
     .usage-mode-btn:hover { background: rgba(255, 154, 107, .07); color: var(--text); }
     .usage-mode-btn:focus-visible { color: var(--text); outline: 2px solid var(--accent); outline-offset: 1px; }
     .usage-mode-btn.active, .usage-mode-btn[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+    .trend-panel.is-loading, .breakdown-panel.is-loading, .sessions-panel.is-loading { opacity: .68; transition: opacity 140ms ease-out; }
     .dimension-nav { display: flex; gap: 6px; padding: 9px 0 4px; overflow-x: auto; }
     .dimension-link { padding: 7px 10px; border-radius: 6px; color: var(--muted); font: 12px/1 var(--font-data); white-space: nowrap; }
     .dimension-link:hover { color: var(--text); }
@@ -1240,15 +1241,34 @@
     }
   });
 
-  const filterForm = document.querySelector('.filter-form');
-  if (filterForm) {
+  const buildFilterURL = (form) => {
+    const action = form.getAttribute('action') || '/analytics';
+    const url = new URL(action, window.location.origin);
+    const data = new FormData(form);
+    for (const [key, rawValue] of data.entries()) {
+      const value = String(rawValue).trim();
+      if (value !== '') url.searchParams.set(key, value);
+    }
+    return url.pathname + (url.search ? url.search : '');
+  };
+
+  let navigateDashboard = () => {};
+  const wireFilterForm = () => {
+    const filterForm = document.querySelector('.filter-form');
+    if (!filterForm || filterForm.dataset.wired === '1') return;
+    filterForm.dataset.wired = '1';
     filterForm.querySelectorAll('select').forEach((select) => {
       select.addEventListener('change', () => {
         if (filterForm.requestSubmit) filterForm.requestSubmit();
         else filterForm.submit();
       });
     });
-  }
+    filterForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      navigateDashboard(buildFilterURL(filterForm), { pushState: true, scope: 'analytics' });
+    });
+  };
+  wireFilterForm();
 
   const counter = document.getElementById('lifetime-counter');
   let lifetimeTokens = Number((counter.dataset.display || '0').replaceAll(',', ''));
@@ -1549,6 +1569,94 @@
       refreshAvailableCountdowns();
     }
 
+    const curFilterPanel = document.querySelector('.filter-panel');
+    const nxtFilterPanel = doc.querySelector('.filter-panel');
+    if (curFilterPanel && nxtFilterPanel) {
+      const focusedWindowText = document.activeElement && curFilterPanel.contains(document.activeElement) && document.activeElement.matches('.window-nav a.window-link')
+        ? document.activeElement.textContent.trim()
+        : null;
+      const focusedFilterId = document.activeElement && curFilterPanel.contains(document.activeElement) && document.activeElement.id
+        ? document.activeElement.id
+        : null;
+
+      const curWindowNav = curFilterPanel.querySelector('.window-nav');
+      const nxtWindowNav = nxtFilterPanel.querySelector('.window-nav');
+      if (curWindowNav && nxtWindowNav && curWindowNav.innerHTML !== nxtWindowNav.innerHTML) {
+        replaceChildrenFrom(curWindowNav, nxtWindowNav);
+      }
+
+      const curFilterDetails = curFilterPanel.querySelector('.filter-details');
+      const nxtFilterDetails = nxtFilterPanel.querySelector('.filter-details');
+      if (curFilterDetails && nxtFilterDetails) {
+        const wasOpen = curFilterDetails.open;
+        const curSummary = curFilterDetails.querySelector('.filter-summary');
+        const nxtSummary = nxtFilterDetails.querySelector('.filter-summary');
+        if (curSummary && nxtSummary && curSummary.innerHTML !== nxtSummary.innerHTML) {
+          curSummary.innerHTML = nxtSummary.innerHTML;
+        }
+        const curForm = curFilterDetails.querySelector('.filter-form');
+        const nxtForm = nxtFilterDetails.querySelector('.filter-form');
+        if (curForm && nxtForm && (force || (!curFilterPanel.contains(document.activeElement) && curForm.innerHTML !== nxtForm.innerHTML))) {
+          replaceChildrenFrom(curForm, nxtForm);
+          delete curForm.dataset.wired;
+          wireFilterForm();
+        }
+        curFilterDetails.open = wasOpen;
+      }
+
+      const curExportItems = Array.from(curFilterPanel.querySelectorAll('.export-menu a.export-item'));
+      const nxtExportItems = Array.from(nxtFilterPanel.querySelectorAll('.export-menu a.export-item'));
+      curExportItems.forEach((item, index) => {
+        const nextItem = nxtExportItems[index];
+        if (nextItem && nextItem.hasAttribute('href')) {
+          const nextHref = nextItem.getAttribute('href');
+          if (item.getAttribute('href') !== nextHref) item.setAttribute('href', nextHref);
+        }
+      });
+
+      const curActiveFilters = curFilterPanel.querySelector('.active-filters');
+      const nxtActiveFilters = nxtFilterPanel.querySelector('.active-filters');
+      if (curActiveFilters && !nxtActiveFilters) {
+        curActiveFilters.remove();
+      } else if (!curActiveFilters && nxtActiveFilters) {
+        curFilterPanel.append(document.importNode(nxtActiveFilters, true));
+      } else if (curActiveFilters && nxtActiveFilters && curActiveFilters.innerHTML !== nxtActiveFilters.innerHTML) {
+        replaceChildrenFrom(curActiveFilters, nxtActiveFilters);
+      }
+
+      if (focusedWindowText) {
+        const matchWin = Array.from(curFilterPanel.querySelectorAll('.window-nav a.window-link')).find(
+          (link) => link.textContent.trim() === focusedWindowText
+        );
+        if (matchWin) matchWin.focus({ preventScroll: true });
+      } else if (focusedFilterId) {
+        const matchField = document.getElementById(focusedFilterId);
+        if (matchField && curFilterPanel.contains(matchField)) matchField.focus({ preventScroll: true });
+      }
+    }
+
+    const curUnknownNote = document.querySelector('#main-content > .note[role="status"]');
+    const nxtUnknownNote = doc.querySelector('#main-content > .note[role="status"]');
+    if (curUnknownNote && !nxtUnknownNote) {
+      curUnknownNote.remove();
+    } else if (!curUnknownNote && nxtUnknownNote) {
+      const anchor = document.querySelector('.filter-panel');
+      if (anchor) anchor.after(document.importNode(nxtUnknownNote, true));
+    } else if (curUnknownNote && nxtUnknownNote && curUnknownNote.textContent !== nxtUnknownNote.textContent) {
+      curUnknownNote.textContent = nxtUnknownNote.textContent;
+    }
+
+    const curInsightsStrip = document.querySelector('.insights-strip');
+    const nxtInsightsStrip = doc.querySelector('.insights-strip');
+    if (curInsightsStrip && !nxtInsightsStrip) {
+      curInsightsStrip.remove();
+    } else if (!curInsightsStrip && nxtInsightsStrip) {
+      const trendAnchor = document.querySelector('.trend-panel');
+      if (trendAnchor) trendAnchor.before(document.importNode(nxtInsightsStrip, true));
+    } else if (curInsightsStrip && nxtInsightsStrip && curInsightsStrip.innerHTML !== nxtInsightsStrip.innerHTML) {
+      replaceChildrenFrom(curInsightsStrip, nxtInsightsStrip);
+    }
+
     const curTrend = document.querySelector('.trend-panel');
     const nxtTrend = doc.querySelector('.trend-panel');
     if (curTrend && nxtTrend && curTrend.innerHTML !== nxtTrend.innerHTML) {
@@ -1569,6 +1677,9 @@
       const activeModeBtn = document.activeElement && curBreakdown.contains(document.activeElement) && document.activeElement.matches('.usage-mode-btn[data-usage-mode]')
         ? document.activeElement.dataset.usageMode
         : null;
+      const activeDimText = document.activeElement && curBreakdown.contains(document.activeElement) && document.activeElement.matches('.dimension-nav a.dimension-link')
+        ? document.activeElement.textContent.trim()
+        : null;
       const activeRowLink = document.activeElement && curBreakdown.contains(document.activeElement) && document.activeElement.matches('.breakdown-panel a[href]')
         ? document.activeElement.getAttribute('href')
         : null;
@@ -1578,6 +1689,11 @@
       if (activeModeBtn) {
         const matchBtn = curBreakdown.querySelector(`.usage-mode-btn[data-usage-mode="${activeModeBtn}"]`);
         if (matchBtn) matchBtn.focus({ preventScroll: true });
+      } else if (activeDimText) {
+        const matchDim = Array.from(curBreakdown.querySelectorAll('.dimension-nav a.dimension-link')).find(
+          (link) => link.textContent.trim() === activeDimText
+        );
+        if (matchDim) matchDim.focus({ preventScroll: true });
       } else if (activeRowLink) {
         const match = Array.from(curBreakdown.querySelectorAll('.breakdown-panel a[href]')).find(
           (link) => link.getAttribute('href') === activeRowLink
@@ -1589,6 +1705,12 @@
     const curSessionsPanel = document.querySelector('.sessions-panel');
     const nxtSessionsPanel = doc.querySelector('.sessions-panel');
     if (curSessionsPanel && nxtSessionsPanel) {
+      const curSessionsLink = curSessionsPanel.querySelector('.section-link');
+      const nxtSessionsLink = nxtSessionsPanel.querySelector('.section-link');
+      if (curSessionsLink && nxtSessionsLink && nxtSessionsLink.hasAttribute('href')) {
+        const nextHref = nxtSessionsLink.getAttribute('href');
+        if (curSessionsLink.getAttribute('href') !== nextHref) curSessionsLink.setAttribute('href', nextHref);
+      }
       const curScroll = curSessionsPanel.querySelector('.sessions-scroll');
       const curTbody = curSessionsPanel.querySelector('tbody');
       const nxtTbody = nxtSessionsPanel.querySelector('tbody');
@@ -1634,12 +1756,156 @@
       if (footer) footer.before(document.importNode(nxtFirstRun, true));
     }
 
+    if (doc.title && document.title !== doc.title) {
+      document.title = doc.title;
+    }
+
     syncOpenTooltip();
   };
+
+  let navAbortController = null;
+  let navBusyTimer = 0;
+  const clearPendingState = () => {
+    if (navBusyTimer) {
+      window.clearTimeout(navBusyTimer);
+      navBusyTimer = 0;
+    }
+    for (const selector of ['.trend-panel', '.breakdown-panel', '.sessions-panel']) {
+      const el = document.querySelector(selector);
+      if (!el) continue;
+      el.removeAttribute('aria-busy');
+      el.classList.remove('is-loading');
+    }
+  };
+  const startPendingState = (scope) => {
+    clearPendingState();
+    const selectors = scope === 'breakdown'
+      ? ['.breakdown-panel']
+      : ['.trend-panel', '.breakdown-panel', '.sessions-panel'];
+    navBusyTimer = window.setTimeout(() => {
+      for (const selector of selectors) {
+        const el = document.querySelector(selector);
+        if (!el) continue;
+        el.setAttribute('aria-busy', 'true');
+        el.classList.add('is-loading');
+      }
+    }, 120);
+  };
+
+  navigateDashboard = async (rawURL, { pushState = true, scope = 'analytics' } = {}) => {
+    if (authExpired) {
+      window.location.assign(rawURL);
+      return;
+    }
+    let parsed;
+    try {
+      parsed = new URL(rawURL, window.location.origin);
+    } catch (_) {
+      window.location.assign(rawURL);
+      return;
+    }
+    if (parsed.origin !== window.location.origin || (parsed.pathname !== '/' && parsed.pathname !== '/analytics')) {
+      window.location.assign(rawURL);
+      return;
+    }
+    const nextPath = parsed.pathname + parsed.search;
+    const currentPath = (window.location.pathname || '/') + (window.location.search || '');
+    if (pushState && nextPath === currentPath) return;
+
+    if (navAbortController) navAbortController.abort();
+    const controller = new AbortController();
+    navAbortController = controller;
+    pauseEpoch += 1;
+    if (dashboardRetryTimer) {
+      window.clearTimeout(dashboardRetryTimer);
+      dashboardRetryTimer = 0;
+    }
+    const startPauseEpoch = pauseEpoch;
+    startPendingState(scope);
+
+    try {
+      const response = await fetch(originPrefix + nextPath, {
+        cache: 'no-store',
+        redirect: 'manual',
+        headers: { Accept: 'text/html' },
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      if (response.type === 'opaqueredirect') {
+        authExpired = true;
+        window.location.assign('/login?next=' + encodeURIComponent(nextPath));
+        return;
+      }
+      if (response.status === 401) {
+        authExpired = true;
+        window.location.assign(nextPath);
+        return;
+      }
+      if (!response.ok) {
+        window.location.assign(nextPath);
+        return;
+      }
+      const nextETag = response.headers.get('ETag') || '';
+      const serverRefreshing = response.headers.get('X-Tokemon-Refreshing') === '1';
+      const htmlText = await response.text();
+      if (controller.signal.aborted) return;
+      const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+      if (!doc.querySelector('#lifetime-counter')) {
+        window.location.assign(nextPath);
+        return;
+      }
+      dashboardETag = nextETag;
+      if (pushState && nextPath !== currentPath) {
+        window.history.pushState({ tokemonUrl: nextPath }, '', nextPath);
+      }
+      applyDashboardDocument(doc, { force: true });
+      if (serverRefreshing && pauseEpoch === startPauseEpoch && !authExpired) {
+        dashboardRetryTimer = window.setTimeout(() => refreshDashboard({ force: true, retryCount: 1 }), 400);
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      window.location.assign(nextPath);
+    } finally {
+      if (navAbortController === controller) {
+        navAbortController = null;
+        clearPendingState();
+      }
+    }
+  };
+
+  const mainContent = document.getElementById('main-content');
+  if (mainContent) {
+    mainContent.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if (!link || !link.matches('.dimension-link, .window-link, .active-filters a, .filter-form .action, .breakdown-link')) return;
+      if (link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+      const href = link.getAttribute('href');
+      if (!href) return;
+      let parsed;
+      try {
+        parsed = new URL(href, window.location.origin);
+      } catch (_) {
+        return;
+      }
+      if (parsed.origin !== window.location.origin || (parsed.pathname !== '/' && parsed.pathname !== '/analytics')) return;
+      event.preventDefault();
+      const scope = link.closest('.dimension-nav') ? 'breakdown' : 'analytics';
+      navigateDashboard(parsed.pathname + parsed.search, { pushState: true, scope });
+    });
+  }
+
+  window.addEventListener('popstate', () => {
+    if (window.location.pathname === '/' || window.location.pathname === '/analytics') {
+      const target = (window.location.pathname || '/') + (window.location.search || '');
+      navigateDashboard(target, { pushState: false, scope: 'analytics' });
+    }
+  });
 
   const refreshDashboard = async ({ force = false, retryCount = 0 } = {}) => {
     if (authExpired) return;
     if (!force && (document.hidden || autoPaused() || hasTextSelection())) return;
+    if (navAbortController) return;
     if (dashboardRefreshing) {
       if (force) pendingForceRefresh = true;
       return;
@@ -1649,15 +1915,17 @@
       dashboardRetryTimer = 0;
     }
     const startPauseEpoch = pauseEpoch;
+    const requestPath = (window.location.pathname || '/') + (window.location.search || '');
     dashboardRefreshing = true;
     try {
       const headers = { Accept: 'text/html' };
       if (dashboardETag) headers['If-None-Match'] = dashboardETag;
-      const targetURL = originPrefix + (window.location.pathname || '/') + (window.location.search || '');
+      const targetURL = originPrefix + requestPath;
       const response = await fetch(targetURL, { cache: 'no-store', redirect: 'manual', headers });
+      if (((window.location.pathname || '/') + (window.location.search || '')) !== requestPath) return;
       if (response.type === 'opaqueredirect') {
         authExpired = true;
-        window.location.assign('/login?next=' + encodeURIComponent((window.location.pathname || '/') + (window.location.search || '')));
+        window.location.assign('/login?next=' + encodeURIComponent(requestPath));
         return;
       }
       if (response.status === 401) {
@@ -1675,6 +1943,7 @@
       }
       if (!response.ok) return;
       const htmlText = await response.text();
+      if (((window.location.pathname || '/') + (window.location.search || '')) !== requestPath) return;
       const doc = new DOMParser().parseFromString(htmlText, 'text/html');
       if (!doc.querySelector('#lifetime-counter')) return;
       applyDashboardDocument(doc, { force });

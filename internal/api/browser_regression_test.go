@@ -31,6 +31,11 @@ func TestAnalyticsDesktopBrowserRegression(t *testing.T) {
 		`aria-describedby="share-tooltip"`, `role="tooltip"`,
 		`point.addEventListener('focus'`, `column.addEventListener('focus'`,
 		`filterForm.requestSubmit`,
+		`navigateDashboard`,
+		`window.history.pushState`,
+		`window.addEventListener('popstate'`,
+		`new AbortController()`,
+		`aria-busy`,
 		`window.matchMedia('(prefers-reduced-motion: reduce)')`,
 	} {
 		if !bytes.Contains(body, []byte(want)) {

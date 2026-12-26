@@ -2363,13 +2363,114 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 			t.Fatalf("restore desktop viewport: %v", err)
 		}
 
-		// One-click pill removal clears machine while keeping period=7d and dimension=models.
-		pillResp, err := chromedp.RunResponse(ctx, chromedp.Click(".filter-pill"))
-		if err != nil {
+		// One-click pill removal clears machine in-place while keeping period=7d and dimension=models.
+		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.__tokemonSameDoc = true; true`)); err != nil {
+			t.Fatalf("set sentinel before filter-pill click: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.Click(".filter-pill")); err != nil {
 			t.Fatalf("click filter-pill: %v", err)
 		}
-		if pillResp.Status != http.StatusOK || strings.Contains(pillResp.URL, "machine=") || !strings.Contains(pillResp.URL, "period=7d") || !strings.Contains(pillResp.URL, "dimension=models") {
-			t.Fatalf("pill removal landed on unexpected URL %s status=%d", pillResp.URL, pillResp.Status)
+		pillResult, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(async () => {
+			const deadline = Date.now() + 5000;
+			while (Date.now() < deadline) {
+				if (!location.search.includes('machine=') && !document.querySelector('.filter-pill')) {
+					return JSON.stringify({ url: location.href, sameDoc: window.__tokemonSameDoc === true });
+				}
+				await new Promise(r => setTimeout(r, 40));
+			}
+			return JSON.stringify({ url: location.href, sameDoc: window.__tokemonSameDoc === true, timeout: true });
+		})()`, chromedp.EvalAwaitPromise))
+		if err != nil {
+			t.Fatalf("await in-place filter-pill removal: %v", err)
+		}
+		if !strings.Contains(pillResult, `"sameDoc":true`) || strings.Contains(pillResult, `"timeout":true`) || strings.Contains(pillResult, "machine=") || !strings.Contains(pillResult, "period=7d") || !strings.Contains(pillResult, "dimension=models") {
+			t.Fatalf("in-place pill removal unexpected result: %s", pillResult)
+		}
+
+		// In-place dimension switching preserves document identity, scroll position, and Over time mode, and supports Back navigation.
+		if _, err := chromedp.Run(ctx, chromedp.ScrollIntoView(`.dimension-nav a[href*="dimension=providers"]`)); err != nil {
+			t.Fatalf("scroll to Providers dimension link: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`, chromedp.EvalAwaitPromise)); err != nil {
+			t.Fatalf("await render frame before dimension switch: %v", err)
+		}
+		scrollBefore, err := chromedp.Run(ctx, chromedp.Evaluate[float64](`window.scrollY`))
+		if err != nil {
+			t.Fatalf("read scrollY before dimension switch: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.Click(`.dimension-nav a[href*="dimension=providers"]`)); err != nil {
+			t.Fatalf("click Providers dimension link: %v", err)
+		}
+		dimResult, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(async () => {
+			const deadline = Date.now() + 5000;
+			while (Date.now() < deadline) {
+				const title = (document.getElementById('breakdown-title')?.textContent || '').trim();
+				if (location.search.includes('dimension=providers') && title === 'Usage by provider') {
+					return JSON.stringify({ title, url: location.href, sameDoc: window.__tokemonSameDoc === true, scrollY: window.scrollY });
+				}
+				await new Promise(r => setTimeout(r, 40));
+			}
+			return JSON.stringify({ title: document.getElementById('breakdown-title')?.textContent, url: location.href, sameDoc: window.__tokemonSameDoc === true, scrollY: window.scrollY, timeout: true });
+		})()`, chromedp.EvalAwaitPromise))
+		if err != nil {
+			t.Fatalf("await Providers dimension switch: %v", err)
+		}
+		if !strings.Contains(dimResult, `"sameDoc":true`) || strings.Contains(dimResult, `"timeout":true`) {
+			t.Fatalf("Providers dimension switch did not stay in-place: %s", dimResult)
+		}
+		scrollAfter, err := chromedp.Run(ctx, chromedp.Evaluate[float64](`window.scrollY`))
+		if err != nil {
+			t.Fatalf("read scrollY after dimension switch: %v", err)
+		}
+		if scrollBefore > 100 && scrollAfter == 0 {
+			t.Fatalf("dimension switch jumped scroll to top: before=%v after=%v", scrollBefore, scrollAfter)
+		}
+
+		// Keep Over time mode across dimension change, then go Back in-place.
+		if _, err := chromedp.Run(ctx, chromedp.Click(`.usage-mode-btn[data-usage-mode="share"]`)); err != nil {
+			t.Fatalf("switch to Over time mode: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.Click(`.dimension-nav a[href*="dimension=machines"]`)); err != nil {
+			t.Fatalf("click Machines dimension link: %v", err)
+		}
+		shareDimResult, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(async () => {
+			const deadline = Date.now() + 5000;
+			while (Date.now() < deadline) {
+				const title = (document.getElementById('breakdown-title')?.textContent || '').trim();
+				const shareBtn = document.querySelector('.usage-mode-btn[data-usage-mode="share"]');
+				if (location.search.includes('dimension=machines') && title === 'Usage by machine') {
+					return JSON.stringify({ title, sameDoc: window.__tokemonSameDoc === true, sharePressed: shareBtn?.getAttribute('aria-pressed') });
+				}
+				await new Promise(r => setTimeout(r, 40));
+			}
+			return JSON.stringify({ timeout: true, sameDoc: window.__tokemonSameDoc === true });
+		})()`, chromedp.EvalAwaitPromise))
+		if err != nil {
+			t.Fatalf("await Machines dimension switch: %v", err)
+		}
+		if !strings.Contains(shareDimResult, `"sameDoc":true`) || !strings.Contains(shareDimResult, `"sharePressed":"true"`) || strings.Contains(shareDimResult, `"timeout":true`) {
+			t.Fatalf("Machines dimension switch lost in-place state or Over time mode: %s", shareDimResult)
+		}
+
+		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.history.back(); true`)); err != nil {
+			t.Fatalf("history.back: %v", err)
+		}
+		backResult, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(async () => {
+			const deadline = Date.now() + 5000;
+			while (Date.now() < deadline) {
+				const title = (document.getElementById('breakdown-title')?.textContent || '').trim();
+				if (location.search.includes('dimension=providers') && title === 'Usage by provider') {
+					return JSON.stringify({ title, sameDoc: window.__tokemonSameDoc === true });
+				}
+				await new Promise(r => setTimeout(r, 40));
+			}
+			return JSON.stringify({ timeout: true, url: location.href, sameDoc: window.__tokemonSameDoc === true });
+		})()`, chromedp.EvalAwaitPromise))
+		if err != nil {
+			t.Fatalf("await history.back popstate: %v", err)
+		}
+		if !strings.Contains(backResult, `"sameDoc":true`) || strings.Contains(backResult, `"timeout":true`) {
+			t.Fatalf("history.back did not restore Providers in-place: %s", backResult)
 		}
 	})
 
