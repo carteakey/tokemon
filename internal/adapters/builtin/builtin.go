@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tokemon/tokemon/internal/adapters"
+	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/adapters/antigravity"
 	"github.com/tokemon/tokemon/internal/adapters/claude"
 	"github.com/tokemon/tokemon/internal/adapters/codex"
@@ -23,8 +24,9 @@ import (
 )
 
 type Config struct {
-	Home       string
-	JSONLPaths []string
+	Home          string
+	JSONLPaths    []string
+	CodexTimeline *accounts.Timeline
 }
 
 type Definition struct {
@@ -40,7 +42,7 @@ var definitions = []Definition{
 		return claude.New(config.Home)
 	}},
 	{ID: "codex", DisplayName: "Codex", Version: codex.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
-		return codex.New(config.Home)
+		return codex.New(config.Home).WithAccountTimeline(config.CodexTimeline)
 	}},
 	{ID: "copilot-cli", DisplayName: "GitHub Copilot CLI", Version: copilot.Version, DefaultEnabled: true, New: func(config Config) adapters.Adapter {
 		return copilot.New(config.Home)

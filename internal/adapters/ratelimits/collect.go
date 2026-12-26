@@ -48,9 +48,10 @@ type fileSig struct {
 // (plus throttled `agy usage --json` snapshots) for rate-limit telemetry,
 // skipping unchanged files across ticks.
 type Collector struct {
-	home         string
-	accountKeys  *accounts.KeyCache
-	mu           sync.Mutex
+	home          string
+	accountKeys   *accounts.KeyCache
+	codexTimeline *accounts.Timeline
+	mu            sync.Mutex
 	seenSigs     map[string]fileSig
 	lastAgyPoll  time.Time
 	lastAgyState map[string]agyLiveState
@@ -82,6 +83,18 @@ func NewCollector(home string) *Collector {
 		lastAgyState:     make(map[string]agyLiveState),
 		lastMistralState: make(map[string]mistralBudgetState),
 	}
+}
+
+// SetCodexAccountTimeline attaches an observed account-switch timeline so
+// Codex rollout rate-limit samples are attributed to the account active at
+// each sample's observation timestamp.
+func (c *Collector) SetCodexAccountTimeline(timeline *accounts.Timeline) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.codexTimeline = timeline
+	c.mu.Unlock()
 }
 
 // Collect returns validated rate-limit samples from any newly discovered or
@@ -458,7 +471,7 @@ func (c *Collector) buildCodexSample(machineID, provider, model string, obsAt ti
 	if isHit {
 		hitWindow = classifyCodexHitWindow(pWin, pPct, sWin, sPct)
 	}
-	acctKey := c.accountKeys.ResolveProviderKey(c.home, normProv)
+	acctKey := c.accountKeys.ResolveProviderKeyAt(c.home, normProv, obsAt, c.codexTimeline)
 
 	extra := fmt.Sprintf("p=%d:%.1f:%d|s=%d:%.1f:%d|m=%s|h=%t:%s",
 		pWin, derefFloat(pPct), derefInt64(pRes)/60,

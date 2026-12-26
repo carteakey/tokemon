@@ -37,6 +37,7 @@ type Adapter struct {
 	directories    *adapters.DirectoryCache
 	handles        *adapters.SQLiteHandles
 	accountKeys    *accounts.KeyCache
+	codexTimeline  *accounts.Timeline
 	sessionFiles   map[string]string
 	metadataByPath map[string]sessionMetadata
 	// metadataSigs remembers the file signature each indexed session log had
@@ -56,6 +57,13 @@ func New(home string) *Adapter {
 		handles:     adapters.NewSQLiteHandles(8),
 		accountKeys: accounts.NewKeyCache(),
 	}
+}
+
+// WithAccountTimeline attaches an observed account-switch timeline so events
+// are attributed to the account active at each event's timestamp.
+func (a *Adapter) WithAccountTimeline(timeline *accounts.Timeline) *Adapter {
+	a.codexTimeline = timeline
+	return a
 }
 
 func (a *Adapter) metadataReader() func(ctx context.Context, path string) (sessionMetadata, bool, error) {
@@ -824,7 +832,7 @@ func (a *Adapter) parseLogUncached(ctx context.Context, source adapters.Source, 
 			}
 			var accountKey string
 			if a.home != "" {
-				accountKey = a.accountKeys.ResolveProviderKey(a.home, provider)
+				accountKey = a.accountKeys.ResolveProviderKeyAt(a.home, provider, timestamp, a.codexTimeline)
 			}
 			event := usage.Event{
 				SchemaVersion:    usage.SchemaVersion,
@@ -968,7 +976,7 @@ ORDER BY created_at_ms, id`)
 		}
 		var accountKey string
 		if a.home != "" {
-			accountKey = a.accountKeys.ResolveProviderKey(a.home, provider)
+			accountKey = a.accountKeys.ResolveProviderKeyAt(a.home, provider, timestamp, a.codexTimeline)
 		}
 		events = append(events, usage.Event{
 			SchemaVersion: usage.SchemaVersion, EventID: usage.DeterministicID(request.MachineID, adapterID, sourceIdentity, 0, "snapshot", sessionID),

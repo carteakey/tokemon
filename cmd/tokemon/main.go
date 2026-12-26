@@ -719,7 +719,20 @@ func runAgent(args []string) error {
 	}
 	defer stateStore.Close()
 
-	list, definitions, err := builtin.Build(builtin.Config{Home: *home, JSONLPaths: append([]string(nil), jsonlPaths...)}, splitConfiguredList(*adapterSelection))
+	codexTimelinePath := filepath.Join(filepath.Dir(*statePath), "codex-auth-timeline.json")
+	codexTimeline, err := accounts.OpenTimeline(codexTimelinePath)
+	if err != nil {
+		slog.Default().Warn("codex_auth_timeline_open_error")
+		codexTimeline = accounts.NewTimeline(codexTimelinePath)
+	}
+	codexAuthCache := accounts.NewKeyCache()
+	accounts.ObserveCodexKey(*home, codexAuthCache, codexTimeline, time.Now().UTC())
+
+	list, definitions, err := builtin.Build(builtin.Config{
+		Home:          *home,
+		JSONLPaths:    append([]string(nil), jsonlPaths...),
+		CodexTimeline: codexTimeline,
+	}, splitConfiguredList(*adapterSelection))
 	if err != nil {
 		return err
 	}
@@ -745,6 +758,7 @@ func runAgent(args []string) error {
 		return cachedDetected
 	}
 	rlCollector := ratelimits.NewCollector(*home)
+	rlCollector.SetCodexAccountTimeline(codexTimeline)
 	if raw := strings.TrimSpace(cmp.Or(os.Getenv("TOKEMON_CLAUDE_LIMITS"), configValues["TOKEMON_CLAUDE_LIMITS"])); raw != "" {
 		enabled, err := strconv.ParseBool(raw)
 		if err != nil {
@@ -774,6 +788,7 @@ func runAgent(args []string) error {
 		DetectAccounts: detectAccounts,
 	}
 	pass := func(ctx context.Context) error {
+		accounts.ObserveCodexKey(*home, codexAuthCache, codexTimeline, time.Now().UTC())
 		if err := client.Health(ctx); err != nil {
 			return fmt.Errorf("hub health check: %w", err)
 		}
@@ -814,6 +829,9 @@ func runAgent(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	go accounts.RunCodexAuthMonitor(ctx, *home, codexAuthCache, codexTimeline, accounts.DefaultCodexMonitorInterval, func(string) {
+		slog.Default().Info("codex_account_switch_detected")
+	})
 	currentInterval := *interval
 	for {
 		err := pass(ctx)
