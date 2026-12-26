@@ -189,7 +189,7 @@ type TokenComposition struct {
 const activityWeeks = 53
 
 const (
-	databaseSchemaVersion = 13
+	databaseSchemaVersion = 14
 	backupRetention       = 10
 )
 
@@ -1072,6 +1072,36 @@ WHERE adapter = 'codex'
 	}
 	if _, err := s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_usage_events_sessions_timestamp ON usage_events(timestamp DESC, session_id, machine_id, provider, tool)`); err != nil {
 		return err
+	}
+	if currentVersion < databaseSchemaVersion {
+		if _, err := s.db.ExecContext(ctx, `
+DELETE FROM rate_limit_samples
+WHERE source = 'codex-rollout'
+  AND rowid NOT IN (
+    SELECT COALESCE(
+      MIN(CASE WHEN account_key != '' THEN rowid END),
+      MIN(rowid)
+    )
+    FROM rate_limit_samples
+    WHERE source = 'codex-rollout'
+    GROUP BY machine_id, source, observed_at, limit_id, model, plan_type,
+      primary_window_minutes, COALESCE(primary_used_percent, -1), COALESCE(primary_resets_at, -1),
+      secondary_window_minutes, COALESCE(secondary_used_percent, -1), COALESCE(secondary_resets_at, -1),
+      is_hit, hit_window
+  )`); err != nil {
+			return fmt.Errorf("deduplicate Codex rate-limit samples: %w", err)
+		}
+	}
+	if _, err := s.db.ExecContext(ctx, `
+CREATE UNIQUE INDEX IF NOT EXISTS idx_rate_limit_samples_codex_rollout_dedup
+ON rate_limit_samples (
+  machine_id, source, observed_at, limit_id, model, plan_type,
+  primary_window_minutes, COALESCE(primary_used_percent, -1), COALESCE(primary_resets_at, -1),
+  secondary_window_minutes, COALESCE(secondary_used_percent, -1), COALESCE(secondary_resets_at, -1),
+  is_hit, hit_window
+)
+WHERE source = 'codex-rollout'`); err != nil {
+		return fmt.Errorf("create Codex rate-limit deduplication index: %w", err)
 	}
 	if _, err := s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_usage_events_session_id ON usage_events(session_id, timestamp)`); err != nil {
 		return err

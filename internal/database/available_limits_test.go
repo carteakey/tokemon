@@ -653,3 +653,96 @@ func TestAvailableLimitsFreeCodexOverridesStalePlusDetection(t *testing.T) {
 		t.Fatalf("PlanName = %q, want %q", accounts[0].PlanName, "ChatGPT Free")
 	}
 }
+
+func TestCodexRolloutCrossAccountDedupAndMigration(t *testing.T) {
+	ctx := context.Background()
+	store := openCompletionTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	obsAt := now.Add(-16 * 24 * time.Hour)
+	used30d := 60.0
+	reset30d := now.Add(10 * 24 * time.Hour).Unix()
+
+	orig := usage.RateLimitSample{
+		SampleID:             usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-a96f03a9", "codex", obsAt.Format(time.RFC3339Nano), "dup"),
+		ObservedAt:           obsAt,
+		MachineID:            "m1",
+		Provider:             "openai",
+		AccountKey:           "openai-a96f03a9",
+		Tool:                 "codex",
+		LimitID:              "codex",
+		PlanType:             "free",
+		PrimaryWindowMinutes: 43200,
+		PrimaryUsedPercent:   &used30d,
+		PrimaryResetsAt:      &reset30d,
+		Source:               "codex-rollout",
+	}
+	res1, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{orig})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res1.Accepted != 1 || res1.Duplicates != 0 {
+		t.Fatalf("first ingest = %+v, want Accepted=1 Duplicates=0", res1)
+	}
+
+	// Re-uploading the exact same rollout observation under a different
+	// account_key (e.g. after switching ~/.codex/auth.json and restarting)
+	// must be ignored by the partial unique index.
+	reattributed := orig
+	reattributed.AccountKey = "openai-cda42fcc"
+	reattributed.SampleID = usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", reattributed.AccountKey, "codex", obsAt.Format(time.RFC3339Nano), "dup")
+	res2, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{reattributed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res2.Accepted != 0 || res2.Duplicates != 1 {
+		t.Fatalf("duplicate ingest = %+v, want Accepted=0 Duplicates=1", res2)
+	}
+
+	accounts, err := store.AvailableLimits(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(accounts) != 1 || accounts[0].AccountKey != "openai-a96f03a9" {
+		t.Fatalf("AvailableLimits = %+v, want only openai-a96f03a9", accounts)
+	}
+
+	// Also verify upgrading a v13 DB that already contains a cross-account
+	// duplicate cleans up the later phantom copy while keeping the earliest.
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "legacy-v13.db")
+	legacyStore, err := Open(dbPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := legacyStore.db.ExecContext(ctx, `DROP INDEX IF EXISTS idx_rate_limit_samples_codex_rollout_dedup`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := legacyStore.db.ExecContext(ctx, `PRAGMA user_version = 13`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := legacyStore.IngestRateLimits(ctx, []usage.RateLimitSample{orig, reattributed}); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := legacyStore.RateLimitSampleCount(ctx); err != nil || count != 2 {
+		t.Fatalf("pre-migration count = %d (err=%v), want 2", count, err)
+	}
+	if err := legacyStore.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	migrated, err := Open(dbPath, nil)
+	if err != nil {
+		t.Fatalf("reopen/migrate v13->v14: %v", err)
+	}
+	defer migrated.Close()
+	if count, err := migrated.RateLimitSampleCount(ctx); err != nil || count != 1 {
+		t.Fatalf("post-migration count = %d (err=%v), want 1", count, err)
+	}
+	migratedAccounts, err := migrated.AvailableLimits(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(migratedAccounts) != 1 || migratedAccounts[0].AccountKey != "openai-a96f03a9" {
+		t.Fatalf("post-migration AvailableLimits = %+v, want only openai-a96f03a9", migratedAccounts)
+	}
+}

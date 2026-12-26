@@ -109,6 +109,24 @@ func (c *KeyCache) ResolveCodexKey(home string) string {
 	})
 }
 
+// ResolveCodexPlanTier resolves the normalized Codex plan tier ("free",
+// "plus", "pro", etc.) from ~/.codex/auth.json with mtime caching, or "" if
+// unavailable.
+func (c *KeyCache) ResolveCodexPlanTier(home string) string {
+	resolve := func() string {
+		acct, ok := DetectCodexAccount(home)
+		if !ok {
+			return ""
+		}
+		return strings.ToLower(strings.TrimSpace(acct.PlanTier))
+	}
+	if c == nil {
+		return resolve()
+	}
+	path := filepath.Join(home, ".codex", "auth.json")
+	return c.getOrResolve("codex-plan:"+path, path, resolve)
+}
+
 // ResolveMistralKey resolves the opaque Mistral account key with mtime caching.
 func (c *KeyCache) ResolveMistralKey(home string) string {
 	if c == nil {

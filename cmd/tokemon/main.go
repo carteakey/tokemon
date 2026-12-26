@@ -759,6 +759,10 @@ func runAgent(args []string) error {
 	}
 	rlCollector := ratelimits.NewCollector(*home)
 	rlCollector.SetCodexAccountTimeline(codexTimeline)
+	rlStatePath := filepath.Join(filepath.Dir(*statePath), "ratelimits-state.json")
+	if err := rlCollector.SetStatePath(rlStatePath); err != nil {
+		slog.Default().Warn("ratelimits_state_open_error")
+	}
 	if raw := strings.TrimSpace(cmp.Or(os.Getenv("TOKEMON_CLAUDE_LIMITS"), configValues["TOKEMON_CLAUDE_LIMITS"])); raw != "" {
 		enabled, err := strconv.ParseBool(raw)
 		if err != nil {

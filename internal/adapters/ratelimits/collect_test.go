@@ -2,6 +2,7 @@ package ratelimits
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tokemon/tokemon/internal/adapters/accounts"
 	"github.com/tokemon/tokemon/internal/usage"
 )
 
@@ -315,5 +317,76 @@ func TestAntigravityIdleSlidingResetThrottled(t *testing.T) {
 	s4, _, err := c.Collect(context.Background(), "m1")
 	if err != nil || len(s4) != 1 {
 		t.Fatalf("usage-change Collect = %d samples, want 1 (err=%v)", len(s4), err)
+	}
+}
+
+func makeCodexPlanJWT(t *testing.T, acctID, planType string) string {
+	t.Helper()
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT"}`))
+	payloadBytes, err := json.Marshal(map[string]any{
+		"https://api.openai.com/auth": map[string]any{
+			"chatgpt_account_id": acctID,
+			"chatgpt_plan_type":  planType,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := base64.RawURLEncoding.EncodeToString(payloadBytes)
+	return header + "." + payload + ".sig"
+}
+
+func TestCollectorPersistsSeenSigsAcrossRestartsAndGuardsPlanMismatch(t *testing.T) {
+	home := t.TempDir()
+	statePath := filepath.Join(t.TempDir(), "ratelimits-state.json")
+
+	// Start logged into a ChatGPT Free account and scan a 30d rollout.
+	writeFile(t, filepath.Join(home, ".codex", "auth.json"), fmt.Sprintf(`{
+		"auth_mode": "chatgpt",
+		"tokens": {"account_id": "acct-free", "id_token": %q}
+	}`, makeCodexPlanJWT(t, "acct-free", "free")))
+	freeRollout := strings.Join([]string{
+		`{"type":"session_meta","timestamp":"2026-12-10T05:54:00Z","payload":{"id":"s-free","model_provider":"openai"}}`,
+		`{"type":"event_msg","timestamp":"2026-12-10T05:54:33.267Z","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","plan_type":"free","primary":{"used_percent":60,"window_minutes":43200,"resets_at":1799190121}}}}`,
+	}, "\n") + "\n"
+	writeFile(t, filepath.Join(home, ".codex", "sessions", "2026", "12", "10", "rollout-free.jsonl"), freeRollout)
+
+	c1 := NewCollector(home)
+	if err := c1.SetStatePath(statePath); err != nil {
+		t.Fatalf("SetStatePath: %v", err)
+	}
+	s1, commit1, err := c1.Collect(context.Background(), "m1")
+	if err != nil || len(s1) != 1 {
+		t.Fatalf("first Collect = %d samples, err=%v", len(s1), err)
+	}
+	if s1[0].AccountKey != usage.HashAccountID("openai", "acct-free") {
+		t.Fatalf("first sample account = %q, want acct-free hash", s1[0].AccountKey)
+	}
+	c1.Commit(commit1)
+
+	// Switch ~/.codex/auth.json to a ChatGPT Plus account and simulate restart.
+	writeFile(t, filepath.Join(home, ".codex", "auth.json"), fmt.Sprintf(`{
+		"auth_mode": "chatgpt",
+		"tokens": {"account_id": "acct-plus", "id_token": %q}
+	}`, makeCodexPlanJWT(t, "acct-plus", "plus")))
+
+	c2 := NewCollector(home)
+	if err := c2.SetStatePath(statePath); err != nil {
+		t.Fatalf("SetStatePath reload: %v", err)
+	}
+	s2, _, err := c2.Collect(context.Background(), "m1")
+	if err != nil || len(s2) != 0 {
+		t.Fatalf("restarted Collect with persisted seenSigs = %d samples, want 0 (err=%v)", len(s2), err)
+	}
+
+	// Even without persisted seenSigs (fresh state file), a pre-timeline free
+	// rollout must NOT be misattributed onto an active Plus account.
+	tl := accounts.NewTimeline("")
+	tl.Record(time.Date(2026, 12, 26, 5, 37, 16, 0, time.UTC), usage.HashAccountID("openai", "acct-plus"))
+	c3 := NewCollector(home)
+	c3.SetCodexAccountTimeline(tl)
+	s3, _, err := c3.Collect(context.Background(), "m1")
+	if err != nil || len(s3) != 0 {
+		t.Fatalf("plan-mismatch Collect = %d samples, want 0 (err=%v): %+v", len(s3), err, s3)
 	}
 }

@@ -40,8 +40,8 @@ const (
 )
 
 type fileSig struct {
-	size    int64
-	modTime int64
+	Size    int64 `json:"size"`
+	ModTime int64 `json:"mod_time"`
 }
 
 // Collector incrementally scans local Codex, Claude Code, and Antigravity logs
@@ -51,6 +51,7 @@ type Collector struct {
 	home          string
 	accountKeys   *accounts.KeyCache
 	codexTimeline *accounts.Timeline
+	statePath     string
 	mu            sync.Mutex
 	seenSigs     map[string]fileSig
 	lastAgyPoll  time.Time
@@ -95,6 +96,74 @@ func (c *Collector) SetCodexAccountTimeline(timeline *accounts.Timeline) {
 	c.mu.Lock()
 	c.codexTimeline = timeline
 	c.mu.Unlock()
+}
+
+// SetStatePath loads previously committed file signatures from path (when
+// present) and persists future Commit updates atomically so agent restarts do
+// not re-scan unchanged historical rollout logs.
+func (c *Collector) SetStatePath(path string) error {
+	if c == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(path)
+	c.mu.Lock()
+	c.statePath = trimmed
+	c.mu.Unlock()
+	if trimmed == "" {
+		return nil
+	}
+	data, err := os.ReadFile(trimmed)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read ratelimits state: %w", err)
+	}
+	var saved map[string]fileSig
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return fmt.Errorf("parse ratelimits state: %w", err)
+	}
+	c.mu.Lock()
+	for k, v := range saved {
+		c.seenSigs[k] = v
+	}
+	c.mu.Unlock()
+	return nil
+}
+
+func writeSeenSigsFile(path string, sigs map[string]fileSig) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	data, err := json.Marshal(sigs)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".ratelimits-state-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	return nil
 }
 
 // Collect returns validated rate-limit samples from any newly discovered or
@@ -152,7 +221,7 @@ func (c *Collector) Collect(ctx context.Context, machineID string) ([]usage.Rate
 		if err != nil || info.IsDir() {
 			continue
 		}
-		sig := fileSig{size: info.Size(), modTime: info.ModTime().UnixNano()}
+		sig := fileSig{Size: info.Size(), ModTime: info.ModTime().UnixNano()}
 		if prev, ok := prevSigs[item.path]; ok && prev == sig {
 			continue
 		}
@@ -205,7 +274,18 @@ func (c *Collector) Commit(commit CollectCommit) {
 	for k, v := range commit.mistralState {
 		c.lastMistralState[k] = v
 	}
+	var snapshot map[string]fileSig
+	statePath := c.statePath
+	if statePath != "" && len(commit.fileSigs) > 0 {
+		snapshot = make(map[string]fileSig, len(c.seenSigs))
+		for k, v := range c.seenSigs {
+			snapshot[k] = v
+		}
+	}
 	c.mu.Unlock()
+	if statePath != "" && len(snapshot) > 0 {
+		_ = writeSeenSigsFile(statePath, snapshot)
+	}
 }
 
 func walkMatchingFiles(ctx context.Context, root string, exts ...string) []string {
@@ -471,7 +551,21 @@ func (c *Collector) buildCodexSample(machineID, provider, model string, obsAt ti
 	if isHit {
 		hitWindow = classifyCodexHitWindow(pWin, pPct, sWin, sPct)
 	}
-	acctKey := c.accountKeys.ResolveProviderKeyAt(c.home, normProv, obsAt, c.codexTimeline)
+	var acctKey string
+	if normProv == "openai" && c.codexTimeline != nil {
+		acctKey = c.codexTimeline.ResolveAt(obsAt)
+	}
+	if acctKey == "" {
+		if normProv == "openai" && planType != "" {
+			if activeTier := c.accountKeys.ResolveCodexPlanTier(c.home); activeTier != "" && activeTier != planType {
+				// Pre-timeline rollout belongs to a different-tier account than
+				// the currently active ~/.codex/auth.json; skip to avoid
+				// misattributing historical limits across switched accounts.
+				return usage.RateLimitSample{}, codexStateKey{}, false
+			}
+		}
+		acctKey = c.accountKeys.ResolveProviderKey(c.home, normProv)
+	}
 
 	extra := fmt.Sprintf("p=%d:%.1f:%d|s=%d:%.1f:%d|m=%s|h=%t:%s",
 		pWin, derefFloat(pPct), derefInt64(pRes)/60,
