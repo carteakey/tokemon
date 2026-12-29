@@ -30,24 +30,38 @@ dashboard.
 
 ## Requirements
 
-For the hub, install Docker Engine or Docker Desktop with Compose support. For native agents, use macOS or Linux on arm64 or amd64. Building from source requires Go 1.26.9 or newer; CI and release builds use Go 1.26.9.
+For the hub, install Docker Engine or Docker Desktop with Compose support. For native agents, use macOS or Linux on arm64 or amd64. Building from source requires Go 1.26.12 or newer; CI and release builds use Go 1.26.12.
 
 ## Run the hub with Docker Compose
 
-From the repository root, set an ingest token and start the service:
+Run the published image from a checkout of its release. The Compose files use the
+model catalog and `./data` folder in that checkout:
 
 ```bash
+git clone --branch v0.7.0 https://github.com/carteakey/tokemon.git && cd tokemon
+
+export TOKEMON_VERSION=0.7.0
+# image-digest.txt reads ghcr.io/carteakey/tokemon@sha256:<digest>
+export TOKEMON_IMAGE_DIGEST="$(curl -fsSL "https://github.com/carteakey/tokemon/releases/download/v$TOKEMON_VERSION/image-digest.txt" | sed 's/.*@//')"
 export TOKEMON_INGEST_TOKEN="$(openssl rand -hex 32)"
 export TOKEMON_UID="$(id -u)"
 export TOKEMON_GID="$(id -g)"
 
-docker compose -f deploy/docker-compose.yml up -d --build
+docker compose \
+  -f deploy/docker-compose.yml -f deploy/docker-compose.release.yml \
+  up -d --no-build
 curl --fail http://localhost:18787/healthz
 # Authenticated dashboard smoke check (do not print the token):
 curl --fail -u "tokemon:${TOKEMON_INGEST_TOKEN}" http://localhost:18787/
 # Authenticated operational counters (metadata only):
 curl --fail -u "tokemon:${TOKEMON_INGEST_TOKEN}" http://localhost:18787/metrics
 ```
+
+Keep the ingest token somewhere safe: agents need it, and so does Compose the
+next time you run it.
+
+To build the image from your checkout instead, run
+`docker compose -f deploy/docker-compose.yml up -d --build`.
 
 Open [localhost:18787](http://localhost:18787) to view the dashboard. The default host port is `18787`; set `TOKEMON_PORT` before starting Compose to use another port.
 
@@ -304,6 +318,30 @@ installer requires Cosign, verifies the certificate identity
 and the Sigstore OIDC issuer, then checks the archive hash and embedded
 `tokemon version` before installation. Missing signatures, a changed archive,
 or a mismatched version is a hard failure.
+
+### Download and verify by hand
+
+This needs [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/).
+For example, on Linux amd64:
+
+```bash
+v=0.7.0
+base=https://github.com/carteakey/tokemon/releases/download/v$v
+curl -fLO "$base/tokemon_${v}_linux_amd64.tar.gz"
+curl -fLO "$base/checksums.txt"
+curl -fLO "$base/checksums.txt.sig"
+curl -fLO "$base/checksums.txt.pem"
+
+cosign verify-blob \
+  --certificate checksums.txt.pem --signature checksums.txt.sig \
+  --certificate-identity "https://github.com/carteakey/tokemon/.github/workflows/release.yml@refs/tags/v$v" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  checksums.txt
+grep "tokemon_${v}_linux_amd64.tar.gz" checksums.txt | sha256sum -c -   # macOS: shasum -a 256 -c -
+tar -xzf "tokemon_${v}_linux_amd64.tar.gz" && ./tokemon version
+```
+
+### Upgrade a running hub
 
 For an immutable GHCR deployment, use the release overlay with the digest
 recorded by CI (there is deliberately no `latest` tag):
@@ -606,7 +644,8 @@ Every agent heartbeat carries a `sources` list alongside the machine totals:
 one entry per discovered source with the adapter name, a `sha256` identity
 hash (local paths never leave the machine), the time of the last successful
 sync, and — when the latest collection attempt failed — a coarse error class:
-`missing` (source absent), `permission` (unreadable), `timeout`, or `other`.
+`missing` (source absent), `permission` (unreadable), `timeout`, `undelivered`
+(read locally, but the upload was not confirmed), or `other`.
 Error text is never sent because it can contain local paths.
 
 The dashboard's machine-health panel shows one pill per source: Fresh within

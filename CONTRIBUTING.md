@@ -20,8 +20,20 @@ go run ./cmd/tokemon serve --addr 127.0.0.1:8080 --dev-loopback --database ./dat
 go run ./cmd/tokemon agent --server http://127.0.0.1:8080 --once
 ```
 
-See the README for dashboard authentication and DEPLOYMENT.md for the Compose
-and agent paths.
+Then open [localhost:8080](http://localhost:8080). `--dev-loopback` allows an
+empty ingest token, and only when the server listens on loopback. Leave off
+`--once` to keep the agent polling. `go run ./cmd/tokemon --help` lists every
+command.
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for sign-in, the Compose hub and agents.
+
+## Project docs
+
+- [Product spec](docs/tokemon-spec-v0.2.md)
+- [Visual style guide](STYLE_GUIDE.md) and
+  [design language](docs/design-language.md)
+- [Evolution art checklist](docs/evolution-art-qa.md)
+- [Incident-response runbook](docs/incident-response.md)
 
 ## Checks to run before a pull request
 
