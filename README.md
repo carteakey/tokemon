@@ -24,7 +24,7 @@ Try it on one Linux or macOS machine. This downloads the release, starts the
 dashboard on localhost only, and reads the usage logs already on that machine:
 
 ```bash
-v=0.6.1
+v=0.7.0
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 mkdir -p tokemon-quickstart && cd tokemon-quickstart
@@ -44,7 +44,7 @@ download, use the steps below.
 
 ## Install
 
-The latest release is v0.6.1. Release artifacts are Cosign-signed; see
+The latest release is v0.7.0. Release artifacts are Cosign-signed; see
 [release integrity and safe upgrades](DEPLOYMENT.md#release-integrity-and-safe-upgrades).
 
 ### Docker Compose hub (public image)
@@ -57,12 +57,12 @@ model catalog from it:
 
 ```bash
 git clone https://github.com/carteakey/tokemon.git && cd tokemon
-git checkout v0.6.1
+git checkout v0.7.0
 
 export TOKEMON_INGEST_TOKEN="$(openssl rand -hex 32)"
 export TOKEMON_UID="$(id -u)"
 export TOKEMON_GID="$(id -g)"
-export TOKEMON_VERSION=0.6.1
+export TOKEMON_VERSION=0.7.0
 # The release's image-digest.txt asset reads ghcr.io/carteakey/tokemon@sha256:<digest>
 export TOKEMON_IMAGE_DIGEST=sha256:<digest-from-image-digest.txt>
 
@@ -79,7 +79,7 @@ linux on amd64 and arm64, plus `checksums.txt` and Cosign signatures (`.sig` and
 `.pem`) for every asset. For example, on Linux amd64:
 
 ```bash
-v=0.6.1
+v=0.7.0
 base=https://github.com/carteakey/tokemon/releases/download/v$v
 curl -fLO "$base/tokemon_${v}_linux_amd64.tar.gz"
 curl -fLO "$base/checksums.txt"
@@ -96,7 +96,7 @@ tar -xzf "tokemon_${v}_linux_amd64.tar.gz" && ./tokemon version
 ```
 
 To install a verified agent as a launchd or systemd user service, use
-`deploy/install-agent.sh --version 0.6.1`; see
+`deploy/install-agent.sh --version 0.7.0`; see
 [Install an agent](DEPLOYMENT.md#install-an-agent).
 
 ### Build from source
