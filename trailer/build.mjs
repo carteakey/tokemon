@@ -6,7 +6,7 @@
 //   node trailer/build.mjs --sample 30            every 30th frame -> build/stills/
 //   node trailer/build.mjs                        full 1920x1080 render -> build/video.mp4 + build/sfx.json
 //   node trailer/build.mjs --mux                  build/video.mp4 + build/mix.wav (or silent) -> build/tokemon-trailer.mp4 (-14 LUFS)
-//   node trailer/build.mjs --extras               square MP4, README MP4/GIF (17.5-23.0s), poster, endcard, social preview
+//   node trailer/build.mjs --extras               square MP4, README MP4/GIF (17.0-23.0s), poster, endcard, social preview
 //
 // Options:
 //   --workers N   parallel Chromium render workers (default: 5)
@@ -393,12 +393,12 @@ async function runExtras() {
   );
   console.log(`square  ${path.relative(HERE, squareOut)} (1080x1080, 60 fps)`);
 
-  // 2a. README loop MP4 (17.5s -> 23.0s, 960px wide, 30 fps, CRF 24, silent)
+  // 2a. README loop MP4 (17.0s -> 23.0s, 960px wide, 30 fps, CRF 24, silent)
   execFileSync(
     "ffmpeg",
     [
       "-y", "-hide_banner", "-loglevel", "error",
-      "-ss", "17.5", "-i", master, "-t", "5.5",
+      "-ss", "17", "-i", master, "-t", "6",
       "-an",
       "-vf", "fps=30,scale=960:-2:flags=lanczos",
       "-c:v", "libx264", "-preset", "medium", "-crf", "24",
@@ -409,14 +409,14 @@ async function runExtras() {
     ],
     { stdio: "inherit" }
   );
-  console.log(`loop    ${path.relative(HERE, loopMp4)} (17.5-23.0s, 960px, 30 fps, silent)`);
+  console.log(`loop    ${path.relative(HERE, loopMp4)} (17.0-23.0s, 960px, 30 fps, silent)`);
 
-  // 2b. README loop GIF (17.5s -> 23.0s, 720px wide, 15 fps, 48-color diff palette, no dither, silent)
+  // 2b. README loop GIF (17.0s -> 23.0s, 720px wide, 15 fps, 48-color diff palette, no dither, silent)
   execFileSync(
     "ffmpeg",
     [
       "-y", "-hide_banner", "-loglevel", "error",
-      "-ss", "17.5", "-i", master, "-t", "5.5",
+      "-ss", "17", "-i", master, "-t", "6",
       "-an",
       "-filter_complex",
       "[0:v]fps=15,scale=720:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=48:stats_mode=diff[p];[s1][p]paletteuse=dither=none",
@@ -425,7 +425,7 @@ async function runExtras() {
     ],
     { stdio: "inherit" }
   );
-  console.log(`loop    ${path.relative(HERE, loopGif)} (17.5-23.0s, 720px, 15 fps, silent)`);
+  console.log(`loop    ${path.relative(HERE, loopGif)} (17.0-23.0s, 720px, 15 fps, silent)`);
 
   // 3. GitHub social preview (1280x640 cropped from endcard.png)
   execFileSync(

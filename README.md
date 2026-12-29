@@ -4,6 +4,10 @@
 
 > A local-first token garden for your coding agents.
 
+[![Tokemon trailer: an egg eats token counts, hatches, and evolves into the Context Dragon at 100M tokens](docs/media/tokemon-trailer.gif)](docs/media/tokemon-trailer.mp4)
+
+[Watch the full 34-second trailer, with sound](docs/media/tokemon-trailer.mp4)
+
 Tokemon turns usage metadata into a small evolving creature and a calm dashboard for seeing where your tokens go. It runs locally, keeps its data in SQLite, and can collect from more than one machine.
 
 Privacy is the point: Tokemon stores usage metadata only. It does not collect prompts, responses, source code, conversation titles, or full repository paths by default.

@@ -31,7 +31,7 @@ Run commands from the repository root (or inside `trailer/`):
 
 ```bash
 # 1. Inspect key frames as PNG stills -> trailer/build/stills/
-node trailer/build.mjs --at 0,3.45,5.2,7.6,10.4,13.4,16.95,19.3,22.3,24.6,33.5
+node trailer/build.mjs --at 0,3.45,5.2,7.6,10.4,13.4,16.45,17.8,19.1,21,24.6,33.5
 
 # Optional: contact-sheet sample every Nth frame
 node trailer/build.mjs --sample 30
@@ -40,7 +40,7 @@ node trailer/build.mjs --sample 30
 node trailer/build.mjs --workers 5
 
 # Optional range / fps override for partial checks:
-# node trailer/build.mjs --from 17.5 --to 23.0 --fps 60
+# node trailer/build.mjs --from 17 --to 23.0 --fps 60
 
 # 3. Mix score + SFX -> trailer/build/mix.wav (-14.0 LUFS; uses music/eleven-tokemon-060.mp3 if present, see music/prompt.txt; --procedural works offline)
 ~/repos/k-squared/.venv/bin/python trailer/tools/mix.py --stems
@@ -70,8 +70,8 @@ Serve the repository root with any static HTTP server and open `/trailer/scene.h
 | `build/tokemon-trailer.mp4` | Master cut: `1920×1080`, `60 fps`, AAC `256k` `48 kHz`, `-14 LUFS` / `-1.5 dBTP`, `+faststart` |
 | `build/square-frame.png` | `1080×1080` transparent-middle PNG captured from `square.html` |
 | `build/tokemon-trailer-square.mp4` | Square `1080×1080` `60 fps` cut (`1080×608` master overlaid at `y=236`, `-crf 18`, copied audio, `+faststart`) |
-| `build/readme-loop.mp4` | `17.5–23.0 s` (`5.5 s`) evolution loop, `960 px` wide, `30 fps`, `-crf 24`, silent |
-| `build/readme-loop.gif` | `17.5–23.0 s` (`5.5 s`) evolution loop, `720 px` wide, `15 fps`, 48-color diff palette, no dither, silent |
+| `build/readme-loop.mp4` | `17.0–23.0 s` (`6 s`) evolution loop, `960 px` wide, `30 fps`, `-crf 24`, silent |
+| `build/readme-loop.gif` | `17.0–23.0 s` (`6 s`) evolution loop, `720 px` wide, `15 fps`, 48-color diff palette, no dither, silent |
 | `build/poster.png` | `1920×1080` title frame captured via `window.__seek(7.6)` |
 | `build/endcard.png` | `1920×1080` end card captured via `window.__seek(33.5)` |
 | `build/social-preview.png` | `1280×640` GitHub social preview (`crop=1920:960:0:60,scale=1280:640:flags=lanczos` from `endcard.png`) |

@@ -112,17 +112,13 @@ body {
 }
 
 .cmd {
-  font-family: "JetBrains Mono", monospace;
-  font-weight: 500;
-  font-size: 32px;
-  line-height: 1.25;
-  color: var(--text);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.cmd .prompt {
+  font-family: "Fredoka", sans-serif;
+  font-weight: 700;
+  font-size: 84px;
+  line-height: 1;
+  letter-spacing: -0.02em;
   color: var(--accent);
+  white-space: nowrap;
 }
 
 .sub {
@@ -143,12 +139,12 @@ body {
         <img src="/site/public/tokemon/token-dex.png" alt="Tokemon" width="112" height="112">
         <span class="wordmark">Tokemon</span>
       </div>
-      <span class="badge">v0.6.0</span>
+      <span class="badge">v0.6.1</span>
     </header>
 
     <footer class="band bot">
-      <div class="cmd"><span class="prompt">$</span> go run ./cmd/tokemon serve --dev-loopback</div>
-      <div class="sub">Your coding tokens are evolving.  tokemon.lol</div>
+      <div class="cmd">tokemon.lol</div>
+      <div class="sub">Your coding tokens are evolving.</div>
     </footer>
   </div>
 
