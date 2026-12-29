@@ -2,11 +2,12 @@
 
 <img src="web/static/tokemon/token-dex.png" alt="Tokemon token-dex icon" width="96">
 
-**Your coding agents burn a lot of tokens. Tokemon makes them hatch something.**
+**See where your AI coding tokens go, and raise a creature along the way.**
 
-Tokemon is a free, self-hosted usage tracker for Claude Code, Codex and eight
-more coding tools. It reads the logs they already keep, shows where your tokens
-go on one private dashboard, and grows a creature as your total climbs.
+Tokemon is a free, self-hosted dashboard for Claude Code, Codex and eight more
+coding tools. It reads the usage logs they already keep, on every machine you
+use, and shows your tokens, estimated cost and remaining limits in one place.
+The more you use, the further your creature evolves.
 
 ![Tokemon dashboard with sample data: the evolving creature, lifetime token counter, next evolution and remaining limits](docs/tokemon-dashboard.png)
 
