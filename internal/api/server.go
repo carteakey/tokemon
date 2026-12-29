@@ -38,37 +38,38 @@ import (
 )
 
 type Server struct {
-	store                *database.Store
-	transcriptStore      *transcripts.Store
-	config               Config
-	logger               *slog.Logger
-	metrics              *Metrics
-	csrfSecret           []byte
-	sessionSecret        []byte
-	trustedProxyNetworks []*net.IPNet
-	loginThrottle        *loginThrottle
-	oidc                 *oidcClient
-	viewsMu              sync.RWMutex
-	viewsLoaded          bool
-	viewsPrefs           database.ViewPreferences
-	template             *template.Template
-	static               http.Handler
-	assetVersion         string
-	aiMu                 sync.RWMutex
-	recapProvider        InsightsRecapProvider
-	customRecapInjected  bool
-	evolutionMu          sync.Mutex
-	evolutionCache       *evolutionCacheEntry
-	evolutionReady       chan struct{}
-	evolutionGeneration  uint64
-	evolutionRefreshes   atomic.Int64
-	overviewMu           sync.Mutex
-	overviewCache        *overviewCacheEntry
-	overviewReady        chan struct{}
-	overviewGeneration   uint64
-	analyticsMu          sync.Mutex
-	analyticsCache       map[string]*analyticsCacheEntry
-	analyticsGeneration  uint64
+	store                     *database.Store
+	transcriptStore           *transcripts.Store
+	config                    Config
+	logger                    *slog.Logger
+	metrics                   *Metrics
+	csrfSecret                []byte
+	sessionSecret             []byte
+	trustedProxyNetworks      []*net.IPNet
+	trustedHTTPSProxyNetworks []*net.IPNet
+	loginThrottle             *loginThrottle
+	oidc                      *oidcClient
+	viewsMu                   sync.RWMutex
+	viewsLoaded               bool
+	viewsPrefs                database.ViewPreferences
+	template                  *template.Template
+	static                    http.Handler
+	assetVersion              string
+	aiMu                      sync.RWMutex
+	recapProvider             InsightsRecapProvider
+	customRecapInjected       bool
+	evolutionMu               sync.Mutex
+	evolutionCache            *evolutionCacheEntry
+	evolutionReady            chan struct{}
+	evolutionGeneration       uint64
+	evolutionRefreshes        atomic.Int64
+	overviewMu                sync.Mutex
+	overviewCache             *overviewCacheEntry
+	overviewReady             chan struct{}
+	overviewGeneration        uint64
+	analyticsMu               sync.Mutex
+	analyticsCache            map[string]*analyticsCacheEntry
+	analyticsGeneration       uint64
 	// analyticsRefreshes counts background analytics refreshes started since
 	// process start. Tests assert on it to prove invalidation coalescing;
 	// production code never reads it.
@@ -2601,6 +2602,10 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 	if err != nil {
 		return nil, err
 	}
+	trustedHTTPSProxyNetworks, err := parseTrustedProxyCIDRs(config.TrustedHTTPSProxyCIDRs)
+	if err != nil {
+		return nil, err
+	}
 	csrfSecret, err := newCSRFSecret(config.DashboardToken)
 	if err != nil {
 		return nil, err
@@ -2984,24 +2989,25 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 	}
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	srv := &Server{
-		store:                store,
-		transcriptStore:      transcriptStore,
-		config:               config,
-		logger:               config.Logger,
-		metrics:              config.Metrics,
-		csrfSecret:           csrfSecret,
-		sessionSecret:        sessionSecret,
-		trustedProxyNetworks: trustedProxyNetworks,
-		loginThrottle:        newLoginThrottle(),
-		oidc:                 oidcClient,
-		template:             page,
-		static:               http.FileServer(http.FS(staticFiles)),
-		assetVersion:         assetVersion,
-		recapProvider:        recap,
-		customRecapInjected:  recap != nil,
-		alerts:               newQuotaAlertState(config.AlertHTTPClient),
-		bgCtx:                bgCtx,
-		bgCancel:             bgCancel,
+		store:                     store,
+		transcriptStore:           transcriptStore,
+		config:                    config,
+		logger:                    config.Logger,
+		metrics:                   config.Metrics,
+		csrfSecret:                csrfSecret,
+		sessionSecret:             sessionSecret,
+		trustedProxyNetworks:      trustedProxyNetworks,
+		trustedHTTPSProxyNetworks: trustedHTTPSProxyNetworks,
+		loginThrottle:             newLoginThrottle(),
+		oidc:                      oidcClient,
+		template:                  page,
+		static:                    http.FileServer(http.FS(staticFiles)),
+		assetVersion:              assetVersion,
+		recapProvider:             recap,
+		customRecapInjected:       recap != nil,
+		alerts:                    newQuotaAlertState(config.AlertHTTPClient),
+		bgCtx:                     bgCtx,
+		bgCancel:                  bgCancel,
 	}
 	if store != nil && srv.uiAIOverrideActive(context.Background()) {
 		srv.reloadInsightsAI(context.Background())

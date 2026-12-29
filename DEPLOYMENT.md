@@ -661,9 +661,13 @@ preservation, and a disposable recovery tabletop, use the public
 - Keep the hub on a private network or behind an authenticated proxy.
 - Set a strong `TOKEMON_INGEST_TOKEN` for every multi-machine deployment.
 - Health is intentionally unauthenticated for liveness checks; protect every
-  other route with the dashboard credential. If a reverse proxy supplies
-  `X-Forwarded-User`, configure its exact source CIDR in
-  `TOKEMON_TRUSTED_PROXY_CIDRS` and make the proxy strip client-supplied copies.
+  other route with the dashboard credential. If a reverse proxy terminates TLS
+  without forward-auth (such as Tailscale Serve, Cloudflare Tunnel, Caddy, or
+  Nginx), configure its source CIDR in `TOKEMON_TRUSTED_HTTPS_PROXY_CIDRS` so
+  Tokemon honors `X-Forwarded-Proto: https` for same-origin CSRF checks,
+  `Secure` cookies, and OIDC callbacks without trusting `X-Forwarded-User`.
+  Only add a proxy CIDR to `TOKEMON_TRUSTED_PROXY_CIDRS` when the proxy
+  authenticates users via `X-Forwarded-User` and strips client-supplied copies.
 - Event requests are bounded before SQLite mutation: compressed body 10 MiB,
   decompressed body 8 MiB, serialized event batch 4 MiB, and 1,000 events.
   Invalid IDs/timestamps/currency/cost/components or sensitive/oversized

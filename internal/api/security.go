@@ -67,37 +67,38 @@ type Config struct {
 	// endpoints. It defaults to false; enabling it requires
 	// TranscriptsDatabase to name a separate SQLite file (never the
 	// telemetry DatabasePath). See docs/transcripts-vault.md.
-	EnableTranscripts     bool
-	TranscriptsDatabase   string
-	TrustedProxyCIDRs     []string
-	Logger                *slog.Logger
-	Metrics               *Metrics
-	RequestTimeout        time.Duration
-	ReportGenerateTimeout time.Duration
-	HealthTimeout         time.Duration
-	HeartbeatTimeout      time.Duration
-	IngestTimeout         time.Duration
-	StaleAgentAfter       time.Duration
-	DatabasePath          string
-	BackupDir             string
-	BackupInterval        time.Duration
-	BackupRetention       int
-	AlertWebhookURL       string
-	AlertNtfyURL          string
-	AlertHTTPClient       *http.Client
-	InsightsAPIKey        string
-	InsightsModel         string
-	InsightsBaseURL       string
-	InsightsAPIMode       string
-	OIDCIssuerURL         string
-	OIDCClientID          string
-	OIDCClientSecret      string
-	OIDCRedirectURL       string
-	OIDCProviderName      string
-	OIDCScopes            []string
-	OIDCAllowedEmails     []string
-	OIDCAllowedGroups     []string
-	OIDCHTTPClient        *http.Client
+	EnableTranscripts      bool
+	TranscriptsDatabase    string
+	TrustedProxyCIDRs      []string
+	TrustedHTTPSProxyCIDRs []string
+	Logger                 *slog.Logger
+	Metrics                *Metrics
+	RequestTimeout         time.Duration
+	ReportGenerateTimeout  time.Duration
+	HealthTimeout          time.Duration
+	HeartbeatTimeout       time.Duration
+	IngestTimeout          time.Duration
+	StaleAgentAfter        time.Duration
+	DatabasePath           string
+	BackupDir              string
+	BackupInterval         time.Duration
+	BackupRetention        int
+	AlertWebhookURL        string
+	AlertNtfyURL           string
+	AlertHTTPClient        *http.Client
+	InsightsAPIKey         string
+	InsightsModel          string
+	InsightsBaseURL        string
+	InsightsAPIMode        string
+	OIDCIssuerURL          string
+	OIDCClientID           string
+	OIDCClientSecret       string
+	OIDCRedirectURL        string
+	OIDCProviderName       string
+	OIDCScopes             []string
+	OIDCAllowedEmails      []string
+	OIDCAllowedGroups      []string
+	OIDCHTTPClient         *http.Client
 }
 
 const (
@@ -413,20 +414,33 @@ func sessionCookie(value string, maxAge int, secure bool) *http.Cookie {
 	}
 }
 
-// trustedProxyHTTPS reports whether a trusted proxy asserts the request
-// arrived over HTTPS; only then may X-Forwarded-Proto set the Secure flag
-// and the request scheme used by the origin checks.
+// trustedProxyHTTPS reports whether a trusted proxy (either a forward-auth
+// proxy in TrustedProxyCIDRs or a TLS-terminating proxy in
+// TrustedHTTPSProxyCIDRs) asserts the request arrived over HTTPS; only then
+// may X-Forwarded-Proto set the Secure flag and the request scheme used by the
+// origin checks.
 func (s *Server) trustedProxyHTTPS(r *http.Request) bool {
-	if len(s.trustedProxyNetworks) == 0 {
+	if len(s.trustedProxyNetworks) == 0 && len(s.trustedHTTPSProxyNetworks) == 0 {
 		return false
 	}
 	ip := requestRemoteIP(r)
 	if ip == nil {
 		return false
 	}
-	for _, network := range s.trustedProxyNetworks {
+	if !ipInNetworks(ip, s.trustedProxyNetworks) && !ipInNetworks(ip, s.trustedHTTPSProxyNetworks) {
+		return false
+	}
+	proto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto"))
+	if comma := strings.IndexByte(proto, ','); comma >= 0 {
+		proto = strings.TrimSpace(proto[:comma])
+	}
+	return strings.EqualFold(proto, "https")
+}
+
+func ipInNetworks(ip net.IP, networks []*net.IPNet) bool {
+	for _, network := range networks {
 		if network.Contains(ip) {
-			return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+			return true
 		}
 	}
 	return false
@@ -491,13 +505,11 @@ func (s *Server) trustedProxyUser(r *http.Request) string {
 	if ip == nil {
 		return ""
 	}
-	for _, network := range s.trustedProxyNetworks {
-		if network.Contains(ip) {
-			// The proxy must strip this header from untrusted clients before
-			// forwarding it. Only a non-empty identity is useful here; no
-			// identity means the request still needs dashboard credentials.
-			return strings.TrimSpace(r.Header.Get("X-Forwarded-User"))
-		}
+	if ipInNetworks(ip, s.trustedProxyNetworks) {
+		// The proxy must strip this header from untrusted clients before
+		// forwarding it. Only a non-empty identity is useful here; no
+		// identity means the request still needs dashboard credentials.
+		return strings.TrimSpace(r.Header.Get("X-Forwarded-User"))
 	}
 	return ""
 }
@@ -864,13 +876,25 @@ func (s *Server) verifyDashboardPassword(username, password string) bool {
 	return bcrypt.CompareHashAndPassword(s.config.DashboardPasswordHash, []byte(password)) == nil
 }
 
+func canonicalOriginHost(scheme, host string) string {
+	host = strings.TrimSpace(host)
+	h, port, err := net.SplitHostPort(host)
+	if err != nil {
+		return strings.ToLower(host)
+	}
+	if (strings.EqualFold(scheme, "https") && port == "443") || (strings.EqualFold(scheme, "http") && port == "80") {
+		if strings.Contains(h, ":") {
+			return "[" + strings.ToLower(h) + "]"
+		}
+		return strings.ToLower(h)
+	}
+	return strings.ToLower(host)
+}
+
 func (s *Server) sameOrigin(value string, r *http.Request) bool {
 	parsed, err := url.Parse(value)
-	if err != nil || parsed.Host == "" || !strings.EqualFold(parsed.Host, r.Host) {
+	if err != nil || parsed.Host == "" {
 		return false
-	}
-	if parsed.Scheme == "" {
-		return true
 	}
 	// Behind a TLS-terminating trusted proxy the connection is plaintext but
 	// the page (and the browser's Origin) is https; honor the proxy's
@@ -879,7 +903,10 @@ func (s *Server) sameOrigin(value string, r *http.Request) bool {
 	if r.TLS != nil || s.trustedProxyHTTPS(r) {
 		requestScheme = "https"
 	}
-	return strings.EqualFold(parsed.Scheme, requestScheme)
+	if parsed.Scheme != "" && !strings.EqualFold(parsed.Scheme, requestScheme) {
+		return false
+	}
+	return canonicalOriginHost(requestScheme, parsed.Host) == canonicalOriginHost(requestScheme, r.Host)
 }
 
 // requireSameOrigin is the login/logout bar: the token is not the gate, so

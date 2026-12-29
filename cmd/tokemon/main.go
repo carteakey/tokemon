@@ -177,7 +177,8 @@ func runServe(args []string) error {
 	enableMCP := flags.Bool("enable-mcp", envBool("TOKEMON_ENABLE_MCP"), "expose the opt-in read-only MCP endpoint at POST /mcp (default off)")
 	enableTranscripts := flags.Bool("enable-transcripts", envBool("TOKEMON_ENABLE_TRANSCRIPTS"), "enable the opt-in isolated chat transcript vault endpoints (default off; see docs/transcripts-vault.md)")
 	transcriptsDatabase := flags.String("transcripts-database", os.Getenv("TOKEMON_TRANSCRIPTS_DATABASE"), "separate SQLite path for the transcript vault (required with --enable-transcripts)")
-	trustedProxyCIDRs := flags.String("trusted-proxy-cidrs", os.Getenv("TOKEMON_TRUSTED_PROXY_CIDRS"), "comma-separated proxy CIDRs allowed to assert X-Forwarded-User")
+	trustedProxyCIDRs := flags.String("trusted-proxy-cidrs", os.Getenv("TOKEMON_TRUSTED_PROXY_CIDRS"), "comma-separated proxy CIDRs allowed to assert X-Forwarded-User and X-Forwarded-Proto")
+	trustedHTTPSProxyCIDRs := flags.String("trusted-https-proxy-cidrs", os.Getenv("TOKEMON_TRUSTED_HTTPS_PROXY_CIDRS"), "comma-separated TLS-terminating proxy CIDRs allowed to assert X-Forwarded-Proto: https without X-Forwarded-User auth")
 	readTimeout := flags.Duration("read-timeout", configDurationEnv("TOKEMON_SERVER_READ_TIMEOUT", defaultReadTimeout), "maximum duration for reading a request")
 	readHeaderTimeout := flags.Duration("read-header-timeout", configDurationEnv("TOKEMON_SERVER_READ_HEADER_TIMEOUT", defaultReadHeaderTimeout), "maximum duration for reading request headers")
 	writeTimeout := flags.Duration("write-timeout", configDurationEnv("TOKEMON_SERVER_WRITE_TIMEOUT", defaultWriteTimeout), "maximum duration for writing a response")
@@ -208,7 +209,7 @@ func runServe(args []string) error {
 	}
 	applyServerConfig(flags, configValues, addr, databasePath, ingestToken, catalogPath, timezone, quotasPath, backupDir, backupRetention, backupInterval)
 	applyServerAlertConfig(flags, configValues, alertWebhookURL, alertNtfyURL)
-	applyServerSecurityConfig(flags, configValues, devLoopback, enableTokedex, trustedProxyCIDRs, dashboardUsername, dashboardPasswordHash)
+	applyServerSecurityConfig(flags, configValues, devLoopback, enableTokedex, trustedProxyCIDRs, trustedHTTPSProxyCIDRs, dashboardUsername, dashboardPasswordHash)
 	applyServerOIDCConfig(flags, configValues, oidcIssuerURL, oidcClientID, oidcClientSecret, oidcRedirectURL, oidcProviderName, oidcScopes, oidcAllowedEmails, oidcAllowedGroups)
 	// TOKEMON_ENABLE_MCP may also come from the server config file; the flag
 	// default already covers the process environment.
@@ -288,6 +289,7 @@ func runServe(args []string) error {
 		EnableTranscripts:      *enableTranscripts,
 		TranscriptsDatabase:    *transcriptsDatabase,
 		TrustedProxyCIDRs:      splitConfiguredPaths(*trustedProxyCIDRs),
+		TrustedHTTPSProxyCIDRs: splitConfiguredPaths(*trustedHTTPSProxyCIDRs),
 		DatabasePath:           *databasePath,
 		BackupDir:              *backupDir,
 		BackupInterval:         *backupInterval,
@@ -1031,7 +1033,7 @@ func applyServerAlertConfig(flags *flag.FlagSet, values map[string]string, alert
 	}
 }
 
-func applyServerSecurityConfig(flags *flag.FlagSet, values map[string]string, devLoopback *bool, enableTokedex *bool, trustedProxyCIDRs *string, dashboardUsername *string, dashboardPasswordHash *string) {
+func applyServerSecurityConfig(flags *flag.FlagSet, values map[string]string, devLoopback *bool, enableTokedex *bool, trustedProxyCIDRs *string, trustedHTTPSProxyCIDRs *string, dashboardUsername *string, dashboardPasswordHash *string) {
 	for _, item := range []struct {
 		flagName, envName string
 		target            *string
@@ -1039,6 +1041,7 @@ func applyServerSecurityConfig(flags *flag.FlagSet, values map[string]string, de
 		{"dashboard-username", "TOKEMON_DASHBOARD_USERNAME", dashboardUsername},
 		{"dashboard-password-hash", "TOKEMON_DASHBOARD_PASSWORD_HASH", dashboardPasswordHash},
 		{"trusted-proxy-cidrs", "TOKEMON_TRUSTED_PROXY_CIDRS", trustedProxyCIDRs},
+		{"trusted-https-proxy-cidrs", "TOKEMON_TRUSTED_HTTPS_PROXY_CIDRS", trustedHTTPSProxyCIDRs},
 	} {
 		if value := fileOnlyValue(flags, values, item.flagName, item.envName); value != "" {
 			*item.target = value

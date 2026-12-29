@@ -756,31 +756,38 @@ func TestApplyServerSecurityConfigPasswordPairing(t *testing.T) {
 	t.Setenv("TOKEMON_DASHBOARD_PASSWORD_HASH", "")
 	t.Setenv("TOKEMON_DEV_LOOPBACK", "")
 	t.Setenv("TOKEMON_TRUSTED_PROXY_CIDRS", "")
+	t.Setenv("TOKEMON_TRUSTED_HTTPS_PROXY_CIDRS", "")
 
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	devLoopback := flags.Bool("dev-loopback", false, "")
 	enableTokedex := flags.Bool("enable-tokedex", false, "")
 	trustedProxyCIDRs := flags.String("trusted-proxy-cidrs", "", "")
+	trustedHTTPSProxyCIDRs := flags.String("trusted-https-proxy-cidrs", "", "")
 	dashboardUsername := flags.String("dashboard-username", "", "")
 	dashboardPasswordHash := flags.String("dashboard-password-hash", "", "")
 
 	values := map[string]string{
-		"TOKEMON_DASHBOARD_USERNAME":      "kim",
-		"TOKEMON_DASHBOARD_PASSWORD_HASH": "$2a$10$examplehashfromconfigfile",
-		"TOKEMON_ENABLE_TOKEDEX":          "true",
+		"TOKEMON_DASHBOARD_USERNAME":        "kim",
+		"TOKEMON_DASHBOARD_PASSWORD_HASH":   "$2a$10$examplehashfromconfigfile",
+		"TOKEMON_ENABLE_TOKEDEX":            "true",
+		"TOKEMON_TRUSTED_HTTPS_PROXY_CIDRS": "127.0.0.1/32,192.168.172.1/32",
 	}
-	applyServerSecurityConfig(flags, values, devLoopback, enableTokedex, trustedProxyCIDRs, dashboardUsername, dashboardPasswordHash)
+	applyServerSecurityConfig(flags, values, devLoopback, enableTokedex, trustedProxyCIDRs, trustedHTTPSProxyCIDRs, dashboardUsername, dashboardPasswordHash)
 	if *dashboardUsername != "kim" || *dashboardPasswordHash != "$2a$10$examplehashfromconfigfile" {
 		t.Fatalf("config-file values lost: username=%q hash=%q", *dashboardUsername, *dashboardPasswordHash)
 	}
 	if !*enableTokedex {
 		t.Fatal("config-file TOKEMON_ENABLE_TOKEDEX=true was ignored")
 	}
+	if *trustedHTTPSProxyCIDRs != "127.0.0.1/32,192.168.172.1/32" {
+		t.Fatalf("config-file TOKEMON_TRUSTED_HTTPS_PROXY_CIDRS lost: %q", *trustedHTTPSProxyCIDRs)
+	}
 
 	flags = flag.NewFlagSet("serve", flag.ContinueOnError)
 	devLoopback = flags.Bool("dev-loopback", false, "")
 	enableTokedex = flags.Bool("enable-tokedex", false, "")
 	trustedProxyCIDRs = flags.String("trusted-proxy-cidrs", "", "")
+	trustedHTTPSProxyCIDRs = flags.String("trusted-https-proxy-cidrs", "", "")
 	dashboardUsername = flags.String("dashboard-username", "", "")
 	dashboardPasswordHash = flags.String("dashboard-password-hash", "", "")
 	if err := flags.Set("dashboard-username", "flag-user"); err != nil {
@@ -789,9 +796,15 @@ func TestApplyServerSecurityConfigPasswordPairing(t *testing.T) {
 	if err := flags.Set("dashboard-password-hash", "$2a$flaghash"); err != nil {
 		t.Fatal(err)
 	}
-	applyServerSecurityConfig(flags, values, devLoopback, enableTokedex, trustedProxyCIDRs, dashboardUsername, dashboardPasswordHash)
+	if err := flags.Set("trusted-https-proxy-cidrs", "10.0.0.0/8"); err != nil {
+		t.Fatal(err)
+	}
+	applyServerSecurityConfig(flags, values, devLoopback, enableTokedex, trustedProxyCIDRs, trustedHTTPSProxyCIDRs, dashboardUsername, dashboardPasswordHash)
 	if *dashboardUsername != "flag-user" || *dashboardPasswordHash != "$2a$flaghash" {
 		t.Fatalf("explicit flags were overwritten: username=%q hash=%q", *dashboardUsername, *dashboardPasswordHash)
+	}
+	if *trustedHTTPSProxyCIDRs != "10.0.0.0/8" {
+		t.Fatalf("explicit --trusted-https-proxy-cidrs overwritten: %q", *trustedHTTPSProxyCIDRs)
 	}
 	if !*enableTokedex {
 		t.Fatal("config-file TOKEMON_ENABLE_TOKEDEX=true was ignored when other flags were set")
@@ -802,12 +815,13 @@ func TestApplyServerSecurityConfigPasswordPairing(t *testing.T) {
 	devLoopback = flags.Bool("dev-loopback", false, "")
 	enableTokedex = flags.Bool("enable-tokedex", false, "")
 	trustedProxyCIDRs = flags.String("trusted-proxy-cidrs", "", "")
+	trustedHTTPSProxyCIDRs = flags.String("trusted-https-proxy-cidrs", "", "")
 	dashboardUsername = flags.String("dashboard-username", "", "")
 	dashboardPasswordHash = flags.String("dashboard-password-hash", "", "")
 	if err := flags.Set("enable-tokedex", "false"); err != nil {
 		t.Fatal(err)
 	}
-	applyServerSecurityConfig(flags, values, devLoopback, enableTokedex, trustedProxyCIDRs, dashboardUsername, dashboardPasswordHash)
+	applyServerSecurityConfig(flags, values, devLoopback, enableTokedex, trustedProxyCIDRs, trustedHTTPSProxyCIDRs, dashboardUsername, dashboardPasswordHash)
 	if *enableTokedex {
 		t.Fatal("explicit --enable-tokedex=false was overwritten by the config file")
 	}

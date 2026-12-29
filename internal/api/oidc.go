@@ -847,6 +847,44 @@ func (s *Server) oidcRedirectURI(r *http.Request) string {
 	return scheme + "://" + r.Host + oidcCallbackPath
 }
 
+// oidcCanonicalLoginURL returns the canonical /auth/oidc/login URL on the
+// configured TOKEMON_OIDC_REDIRECT_URL origin when the request arrived on a
+// different host (for example, an operator opened the plain-HTTP ingest IP
+// while TOKEMON_OIDC_REDIRECT_URL targets an HTTPS reverse-proxy origin).
+// Hopping once to the callback host ensures tokemon_oidc_tx is set on the same
+// host that will receive /auth/oidc/callback.
+func (s *Server) oidcCanonicalLoginURL(r *http.Request, next string) string {
+	if s.oidc == nil || s.oidc.redirectURL == "" || r.URL.Query().Get("canonical") == "1" {
+		return ""
+	}
+	reqHost := strings.TrimSpace(r.Host)
+	if reqHost == "" {
+		return ""
+	}
+	cbURL, err := url.Parse(s.oidc.redirectURL)
+	if err != nil || cbURL.Scheme == "" || cbURL.Host == "" {
+		return ""
+	}
+	reqScheme := "http"
+	if r.TLS != nil || s.trustedProxyHTTPS(r) {
+		reqScheme = "https"
+	}
+	if canonicalOriginHost(cbURL.Scheme, cbURL.Host) == canonicalOriginHost(reqScheme, reqHost) {
+		return ""
+	}
+	target := &url.URL{
+		Scheme: cbURL.Scheme,
+		Host:   cbURL.Host,
+		Path:   "/auth/oidc/login",
+	}
+	q := url.Values{"canonical": {"1"}}
+	if safe := safeRedirectPath(next); safe != "/" {
+		q.Set("next", safe)
+	}
+	target.RawQuery = q.Encode()
+	return target.String()
+}
+
 func (s *Server) oidcLogin(w http.ResponseWriter, r *http.Request) {
 	if !s.oidcConfigured() {
 		http.NotFound(w, r)
@@ -854,6 +892,10 @@ func (s *Server) oidcLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	next := safeRedirectPath(r.URL.Query().Get("next"))
+	if canonical := s.oidcCanonicalLoginURL(r, next); canonical != "" {
+		http.Redirect(w, r, canonical, http.StatusFound)
+		return
+	}
 
 	doc, err := s.oidc.discover(r.Context())
 	if err != nil {

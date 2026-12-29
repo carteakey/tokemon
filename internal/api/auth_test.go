@@ -551,6 +551,70 @@ func TestTrustedProxyHTTPSOriginAccepted(t *testing.T) {
 	}
 }
 
+func TestTrustedHTTPSProxyCIDRsAcceptsHTTPSOriginWithoutBypassingAuth(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("hunter2"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	server, err := NewWithConfig(store, Config{
+		IngestToken: "secret", DashboardToken: "secret",
+		DashboardUsername: "ops", DashboardPasswordHash: hash,
+		TrustedHTTPSProxyCIDRs: []string{"192.168.172.0/24"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A TLS-terminating proxy (e.g. Tailscale Serve) must NEVER grant
+	// X-Forwarded-User dashboard bypass when only TrustedHTTPSProxyCIDRs is set.
+	spoofed := httptest.NewRequest(http.MethodGet, "/api/v1/machines", nil)
+	spoofed.RemoteAddr = "192.168.172.1:54321"
+	spoofed.Header.Set("X-Forwarded-Proto", "https")
+	spoofed.Header.Set("X-Forwarded-User", "spoofed-admin")
+	spoofedRec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(spoofedRec, spoofed)
+	if spoofedRec.Code != http.StatusUnauthorized {
+		t.Fatalf("spoofed X-Forwarded-User under TrustedHTTPSProxyCIDRs status = %d, want 401", spoofedRec.Code)
+	}
+
+	// HTTPS Origin + X-Forwarded-Proto: https from the TLS proxy CIDR passes
+	// same-origin CSRF checks and issues a Secure session cookie.
+	form := url.Values{"username": {"ops"}, "password": {"hunter2"}, "csrf_token": {server.csrfToken()}, "next": {"/"}}
+	loginReq := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	loginReq.Host = "tokemon.example.ts.net:8444"
+	loginReq.RemoteAddr = "192.168.172.1:54321"
+	loginReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	loginReq.Header.Set("X-Forwarded-Proto", "https, http")
+	loginReq.Header.Set("Origin", "https://tokemon.example.ts.net:8444")
+	loginRec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(loginRec, loginReq)
+	if loginRec.Code != http.StatusSeeOther {
+		t.Fatalf("TLS-proxy login status = %d, want 303: %s", loginRec.Code, loginRec.Body.String())
+	}
+	session := findCookie(loginRec, sessionCookieName)
+	if session == nil || !session.Secure {
+		t.Fatalf("session cookie missing or not Secure behind TrustedHTTPSProxyCIDRs: %+v", session)
+	}
+
+	// Requests from outside TrustedHTTPSProxyCIDRs still ignore X-Forwarded-Proto.
+	untrustedReq := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	untrustedReq.Host = "tokemon.example.ts.net:8444"
+	untrustedReq.RemoteAddr = "203.0.113.10:1234"
+	untrustedReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	untrustedReq.Header.Set("X-Forwarded-Proto", "https")
+	untrustedReq.Header.Set("Origin", "https://tokemon.example.ts.net:8444")
+	untrustedRec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(untrustedRec, untrustedReq)
+	if untrustedRec.Code != http.StatusForbidden {
+		t.Fatalf("untrusted X-Forwarded-Proto login status = %d, want 403", untrustedRec.Code)
+	}
+}
+
 func TestLoginRejectsDecodedProtocolRelativeNext(t *testing.T) {
 	server, _, _ := newLoginTestServer(t)
 	for _, next := range []string{

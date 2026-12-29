@@ -736,3 +736,76 @@ func TestOIDCConfigValidationCoexistenceAndDisabled404(t *testing.T) {
 		t.Fatalf("old OIDC session cookie remained valid after allowlist change")
 	}
 }
+
+func TestOIDCCanonicalRedirectAndTrustedHTTPSProxy(t *testing.T) {
+	provider := newMockOIDCProvider(t, "RS256")
+	server, _ := newOIDCTestServer(t, Config{
+		OIDCIssuerURL:          provider.server.URL,
+		OIDCClientID:           "tokemon-client",
+		OIDCRedirectURL:        "https://tokemon.example.ts.net:8444/auth/oidc/callback",
+		TrustedHTTPSProxyCIDRs: []string{"192.168.172.0/24"},
+	})
+
+	// Starting OIDC on an alternate host (e.g. plain-HTTP ingest IP) bounces
+	// once to the configured callback origin before setting tokemon_oidc_tx so
+	// the cookie is bound to the callback host.
+	altReq := httptest.NewRequest(http.MethodGet, "/auth/oidc/login?next=%2Fanalytics", nil)
+	altReq.Host = "100.89.197.43:18787"
+	altRec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(altRec, altReq)
+	if altRec.Code != http.StatusFound {
+		t.Fatalf("cross-host OIDC start status = %d, want 302", altRec.Code)
+	}
+	wantHop := "https://tokemon.example.ts.net:8444/auth/oidc/login?canonical=1&next=%2Fanalytics"
+	if got := altRec.Header().Get("Location"); got != wantHop {
+		t.Fatalf("cross-host OIDC start Location = %q, want %q", got, wantHop)
+	}
+	if findCookie(altRec, oidcTxCookieName) != nil {
+		t.Fatal("cross-host hop unexpectedly set tx cookie on non-callback host")
+	}
+
+	// Following the hop on the canonical HTTPS origin behind TrustedHTTPSProxyCIDRs
+	// sets a Secure tx cookie and redirects to the IdP without looping.
+	canonReq := httptest.NewRequest(http.MethodGet, "/auth/oidc/login?canonical=1&next=%2Fanalytics", nil)
+	canonReq.Host = "tokemon.example.ts.net:8444"
+	canonReq.RemoteAddr = "192.168.172.1:50000"
+	canonReq.Header.Set("X-Forwarded-Proto", "https")
+	canonRec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(canonRec, canonReq)
+	if canonRec.Code != http.StatusFound {
+		t.Fatalf("canonical OIDC start status = %d, want 302", canonRec.Code)
+	}
+	if !strings.HasPrefix(canonRec.Header().Get("Location"), provider.server.URL) {
+		t.Fatalf("canonical OIDC start Location = %q, want IdP prefix %q", canonRec.Header().Get("Location"), provider.server.URL)
+	}
+	txCookie := findCookie(canonRec, oidcTxCookieName)
+	if txCookie == nil || !txCookie.Secure {
+		t.Fatalf("tx cookie missing or not Secure behind TrustedHTTPSProxyCIDRs: %+v", txCookie)
+	}
+
+	// Completing the callback behind TrustedHTTPSProxyCIDRs mints a Secure session cookie.
+	code, state := provider.issueCode(canonRec.Header().Get("Location"))
+	cbReq := httptest.NewRequest(http.MethodGet, oidcCallbackPath+"?code="+url.QueryEscape(code)+"&state="+url.QueryEscape(state), nil)
+	cbReq.Host = "tokemon.example.ts.net:8444"
+	cbReq.RemoteAddr = "192.168.172.1:50001"
+	cbReq.Header.Set("X-Forwarded-Proto", "https")
+	cbReq.AddCookie(txCookie)
+	cbRec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(cbRec, cbReq)
+	if cbRec.Code != http.StatusSeeOther || cbRec.Header().Get("Location") != "/analytics" {
+		t.Fatalf("callback = %d %q: %s", cbRec.Code, cbRec.Header().Get("Location"), cbRec.Body.String())
+	}
+	session := findCookie(cbRec, sessionCookieName)
+	if session == nil || !session.Secure {
+		t.Fatalf("session cookie missing or not Secure behind TrustedHTTPSProxyCIDRs: %+v", session)
+	}
+
+	// Guard against redirect loops even if a proxy rewrites Host.
+	loopReq := httptest.NewRequest(http.MethodGet, "/auth/oidc/login?canonical=1", nil)
+	loopReq.Host = "127.0.0.1:8080"
+	loopRec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(loopRec, loopReq)
+	if loopRec.Code != http.StatusFound || !strings.HasPrefix(loopRec.Header().Get("Location"), provider.server.URL) {
+		t.Fatalf("canonical=1 looped instead of redirecting to IdP: %d %q", loopRec.Code, loopRec.Header().Get("Location"))
+	}
+}

@@ -16,12 +16,18 @@ starts, which removes duplicate Codex rate-limit samples.
 - **Codex rate-limit samples are stored once.** Switching accounts could record
   the same sample again under another account.
 - A free Codex account that only has a 30-day limit is marked as free.
+- Single sign-on works when you open the dashboard at a different address from the
+  one in `TOKEMON_OIDC_REDIRECT_URL`. Sign-in moves to that address first.
 
 ### Added
 
 - **Codex account switches.** The agent notices when Codex changes account and
   credits usage to the account active at the time. It keeps only timestamps and
   hashed account keys, in a file beside its state.
+- **HTTPS proxies without sign-in.** `TOKEMON_TRUSTED_HTTPS_PROXY_CIDRS` lists
+  proxies that only handle HTTPS, such as Tailscale Serve or Caddy. Tokemon then
+  accepts logins and sets secure cookies behind them, without trusting
+  `X-Forwarded-User`.
 - **Three MCP tools:** `get_plans`, `get_available_limits` and
   `get_rate_limit_forensics`.
 
