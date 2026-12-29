@@ -5,7 +5,92 @@
   <title>{{if .Title}}{{.Title}}{{else}}Tokemon{{end}}</title>
   <link rel="preload" as="font" type="font/woff2" href="{{staticURL "/static/tokemon/fonts/fredoka.woff2"}}" crossorigin>
   <style>@font-face{font-family:"Fredoka";font-style:normal;font-weight:300 700;font-display:swap;src:url("{{staticURL "/static/tokemon/fonts/fredoka.woff2"}}") format("woff2");}</style>
-  <link rel="stylesheet" href="{{staticURL "/static/tokemon/base.css"}}">{{end}}
+  <link rel="stylesheet" href="{{staticURL "/static/tokemon/base.css"}}">
+  {{if or (eq .ActiveNav "insights") (eq .ActiveNav "sessions")}}<script>
+  (() => {
+    // Progressive navigation is deliberately a small enhancement. A failed
+    // request, a POST, or a browser without fetch keeps ordinary navigation.
+    const enabled = new Set(['/insights', '/sessions']);
+    const isEnabled = () => enabled.has(location.pathname);
+    const sameOrigin = (url) => url.origin === location.origin;
+    const canFetchLink = (event, link, url) => sameOrigin(url) && isEnabled() &&
+      !event.defaultPrevented && !event.button && !event.metaKey && !event.ctrlKey &&
+      !event.shiftKey && !event.altKey && !link.target && !link.hasAttribute('download') &&
+      !link.hasAttribute('data-no-progressive-nav') &&
+      (url.pathname !== location.pathname || url.search !== location.search) &&
+      url.pathname === location.pathname;
+    const isLogin = (url) => url.pathname === '/login' || url.pathname.startsWith('/login/');
+    const runScripts = (root) => {
+      root.querySelectorAll('script').forEach((oldScript) => {
+        const script = document.createElement('script');
+        for (const attr of oldScript.attributes) script.setAttribute(attr.name, attr.value);
+        script.textContent = oldScript.textContent;
+        oldScript.replaceWith(script);
+      });
+    };
+    let activeRequest;
+    const load = async (url, replace, scrollY) => {
+      if (activeRequest) activeRequest.abort();
+      activeRequest = new AbortController();
+      const response = await fetch(url.href, {
+        credentials: 'same-origin',
+        headers: { Accept: 'text/html', 'X-Requested-With': 'fetch' },
+        signal: activeRequest.signal,
+      });
+      if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) throw new Error('navigation failed');
+      const finalURL = new URL(response.url, location.href);
+      if (isLogin(finalURL)) {
+        location.assign(finalURL.href);
+        return;
+      }
+      const html = await response.text();
+      const parsed = new DOMParser().parseFromString(html, 'text/html');
+      const nextMain = parsed.querySelector('#main-content');
+      const currentMain = document.querySelector('#main-content');
+      if (!nextMain || !currentMain) throw new Error('navigation shell missing');
+      currentMain.replaceChildren(...Array.from(nextMain.childNodes, (node) => node.cloneNode(true)));
+      document.title = parsed.title || document.title;
+      if (replace) history.replaceState(history.state || {}, '', finalURL.href);
+      else history.pushState({ scrollY: 0 }, '', finalURL.href);
+      runScripts(currentMain);
+      const heading = currentMain.querySelector('h1');
+      if (heading) {
+        if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+        heading.focus({ preventScroll: true });
+      }
+      window.scrollTo(0, replace && Number.isFinite(scrollY) ? scrollY : 0);
+    };
+    const navigate = (url, replace = false, scrollY) => load(url, replace, scrollY).catch((error) => {
+      if (error?.name !== 'AbortError') location.assign(url.href);
+    });
+    document.addEventListener('click', (event) => {
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!link) return;
+      let url;
+      try { url = new URL(link.href, location.href); } catch (_) { return; }
+      if (!canFetchLink(event, link, url)) return;
+      event.preventDefault();
+      history.replaceState({ ...(history.state || {}), scrollY: window.scrollY }, '', location.href);
+      navigate(url);
+    });
+    document.addEventListener('submit', (event) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || (form.method || 'get').toLowerCase() !== 'get' || !isEnabled()) return;
+      let action;
+      try { action = new URL(form.action || location.href, location.href); } catch (_) { return; }
+      if (!sameOrigin(action) || (action.pathname !== '/insights' && action.pathname !== '/sessions')) return;
+      event.preventDefault();
+      const params = new URLSearchParams(new FormData(form));
+      action.search = params.toString();
+      history.replaceState({ ...(history.state || {}), scrollY: window.scrollY }, '', location.href);
+      navigate(action);
+    });
+    window.addEventListener('popstate', () => {
+      if (isEnabled()) navigate(new URL(location.href), true, history.state?.scrollY);
+      else location.reload();
+    });
+  })();
+  </script>{{end}}{{end}}
 
 {{define "topbar"}}<a class="skip-link" href="#main-content">Skip to content</a>
 <main id="main-content">

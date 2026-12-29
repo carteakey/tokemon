@@ -142,6 +142,52 @@ func TestMobileNavigation390BrowserRegression(t *testing.T) {
 	}
 }
 
+func TestInsightsAndSessionsProgressiveNavigationContract(t *testing.T) {
+	store, err := database.Open(t.TempDir()+"/progressive-nav.db", catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	server, err := newTestServer(store, "progressive-nav-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{"/insights", "/sessions"} {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		request.SetBasicAuth("tokemon", testDashboardToken)
+		response := httptest.NewRecorder()
+		server.Handler().ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s status = %d", path, response.Code)
+		}
+		body := response.Body.String()
+		for _, want := range []string{
+			"credentials: 'same-origin'",
+			"history.pushState",
+			"window.addEventListener('popstate'",
+			"new DOMParser()",
+			"X-Requested-With",
+			"location.assign(finalURL.href)",
+			"form.method || 'get'",
+			"new AbortController()",
+			"window.scrollY",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing progressive navigation contract %q", path, want)
+			}
+		}
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.SetBasicAuth("tokemon", testDashboardToken)
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, request)
+	if strings.Contains(response.Body.String(), "credentials: 'same-origin'") {
+		t.Fatal("overview unexpectedly enables progressive Insights/Sessions navigation")
+	}
+}
+
 // The breakdown cards' fixed 60/24/16 column split once leaked into the wide
 // health and session tables, collapsing their middle columns on top of each
 // other. Keep those tables content-sized with labelled cells for phones.

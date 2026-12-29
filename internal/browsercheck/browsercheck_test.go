@@ -1388,6 +1388,34 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		}
 	})
 
+	t.Run("progressive-same-page-navigation", func(t *testing.T) {
+		mustRun(t, ctx, chromedp.Navigate(baseURL+"/insights"))
+		stylesheet, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.querySelector('link[rel="stylesheet"]').href`))
+		if err != nil {
+			t.Fatalf("read Insights stylesheet: %v", err)
+		}
+		mustRun(t, ctx, chromedp.Click(`.view-tab[href*="tab=efficiency"]`, chromedp.ByQuery))
+		mustRun(t, ctx, chromedp.Sleep(300*time.Millisecond))
+		state, err := chromedp.Run(ctx, chromedp.Evaluate[map[string]any](`({
+			path: location.pathname + location.search,
+			tab: document.querySelector('.view-tab.active span')?.textContent,
+			focus: document.activeElement?.tagName,
+			stylesheet: document.querySelector('link[rel="stylesheet"]').href,
+		})`))
+		if err != nil {
+			t.Fatalf("inspect progressive Insights navigation: %v", err)
+		}
+		if state["path"] != "/insights?tab=efficiency" || state["tab"] != "Efficiency" || state["focus"] != "H1" || state["stylesheet"] != stylesheet {
+			t.Fatalf("progressive navigation state = %#v", state)
+		}
+		mustRun(t, ctx, chromedp.Evaluate[bool](`history.back(); true`))
+		mustRun(t, ctx, chromedp.Sleep(300*time.Millisecond))
+		path, err := chromedp.Run(ctx, chromedp.Evaluate[string](`location.pathname + location.search`))
+		if err != nil || path != "/insights" {
+			t.Fatalf("history back path = %q, err=%v", path, err)
+		}
+	})
+
 	t.Run("sessions-phone-and-return", func(t *testing.T) {
 		store := seedEmptyStore(t)
 		var events []usage.Event
