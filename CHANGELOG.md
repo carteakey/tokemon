@@ -1,9 +1,35 @@
-## Unreleased
+## 0.7.0
 
-- Claude Code usage counts each message once. Claude Code logs a row per content
-  block and repeats the message's usage on every one, and agents counted them
-  all, so totals could read two to three times too high. Update every agent.
-  Usage already on the hub is not corrected.
+Corrects Claude Code totals that read too high, keeps Codex accounts apart when
+you switch between them, and adds limits and plans to the MCP server.
+
+**Before upgrading:** update the hub and every agent. The Claude Code and Codex
+fixes run in the agent. The hub database moves to schema v14 the first time it
+starts, which removes duplicate Codex rate-limit samples.
+
+### Fixed
+
+- **Claude Code usage counts each message once.** Claude Code logs a row per
+  content block and repeats the message's usage on every one, and agents counted
+  them all, so totals could read two to three times too high. Usage already on
+  the hub is not corrected.
+- **Codex rate-limit samples are stored once.** Switching accounts could record
+  the same sample again under another account.
+- A free Codex account that only has a 30-day limit is marked as free.
+
+### Added
+
+- **Codex account switches.** The agent notices when Codex changes account and
+  credits usage to the account active at the time. It keeps only timestamps and
+  hashed account keys, in a file beside its state.
+- **Three MCP tools:** `get_plans`, `get_available_limits` and
+  `get_rate_limit_forensics`.
+
+### Changed
+
+- The Overview shows the 5-hour and weekly limits side by side.
+- Changing the breakdown, period or filters on the Overview updates the page in
+  place, without a full reload.
 
 ## 0.6.1
 
