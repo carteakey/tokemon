@@ -47,6 +47,7 @@ export TOKEMON_INGEST_TOKEN="$(openssl rand -hex 32)"
 export TOKEMON_UID="$(id -u)"
 export TOKEMON_GID="$(id -g)"
 
+mkdir -p data   # create it yourself, or Docker makes it owned by root
 docker compose \
   -f deploy/docker-compose.yml -f deploy/docker-compose.release.yml \
   up -d --no-build
