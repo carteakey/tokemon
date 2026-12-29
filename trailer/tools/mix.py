@@ -344,6 +344,16 @@ def make(e):
         boing = np.sin(2 * np.pi * np.cumsum(330.0 + 90.0 * np.sin(2 * np.pi * 17.0 * t)) / SR) * env_exp(len(t), 0.12) * 0.16
         return attack(knock + boing), float(e.get("pan", 0.0))
 
+    if k == "crack":
+        # Eggshell: a few dry snaps, more of them each time
+        n = int(e.get("n", 0))
+        d = 0.16
+        x = np.zeros(int(d * SR))
+        for i in range(3 + 2 * n):
+            snap = hp(noise(0.02), 1500) * env_exp(int(0.02 * SR), 0.003)
+            add_at(x, snap * (0.55 if i == 0 else 0.3), int(i * 0.018 * SR))
+        return attack(x, ms=0.3), float(e.get("pan", -0.3))
+
     if k == "gulp":
         # Swallow: a short pitch dip, then a round upward pop
         d = 0.13
@@ -390,6 +400,7 @@ GAIN = {
     "shimmer": 0,
     "bonk": 3,
     "gulp": 3,
+    "crack": 0,
     "burp": 3,
 }
 

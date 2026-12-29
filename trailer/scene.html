@@ -297,15 +297,39 @@ function eggActor(parent, size) {
   } };
 }
 
+// The egg cracks along its own pixel grid, then the two halves of the shell fly apart.
+function hatchEgg(parent, size) {
+  const k = size / 640, STEP = 10;
+  const line = Array.from({ length: 36 }, (_, i) => [145 + i * STEP, 262 + [0, 10, 20, 30, 20, 10, 0, -10, -20, -10][i % 10]]);
+  const egg = eggActor(parent, size), box = el("div", "abs", parent.lastChild);
+  box.style.cssText = `width:${size}px;height:${size}px`;
+  const cells = line.filter(([x, y]) => x >= 178 && x <= 462).map(([x, y]) => {
+    const c = el("div", "", box);
+    c.style.cssText = `position:absolute;left:${x * k}px;top:${y * k}px;width:${STEP * k + 1}px;height:${2 * STEP * k}px`;
+    return { c, d: Math.abs(x - 320) / 145 };
+  });
+  const edge = line.map(([x, y]) => `${x * k}px ${(y + 10) * k}px`);
+  const half = (rest) => { const h = creature(parent, "00", size); h.style.clipPath = `polygon(${[...edge, ...rest].join(",")})`; return h; };
+  const top = half([`${size}px 0`, "0 0"]), low = half([`${size}px ${size}px`, `0 ${size}px`]);
+  return (t, open, x, y, pose, crack) => {
+    const d = t - open;
+    egg.set({ x, y, ...pose, awake: true, light: 1, o: d < 0 ? 1 : 0 });
+    cells.forEach(({ c, d: far }) => { c.style.display = far <= crack ? "block" : "none"; c.style.background = crack > 1 ? "#ffd37a" : "#2c2836"; });
+    const on = d >= 0 && d < 0.24 ? 1 - prog(d, 0.16, 0.24) : 0;
+    put(top, { x: x - 330 * d, y: y - 420 * d + 900 * d * d, r: -110 * d, o: on });
+    put(low, { x: x + 90 * d, y: y + 150 * d + 300 * d * d, r: 40 * d, o: on });
+  };
+}
+
 // A whole-screen evolution hit: giant number, giant creature.
-function slamCard(parent, n, big, label, ground, ink) {
+function slamCard(parent, n, big, label, ground, ink, X, Y, SIZE) {
   const c = el("div", "abs", parent);
   c.style.cssText = `width:1920px;height:1080px;overflow:hidden;background:${ground};color:${ink}`;
   const num = el("div", "abs", c, big);
-  num.style.cssText = "font-size:560px;font-weight:700;line-height:1;letter-spacing:-.05em;white-space:nowrap;transform-origin:0 60%";
+  num.style.cssText = "font-size:500px;font-weight:700;line-height:1;letter-spacing:-.05em;white-space:nowrap;transform-origin:0 60%";
   const nm = el("div", "abs", c, label);
   nm.style.cssText = "font-size:84px;font-weight:600;line-height:1;white-space:nowrap";
-  const flat = shape(c, n, 1180, "#08060b"), art = creature(c, n, 1180);
+  const flat = shape(c, n, SIZE, "#08060b"), art = creature(c, n, SIZE);
   return (t, a, b) => {
     const on = t >= a && t < b;
     c.style.display = on ? "block" : "none";
@@ -313,7 +337,7 @@ function slamCard(parent, n, big, label, ground, ink) {
     const d = t - a, u = spring(d, 0.6, 20), [sx, sy] = shake(t, a, 22, 0.3);
     put(num, { x: 80 + sx, y: 215 + sy, s: 1.25 - 0.25 * u });
     put(nm, { x: 118, y: 850, o: appear(t, a + 0.06) });
-    const pose = { x: 800 + sx, y: -45 + sy, s: 1.35 - 0.35 * u + 0.06 * d };
+    const pose = { x: X + sx, y: Y + sy, s: 1.12 - 0.12 * u + 0.02 * d };
     put(flat, { ...pose, o: d < 0.066 ? 1 : 0 });
     put(art, { ...pose, o: d < 0.066 ? 0 : 1 });
   };
@@ -544,13 +568,13 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
 }
 
 // =====================================================================================
-// D (12.00 - 17.50) Lunch: it spits out the prompt and eats the counts
+// D (12.00 - 17.00) Lunch: it spits out the prompt and eats the counts
 // =====================================================================================
 {
-  const sc = scene(12, 17.5), root = sc.root;
-  const h1 = el("div", "abs hero", root, "Your prompts?");
-  const h2 = el("div", "abs hero", root, '<span class="er">Not food.</span>');
-  const h3 = el("div", "abs hero", root, 'It only eats <span class="ac">counts.</span>');
+  const sc = scene(12, 17), root = sc.root;
+  const h1 = el("div", "abs hero", root, "Does it eat your prompts?");
+  const h2 = el("div", "abs hero", root, '<span class="er">Nope.</span> They stay on your machine.');
+  const h3 = el("div", "abs hero", root, 'It only eats <span class="ac">token counts.</span>');
   const box = el("div", "abs panel", root);
   box.style.cssText = "width:800px;height:560px;padding:36px 44px";
   el("div", "ptitle", box, "Your machine");
@@ -566,14 +590,14 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
     e.style.cssText = "width:712px;height:72px;padding:0 26px;background:var(--raised);border-radius:12px;font-size:28px";
     return e;
   };
-  const DATA = [["model", '"claude-opus-4.1"', 0], ["input_tokens", "12000", 12000], ["output_tokens", "3400", 15400], ["cache_read_tokens", "8200", 23600]];
+  const DATA = [["model", '"claude-opus-5-6"', 0], ["input_tokens", "12000", 12000], ["output_tokens", "3400", 15400], ["cache_read_tokens", "8200", 23600]];
   // The log stays put; a copy of each count flies to the hub.
   const ROWS = DATA.map(([k, v, plus], i) => {
     const y = 368 + i * 86;
     put(mk(k, v), { x: 154, y });
     const fly = mk(k, v);
     fly.style.background = "var(--accent-dim)";
-    return { fly, sum: plus, y, t0: 15.5 + i * 0.25 };
+    return { fly, sum: plus, y, t0: 15.0 + i * 0.25 };
   });
   const total = el("div", "abs ac", root);
   total.style.cssText = "font-size:84px;font-weight:700;line-height:1;white-space:nowrap";
@@ -584,11 +608,12 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
   const term = el("div", "abs mono", root);
   term.style.cssText = "width:1700px;font-size:27px;line-height:1.5;white-space:pre-wrap";
   const CMD = "tokemon inspect usage.jsonl";
-  const ERR = 'tokemon: usage.jsonl line 1: outbound payload contains disallowed sensitive content: field "prompt" is not approved';
+  // One message, two sizes: the last clause is the punchline and has to read on a phone.
+  const ERR = ["tokemon: usage.jsonl line 1: outbound payload contains disallowed sensitive content:", 'field "prompt" is not approved'];
   const never = el("div", "abs", root, '<span class="mu">Never sent:</span> prompts, responses, source code, conversation titles, credentials');
   never.style.cssText = "font-size:40px;white-space:nowrap";
   const layer = tokenLayer(root);
-  const BITE = 13.0, SPIT = 13.25, BURP = 16.85;
+  const BITE = 13.0, SPIT = 13.25, BURP = 16.35;
 
   sfx(12.0, "card", { n: 1 });
   for (let i = 0; i < 7; i++) sfx(12.15 + i * 0.06, "key", { g: -2 });
@@ -598,13 +623,13 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
 
   sc.render = (t) => {
     slamWord(h1, t, 12.0, 110, 95, t < SPIT);
-    slamWord(h2, t, SPIT, 110, 95, t >= SPIT && t < 15.5);
-    slamWord(h3, t, 15.5, 110, 95, t >= 15.5);
+    slamWord(h2, t, SPIT, 110, 95, t >= SPIT && t < 15.0);
+    slamWord(h3, t, 15.0, 110, 95, t >= 15.0);
     // Prompt goes in, comes straight back out, and stays on the left for good.
     const go = E.quartIO(prog(t, 12.6, BITE)), back = E.expoOut(prog(t, SPIT, SPIT + 0.45)), hit = t >= SPIT;
     const px = lerp(154, MOUTH[0] - 356, hit ? 1 - back : go), py = lerp(368 + 344, MOUTH[1] - 36, hit ? 1 - back : go);
     const ps = lerp(1, 0.08, hit ? 1 - back : go);
-    put(prompt, { x: px, y: py, s: ps, r: hit ? (1 - back) * 380 : 0, o: t >= BITE && !hit ? 0 : lerp(1, 0.55, prog(t, 15.4, 15.6)) });
+    put(prompt, { x: px, y: py, s: ps, r: hit ? (1 - back) * 380 : 0, o: t >= BITE && !hit ? 0 : lerp(1, 0.55, prog(t, 14.9, 15.1)) });
     prompt.style.background = hit ? "#4a2636" : "var(--raised)";
     prompt.style.color = hit ? "var(--danger)" : "var(--text)";
 
@@ -628,26 +653,24 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
       const d = t - BURP;
       layer.dot(MOUTH[0] - 40 - d * (260 + i * 70), MOUTH[1] + Math.sin(i * 2.4) * 160 * d - 60 * d, Math.max(0, 26 - d * 40), TOKEN_COLORS[i % 4]);
     }
-    term.innerHTML = `<span class="ac">$</span> ${esc(typed(CMD, t, 12.1, 12.6))}` + (hit ? `\n<span class="er">${esc(ERR)}</span>` : "");
-    put(term, { x: 114, y: 880, o: t < 15.5 ? 1 : 0 });
-    put(never, { x: 114, y: 905, o: appear(t, 15.75) });
+    term.innerHTML = `<span class="ac">$</span> ${esc(typed(CMD, t, 12.1, 12.6))}` + (hit ? `\n<span class="mu">${esc(ERR[0])}</span>\n<span class="er" style="font-size:62px;font-weight:700;line-height:1.35;letter-spacing:-.02em">${esc(ERR[1])}</span>` : "");
+    put(term, { x: 114, y: 852, o: t < 15.0 ? 1 : 0 });
+    put(never, { x: 114, y: 905, o: appear(t, 15.25) });
   };
 }
 
 // =====================================================================================
-// E (17.50 - 23.00) The dashboard hero, live: silhouette -> Context Dragon (README loop)
+// E (17.00 - 23.00) The dashboard hero, live: the egg hatches and grows into the Context Dragon (README loop)
 // =====================================================================================
 {
-  const sc = scene(17.5, 23), root = sc.root;
+  const sc = scene(17, 23), root = sc.root;
   const h1 = el("div", "abs hero", root, "Feed it tokens.");
   const h2 = el("div", "abs hero", root, 'Watch it <span class="ac">evolve.</span>');
-  const h3 = el("div", "abs hero", root, 'Nineteen forms. <span class="ac">Fifteen sealed.</span>');
 
   const live = el("div", "abs", root);
   live.style.cssText = "width:1920px;height:1080px";
   const burst = tokenLayer(live);
-  const dark = shape(live, "08", 740, "#08060b", "#ff9a6b");
-  const beast = creature(live, "08", 740);
+  const dark = shape(live, "08", 700, "#08060b", "#ff9a6b");
   const name = el("div", "abs", live);
   name.style.cssText = "width:740px;text-align:center;font-size:68px;font-weight:600;line-height:1";
   const form = el("div", "abs mu", live);
@@ -677,92 +700,86 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
   evo.style.cssText = "margin-top:42px;width:760px";
   const evoTop = el("div", "row between", evo);
   evoTop.style.cssText = "font-size:36px;font-weight:600;margin-bottom:14px";
-  const evoL = el("span", "", evoTop), evoR = el("span", "ac", evoTop);
+  el("span", "mu", evoTop, "Next form").style.fontWeight = "500";
+  const evoR = el("span", "ac", evoTop);
   const evoBar = el("div", "bar", evo);
   const evoFill = el("i", "", evoBar);
   evoFill.style.background = "var(--accent)";
-  // Coarse public silhouettes stand in for the next (sealed) form.
-  const sealed = (parent, code, size) => {
-    const d = el("div", "", parent, `<svg viewBox="-1 -1 18 18" width="${size}" height="${size}" shape-rendering="crispEdges"><path d="${SILHOUETTES[code]}" fill="#08060b" stroke="#ff9a6b" stroke-width=".7" paint-order="stroke"/></svg>`);
-    return d;
-  };
-  const next = sealed(box, "09", 130);
-  next.style.cssText = "position:absolute;right:0;bottom:-20px";
+  // Coarse public silhouettes stand in for sealed forms.
+  const sealed = (parent, code, size) =>
+    el("div", "abs", parent, `<svg viewBox="-1 -1 18 18" width="${size}" height="${size}" shape-rendering="crispEdges"><path d="${SILHOUETTES[code]}" fill="#08060b" stroke="#ff9a6b" stroke-width=".7" paint-order="stroke"/></svg>`);
 
-  // Full-screen evolutions. The sealed fifteen stay coarse shapes.
+  // Full-screen evolutions, public forms only.
   const CARDS = [
-    [slamCard(root, "08", "100M", "Context Dragon", "var(--accent)", "#17141d"), 19.0, 19.5],
-    [slamCard(root, "13", "20B", "Inference Leviathan", "var(--warm)", "#17141d"), 22.0, 22.5],
-    [slamCard(root, "18", "1T", "The Singularity", "var(--accent)", "#17141d"), 22.5, 23.0],
+    [slamCard(root, "08", "100M", "Context Dragon", "var(--accent)", "#17141d", 955, 5, 1090), 20.5, 21.5],
+    [slamCard(root, "13", "20B", "Inference Leviathan", "var(--warm)", "#17141d", 880, 20, 1040), 21.5, 22.25],
+    [slamCard(root, "18", "1T", "The Singularity", "var(--accent)", "#17141d", 800, -45, 1180), 22.25, 23.0],
   ];
-  const vault = el("div", "abs", root);
-  vault.style.cssText = "width:1920px;height:1080px";
-  const codes = Object.keys(SILHOUETTES).sort();
-  const seals = codes.map((c, i) => {
-    const d = sealed(vault, c, 236);
-    d.className = "abs";
-    return { d, x: 190 + (i % 5) * 326, y: 262 + Math.floor(i / 5) * 262, t0: 21.0 + i * 0.045 };
-  });
-
-  const HIT = 19.0, C = [480, 575];
-  const r = rng(8), bits = Array.from({ length: 80 }, (_, i) => ({ a: r() * 6.283, v: 500 + r() * 900, s: 12 + 4 * Math.floor(r() * 4), c: TOKEN_COLORS[i % 4] }));
-  const feed = Array.from({ length: 46 }, (_, i) => ({ t0: 17.5 + i * 0.028, y: 380 + r() * 300, lift: (r() - 0.5) * 200, s: 12 + 4 * Math.floor(r() * 3), c: TOKEN_COLORS[i % 4] }));
-  for (let i = 0; i < 15; i++) sfx(17.6 + 1.32 * Math.pow(i / 15, 0.8), "flap", { n: i });
-  sfx(18.5, "riser", { len: 0.5 });
-  sfx(HIT, "evolve", {}); sfx(HIT, "slam", { g: -2 });
-  sfx(19.5, "card", { n: 1 });
-  seals.forEach((q, i) => sfx(q.t0, "pop", { n: i % 9, g: -3 }));
-  sfx(21.6, "riser", { len: 0.4 });
-  [22.0, 22.5].forEach((x, i) => { sfx(x, "slam", {}); sfx(x, "evolve", { g: -3 + i * 2 }); });
+  const HIT = 20.5, OPEN = 18.0, STEP = 0.25, C = [480, 575];
+  // Forms 1-7 are sealed, so they pass as coarse shapes. Form n starts at 10^n tokens (internal/evolution).
+  const passing = ["01", "02", "03", "04", "05", "06", "07"].map((c) => sealed(live, c, 560));
+  const hatch = hatchEgg(live, 740);
+  const CRACKS = [17.5, 17.7, 17.88];
+  const count = (t) => {
+    if (t < OPEN) return Math.min(9.99, 10 * prog(t, 17.0, OPEN));
+    // Rest on each threshold (10, 100, 1,000 ...) long enough to read it, then rush to the next.
+    const n = Math.floor((t - OPEN) / STEP + 1e-6), u = (t - OPEN) / STEP - n;
+    if (n < 6) return 10 ** (n + 1) * (1 + 9 * clamp((u - 0.55) / 0.45) ** 2);
+    return Math.min(99999999.99, lerp(1e7, 1e8, E.cubicIO(prog(t, OPEN + 6 * STEP + 0.1, HIT))));
+  };
+  const r = rng(8), bits = Array.from({ length: 80 }, () => ({ a: r() * 6.283, v: 500 + r() * 900, s: 12 + 4 * Math.floor(r() * 4) }));
+  const feed = Array.from({ length: 46 }, (_, i) => ({ t0: 16.85 + i * 0.026, y: 380 + r() * 300, lift: (r() - 0.5) * 200, s: 12 + 4 * Math.floor(r() * 3), c: TOKEN_COLORS[i % 4] }));
+  for (let i = 0; i < 4; i++) sfx(17.05 + i * 0.12, "gulp", { n: i * 2, g: -4 });
+  CRACKS.forEach((x, i) => sfx(x, "crack", { n: i }));
+  sfx(OPEN, "crack", { n: 3, g: 3 }); sfx(OPEN, "bonk", { g: -3 });
+  passing.forEach((_, i) => sfx(OPEN + i * STEP, "pop", { n: i, g: -1 }));
+  passing.forEach((_, i) => { if (i < 6) sfx(OPEN + (i + 0.7) * STEP, "flap", { n: i }); });
+  sfx(OPEN + 7 * STEP, "swish", {}); sfx(19.8, "riser", { len: 0.7 });
+  CARDS.forEach(([, a], i) => { sfx(a, "slam", { g: i ? 0 : -2 }); sfx(a, "evolve", { g: -2 * i }); });
 
   sc.render = (t) => {
-    slamWord(h1, t, 17.5, 110, 95, t < HIT);
-    slamWord(h2, t, 19.5, 110, 95, t >= 19.5 && t < 21);
-    slamWord(h3, t, 21, 110, 95, t >= 21);
+    slamWord(h1, t, 17.0, 110, 95, t < OPEN);
+    slamWord(h2, t, OPEN, 110, 95, t >= OPEN);
     CARDS.forEach(([draw, a, b]) => draw(t, a, b));
-    live.style.display = t < 21 ? "block" : "none";
-    vault.style.display = t < 21 || t >= 22 ? "none" : "block";
-    if (t >= 21) {
-      seals.forEach((q) => put(q.d, { x: q.x, y: q.y, s: 0.6 + 0.4 * spring(t - q.t0, 0.5, 22), o: appear(t, q.t0), r: t > 21.6 ? Math.sin(t * 70 + q.x) * 5 * prog(t, 21.6, 22) : 0 }));
-      return;
-    }
-    const done = t >= HIT;
-    const v = done ? 100000000 : Math.min(99999999.99, lerp(99942032, 100000000, E.cubicIO(prog(t, 17.5, HIT))));
+    live.style.display = t < HIT ? "block" : "none";
+    if (t >= HIT) return;
+    const v = count(t);
     setOdo(v);
     vIn.textContent = commas(Math.floor(v) * 0.965);
     vOut.textContent = commas(Math.floor(v) - Math.round(Math.floor(v) * 0.965));
-    const swell = done ? 1 : 0.94 + 0.06 * prog(t, 17.5, HIT);
-    const jit = done ? 0 : Math.sin(t * 60) * 5 * prog(t, 18.4, HIT);
-    put(dark, { x: C[0] - 370 + jit, y: C[1] - 370, s: swell, o: done ? 0 : 1 });
-    put(beast, { x: C[0] - 370, y: C[1] - 370, s: 1.3 - 0.3 * spring(t - 19.5, 0.55, 18), o: done ? 1 : 0 });
-    name.innerHTML = done ? "Context Dragon" : '<span class="mu">Next form</span>';
-    form.textContent = done ? "Form 8 of 18" : "at 100M tokens";
+    const stageNo = v < 10 ? 0 : Math.floor(Math.log10(v) + 1e-9), since = t - OPEN;
+    const outline = since >= 7 * STEP; // the dragon's own edge, held before the hit
+    const sway = Math.sin(t * 60) * 6 * prog(t, 20.0, HIT);
+    put(dark, { x: C[0] - 350 + sway, y: 235, s: 0.85 + 0.15 * spring(since - 7 * STEP, 0.7, 18), o: outline ? 1 : 0 });
+    const now = since < 0 || outline ? -1 : Math.floor(since / STEP + 1e-6);
+    passing.forEach((d, i) => put(d, { x: C[0] - 280, y: C[1] - 270, s: (0.6 + 0.055 * i) * (0.86 + 0.14 * spring(since - i * STEP, 0.6, 24)), o: i === now ? 1 : 0 }));
+    const near = Math.max(0, ...CRACKS.map((x) => (t >= x ? Math.exp(-(t - x) * 16) : 0))), chew = Math.sin(t * 50);
+    hatch(t, OPEN, C[0] - 370, C[1] - 318, {
+      r: Math.sin(t * 75) * (1.5 + 9 * near), sx: 1 + 0.1 * near + 0.02 * chew, sy: 1 - 0.1 * near - 0.02 * chew,
+      mouth: t < CRACKS[0] ? 1.6 + 0.8 * chew : 0,
+    }, t < CRACKS[0] ? -1 : t < CRACKS[1] ? 0.35 : t < CRACKS[2] ? 0.75 : 1.1);
+    name.innerHTML = stageNo === 0 ? "Egg" : outline ? '<span class="ac">Next form</span>' : `Form ${stageNo}`;
+    form.textContent = stageNo === 0 ? "Form 0 of 18" : outline ? "at 100M tokens" : "sealed until you get there";
     put(name, { x: C[0] - 370, y: 925 }); put(form, { x: C[0] - 370, y: 1002 });
-    if (done) {
-      evoL.innerHTML = '900M <span class="mu" style="font-weight:500">to go</span>'; evoR.textContent = "at 1B";
-      evoFill.style.width = (100 * (1 - E.quintOut(prog(t, 19.75, 20.3)))).toFixed(2) + "%";
-    } else {
-      evoL.innerHTML = `${commas(Math.ceil(100000000 - v))} <span class="mu" style="font-weight:500">to go</span>`; evoR.textContent = "at 100M";
-      evoFill.style.width = "99.9%";
-    }
-    put(next, { o: done ? appear(t, 20.0) : 0 });
+    const goal = 10 ** (stageNo + 1), from = stageNo ? 10 ** stageNo : 0;
+    evoR.textContent = "at " + ["10", "100", "1K", "10K", "100K", "1M", "10M", "100M"][stageNo];
+    evoFill.style.width = (100 * clamp((v - from) / (goal - from))).toFixed(2) + "%";
     burst.clear();
-    if (!done) feed.forEach((p) => {
+    if (t < OPEN) feed.forEach((p) => {
       const u = prog(t, p.t0, p.t0 + 0.4);
       if (u <= 0 || u >= 1) return;
-      const [x, y] = arc([860, p.y], C, p.lift, E.cubicIO(u));
+      const [x, y] = arc([860, p.y], [C[0] - 74, C[1] + 105], p.lift, E.cubicIO(u));
       burst.dot(x, y, p.s, p.c);
     });
-    const e = t - 19.5;
-    if (e > 0 && e < 0.8) bits.forEach((b) => {
-      const q = 150 + b.v * 0.3 * (1 - Math.exp(-5 * e)), z = Math.round(b.s * (1 - e / 0.8));
-      if (z > 2) burst.dot(C[0] + Math.cos(b.a) * q, C[1] + Math.sin(b.a) * q * 0.85, z, b.c);
+    if (since > 0 && since < 0.4) bits.slice(0, 40).forEach((b) => {
+      const q = 120 + b.v * since * 0.45, z = Math.round(b.s * (1 - since / 0.4));
+      if (z > 2) burst.dot(C[0] + Math.cos(b.a) * q, C[1] + Math.sin(b.a) * q * 0.85, z, "#fff1e3");
     });
   };
 }
 
 // =====================================================================================
-// F (23.00 - 27.25) Energy cells, then the calendar that answers "where do they all go?"
+// F (23.00 - 27.25) Energy cells, then the breakdown that answers "where do they all go?"
 // =====================================================================================
 {
   const sc = scene(23, 27.25), root = sc.root;
@@ -776,37 +793,64 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
   p1.style.cssText = "width:1700px;height:690px;padding:44px 56px";
   el("div", "row between", p1, '<span class="ptitle" style="font-size:44px">Available now</span><span class="mu" style="font-size:30px">3 ready</span>');
   const PLANS = [
-    ["anthropic", "Claude Pro", "Anthropic", "Week", 48, "48%", "left", "Resets in 3d 11h", 23.2],
-    ["mistral", "Vibe Code", "Mistral", "Month", 56, "$84.00", "of $150.00 left", "Resets in 8d 2h", 23.4],
-    ["openai", "ChatGPT Plus", "OpenAI", "Week", 69, "69%", "left", "Resets in 4d 20h", 23.6],
-  ].map(([logo, plan, org, win, pct, val, rest, reset, t0]) => {
+    ["anthropic", "Claude Pro", [["5h", 82, "82%", "", "2h 40m"], ["Week", 48, "48%", "", "3d 11h"]], 23.2],
+    ["openai", "ChatGPT Plus", [["5h", 91, "91%", "", "4h 05m"], ["Week", 69, "69%", "", "4d 20h"]], 23.4],
+    ["mistral", "Vibe Code", [["Month", 56, "$84.00", "of $150.00", "8d 2h"]], 23.6],
+  ].map(([logo, plan, bars, t0]) => {
     const e = el("div", "row", p1);
-    e.style.cssText = "height:142px;border-bottom:2px solid var(--line);font-size:28px";
+    e.style.cssText = "height:148px;border-bottom:2px solid var(--line);font-size:30px";
     const mark = el("div", "", e);
-    mark.style.cssText = "width:60px;height:60px;border-radius:12px;background:var(--bg-deep);display:grid;place-items:center;margin-right:24px;flex:none";
-    img(`/web/static/tokemon/providers/${logo}.svg`, "", mark, 36, 36);
-    el("div", "", e, `<div style="font-size:40px;font-weight:600;line-height:1.1">${plan}</div><div class="mu">${org}</div>`).style.cssText = "width:310px;flex:none";
-    el("div", "mu", e, win).style.cssText = "width:110px;flex:none";
-    const cells = el("div", "cells", e);
-    const fills = Array.from({ length: 10 }, () => { const i = el("i", "", el("b", "", cells)); i.style.background = "var(--good)"; return i; });
-    el("div", "", e, `<b class="go" style="font-size:42px;font-weight:600">${val}</b> <span class="mu">${rest}</span>`).style.cssText = "margin-left:34px;width:350px;flex:none;white-space:nowrap";
-    el("div", "mu", e, reset).style.cssText = "flex:1;text-align:right;white-space:nowrap";
-    return { e, fills, pct, t0 };
+    mark.style.cssText = "width:64px;height:64px;border-radius:12px;background:var(--bg-deep);display:grid;place-items:center;margin-right:24px;flex:none";
+    img(`/web/static/tokemon/providers/${logo}.svg`, "", mark, 40, 40);
+    el("div", "", e, plan).style.cssText = "width:300px;flex:none;font-size:42px;font-weight:600;white-space:nowrap";
+    const meters = bars.map(([win, pct, val, of, reset], n) => {
+      const m = el("div", "", e);
+      m.style.cssText = `flex:1;margin-left:${n ? 48 : 0}px`;
+      el("div", "row", m, `<b class="mu" style="font-weight:600;margin-right:18px">${win}</b><b class="go" style="font-size:44px;font-weight:600;line-height:1.15">${val}</b><span class="mu" style="margin-left:12px">${of} left</span><span class="mu" style="margin-left:auto">Resets in ${reset}</span>`).style.cssText = "align-items:baseline;white-space:nowrap";
+      const cells = el("div", "cells", m);
+      cells.style.marginTop = "8px";
+      const fills = Array.from({ length: 10 }, () => { const b = el("b", "", cells); b.style.cssText = "flex:1;height:30px"; const i = el("i", "", b); i.style.background = "var(--good)"; return i; });
+      return { fills, pct };
+    });
+    return { e, meters, t0 };
   });
   const rec = el("div", "row between", p1, '<span>Recharging <span class="mu">2</span></span><span class="mu">Next back in 1h 12m</span>');
-  rec.style.cssText = "height:120px;font-size:32px;font-weight:500";
+  rec.style.cssText = "height:104px;font-size:32px;font-weight:500";
 
+  // Usage by dimension: the tabs switch in place, like the Overview. Rows add up to the week in `tokemon status`.
   const p2 = el("div", "abs panel", root);
-  p2.style.cssText = "width:1700px;height:440px;padding:40px 52px";
-  el("div", "ptitle", p2, "Activity");
-  const cal = el("canvas", "", p2);
-  cal.width = 1596; cal.height = 280; cal.style.marginTop = "28px";
-  const cg = cal.getContext("2d");
-  const r = rng(2026), PAL = ["#2b2636", "#5a3a3c", "#a8573f", "#ff9a6b", "#ffd37a"];
-  const HEAT = Array.from({ length: 53 }, (_, c) => Array.from({ length: 7 }, (_, d) => {
-    const x = r() + c / 130 - (d === 0 || d === 6 ? 0.35 : 0);
-    return x < 0.25 ? 0 : x < 0.55 ? 1 : x < 0.85 ? 2 : x < 1.2 ? 3 : 4;
-  }));
+  p2.style.cssText = "width:1700px;height:572px;padding:30px 56px";
+  const head2 = el("div", "row between", p2);
+  const title2 = el("span", "", head2);
+  title2.style.cssText = "font-size:44px;font-weight:600";
+  el("span", "mu", head2, "This week").style.fontSize = "32px";
+  const nav = el("div", "row", p2);
+  nav.style.cssText = "gap:12px;margin:8px 0 6px -20px;font-size:28px";
+  const tabs = ["Projects", "Harnesses", "Providers", "Models", "Machines"].map((n) => { const e = el("span", "", nav, n); e.style.cssText = "padding:8px 20px;border-radius:12px"; return e; });
+  const SPLITS = [
+    [["billing", 14.5, 38.0], ["web-app", 9.9, 26.0], ["mobile", 6.5, 17.0], ["docs-site", 4.2, 11.0], ["infra", 3.0, 8.0]],
+    [["claude-opus-5-6", 16.0, 42.0, "anthropic"], ["gpt-6.1-sol", 11.4, 29.9, "openai"], ["gemini-3.8-flash", 5.4, 14.2, "google"], ["mistral-large-4-0", 3.4, 8.9, "mistral"], ["glm-5.3-flash", 1.9, 5.0, "zhipu"]],
+  ].map((rows, set) => {
+    const wrap = el("div", "", p2);
+    const items = rows.map(([n, m, share, logo], i) => {
+      const e = el("div", "row", wrap);
+      e.style.cssText = "height:76px;font-size:40px;font-weight:600;white-space:nowrap";
+      const l = el("div", "row", e);
+      l.style.cssText = "width:530px;flex:none;gap:22px";
+      if (logo) img(`/web/static/tokemon/providers/${logo}.svg`, "", l, 44, 44); else img("/web/static/tokemon/icons/project.png", "pix", l, 56, 56);
+      el("span", "", l, n);
+      const track = el("div", "bar", e);
+      track.style.cssText = "flex:1;height:30px";
+      const fill = el("i", "", track);
+      fill.style.background = i ? "var(--accent)" : "var(--warm)";
+      const num = el("span", "", e);
+      num.style.cssText = "width:190px;text-align:right;flex:none";
+      el("span", "mu", e, share.toFixed(1) + "%").style.cssText = "width:170px;text-align:right;flex:none;font-weight:500";
+      return { fill, num, m, share, t0: (set ? 26.0 : 25.1) + i * 0.05 };
+    });
+    return { wrap, items };
+  });
+
   const STATS = [["cache-hit", "Cache hit", "91.7%"], ["active-days", "Active days", "284"], ["threads", "Threads", "1,184"], ["api-cost", "Cost (est.)", "$110.80"]]
     .map(([ic, k, v], i) => {
       const e = el("div", "abs row", root);
@@ -817,10 +861,11 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
     });
 
   sfx(23.0, "card", { n: 0 });
-  PLANS.forEach((p) => { for (let i = 0; i < Math.ceil(p.pct / 10); i++) sfx(p.t0 + 0.1 + i * 0.06, "tick", { g: -3 }); });
+  PLANS.forEach((p) => { for (let i = 0; i < 6; i++) sfx(p.t0 + 0.1 + i * 0.08, "tick", { g: -3 }); });
   sfx(24.2, "pop", { n: 2 }); sfx(25.0, "swish", {}); sfx(25.0, "card", { n: 1 });
-  STATS.forEach((s, i) => sfx(s.t0, "pop", { n: i + 1 }));
-  sfx(26.2, "success", {}); sfx(27.0, "crt", {}); sfx(27.0, "tapestop", { len: 1.0 });
+  SPLITS[0].items.forEach((q, i) => sfx(q.t0 + 0.1, "pop", { n: 5 - i, g: -2 }));
+  STATS.forEach((s, i) => sfx(s.t0, "pop", { n: i + 5 }));
+  sfx(26.0, "switch", { g: 11 }); sfx(26.05, "swish", { soft: 1 }); sfx(26.4, "success", { g: -3 }); sfx(27.0, "crt", {}); sfx(27.0, "tapestop", { len: 1.0 });
 
   sc.render = (t) => {
     slamWord(h1, t, 23, 110, 95, t < 25);
@@ -828,20 +873,30 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
     const u1 = spring(t - 23, 0.7, 18), u2 = spring(t - 25, 0.7, 18);
     put(p1, { x: 110, y: 290 + (1 - u1) * 50, o: t < 25 ? appear(t, 23) : 0 });
     const duckIn = t < 25 ? spring(t - 23.25, 0.55, 14) : spring(t - 25.15, 0.55, 14), leave = t < 25 ? prog(t, 24.85, 25) : 0;
+    ledge.style.height = (t < 25 ? 290 : 280) + "px";
     put(peek, { x: 1330, y: 15 + 330 * (1 - duckIn + leave) + Math.sin(t * 5) * 5, r: Math.sin(t * 2.5) * 2 });
     PLANS.forEach((p) => {
       p.e.style.opacity = appear(t, p.t0);
-      const lit = p.pct / 10 * prog(t, p.t0 + 0.1, p.t0 + 0.1 + p.pct * 0.006);
-      p.fills.forEach((f, i) => { f.style.width = clamp(lit - i) * 100 + "%"; });
+      p.meters.forEach((m) => {
+        const lit = m.pct / 10 * prog(t, p.t0 + 0.1, p.t0 + 0.1 + m.pct * 0.006);
+        m.fills.forEach((f, i) => { f.style.width = clamp(lit - i) * 100 + "%"; });
+      });
     });
     rec.style.opacity = appear(t, 24.2);
     put(p2, { x: 110, y: 280 + (1 - u2) * 50, o: appear(t, 25) });
-    if (t >= 25) {
-      cg.clearRect(0, 0, 1596, 280);
-      const edge = 60 * E.cubicIO(prog(t, 25.05, 26.2));
-      HEAT.forEach((col, c) => col.forEach((lv, d) => { cg.fillStyle = PAL[c + d * 0.8 < edge ? lv : 0]; cg.fillRect(c * 30, d * 40, 25, 35); }));
-    }
-    STATS.forEach((s) => put(s.e, { x: s.x, y: 800 + (1 - spring(t - s.t0, 0.6, 20)) * 30, o: appear(t, s.t0) }));
+    const set = t < 26 ? 0 : 1;
+    title2.textContent = set ? "Usage by model" : "Usage by project";
+    tabs.forEach((e, i) => { const on = i === (set ? 3 : 0); e.style.background = on ? "var(--soft)" : "none"; e.style.color = on ? "var(--text)" : "var(--muted)"; });
+    SPLITS.forEach((q, n) => {
+      q.wrap.style.display = n === set ? "block" : "none";
+      if (n === set) q.items.forEach((x) => {
+        const u = E.expoOut(prog(t, x.t0, x.t0 + 0.5));
+        x.fill.style.width = (x.share / SPLITS[n].items[0].share * 100 * u).toFixed(2) + "%";
+        x.num.textContent = (x.m * u).toFixed(1) + "M";
+      });
+    });
+
+    STATS.forEach((s) => put(s.e, { x: s.x, y: 900 + (1 - spring(t - s.t0, 0.6, 20)) * 30, o: appear(t, s.t0) }));
 
     // Lights out on the tape stop.
     const cu = prog(t, 27, 27.14);
@@ -860,7 +915,7 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
   const sc = scene(27.25, 30, "deep"), root = sc.root;
   const h1 = el("div", "abs hero", root, "No cloud.");
   h1.style.fontSize = "190px";
-  const h2 = el("div", "abs hero", root, 'One binary. <span class="ac">One SQLite file.</span>');
+  const h2 = el("div", "abs hero", root, 'One binary. <span class="ac">Or Docker Compose.</span>');
   const dark = shape(root, "08", 860, "#08060b", "#ff9a6b");
   const beast = creature(root, "08", 860);
   const p = el("div", "abs panel", root);
@@ -901,9 +956,9 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
   word.style.cssText += "font-size:230px;font-weight:700;letter-spacing:-.035em;color:var(--bg)";
   const tag = el("div", "abs", root, "Your coding tokens are evolving.");
   tag.style.cssText = "font-size:56px;white-space:nowrap";
-  const cmd = el("div", "abs panel mono", root, '<span class="ac">$</span> go run ./cmd/tokemon serve --dev-loopback');
-  cmd.style.cssText = "background:var(--bg);color:var(--text);font-size:34px;line-height:1;padding:40px 44px";
-  const links = el("div", "abs", root, `<b style="font-weight:700">${esc(SITE)}</b><span style="margin-left:36px">github.com/carteakey/tokemon</span>`);
+  const cmd = el("div", "abs panel", root, `<span class="ac">${esc(SITE)}</span>`);
+  cmd.style.cssText = "background:var(--bg);font-size:124px;font-weight:700;letter-spacing:-.02em;line-height:1;padding:36px 60px 48px";
+  const links = el("div", "abs", root, "github.com/carteakey/tokemon");
   links.style.cssText = "font-size:46px;white-space:nowrap";
   const layer = tokenLayer(root), SNACK = 32.0;
   sfx(SNACK, "gulp", {}); sfx(30, "slam", {}); sfx(30.02, "shimmer", { len: 3.6 }); sfx(30.5, "pop", { n: 4 });
@@ -916,8 +971,8 @@ const appear = (t, t0) => (t < t0 ? 0 : clamp((t - t0) * 25));
     put(word, { x: 110, y: 200 + (1 - u) * 40 });
     put(tag, { x: 122, y: 450, o: appear(t, 30.2) }); wipe(tag, t, 30.2, 0.45);
     const a = E.quintOut(prog(t, 30.5, 30.85)), b = E.quintOut(prog(t, 30.75, 31.1));
-    put(cmd, { x: 118, y: 610 + (1 - a) * 24, o: a });
-    put(links, { x: 122, y: 790 + (1 - b) * 16, o: b });
+    put(cmd, { x: 118, y: 580 + (1 - a) * 24, o: a });
+    put(links, { x: 122, y: 840 + (1 - b) * 16, o: b });
   };
 }
 
