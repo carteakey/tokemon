@@ -53,12 +53,12 @@ type Collector struct {
 	codexTimeline *accounts.Timeline
 	statePath     string
 	mu            sync.Mutex
-	seenSigs     map[string]fileSig
-	lastAgyPoll  time.Time
-	lastAgyState map[string]agyLiveState
-	agyProbe     func(ctx context.Context) ([]byte, error)
-	nowFunc      func() time.Time
-	localLoc     *time.Location
+	seenSigs      map[string]fileSig
+	lastAgyPoll   time.Time
+	lastAgyState  map[string]agyLiveState
+	agyProbe      func(ctx context.Context) ([]byte, error)
+	nowFunc       func() time.Time
+	localLoc      *time.Location
 
 	claudeProbe    func(ctx context.Context) ([]byte, error)
 	lastClaudePoll time.Time
