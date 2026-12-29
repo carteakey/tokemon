@@ -9,7 +9,9 @@ coding tools. It reads the usage logs they already keep, on every machine you
 use, and shows your tokens, estimated cost and remaining limits in one place.
 The more you use, the further your creature evolves.
 
-![Tokemon dashboard with sample data: the evolving creature, lifetime token counter, next evolution and remaining limits](docs/tokemon-dashboard.png)
+[![Tokemon trailer: an egg eats token counts, hatches, and evolves into the Context Dragon at 100M tokens](docs/media/tokemon-trailer.gif)](docs/media/tokemon-trailer.mp4)
+
+[Watch the full 34-second trailer, with sound](docs/media/tokemon-trailer.mp4)
 
 - **Every tool and machine in one place.** Tokens and estimated API cost by
   project, model, tool and machine.
@@ -18,6 +20,8 @@ The more you use, the further your creature evolves.
 - **Private by default.** Tokemon stores usage counts, not prompts, responses,
   code or full paths. There is no hosted service and no sign-up.
 - **Small.** One Go binary and a SQLite file.
+
+![Tokemon dashboard with sample data: the evolving creature, lifetime token counter, next evolution and remaining limits](docs/tokemon-dashboard.png)
 
 ## Quick start
 
