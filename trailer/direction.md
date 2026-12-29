@@ -1,6 +1,6 @@
 # Tokemon trailer: direction
 
-34 s, 1920×1080, 60 fps, 120 BPM. The v0.6.0 cut, in the look from [design-language.md](../docs/design-language.md).
+34 s, 1920×1080, 60 fps, 120 BPM. The v0.7.0 cut, in the look from [design-language.md](../docs/design-language.md).
 
 **The idea:** it's a creature, so let it act. An egg sleeps through a rain of wasted tokens, gets bonked awake by one,
 and starts eating. Everything the product does is shown as feeding it.
