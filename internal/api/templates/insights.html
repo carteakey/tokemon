@@ -4,7 +4,6 @@
   {{template "head" .}}
   <style>
     .heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; padding: 12px 6px 8px; }
-    .label { color: var(--accent); font: 600 12px/1 var(--font-data); }
     h1 { margin: 5px 0 0; font: 600 clamp(24px, 3.6vw, 34px)/1.1 var(--font-display); }
     h2, h3 { margin: 0; }
     .heading-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 8px; }
@@ -370,8 +369,10 @@
     .sub-unattributed strong { color: var(--warm); }
 
     /* Findings, When you work & AI recap */
-    .insight-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 16px; }
-    .insight-card { min-width: 0; padding: 16px 18px; border-radius: 12px; background: var(--surface); }
+    .insight-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 12px; }
+    .insight-card { min-width: 0; padding: 12px 14px; border-radius: 8px; background: var(--surface); }
+    .insight-card:first-child { grid-column: 1 / -1; padding: 15px 18px; border-left: 3px solid var(--accent); background: linear-gradient(110deg, rgba(255, 154, 107, .12), var(--surface) 46%); }
+    .insight-card:not(:first-child) h2 { font-size: 16px; }
     .insight-card h2 { margin-top: 5px; color: var(--text); font: 600 18px/1.15 var(--font-display); }
     .observation { margin: 7px 0 0; color: var(--text); font: 600 13px/1.3 var(--font-data); }
     .evidence { display: grid; gap: 6px; padding: 6px 0 1px 16px; color: var(--muted); font-size: 13px; }
@@ -382,9 +383,9 @@
     .analytics-deep-link { display: inline-block; margin-top: 2px; color: var(--accent); font: 600 12px var(--font-data); }
     .analytics-deep-link:hover { color: var(--warm); }
     .analytics-deep-link:focus-visible { color: var(--warm); outline: 2px solid var(--accent); outline-offset: 2px; }
-    .rhythm-readout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 40px; margin: 8px 12px 0; padding: 6px 10px; border-radius: 5px; background: var(--surface-raised); }
+    .rhythm-readout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 46px; margin: 8px 12px 0; padding: 7px 11px; border: 1px solid var(--line-bright); border-left: 3px solid var(--accent); border-radius: 5px; background: var(--surface-raised); }
     .readout-kicker { color: var(--faint); font: 600 12px/1 var(--font-data); }
-    .readout-value { overflow: hidden; color: var(--text); font: 600 14px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
+    .readout-value { overflow: hidden; color: var(--text); font: 600 15px/1.1 var(--font-data); text-overflow: ellipsis; white-space: nowrap; }
     .readout-mix { overflow: hidden; color: var(--muted); font: 12px/1.2 var(--font-data); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
     .histogram { display: grid; grid-template-columns: repeat(24, minmax(8px, 1fr)); align-items: end; gap: 3px; min-height: 136px; padding: 10px 12px 6px; }
     [data-when="day"] .histogram { grid-template-columns: repeat(7, minmax(0, 1fr)); }
