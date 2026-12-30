@@ -907,6 +907,9 @@ type planHome struct {
 	MonthlyUSD                                 float64
 	Paid, Metered, Trials, Included, Scheduled []planEntry
 	History                                    []settingsSubscriptionRow
+	// Meters compares provider dollar meters with the local ledger; it is nil
+	// when no provider publishes one.
+	Meters *planMeterFold
 }
 
 type planEntry struct {
@@ -936,6 +939,11 @@ func (s *Server) buildPlanHome(ctx context.Context, page *insightsPageData, alia
 		DetectedUntracked: settingsDetectedUntrackedRows(detected, today),
 		History:           history,
 	}
+	meters, err := s.buildPlanMeters(ctx, loc)
+	if err != nil {
+		return nil, err
+	}
+	home.Meters = meters
 	firstUsage := make(map[string]string)
 	for _, account := range observed {
 		if t, err := time.Parse(time.RFC3339Nano, account.FirstUsedAt); err == nil {

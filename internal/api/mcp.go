@@ -97,6 +97,12 @@ func (s *Server) mcpTools() []mcp.ToolDef {
 			Handler:     s.mcpGetAvailableLimits,
 		},
 		{
+			Name:        "get_billing_reconcile",
+			Description: "Cycle-aligned comparison of each provider dollar meter (for example the Mistral Vibe and API budgets) against locally logged usage over the same interval, with provider spend, local estimate, gap, and neutral possible causes (mirrors GET /api/v1/billing/reconcile).",
+			InputSchema: json.RawMessage(mcpEmptySchema),
+			Handler:     s.mcpGetBillingReconcile,
+		},
+		{
 			Name:        "get_rate_limit_forensics",
 			Description: "Historical 5-hour and weekly rate-limit windows, cap hits, per-provider medians, and per-model quota burn for a period or date range.",
 			InputSchema: json.RawMessage(mcpOverviewSchema),

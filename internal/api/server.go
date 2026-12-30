@@ -3087,6 +3087,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /data", dashboard(http.HandlerFunc(s.analyticsPage)))
 	mux.Handle("GET /plans", dashboard(http.HandlerFunc(s.plansPage)))
 	mux.Handle("GET /api/v1/plans", dashboard(http.HandlerFunc(s.plansAPI)))
+	mux.Handle("GET /api/v1/billing/reconcile", dashboard(http.HandlerFunc(s.billingReconcileAPI)))
 	mux.Handle("GET /insights", dashboard(http.HandlerFunc(s.insightsPage)))
 	mux.Handle("POST /insights/reports/generate", s.withDeadline(s.config.ReportGenerateTimeout, s.dashboardAuth(http.HandlerFunc(s.insightsReportGeneratePage))))
 	mux.Handle("POST /insights/reports/{id}/pin", dashboard(http.HandlerFunc(s.insightsReportPinPage)))
