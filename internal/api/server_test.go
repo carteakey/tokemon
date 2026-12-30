@@ -2798,10 +2798,8 @@ func TestInsightsPageAndAPIRespectAnalyticsFilters(t *testing.T) {
 	if reportsResponse.Code != http.StatusOK {
 		t.Fatalf("insights reports tab status = %d, want %d", reportsResponse.Code, http.StatusOK)
 	}
-	for _, want := range []string{"AI recap", "Recap disabled / unconfigured"} {
-		if !strings.Contains(reportsResponse.Body.String(), want) {
-			t.Fatalf("insights reports tab does not contain %q", want)
-		}
+	if strings.Contains(reportsResponse.Body.String(), "recap=1") || strings.Contains(reportsResponse.Body.String(), "Recap disabled / unconfigured") {
+		t.Fatal("reports should omit unconfigured recap controls")
 	}
 	if strings.Contains(body, "private-session-id") || strings.Contains(body, "session_id") {
 		t.Fatal("insights page leaked session metadata")
@@ -2873,7 +2871,7 @@ func TestInsightsRecapStatusesAndEmptyState(t *testing.T) {
 		t.Fatalf("empty insights missing compact empty state: %s", response.Body.String())
 	}
 	reportsResp := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(reportsResp, httptest.NewRequest(http.MethodGet, "/insights?tab=reports", nil))
+	testHandler(server).ServeHTTP(reportsResp, httptest.NewRequest(http.MethodGet, "/insights?tab=reports&recap=1", nil))
 	if reportsResp.Code != http.StatusOK {
 		t.Fatalf("empty insights reports tab status = %d, want %d", reportsResp.Code, http.StatusOK)
 	}
@@ -2898,7 +2896,7 @@ func TestInsightsRecapStatusesAndEmptyState(t *testing.T) {
 		t.Fatal(err)
 	}
 	response = httptest.NewRecorder()
-	testHandler(unavailable).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/insights?tab=reports", nil))
+	testHandler(unavailable).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/insights?tab=reports&recap=1", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Recap temporarily unavailable") {
 		t.Fatalf("unavailable recap page = %d %s", response.Code, response.Body.String())
 	}

@@ -56,9 +56,9 @@ func TestInsightsPatternsFindingsAndReportActions(t *testing.T) {
 	if got := strings.Count(patterns, `class="insight-card"`); got < 1 || got > insightFindingsLimit {
 		t.Fatalf("findings = %d, want 1..%d", got, insightFindingsLimit)
 	}
-	first := strings.Index(patterns, `aria-label="Findings"`)
-	if first < 0 || first > strings.Index(patterns, `id="when-you-work"`) {
-		t.Fatal("Patterns does not open with findings")
+	findings := strings.Index(patterns, `<details class="events-details insight-cards"`)
+	if chart := strings.Index(patterns, `id="when-you-work"`); chart < 0 || findings < chart {
+		t.Fatal("Patterns should lead with the chart and keep findings in a disclosure")
 	}
 	for _, want := range []string{`href="#when-you-work"`, `href="/sessions?machine=desktop&amp;period=7d"`, "All 2 sessions had one recorded event each."} {
 		if !strings.Contains(patterns, want) {

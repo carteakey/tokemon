@@ -136,9 +136,12 @@ func TestSettingsRegroupedSectionsMachineHealthAndEmptyPanelHiding(t *testing.T)
 	}
 	emptyBody := emptyRec.Body.String()
 	for _, want := range []string{
-		`href="#sources"`,
-		`href="#limits"`,
-		`href="#system"`,
+		`href="#add-machine"`,
+		`href="#subscriptions"`,
+		`href="#views"`,
+		`href="#quotas"`,
+		`href="#ai-insights"`,
+		`href="#backups"`,
 		`id="sources"`,
 		`id="limits"`,
 		`id="system"`,
@@ -213,6 +216,8 @@ func TestSettingsRegroupedSectionsMachineHealthAndEmptyPanelHiding(t *testing.T)
 		t.Fatalf("regrouped section order invalid: sources=%d health=%d limits=%d system=%d", sourcesIdx, healthIdx, limitsIdx, systemIdx)
 	}
 	for _, want := range []string{
+		`href="#machine-health"`,
+		`href="#aliases"`,
 		`id="health-title"`,
 		`table class="health-table"`,
 		`data-machine="m-regroup"`,

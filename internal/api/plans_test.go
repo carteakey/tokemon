@@ -365,7 +365,7 @@ func TestPlansPageAPITrendsTokenQuotaAndInsightsDeclutter(t *testing.T) {
 	// 3. Insights tab separation & declutter check:
 	// - Patterns (default): rhythm + Session types, no Efficiency/Value/Reports/Allowance, no AI recap call.
 	// - Efficiency: Cache survival, Context bloat, Reasoning cost, Quota burn, no Allowance, no AI recap call.
-	// - Reports: AI recap (invoked once here), Generated reports compact empty line, hidden empty Pinned/Saved panels.
+	// - Reports: on-demand AI recap, Generated reports compact empty line, hidden empty Pinned/Saved panels.
 	insRec := httptest.NewRecorder()
 	handler.ServeHTTP(insRec, httptest.NewRequest(http.MethodGet, "/insights?period=90d", nil))
 	if insRec.Code != http.StatusOK {
@@ -441,7 +441,14 @@ func TestPlansPageAPITrendsTokenQuotaAndInsightsDeclutter(t *testing.T) {
 			t.Errorf("GET /insights?tab=reports should hide empty panel %q", hiddenEmpty)
 		}
 	}
-	// AI recap IS invoked on the Reports tab.
+	if calls := recapStub.calls.Load(); calls != 0 || !strings.Contains(repBody, "recap=1") {
+		t.Fatalf("report library should offer a recap without running it, got %d calls", calls)
+	}
+	repRec = httptest.NewRecorder()
+	handler.ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, "/insights?tab=reports&period=90d&recap=1", nil))
+	if !strings.Contains(repRec.Body.String(), "AI recap text.") {
+		t.Fatal("missing requested recap")
+	}
 	if calls := recapStub.calls.Load(); calls != 1 {
 		t.Fatalf("expected /insights?tab=reports to invoke AI recap once, got %d", calls)
 	}

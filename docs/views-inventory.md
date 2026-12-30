@@ -44,7 +44,7 @@ Template: `internal/api/templates/insights.html` · Handler: `Server.insightsPag
 | `ins.rhythm-24h` | When you work: hour (Hour mode) | `InsightsResult.Hourly` | `GET /api/v1/insights` | Always enabled |
 | `ins.weekday` | When you work: day (Day mode) | `InsightsResult.Weekdays` | `GET /api/v1/insights` | Always enabled |
 | `ins.session-types` | Events per session (session share and known token share by event count) | `Forensics.SessionArchetypes`, `ModelSwitches` | `GET /api/v1/insights` | Yes |
-| `ins.evidence-cards` | Findings (top three, first on Patterns) | `InsightsResult.Cards` | `GET /api/v1/insights` | Always enabled |
+| `ins.evidence-cards` | Findings (up to three, below the Patterns charts) | `InsightsResult.Cards` | `GET /api/v1/insights` | Always enabled |
 | `ins.cache-survival` | Cache survival | `Forensics.CacheSurvival` | `GET /api/v1/insights` | Yes |
 | `ins.context-bloat` | Context bloat | `Forensics.ContextGrowth` | `GET /api/v1/insights` | Yes |
 | `ins.reasoning-cost` | Reasoning cost | `Forensics.ModelEconomics` | `GET /api/v1/insights` | Yes |
@@ -52,8 +52,8 @@ Template: `internal/api/templates/insights.html` · Handler: `Server.insightsPag
 | `ins.fleet-summary` | Fleet completion & value | `FleetSummary` (avg weekly completion, cap hits, work value) | `GET /api/v1/plans` | Yes |
 | `ins.plan-value` | Plan value | `Forensics.SubscriptionUtilization` | `GET /api/v1/plans`, `/api/v1/subscriptions` | Always enabled |
 | `ins.harness-roi` | Harness ROI | `Forensics.HarnessEconomics` | `GET /api/v1/insights` | Yes |
-| `ins.ai-recap` | AI recap | `InsightsRecapProvider` aggregate synthesis | `GET /api/v1/insights/brief` | Yes |
-| `ins.reports` | Generated reports | `Store.ListInsightReports`, `Store.GetInsightReport` | `GET/POST /api/v1/insights/reports` | Always enabled |
+| `ins.ai-recap` | AI recap (on request) | `InsightsRecapProvider` aggregate synthesis | `GET /api/v1/insights/brief` | Yes |
+| `ins.reports` | Generated reports (library, then selected report) | `Store.ListInsightReports`, `Store.GetInsightReport` | `GET/POST /api/v1/insights/reports` | Always enabled |
 | `ins.pinned-reports` | Pinned reports | `Store.ListInsightReports` (pinned) | `GET /api/v1/insights/reports` | Yes |
 | `ins.saved-views` | Saved views | `Store.ListSavedViews` | `POST /insights/views` | Yes |
 
@@ -91,6 +91,9 @@ Templates: `catalog.html`, `tokedex_detail.html` · Handlers: `Server.catalogPag
 ## Settings (`/settings`)
 
 Template: `internal/api/templates/settings.html` · Handler: `Server.settings`
+
+The section links select one task at a time and support browser history.
+See [Settings](usage.md#settings) for the menu and fallback behavior.
 
 | ID | Title | Purpose / Mutation Endpoint | Toggleable |
 | --- | --- | --- | --- |

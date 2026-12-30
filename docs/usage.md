@@ -26,9 +26,9 @@ ordinary page loads without JavaScript.
 
 ## Reading Insights
 
-- **Patterns** shows up to three findings. Expand a finding for its evidence
-  and calculation. Switch between Hour and Day to see when token volume peaks
-  in the hub’s time zone. Select a bar for the exact total and event count.
+- **Patterns** opens with hourly token volume in the hub’s time zone. Switch
+  to Day to compare weekdays. Select a bar for the exact total and event count.
+  Open **Findings** below the charts for up to three observations and their evidence.
 - **Events per session** compares each group’s share of sessions with its share
   of known tokens. A longer token bar means the group averaged more recorded
   tokens per session than the full set. Some tools combine several turns into one
@@ -37,7 +37,20 @@ ordinary page loads without JavaScript.
   requests carry as sessions grow. Use the model table to compare cache and
   reasoning shares where the tool reports them.
 - **Value** compares subscription use with plan limits and estimated API costs.
-  **Reports** keeps snapshots, pinned reports and saved views together.
+  Expand a plan for its usage history or open Harness ROI to compare tools.
+- **Reports** lists saved reports. Select one to read it, or choose **AI recap**
+  for a summary of the current filters if a provider is configured. Opening the
+  library does not request a recap. The CLI also supports
+  `tokemon insights generate --runner api --period 30d`, `tokemon insights brief`
+  and `tokemon insights publish`.
+
+## Settings
+
+Settings opens on **Machines**. Use **Names** for aliases, **Plans** for billing,
+**Quotas** for budgets, **Dashboard** for visible panels and diagnostics, **AI**
+for the recap endpoint and **Backups** for snapshot status. Each section has a
+direct link, such as `/settings#subscriptions`. Switching sections preserves
+unsaved edits on the page. Without JavaScript, all sections appear in one list.
 
 ## Budgets
 

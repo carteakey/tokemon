@@ -4821,7 +4821,9 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 	}
 	query := analyticsQueryFromRequest(r)
 	insightsScope := activeTab
-	if activeTab == "reports" && s.currentRecapProvider() != nil {
+	chrome := s.pageChrome("Tokemon · Insights", "insights", false)
+	requestRecap := activeTab == "reports" && r.URL.Query().Get("recap") == "1" && chrome.ViewEnabled("ins.ai-recap")
+	if requestRecap && s.currentRecapProvider() != nil {
 		insightsScope = "patterns"
 	}
 	result, err := s.cachedInsightsForScope(r.Context(), query, insightsScope)
@@ -4865,12 +4867,12 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 			if loaded, loadErr := s.store.GetInsightReport(r.Context(), requestedReportID); loadErr == nil {
 				activeReport = &loaded
 			}
-		} else if len(reports) > 0 {
-			if loaded, loadErr := s.store.GetInsightReport(r.Context(), reports[0].ID); loadErr == nil {
-				activeReport = &loaded
-			}
 		}
-		recap = s.insightsRecap(r.Context(), result)
+		if requestRecap {
+			recap = s.insightsRecap(r.Context(), result)
+		} else if s.currentRecapProvider() == nil {
+			recap.Status = InsightsRecapDisabled
+		}
 	}
 
 	activeFilters := 0
@@ -4902,7 +4904,7 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		currentURL += "?" + r.URL.RawQuery
 	}
 	page := insightsPageData{
-		PageChrome:           s.pageChrome("Tokemon · Insights", "insights", false),
+		PageChrome:           chrome,
 		Insights:             result,
 		Facets:               facets,
 		ModelAliases:         modelAliases,

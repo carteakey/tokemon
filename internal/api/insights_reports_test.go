@@ -209,7 +209,7 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatal("/insights?tab=efficiency violated no-standalone-known invariant")
 	}
 
-	// 4b. GET /insights?tab=reports (and legacy ?view=reports) renders AI recap & Report Studio
+	// 4b. GET /insights?tab=reports (and legacy ?view=reports) lists reports and opens details on selection
 	// without duplicating Patterns/Efficiency/Value panels.
 	for _, repPath := range []string{"/insights?tab=reports&period=30d", "/insights?view=reports&period=30d"} {
 		repRec := httptest.NewRecorder()
@@ -218,9 +218,15 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 			t.Fatalf("GET %s = %d: %s", repPath, repRec.Code, repRec.Body.String())
 		}
 		repBody := repRec.Body.String()
+		if !strings.Contains(repBody, "Generated reports") || !strings.Contains(repBody, "Agent Cache Eviction Study") ||
+			!strings.Contains(repBody, "report="+saved.ID) || strings.Contains(repBody, "Batch follow-ups inside 2 minutes") || strings.Contains(repBody, "No reports published yet") {
+			t.Fatalf("%s should list the saved report without opening it", repPath)
+		}
+		repRec = httptest.NewRecorder()
+		testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, repPath+"&report="+saved.ID, nil))
+		repBody = repRec.Body.String()
 		for _, want := range []string{
-			"AI recap",
-			"Generated reports",
+			"All reports",
 			"Agent Cache Eviction Study",
 			"Batch follow-ups inside 2 minutes",
 			"Pin report",
@@ -288,7 +294,7 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		}
 		savedBody := savedTabRec.Body.String()
 		if !strings.Contains(savedBody, "Pinned reports") || !strings.Contains(savedBody, "Saved views") ||
-			!strings.Contains(savedBody, "Agent Cache Eviction Study") || !strings.Contains(savedBody, "Google 30d Cache") {
+			strings.Count(savedBody, "Agent Cache Eviction Study") != 1 || !strings.Contains(savedBody, "Google 30d Cache") {
 			t.Fatalf("%s missing pinned report or saved view", savedPath)
 		}
 		if regexp.MustCompile(`(?i)\bknown\b`).MatchString(savedBody) {
@@ -432,7 +438,7 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 
 	// Also save a report containing both line & scatter charts plus evidence/methodology.
 	v1, v2 := 94.0, 62.5
-	_, err = store.SaveInsightReport(context.Background(), "claude-code", "claude-opus-5-5", insightai.ReportSpec{
+	savedReport, err := store.SaveInsightReport(context.Background(), "claude-code", "claude-opus-5-5", insightai.ReportSpec{
 		SchemaVersion:    insightai.ReportSchemaVersion,
 		Title:            "Compact Telemetry Report",
 		Period:           "30d",
@@ -553,7 +559,7 @@ func TestInsightsVisualUpgradeAnimationsSelectiveCacheAndAccountMultiplier(t *te
 
 	// 2. Reports tab checks
 	repRec := httptest.NewRecorder()
-	testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, "/insights?tab=reports&period=30d", nil))
+	testHandler(server).ServeHTTP(repRec, httptest.NewRequest(http.MethodGet, "/insights?tab=reports&period=30d&report="+savedReport.ID, nil))
 	if repRec.Code != http.StatusOK {
 		t.Fatalf("GET /insights?tab=reports = %d", repRec.Code)
 	}

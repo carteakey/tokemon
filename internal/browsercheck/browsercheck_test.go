@@ -1137,7 +1137,7 @@ const insightsWhenInvariantJS = `(() => {
 		.map((l) => l.textContent.slice(0, 2)).join();
 	const wantLabels = window.innerWidth <= 700
 		? '00,04,08,12,16,20'
-		: Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).join();
+		: '00,03,06,09,12,15,18,21';
 	if (labels !== wantLabels) {
 		problems.push('visible hour labels = ' + labels + ', want ' + wantLabels);
 	}
@@ -1356,7 +1356,13 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		{path: "/insights?tab=value", invariants: []string{plansSmokeInvariantJS}},
 		{path: "/insights?tab=reports", invariants: nil},
 		{path: "/plans", invariants: []string{plansSmokeInvariantJS}},
-		{path: "/settings", invariants: []string{settingsAliasInvariantJS}},
+		{path: "/settings", invariants: []string{settingsPanelInvariant("machines")}},
+		{path: "/settings#aliases", invariants: []string{settingsPanelInvariant("names"), settingsAliasInvariantJS}},
+		{path: "/settings#subscriptions", invariants: []string{settingsPanelInvariant("plans")}},
+		{path: "/settings#quotas", invariants: []string{settingsPanelInvariant("quotas")}},
+		{path: "/settings#views", invariants: []string{settingsPanelInvariant("dashboard")}},
+		{path: "/settings#ai-insights", invariants: []string{settingsPanelInvariant("ai")}},
+		{path: "/settings#backups", invariants: []string{settingsPanelInvariant("backups")}},
 	}
 	for _, page := range pages {
 		t.Run(page.path, func(t *testing.T) {
@@ -1808,7 +1814,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 	})
 
 	t.Run("quotas-settings-and-pace-bar", func(t *testing.T) {
-		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/settings")); err != nil {
+		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/settings#quotas")); err != nil {
 			t.Fatalf("navigate /settings: %v", err)
 		}
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady("#quota-new-label")); err != nil {
@@ -1820,7 +1826,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.SetValue("#quota-new-tokens", "5000")); err != nil {
 			t.Fatalf("set #quota-new-tokens: %v", err)
 		}
-		if _, err := chromedp.RunResponse(ctx, chromedp.Click(`form.quota-add-form button[type="submit"]`)); err != nil {
+		if _, err := chromedp.RunResponse(ctx, chromedp.Click(`#quotas form.quota-add-form button[type="submit"]`)); err != nil {
 			t.Fatalf("submit add quota: %v", err)
 		}
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`[data-quota-row]`)); err != nil {
@@ -1831,13 +1837,13 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 			`(() => { const p = document.querySelector('.quota-pace-panel'); return JSON.stringify(p && p.textContent.includes('Smoke Monthly Cap') ? [] : ['missing Smoke Monthly Cap pace bar on /']); })()`,
 		})
 		// Delete the quota in /settings and confirm / removes the pace bar cleanly.
-		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/settings")); err != nil {
+		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/settings#quotas")); err != nil {
 			t.Fatalf("navigate /settings for delete: %v", err)
 		}
-		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`form.quota-delete-form button[type="submit"]`)); err != nil {
+		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`#quotas form.quota-delete-form button[type="submit"]`)); err != nil {
 			t.Fatalf("wait delete button: %v", err)
 		}
-		if _, err := chromedp.RunResponse(ctx, chromedp.Click(`form.quota-delete-form button[type="submit"]`)); err != nil {
+		if _, err := chromedp.RunResponse(ctx, chromedp.Click(`#quotas form.quota-delete-form button[type="submit"]`)); err != nil {
 			t.Fatalf("submit delete quota: %v", err)
 		}
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`#quota-new-label`)); err != nil {
@@ -3750,4 +3756,16 @@ func startPopulatedPlansServer(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return serveStore(t, store, true)
+}
+
+func settingsPanelInvariant(task string) string {
+	return fmt.Sprintf(`(() => {
+        const task = %q;
+        const active = document.querySelectorAll('[data-settings-task][aria-current="location"]');
+        const visible = [...document.querySelectorAll('[data-settings-panel]')].filter(el => el.getClientRects().length);
+        const problems = [];
+        if (active.length !== 1 || active[0].dataset.settingsTask !== task) problems.push("wrong active task " + task);
+        if (!visible.length || visible.some(el => el.dataset.settingsPanel !== task)) problems.push("unexpected settings panels for " + task);
+        return JSON.stringify(problems);
+    })()`, task)
 }

@@ -19,17 +19,15 @@
     .view-tab:hover, .view-tab:focus-visible { border-color: var(--line-bright); background: var(--surface); color: var(--text); }
     .view-tab.active { border-color: var(--accent); background: var(--surface-raised); color: var(--text); }
     .tab-count { padding: 2px 5px; border-radius: 999px; background: var(--surface-raised); color: var(--accent); font-size: 12px; }
-    .workspace-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 12px/1 var(--font-data); }
+    .workspace-links { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 12px/1 var(--font-data); }
 
-    .filter-panel { margin-top: 4px; padding: 6px 8px; border-color: var(--line); background: transparent; }
-    .filter-details { width: 100%; }
-    .filter-details:not([open]) { width: auto; flex: 0 0 auto; }
+    .filter-details { width: 100%; min-width: 0; }
+    .filter-details:not([open]) { width: auto; }
     .filter-summary { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 4px 8px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface); color: var(--text); font: 600 12px/1 var(--font-data); cursor: pointer; list-style: none; }
     .filter-summary::-webkit-details-marker { display: none; }
     .filter-summary:hover, .filter-summary:focus-visible { border-color: var(--accent); color: var(--accent); }
     .filter-count { color: var(--warm); }
-    .filter-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-    .filter-quality { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; color: var(--muted); font: 12px var(--font-data); }
+    .filter-quality { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; color: var(--muted); font: 12px var(--font-data); }
     .filter-quality strong { color: var(--text); }
     .filter-quality .confidence { color: var(--accent); }
     .quality-unknown-chip { color: var(--warm); font-size: 12px; }
@@ -58,6 +56,7 @@
     .section-meta { color: var(--faint); font: 12px var(--font-data); }
     .compact-empty { margin: 8px 2px 0; color: var(--muted); font: 13px/1.4 var(--font-data); }
 
+    .plan-filter > summary { color: var(--muted); font: 600 12px/1.4 var(--font-data); cursor: pointer; margin-bottom: 8px; }
     .calc-details { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line); }
     .calc-details summary { display: inline-flex; align-items: center; gap: 5px; list-style: none; cursor: pointer; color: var(--accent); font: 600 12px/1.2 var(--font-data); }
     .calc-details summary::-webkit-details-marker { display: none; }
@@ -69,12 +68,12 @@
     /* Agent Visualization Report Studio */
     .report-studio { margin-top: 8px; overflow: hidden; }
     .report-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--surface-raised); }
-    .report-shelf { display: grid; gap: 6px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: rgba(23, 20, 29, .45); }
-    .report-shelf-label { color: var(--faint); font: 600 12px/1 var(--font-data); }
-    .report-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-    .report-pill { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid var(--line-bright); border-radius: 4px; background: var(--surface); color: var(--muted); font: 600 12px/1.2 var(--font-data); }
-    .report-pill:hover, .report-pill:focus-visible { border-color: var(--accent); color: var(--text); }
-    .report-pill.active { border-color: var(--accent); background: rgba(255, 154, 107, .14); color: var(--text); }
+    .report-shelf { display: grid; }
+    .report-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px; color: var(--text); font: 600 14px/1.4 var(--font-data); text-decoration: none; overflow-wrap: anywhere; }
+    .report-shelf > * + .report-row, .report-row + .report-row { border-top: 1px solid var(--line); }
+    .report-row:hover, .report-row:focus-visible { background: var(--surface-raised); color: var(--accent); }
+    .report-row time { flex-shrink: 0; font: 12px/1.4 var(--font-data); color: var(--muted); }
+    @media (max-width: 600px) { .report-row { flex-direction: column; gap: 3px; } }
     .pin-star { color: var(--warm); font-size: 12px; }
     .gen-badge { padding: 2px 5px; border: 1px solid var(--line-bright); border-radius: 3px; color: var(--warm); font: 600 11px/1 var(--font-data); }
     .gen-badge.ai { border-color: rgba(255, 154, 107, .45); color: var(--accent); }
@@ -122,13 +121,6 @@
     .report-rec-impact { color: var(--warm); font: 600 12px/1 var(--font-data); }
     .report-rec h4 { margin: 5px 0 0; color: var(--text); font: 600 13px/1.25 var(--font-data); }
     .report-rec p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
-    .agent-howto { border-top: 1px solid var(--line); padding: 9px 12px; background: rgba(23, 20, 29, .55); }
-    .agent-howto summary { cursor: pointer; color: var(--accent); font: 600 12px/1.3 var(--font-data); }
-    .agent-howto-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; margin-top: 8px; }
-    .agent-cmd-card { padding: 9px 10px; border-radius: 5px; background: var(--surface); }
-    .agent-cmd-card strong { display: block; color: var(--text); font: 600 12px/1 var(--font-data); }
-    .agent-cmd-card code { display: block; margin-top: 5px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: #15121b; color: var(--accent); font: 12px/1.35 var(--font-data); white-space: pre-wrap; overflow-wrap: anywhere; }
-    .agent-cmd-card span { display: block; margin-top: 4px; color: var(--faint); font-size: 12px; }
 
     /* Saved Views & Pinned Reports */
     .saved-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px; margin-top: 8px; }
@@ -189,8 +181,6 @@
     .forensic-body { padding: 10px 12px; flex: 1; }
     .forensic-sub { color: var(--muted); font-size: 13px; margin: 0; }
     .forensic-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin: 0 0 8px; padding: 7px 10px; border-radius: 5px; background: var(--surface-raised); font: 12px/1.3 var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; }
-    .forensic-kpi { display: grid; gap: 2px; min-width: 0; }
-    .forensic-kpi-label { color: var(--faint); font-size: 11px; line-height: 1.1; }
     .forensic-kpis strong { color: var(--text); font-size: 13px; }
     .forensic-kpis strong.warm { color: var(--warm); }
     .forensic-kpis strong.accent { color: var(--accent); }
@@ -394,16 +384,14 @@
     .sub-unattributed strong { color: var(--warm); }
 
     /* Findings, When you work & AI recap */
-    .insight-cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 10px; border: 1px solid var(--line-bright); border-radius: 7px; background: var(--surface); overflow: hidden; }
-    .insight-card { min-width: 0; padding: 0; border: 0; border-right: 1px solid var(--line); background: transparent; }
-    .insight-card:last-child { border-right: 0; }
+    .insight-cards { margin-top: 10px; border-top: 1px solid var(--line); }
+    .insight-card { min-width: 0; padding: 0; border-bottom: 1px solid var(--line); background: transparent; }
     .insight-card > details > summary { position: relative; display: block; padding: 14px 30px 14px 16px; overflow-wrap: anywhere; cursor: pointer; list-style: none; }
     .insight-card > details > summary::-webkit-details-marker { display: none; }
     .insight-card > details > summary::after { content: "▸"; position: absolute; top: 50%; right: 13px; transform: translateY(-50%); color: var(--accent); font: 600 12px/1 var(--font-data); }
     .insight-card > details[open] > summary::after { content: "▾"; }
     .insight-card > details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .finding-title { color: var(--muted); font: 500 13px/1.2 var(--font-data); }
-    .insight-cards > .insight-card:first-child { border-left: 3px solid var(--accent); background: var(--surface-raised); }
     .finding-detail { overflow-wrap: anywhere; padding: 0 13px 11px; border-top: 1px solid var(--line); }
     .finding-detail .analytics-deep-link { margin-top: 8px; }
     .observation { display: block; margin-top: 5px; color: var(--text); font: 500 16px/1.3 var(--font-display); }
@@ -429,14 +417,13 @@
     .hour-label { width: 100%; min-width: 0; overflow: hidden; color: var(--faint); font: 11px/1 var(--font-data); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
     .hour:hover .hour-bar { background: var(--text); }
     .hour.peak .hour-bar { background: var(--warm); }
+    [data-when="hour"] .hour:not(.peak, .selected, :hover, :focus-visible) .hour-value { visibility: hidden; }
+    @media (min-width: 701px) { [data-when="hour"] .hour:not(:nth-child(3n+1), :hover, :focus-visible) .hour-label { visibility: hidden; } }
     .hour.selected .hour-value { color: var(--warm); }
     .hour:hover .hour-label, .hour.selected .hour-label { color: var(--text); }
     .hour:focus-visible { border-radius: 3px; outline: 2px solid var(--accent); outline-offset: 2px; }
     .when-foot { padding: 0 12px 10px; }
     .action[aria-pressed="true"] { border-color: var(--accent); background: rgba(255, 154, 107, .14); color: var(--text); }
-    .ai-recap { margin-top: 8px; }
-    .ai-recap-body { padding: 9px 12px; color: var(--muted); font-size: 13px; }
-    .ai-recap-body > p { margin: 0; }
     .ai-status { color: var(--faint); font: 12px var(--font-data); }
     .ai-status.generated { color: var(--accent); }
     .ai-status.unavailable { color: var(--warm); }
@@ -512,12 +499,11 @@
       .window-link { text-align: center; }
       .view-tabs { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .view-tab { justify-content: center; padding-inline: 4px; }
-      .insight-cards { grid-auto-flow: row; }
       .insight-card { border-right: 0; border-bottom: 1px solid var(--line); }
       .insight-card:last-child { border-bottom: 0; }
       .insight-card > details > summary { padding: 8px 24px 8px 10px; }
       .insight-card .observation { margin-top: 2px; font-size: 14px; }
-      .filter-panel { padding: 5px 6px; }
+      .workspace-links { margin-left: 0; }
       .filter-quality { flex: 1 1 200px; gap: 3px 10px; justify-content: end; }
       .filter-form label { min-width: 0; }
       .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -573,6 +559,7 @@
       <a class="view-tab{{if eq .ActiveTab "value"}} active{{end}}" href="{{insightsViewTabURL .Filter "value"}}"{{if eq .ActiveTab "value"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Value</span></a>
       <a class="view-tab{{if eq .ActiveTab "reports"}} active{{end}}" href="{{insightsViewTabURL .Filter "reports"}}"{{if eq .ActiveTab "reports"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 4 3 5-6"/></svg><span>Reports</span>{{if .Reports}} <span class="tab-count">{{len .Reports}}</span>{{end}}</a>
     </nav>
+    {{if or (eq .ActiveTab "value") (eq .ActiveTab "reports")}}
     <div class="workspace-links">
       {{if eq .ActiveTab "value"}}
       <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Manage plans &rarr;</a>
@@ -590,15 +577,12 @@
         {{if .HasInsightsAPI}}<button class="action" type="submit" name="mode" value="baseline">Snapshot baseline</button>{{end}}
       </form>
       <a class="action" href="{{insightsBriefURL .Filter}}"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Export brief (JSON)</span></a>
-      <a class="analytics-deep-link" style="margin-top:0" href="/settings#ai-insights">AI endpoint</a>
+      {{if and (.ViewEnabled "ins.ai-recap") (not .Recap.Status)}}<a class="action" data-view-id="ins.ai-recap" href="{{insightsViewTabURL .Filter "reports"}}&amp;recap=1">AI recap</a>{{end}}
       {{end}}
     </div>
-  </div>
-
-  {{if .ViewEnabled "ins.filters"}}
-  <section class="panel filter-panel" data-view-id="ins.filters" aria-label="Insights filters">
-    <div class="filter-toolbar">
-      <details class="filter-details"{{if .ActiveFilterCount}} open{{end}}>
+    {{end}}
+    {{if .ViewEnabled "ins.filters"}}
+      <details class="filter-details" aria-label="Insights filters" data-view-id="ins.filters"{{if .ActiveFilterCount}} open{{end}}>
         <summary class="filter-summary">Filters{{if .ActiveFilterCount}} <span class="filter-count">({{.ActiveFilterCount}})</span>{{end}}</summary>
         <form class="filter-form" method="get" action="/insights">
           <input type="hidden" name="tab" value="{{.ActiveTab}}">
@@ -623,17 +607,16 @@
           <input class="save-view-input" name="name" maxlength="80" placeholder="Bookmark this view (e.g. Anthropic 30d Cache)" aria-label="Saved view name">
           <button class="action subtle" type="submit">Save view</button>
         </form>
-      </details>
-      <div class="filter-quality" aria-label="Insight data quality">
+        <div class="filter-quality" aria-label="Insight data quality">
         <span><strong>{{commas .DataQuality.KnownEvents}}</strong> events</span>
         <span><strong>{{commas .DataQuality.KnownTokens}}</strong> tokens</span>
         <span>Coverage <strong>{{insightCoverage .DataQuality.EventCoverage}}</strong></span>
         <span class="confidence">{{if .DataQuality.Confidence}}{{.DataQuality.Confidence}} confidence{{else}}Unknown confidence{{end}}</span>
-        {{if and .UnknownEventsMessage (not .ShowUnknownAlertBar)}}<span class="quality-unknown-chip" title="Events without token totals remain unknown and are never treated as zero.">· {{.UnknownEventsMessage}}</span>{{end}}
-      </div>
-    </div>
-  </section>
-  {{end}}
+        {{if and .UnknownEventsMessage (not .ShowUnknownAlertBar)}}<span class="quality-unknown-chip">{{.UnknownEventsMessage}}</span>{{end}}
+        </div>
+      </details>
+    {{end}}
+  </div>
 
   {{if .ShowUnknownAlertBar}}<div class="state unknown" role="status">{{.UnknownEventsMessage}}. They remain unknown and are not treated as zero.</div>{{end}}
   {{if and (eq .ActiveTab "patterns") (eq .Filter.Period "all")}}<div class="state baseline" role="status">No comparable baseline for the all-time window; growth signals are intentionally omitted.</div>{{end}}
@@ -647,26 +630,6 @@
   {{$day := and (.ViewEnabled "ins.weekday") $p.Day}}
   {{$sessions := and (.ViewEnabled "ins.session-types") $p.Sessions}}
   {{if or $findings $hour $day $sessions}}
-    {{if $findings}}
-    <section class="insight-cards" data-view-id="ins.evidence-cards" role="list" aria-label="Findings">
-      {{range $findings}}
-      <article class="insight-card" role="listitem"><details>
-        <summary><span class="finding-title">{{.Title}}</span>{{if .Observation}}<span class="observation">{{.Observation}}</span>{{end}}</summary>
-        <div class="finding-detail">
-          {{if and (eq .Category "rhythm") (or $hour $day)}}<a class="analytics-deep-link" href="#when-you-work">See chart &rarr;</a>{{else}}<a class="analytics-deep-link" href="{{$p.SessionsURL}}">View sessions &rarr;</a>{{end}}
-          <div class="evidence">
-            {{if .Narrative}}<p>{{.Narrative}}</p>{{end}}
-            <p><strong>Evidence</strong> {{.Evidence}}</p>
-            <p><strong>Basis</strong> {{.Basis}}</p>
-            {{if .Qualifiers}}<ul class="qualifiers" aria-label="Qualifiers">{{range .Qualifiers}}<li>{{.}}</li>{{end}}</ul>{{end}}
-            {{if .AnalyticsURL}}<a class="analytics-deep-link" href="{{.AnalyticsURL}}">Open this slice in Analytics →</a>{{end}}
-          </div>
-        </div>
-      </details></article>
-      {{end}}
-    </section>
-    {{end}}
-
     {{if or $hour $day}}
     {{$first := or $hour $day}}
     <article class="panel when-panel" id="when-you-work" aria-labelledby="when-title">
@@ -709,14 +672,37 @@
         <details class="events-details"><summary>Session counts, tokens and cache rates</summary><ul class="events-legend">{{range .Buckets}}<li><i class="viz-swatch events-{{.Index}}" aria-hidden="true"></i><strong>{{.Events}} events</strong> {{commas .Sessions}} session{{if ne .Sessions 1}}s{{end}} · {{printf "%.1f%%" (mul .SessionShare 100)}} sessions · {{if $tokenShareKnown}}{{printf "%.1f%%" (mul .TokenShare 100)}} tokens · {{compact .Tokens}} tok{{else}}token share unavailable{{end}}{{if .HasCacheRate}} · {{printf "%.1f%%" (mul .CacheHitRate 100)}} cache{{end}}</li>{{end}}</ul></details>
         {{end}}
         {{with $.Forensics.ModelSwitches}}{{if .TotalSwitches}}
+        <details class="events-details"><summary>Model switches ({{commas .TotalSwitches}})</summary>
         <div class="forensic-kpis events-switches">
-          <span>Model switches: <strong class="warm">{{commas .TotalSwitches}}</strong></span>
-          <span>Sessions w/ switches: <strong>{{commas .SessionsWithSwitches}}</strong></span>
+          <span>Sessions with switches <strong>{{commas .SessionsWithSwitches}}</strong></span>
           {{if and .HasSwitchHitRate .HasSteadyHitRate}}<span>Cache hit on switch: <strong class="warm">{{printf "%.1f%%" (mul .SwitchTurnHitRate 100)}}</strong> vs <strong class="accent">{{printf "%.1f%%" (mul .SteadyTurnHitRate 100)}}</strong></span>{{end}}
         </div>
+        </details>
         {{end}}{{end}}
       </div>
     </article>
+    {{end}}
+    {{if $findings}}
+    <details class="events-details insight-cards" data-view-id="ins.evidence-cards">
+      <summary>Findings ({{len $findings}})</summary>
+      <div role="list" aria-label="Findings">
+      {{range $findings}}
+      <article class="insight-card" role="listitem"><details>
+        <summary><span class="finding-title">{{.Title}}</span>{{if .Observation}}<span class="observation">{{.Observation}}</span>{{end}}</summary>
+        <div class="finding-detail">
+          {{if and (eq .Category "rhythm") (or $hour $day)}}<a class="analytics-deep-link" href="#when-you-work">See chart &rarr;</a>{{else}}<a class="analytics-deep-link" href="{{$p.SessionsURL}}">View sessions &rarr;</a>{{end}}
+          <div class="evidence">
+            {{if .Narrative}}<p>{{.Narrative}}</p>{{end}}
+            <p><strong>Evidence</strong> {{.Evidence}}</p>
+            <p><strong>Basis</strong> {{.Basis}}</p>
+            {{if .Qualifiers}}<ul class="qualifiers" aria-label="Qualifiers">{{range .Qualifiers}}<li>{{.}}</li>{{end}}</ul>{{end}}
+            {{if .AnalyticsURL}}<a class="analytics-deep-link" href="{{.AnalyticsURL}}">Open this slice in Analytics →</a>{{end}}
+          </div>
+        </div>
+      </details></article>
+      {{end}}
+      </div>
+    </details>
     {{end}}
   {{else}}
     <p class="compact-empty" role="status">No usage patterns recorded in this window yet.</p>
@@ -735,15 +721,10 @@
         <span class="section-meta">Cache hit after idle time</span>
       </div>
       <div class="forensic-body">
-        <div class="forensic-kpis">
-          <span class="forensic-kpi"><span class="forensic-kpi-label">Cold misses (&ge;10K)</span><strong class="warm">{{commas $f.CacheSurvival.TotalColdMisses}}</strong></span>
-          <span class="forensic-kpi"><span class="forensic-kpi-label">Evictions under 2m</span><strong class="warm">{{commas $f.CacheSurvival.ShortGapColdMisses}}</strong></span>
-          <span class="forensic-kpi"><span class="forensic-kpi-label">Cold volume</span><strong>{{compact $f.CacheSurvival.ColdMissTokens}}</strong></span>
-          {{if $f.CacheSurvival.HasPenalty}}<span class="forensic-kpi"><span class="forensic-kpi-label">Estimated penalty</span><strong class="warm">{{money $f.CacheSurvival.ColdMissPenaltyUSD}}</strong></span>{{end}}
-        </div>
         <div class="viz-scroll" tabindex="0" role="region" aria-label="Cache survival chart, horizontally scrollable">{{renderCacheSurvival $f.CacheSurvival}}</div>
         <details class="calc-details">
           <summary>How this is calculated</summary>
+          <p>{{commas $f.CacheSurvival.TotalColdMisses}} cold misses of at least 10K tokens involved {{compact $f.CacheSurvival.ColdMissTokens}} tokens. {{commas $f.CacheSurvival.ShortGapColdMisses}} occurred within two minutes.{{if $f.CacheSurvival.HasPenalty}} Estimated extra cost was {{money $f.CacheSurvival.ColdMissPenaltyUSD}}.{{end}}</p>
           <p>Cache hit rate is <code>cache_read / (input + cache_read + cache_write)</code> grouped by idle time since the prior turn in the same session. Cold misses count follow-up turns with &ge;10K uncached input tokens.</p>
         </details>
       </div>
@@ -853,37 +834,6 @@
   {{$f := .Forensics}}
   {{$fs := .FleetSummary}}
   {{if and $f (or (hasSubscriptionUtilization $f) (hasHarnessEconomicsRows $f))}}
-    {{if and (.ViewEnabled "ins.fleet-summary") (hasSubscriptionUtilization $f)}}
-    <section class="fleet-summary-grid" data-view-id="ins.fleet-summary" aria-label="Fleet completion and value summary">
-      <article class="fleet-kpi">
-        <div class="fleet-kpi-label">Avg Weekly Completion</div>
-        <div class="fleet-kpi-val">
-          {{if $fs.HasAvgWeeklyCompletion}}<span class="accent">{{printf "%.0f%%" $fs.AvgWeeklyCompletionPct}}</span>{{else}}<span class="unknown-value">—</span>{{end}}
-          {{if $fs.HasWeeklyTrend}}<span class="fleet-kpi-delta{{if lt $fs.AvgWeeklyTrendDeltaPts 0.0}} neg{{end}}">{{formatTrendDelta $fs.AvgWeeklyTrendDeltaPts}}</span>{{end}}
-        </div>
-        <div class="fleet-kpi-sub">{{if gt $fs.WeeklyCompletedCycles 0}}{{$fs.WeeklyCompletedCycles}} completed reset cycle{{if ne $fs.WeeklyCompletedCycles 1}}s{{end}}{{else}}{{$fs.PlanCount}} plan{{if ne $fs.PlanCount 1}}s{{end}} · {{$fs.TrackedCount}} tracked{{end}}</div>
-      </article>
-
-      <article class="fleet-kpi">
-        <div class="fleet-kpi-label">Weekly Cap Hits</div>
-        <div class="fleet-kpi-val"><span class="warm">{{$fs.WeeklyCapHits}}</span>{{if gt $fs.WeeklyCompletedCycles 0}} / {{$fs.WeeklyCompletedCycles}}{{end}}</div>
-        <div class="fleet-kpi-sub">{{$fs.WeeklyUnderUtilCount}} under-utilized (&lt;50%)</div>
-      </article>
-
-      <article class="fleet-kpi">
-        <div class="fleet-kpi-label">Median 5h Fill</div>
-        <div class="fleet-kpi-val">{{if $fs.HasMedian5hCompletion}}<span class="accent">{{printf "%.0f%%" $fs.Median5hCompletionPct}}</span>{{else}}<span class="unknown-value">—</span>{{end}}</div>
-        <div class="fleet-kpi-sub">{{if gt $fs.FiveHourTotalCount 0}}{{$fs.FiveHourExhaustedCount}} / {{$fs.FiveHourTotalCount}} exhausted (&ge;95%){{else}}No 5h windows recorded{{end}}</div>
-      </article>
-
-      <article class="fleet-kpi">
-        <div class="fleet-kpi-label">Work Value</div>
-        <div class="fleet-kpi-val">{{if $fs.HasBlendedMultiplier}}<span class="warm">{{printf "%.1f×" $fs.BlendedMultiplier}}</span>{{else if gt $fs.TotalAPIUSD 0.0}}{{money $fs.TotalAPIUSD}}{{else}}—{{end}}</div>
-        <div class="fleet-kpi-sub">{{commas $fs.TotalTasks}} tasks · {{commas $fs.TotalSessions}} chats{{if gt $fs.TotalAPIUSD 0.0}} · {{money $fs.TotalAPIUSD}} API{{end}}{{if gt $fs.TotalPlanUSD 0.0}} / {{money $fs.TotalPlanUSD}}{{end}}</div>
-      </article>
-    </section>
-    {{end}}
-
     {{if or (and (hasSubscriptionUtilization $f) (.ViewEnabled "ins.plan-value")) (and (hasHarnessEconomicsRows $f) (.ViewEnabled "ins.harness-roi"))}}
     <section class="plans-stack" aria-label="Plan value and harness ROI">
       {{if and (hasSubscriptionUtilization $f) (.ViewEnabled "ins.plan-value")}}
@@ -896,6 +846,8 @@
           </div>
         </div>
         <div class="forensic-body">
+          <details class="plan-filter">
+            <summary>Filter plans</summary>
           <div class="mult-filter-bar">
             <div class="mult-filter-chips" role="group" aria-label="Toggle plans">
               {{range $groups.Active}}
@@ -907,6 +859,7 @@
             </div>
             <button type="button" class="viz-series-reset" data-util-reset hidden>Reset</button>
           </div>
+          </details>
 
           {{if $groups.Active}}
           <div class="util-table-wrap">
@@ -914,8 +867,8 @@
               <span>Plan</span>
               <span>5h usage</span>
               <span>Weekly usage</span>
-              <span>Cost / task</span>
-              <span>Cost / chat</span>
+              <span>Tasks · cost each</span>
+              <span>Chats · cost each</span>
               <span>ROI</span>
             </div>
             <div class="util-cards">
@@ -961,7 +914,7 @@
         </div>
         <div class="forensic-body">
           <details class="comp-details" style="border-top:0;padding-top:0">
-            <summary>Show per-harness API multiplier analysis</summary>
+            <summary>Compare estimated API costs</summary>
             <div class="mult-view" data-mult-view="harness" style="margin-top:8px">
               <div class="mult-filter-bar" data-mult-filter-bar="harness">
                 <div class="mult-filter-chips" role="group" aria-label="Toggle harnesses">
@@ -1010,6 +963,39 @@
       {{end}}
     </section>
     {{end}}
+    {{if and (.ViewEnabled "ins.fleet-summary") (hasSubscriptionUtilization $f)}}
+    <details class="calc-details" data-view-id="ins.fleet-summary">
+      <summary>Weekly completion and value</summary>
+    <section class="fleet-summary-grid" aria-label="Fleet completion and value summary">
+      <article class="fleet-kpi">
+        <div class="fleet-kpi-label">Avg Weekly Completion</div>
+        <div class="fleet-kpi-val">
+          {{if $fs.HasAvgWeeklyCompletion}}<span class="accent">{{printf "%.0f%%" $fs.AvgWeeklyCompletionPct}}</span>{{else}}<span class="unknown-value">—</span>{{end}}
+          {{if $fs.HasWeeklyTrend}}<span class="fleet-kpi-delta{{if lt $fs.AvgWeeklyTrendDeltaPts 0.0}} neg{{end}}">{{formatTrendDelta $fs.AvgWeeklyTrendDeltaPts}}</span>{{end}}
+        </div>
+        <div class="fleet-kpi-sub">{{if gt $fs.WeeklyCompletedCycles 0}}{{$fs.WeeklyCompletedCycles}} completed reset cycle{{if ne $fs.WeeklyCompletedCycles 1}}s{{end}}{{else}}{{$fs.PlanCount}} plan{{if ne $fs.PlanCount 1}}s{{end}} · {{$fs.TrackedCount}} tracked{{end}}</div>
+      </article>
+
+      <article class="fleet-kpi">
+        <div class="fleet-kpi-label">Weekly Cap Hits</div>
+        <div class="fleet-kpi-val"><span class="warm">{{$fs.WeeklyCapHits}}</span>{{if gt $fs.WeeklyCompletedCycles 0}} / {{$fs.WeeklyCompletedCycles}}{{end}}</div>
+        <div class="fleet-kpi-sub">{{$fs.WeeklyUnderUtilCount}} under-utilized (&lt;50%)</div>
+      </article>
+
+      <article class="fleet-kpi">
+        <div class="fleet-kpi-label">Median 5h Fill</div>
+        <div class="fleet-kpi-val">{{if $fs.HasMedian5hCompletion}}<span class="accent">{{printf "%.0f%%" $fs.Median5hCompletionPct}}</span>{{else}}<span class="unknown-value">—</span>{{end}}</div>
+        <div class="fleet-kpi-sub">{{if gt $fs.FiveHourTotalCount 0}}{{$fs.FiveHourExhaustedCount}} / {{$fs.FiveHourTotalCount}} exhausted (&ge;95%){{else}}No 5h windows recorded{{end}}</div>
+      </article>
+
+      <article class="fleet-kpi">
+        <div class="fleet-kpi-label">Work Value</div>
+        <div class="fleet-kpi-val">{{if $fs.HasBlendedMultiplier}}<span class="warm">{{printf "%.1f×" $fs.BlendedMultiplier}}</span>{{else if gt $fs.TotalAPIUSD 0.0}}{{money $fs.TotalAPIUSD}}{{else}}—{{end}}</div>
+        <div class="fleet-kpi-sub">{{commas $fs.TotalTasks}} tasks · {{commas $fs.TotalSessions}} chats{{if gt $fs.TotalAPIUSD 0.0}} · {{money $fs.TotalAPIUSD}} API{{end}}{{if gt $fs.TotalPlanUSD 0.0}} / {{money $fs.TotalPlanUSD}}{{end}}</div>
+      </article>
+    </section>
+    </details>
+    {{end}}
   {{else}}
     <p class="compact-empty" role="status">No subscription plans or quota telemetry in this window. <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Configure plans in Settings &rarr;</a></p>
   {{end}}
@@ -1017,39 +1003,18 @@
   {{/* ==================== TAB 4: REPORTS ==================== */}}
   {{else if eq .ActiveTab "reports"}}
 
-  {{if .ViewEnabled "ins.ai-recap"}}
-  <section class="panel ai-recap" data-view-id="ins.ai-recap" aria-labelledby="ai-recap-title" data-ai-status="{{.Recap.Status}}">
+  {{if and (.ViewEnabled "ins.ai-recap") .Recap.Status (ne .Recap.Status "disabled")}}
+  <section class="panel" data-view-id="ins.ai-recap" aria-labelledby="ai-recap-title" data-ai-status="{{.Recap.Status}}">
     <div class="section-head"><h2 class="section-title" id="ai-recap-title">AI recap</h2><span class="ai-status {{.Recap.Status}}">{{insightRecapLabel .Recap.Status}}</span></div>
-    <div class="ai-recap-body">
-      {{if eq .Recap.Status "generated"}}<p>{{.Recap.Text}}</p>{{else if eq .Recap.Status "unavailable"}}<p>The recap service is temporarily unavailable. Deterministic Insights remain available.</p>{{else}}<p>Set an OpenAI-compatible endpoint in <a class="analytics-deep-link" style="margin-top:0" href="/settings#ai-insights">Settings</a> to enable recap.</p>{{end}}
-      <details class="calc-details">
-        <summary>How this is calculated</summary>
-        <p>Synthesized strictly from redacted aggregate evidence cards without prompts, responses, source code, or session identifiers.</p>
-      </details>
-    </div>
+    {{if .Recap.Text}}<p class="forensic-body">{{.Recap.Text}}</p>{{end}}
   </section>
   {{end}}
-
   {{if .ViewEnabled "ins.reports"}}
   <section class="panel report-studio" data-view-id="ins.reports" aria-labelledby="report-studio-title">
     <div class="report-topbar">
       <h2 class="section-title" id="report-studio-title">Generated reports</h2>
+      {{if .ActiveReport}}<a class="action" href="{{insightsViewTabURL .Filter "reports"}}">All reports</a>{{end}}
     </div>
-
-    {{if .Reports}}
-    <div class="report-shelf" role="navigation" aria-label="Saved visualization reports">
-      <div class="report-shelf-label">Saved reports ({{len .Reports}})</div>
-      <div class="report-tabs">
-        {{range $r := .Reports}}
-        <a class="report-pill{{if and $.ActiveReport (eq $.ActiveReport.ID $r.ID)}} active{{end}}" href="{{insightsReportURL $.Filter $r.ID}}">
-          {{if $r.Pinned}}<span class="pin-star" aria-label="Pinned">★</span>{{end}}
-          <span class="gen-badge{{if ne $r.Generator "tokemon-forensics"}} ai{{end}}">{{$r.Generator}}</span>
-          <span>{{$r.Title}}</span>
-        </a>
-        {{end}}
-      </div>
-    </div>
-    {{end}}
 
     {{if .ActiveReport}}
     {{$rep := .ActiveReport}}
@@ -1063,7 +1028,7 @@
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
           <input type="hidden" name="period" value="{{.Filter.Period}}">
           <input type="hidden" name="pinned" value="{{if $rep.Pinned}}0{{else}}1{{end}}">
-          <button class="action subtle{{if $rep.Pinned}} pinned{{end}}" type="submit">{{if $rep.Pinned}}★ Pinned{{else}}☆ Pin report{{end}}</button>
+          <button class="action subtle{{if $rep.Pinned}} pinned{{end}}" type="submit">{{if $rep.Pinned}}Unpin report{{else}}☆ Pin report{{end}}</button>
         </form>
         <a class="analytics-deep-link" style="margin-top:0" href="/api/v1/insights/reports/{{$rep.ID}}">JSON</a>
         <form class="inline-form" method="post" action="/insights/reports/{{$rep.ID}}/delete">
@@ -1140,62 +1105,36 @@
       <p class="report-sec-evidence">{{$rep.Spec.Methodology}}</p>
     </details>
     {{end}}
-    {{else}}
+    {{else if not .Reports}}
     <p class="compact-empty" style="padding: 10px 12px;" role="status">No reports published yet.</p>
-    {{end}}
-
-    <details class="agent-howto">
-      <summary>CLI &amp; agent publishing commands</summary>
-      <div class="agent-howto-grid">
-        <div class="agent-cmd-card">
-          <strong>Configured API endpoint</strong>
-          <code>tokemon insights generate --runner api --period {{.Filter.Period}}</code>
-          <span>Uses Settings → AI Insights endpoint.</span>
-        </div>
-        <div class="agent-cmd-card">
-          <strong>Claude Code</strong>
-          <code>tokemon insights generate --runner claude --period {{.Filter.Period}}</code>
-          <span>Pipes metadata brief to Claude Code and publishes directly.</span>
-        </div>
-        <div class="agent-cmd-card">
-          <strong>Codex / custom agent</strong>
-          <code>tokemon insights generate --runner codex --period {{.Filter.Period}}</code>
-          <span>Or export via <code>tokemon insights brief</code> and upload with <code>tokemon insights publish</code>.</span>
-        </div>
+    {{else}}
+    <nav class="report-shelf" aria-label="Saved reports">
+      {{$pins := and .PinnedReports (.ViewEnabled "ins.pinned-reports")}}
+      {{if $pins}}
+      <div data-view-id="ins.pinned-reports" role="group" aria-label="Pinned reports">
+        {{range .PinnedReports}}
+        <a class="report-row" href="{{insightsReportURL $.Filter .ID}}">
+          <span><span class="pin-star" aria-label="Pinned">★</span> {{.Title}}</span>
+          <time datetime="{{.CreatedAt}}">{{.Period}} · {{analyticsTime .CreatedAt}}</time>
+        </a>
+        {{end}}
       </div>
-    </details>
+      {{end}}
+      {{range .Reports}}
+      {{if not (and $pins .Pinned)}}
+      <a class="report-row" href="{{insightsReportURL $.Filter .ID}}">
+        <span>{{.Title}}</span>
+        <time datetime="{{.CreatedAt}}">{{.Period}} · {{analyticsTime .CreatedAt}}</time>
+      </a>
+      {{end}}
+      {{end}}
+    </nav>
+    {{end}}
   </section>
   {{end}}
 
-  {{if or (and .PinnedReports (.ViewEnabled "ins.pinned-reports")) (and .SavedViews (.ViewEnabled "ins.saved-views"))}}
-  <section class="saved-grid" aria-label="Pinned reports and saved views">
-    {{if and .PinnedReports (.ViewEnabled "ins.pinned-reports")}}
-    <article class="panel" data-view-id="ins.pinned-reports">
-      <div class="section-head"><h2 class="section-title">Pinned reports</h2><span class="section-meta">{{len .PinnedReports}}</span></div>
-      <div class="saved-list">
-        {{range .PinnedReports}}
-        <div class="saved-card">
-          <div class="saved-card-meta">
-            <div class="saved-card-title">{{.Title}}</div>
-            <div class="saved-card-sub"><span class="gen-badge{{if ne .Generator "tokemon-forensics"}} ai{{end}}">{{.Generator}}</span>{{if .Model}} · {{.Model}}{{end}} · {{.Period}} · {{analyticsTime .CreatedAt}}</div>
-          </div>
-          <div class="saved-card-actions">
-            <a class="action primary subtle" href="{{insightsReportURL $.Filter .ID}}">Open</a>
-            <form class="inline-form" method="post" action="/insights/reports/{{.ID}}/pin">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <input type="hidden" name="period" value="{{$.Filter.Period}}">
-              <input type="hidden" name="return_view" value="saved">
-              <input type="hidden" name="pinned" value="0">
-              <button class="action subtle" type="submit">Unpin</button>
-            </form>
-          </div>
-        </div>
-        {{end}}
-      </div>
-    </article>
-    {{end}}
-
-    {{if and .SavedViews (.ViewEnabled "ins.saved-views")}}
+  {{if and (not .ActiveReport) .SavedViews (.ViewEnabled "ins.saved-views")}}
+  <section class="saved-grid" aria-label="Saved views">
     <article class="panel" data-view-id="ins.saved-views">
       <div class="section-head"><h2 class="section-title">Saved views</h2><span class="section-meta">{{len .SavedViews}}</span></div>
       <div class="saved-list">
@@ -1217,12 +1156,10 @@
         {{end}}
       </div>
     </article>
-    {{end}}
   </section>
   {{end}}
 
   {{end}}
-
 
   {{template "footer" .}}
 <script>
@@ -1372,6 +1309,7 @@
           if (g) g.classList.toggle('is-hidden', !visible);
         });
         if (resetBtn) resetBtn.hidden = !customized;
+        if (customized) subUtilPanel.querySelector('.plan-filter').open = true;
         layoutEndLabels();
         if (activeBucket >= 0) renderReadout(activeBucket);
       };
@@ -1497,6 +1435,7 @@
           if (card) card.hidden = excluded;
         });
         if (resetBtn) resetBtn.hidden = !customized;
+        if (customized) subUtilPanel.querySelector('.plan-filter').open = true;
         const idleGroup = subUtilPanel.querySelector('[data-util-idle-group]');
         if (idleGroup) {
           const anyIdleVisible = Array.from(idleGroup.querySelectorAll('.util-card')).some((c) => !c.hidden);
@@ -1618,6 +1557,7 @@
             if (row) row.hidden = excluded;
           });
           if (resetBtn) resetBtn.hidden = !customized;
+        if (customized) subUtilPanel.querySelector('.plan-filter').open = true;
           recompute();
         };
         chips.forEach((chip) => {
@@ -1733,8 +1673,6 @@
       <span class="util-mult-pill">{{printf "%.1f×" $u.Summary.ValueMultiplier}}</span>
       {{else if and (not $u.Tracked) $acct (gt $acct.MonthlyRunRateUSD 0.0) (gt $acct.SuggestedPlanUSD 0.0)}}
       <span class="util-mult-pill" data-plan-preview-mult>{{printf "%.1f×" (divFloat $acct.MonthlyRunRateUSD $acct.SuggestedPlanUSD)}}</span>
-      {{else if and $u.Summary.HasCost (gt $u.Summary.TotalAPIUSD 0.0)}}
-      <span>{{money $u.Summary.TotalAPIUSD}}</span>
       {{else}}
       <span class="unknown-value">—</span>
       {{end}}

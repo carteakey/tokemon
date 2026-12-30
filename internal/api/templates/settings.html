@@ -5,8 +5,6 @@
   <style>
     .settings-body { width: 100%; padding: 0 8px 4px; }
     .settings-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin-top: 10px; }
-    .settings-header-main { min-width: 0; }
-    .eyebrow { margin-top: 0; }
     h1, h2, h3 { margin: 0; font-family: var(--font-data); }
     h1 { margin-top: 4px; color: var(--text); font: 600 clamp(24px, 3.4vw, 34px)/1.1 var(--font-display); }
     .settings-group { margin-top: 14px; }
@@ -44,13 +42,22 @@
     .settings-body input, .settings-body select { width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--control-border); border-radius: 4px; background: #15121b; color: var(--text); font: 13px var(--font-data); }
     .settings-body input:focus, .settings-body select:focus { border-color: var(--accent); }
     .settings-body input:focus-visible, .settings-body select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .settings-body input[type="checkbox"] { width: auto; }
+    .settings-body input[type="checkbox"] { width: auto; accent-color: var(--accent); }
     .ai-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 8px; margin-top: 10px; padding: 10px 12px; border-radius: 7px; background: var(--surface); }
     .ai-form label { display: grid; gap: 4px; color: var(--faint); font: 600 12px/1.2 var(--font-data); }
     .ai-check { display: inline-flex !important; align-items: center; gap: 7px; grid-column: 1 / -1; !important; color: var(--muted) !important; font-weight: 500 !important; }
-    .settings-jump { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-    .settings-jump a { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid var(--line-bright); border-radius: 5px; background: var(--surface); color: var(--muted); font: 600 12px/1 var(--font-data); transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
-    .settings-jump a:hover, .settings-jump a:focus-visible { border-color: var(--accent); background: rgba(255, 154, 107, .08); color: var(--accent); }
+    .settings-task-menu { display: flex; flex-wrap: wrap; gap: 3px; margin: 14px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+    .settings-task-menu a { padding: 8px 12px; border: 1px solid transparent; border-radius: 4px; color: var(--muted); font: 600 13px/1.2 var(--font-data); text-decoration: none; }
+    .settings-task-menu a:hover, .settings-task-menu a:focus-visible { color: var(--accent); }
+    .settings-task-menu a[aria-current] { background: var(--surface-raised); color: var(--text); border-color: var(--accent); }
+    .settings-body [hidden] { display: none !important; }
+    .settings-group, [data-settings-panel] { scroll-margin-top: 200px; }
+    .settings-section > h3, .health-panel h3.section-title { font: 500 20px/1.3 var(--font-display); color: var(--text); border: 0; }
+    .settings-body .machine-setup > summary { cursor: pointer; color: var(--accent); padding: 10px 0; font-weight: 600; }
+    @media (max-width: 600px) {
+      .settings-task-menu a { padding: 8px; font-size: 12px; }
+      .settings-group, [data-settings-panel] { scroll-margin-top: 250px; }
+    }
     .sub-actions-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; }
     .subs-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
     .subs-kpi { padding: 9px 11px; border-radius: 7px; background: var(--surface); }
@@ -58,6 +65,7 @@
     .subs-kpi-value { margin-top: 4px; color: var(--text); font: 600 18px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
     .subs-kpi-value.accent { color: var(--accent); }
     .subs-kpi-value.warm { color: var(--warm); }
+    .detected-panel > summary { cursor: pointer; color: var(--muted); font: 600 13px/1.3 var(--font-data); }
     .detected-panel { margin-top: 10px; padding: 8px 10px; border-radius: 7px; background: var(--surface); }
     .detected-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
     .detected-head h3, .detected-head strong { margin: 0; padding: 0; border: 0; color: var(--accent); font: 600 12px/1.2 var(--font-data); }
@@ -133,12 +141,15 @@
     .backup-label { color: var(--accent); font: 600 12px/1.2 var(--font-data); }
     .backup-value { margin-top: 6px; color: var(--text); font: 600 14px/1.3 var(--font-data); overflow-wrap: anywhere; }
     .backup-sub { margin-top: 4px; color: var(--faint); font: 12px/1.3 var(--font-data); }
-    .system-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    .system-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
     .system-grid .backup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
     .health-panel { margin-top: 12px; padding: 16px 18px; }
-    .health-panel .section-title { margin-top: 0; padding-bottom: 0; border-bottom: 0; font-size: 12px; }
+    .health-panel .section-title { margin: 0; padding: 0; }
     .section-link { color: var(--faint); font: 12px/1.2 var(--font-data); }
     .section-link:hover, .section-link:focus-visible { color: var(--accent); }
+    .health-options { display: flex; align-items: center; gap: 14px; color: var(--muted); font: 12px var(--font-data); }
+    .health-options label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+    .health-panel:not(:has(#show-usage:checked)) .health-table :is(td,th):nth-child(n+4):nth-child(-n+6) { display: none; }
     .health-table { width: 100%; min-width: 780px; table-layout: auto; margin-top: 4px; }
     .health-table :is(th, td) { width: auto; padding: 6px 10px; vertical-align: top; }
     .health-table :is(th, td):first-child { min-width: 190px; max-width: 280px; padding-left: 0; color: var(--text); font-weight: 600; }
@@ -204,7 +215,13 @@
       .health-table td { display: block; width: auto; padding: 0; border: 0; text-align: left; white-space: normal; }
       .health-table :is(th, td):first-child { min-width: 0; max-width: none; }
       .health-table :is(th, td):last-child { padding-left: 0; min-width: 0; max-width: none; }
-      .health-table td:first-child { grid-column: 1 / -1; }
+      .health-table td:first-child, .health-table td:last-child { grid-column: 1 / -1; }
+      .health-table tbody td:not(:first-child):not(:last-child) { text-align: left; white-space: normal; }
+      .health-table tbody td:nth-child(2)::before, .health-table tbody td:last-child::before { display: none; }
+      .health-table tbody td:nth-child(3)::before { display: inline; margin-right: 4px; }
+      .health-table tbody td:nth-child(3) { text-align: right; }
+      .health-table tbody tr { gap: 6px 10px; }
+      .health-panel .section-head { flex-wrap: wrap; gap: 6px; }
       .health-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--faint); font: 600 12px/1.2 var(--font-data); }
       .table-muted, .machine-name, .sync-summary, .source-health-text { white-space: normal; overflow: visible; text-overflow: clip; }
       .source-health-line, .source-detail-line { flex-wrap: wrap; white-space: normal; }
@@ -223,23 +240,23 @@
   {{template "topbar" .}}
   <div class="settings-body">
   <div class="settings-header">
-    <div class="settings-header-main">
-      <div class="eyebrow">Configuration</div>
-      <h1>Settings</h1>
-      <p class="intro">Auth mode: <strong>{{.AuthMode}}</strong> · Dashboard token: <strong>{{.TokenSource}}</strong>.</p>
-    </div>
-    <nav class="settings-jump" aria-label="Settings sections">
-      <a href="#sources">Sources</a>
-      <a href="#limits">Limits &amp; plans</a>
-      <a href="#system">System</a>
-    </nav>
+    <h1>Settings</h1>
   </div>
-  {{if .Saved}}<div class="notice" role="status">Aliases saved.</div>{{end}}
-  {{if .MachineNotice}}<div class="notice" role="status">{{.MachineNotice}}</div>{{end}}
-  {{if .QuotaNotice}}<div class="notice" role="status">{{.QuotaNotice}}</div>{{end}}
-  {{if .SubNotice}}<div class="notice" role="status">{{.SubNotice}}</div>{{end}}
-  {{if .ViewsNotice}}<div class="notice" role="status">{{.ViewsNotice}}</div>{{end}}
-  {{if .AI.Notice}}<div class="notice" role="status">{{.AI.Notice}}</div>{{end}}
+  <nav class="settings-task-menu" aria-label="Settings tasks">
+    <a href="{{if .MachineHealth}}#machine-health{{else}}#add-machine{{end}}" data-settings-task="machines">Machines</a>
+    {{if or .Models .Machines .Accounts}}<a href="#aliases" data-settings-task="names">Names</a>{{end}}
+    <a href="#subscriptions" data-settings-task="plans">Plans</a>
+    <a href="#quotas" data-settings-task="quotas">Quotas</a>
+    <a href="#views" data-settings-task="dashboard">Dashboard</a>
+    <a href="#ai-insights" data-settings-task="ai">AI</a>
+    <a href="#backups" data-settings-task="backups">Backups</a>
+  </nav>
+  {{if .Saved}}<div data-settings-notice="names" data-settings-panel="names" class="notice" role="status">Aliases saved.</div>{{end}}
+  {{if .MachineNotice}}<div data-settings-notice="machines" data-settings-panel="machines" class="notice" role="status">{{.MachineNotice}}</div>{{end}}
+  {{if .QuotaNotice}}<div data-settings-notice="quotas" data-settings-panel="quotas" class="notice" role="status">{{.QuotaNotice}}</div>{{end}}
+  {{if .SubNotice}}<div data-settings-notice="plans" data-settings-panel="plans" class="notice" role="status">{{.SubNotice}}</div>{{end}}
+  {{if .ViewsNotice}}<div data-settings-notice="dashboard" data-settings-panel="dashboard" class="notice" role="status">{{.ViewsNotice}}</div>{{end}}
+  {{if .AI.Notice}}<div data-settings-notice="ai" data-settings-panel="ai" class="notice" role="status">{{.AI.Notice}}</div>{{end}}
   {{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}</div>{{end}}
 
   <section class="settings-group" id="sources" data-view-id="set.sources" aria-labelledby="sources-title">
@@ -249,12 +266,12 @@
       <p>Aliases change dashboard labels only; stored usage records and analytics identifiers stay unchanged. Machine health marks agents Connected within 5 minutes, Stale within 30 minutes, and Offline after 30 minutes.</p>
     </details>
   {{if or .Models .Machines .Accounts}}
-  <section class="panel filter-panel" role="search" aria-label="Filter sources">
-    <label for="alias-filter">Filter sources</label>
+  <section class="panel filter-panel" data-settings-panel="names" role="search" aria-label="Filter sources">
+    <label for="alias-filter">Filter names</label>
     <input id="alias-filter" type="search" placeholder="Filter by ID, default, or alias" autocomplete="off" spellcheck="false">
     <p class="filter-status" role="status" aria-live="polite" id="alias-filter-status">Showing {{if .MoreModels}}{{len .PrimaryModels}} of {{end}}{{len .Models}} model{{if ne (len .Models) 1}}s{{end}}, {{if .MoreMachines}}{{len .PrimaryMachines}} of {{end}}{{len .Machines}} machine{{if ne (len .Machines) 1}}s{{end}}, and {{if .MoreAccounts}}{{len .PrimaryAccounts}} of {{end}}{{len .Accounts}} account{{if ne (len .Accounts) 1}}s{{end}}.</p>
   </section>
-  <form id="aliases" action="/settings/aliases" method="post" aria-label="Display name aliases">
+  <form id="aliases" data-settings-panel="names" action="/settings/aliases" method="post" aria-label="Display name aliases">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     {{if .Models}}
     <h3 id="settings-form-title">Models</h3>
@@ -312,60 +329,17 @@
   <form id="delete-machine-form" class="machine-delete-form" action="/settings/machines/delete" method="post" aria-label="Remove machine"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"></form>
   {{end}}
 
-  {{if .DetectedUntracked}}
-  <div class="detected-panel" id="detected-accounts" aria-labelledby="detected-accounts-title">
-    <div class="detected-head">
-      <h3 id="detected-accounts-title">Auto-detected from harnesses</h3>
-      <span>Local metadata · 1-click plan tracking</span>
-    </div>
-    <div class="detected-list">
-      {{range $index, $det := .DetectedUntracked}}
-      <div class="detected-row" data-detected-account="{{$det.AccountKey}}">
-        <div class="detected-info">
-          <div class="detected-title">
-            {{providerIcon $det.Provider "" 16}}
-            <span>{{$det.DisplayLabel}}</span>
-            {{if $det.ShowRawKey}}<span class="acct-chip key">{{$det.AccountKey}}</span>{{end}}
-            {{range $det.Machines}}<span class="acct-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}
-          </div>
-          <div class="detected-meta">
-            {{if $det.MetaSummary}}{{$det.MetaSummary}}{{else}}{{providerLabel $det.Provider}}{{end}}{{if $det.RateLimitTier}} · {{$det.RateLimitTier}}{{end}}
-          </div>
-        </div>
-        <form class="detected-track-form" action="/settings/subscriptions" method="post" aria-label="Track plan for {{$det.DisplayLabel}}">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <input type="hidden" name="action" value="create">
-          <input type="hidden" name="label" value="{{$det.DefaultLabel}}">
-          <input type="hidden" name="provider" value="{{$det.Provider}}">
-          <input type="hidden" name="account_label" value="{{$det.AccountKey}}">
-          <input type="hidden" name="start_date" value="{{$det.DefaultStart}}">
-          <input type="hidden" name="end_date" value="{{$det.DefaultEnd}}">
-          <select name="billing_mode" aria-label="Billing mode for {{$det.DisplayLabel}}">
-            <option value="subscription"{{if eq $det.DefaultMode "subscription"}} selected{{end}}>Flat plan</option>
-            <option value="trial"{{if eq $det.DefaultMode "trial"}} selected{{end}}>Trial</option>
-            <option value="free"{{if eq $det.DefaultMode "free"}} selected{{end}}>Free</option>
-            <option value="api"{{if eq $det.DefaultMode "api"}} selected{{end}}>API</option>
-            <option value="local"{{if eq $det.DefaultMode "local"}} selected{{end}}>Local rig</option>
-          </select>
-          <input name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $det.DefaultUSD}}" aria-label="Monthly USD for {{$det.DisplayLabel}}">
-          <button class="quota-save" type="submit">Track plan</button>
-        </form>
-      </div>
-      {{end}}
-    </div>
-  </div>
-  {{end}}
-
   {{if .MachineHealth}}
-  <section class="panel health-panel" id="machine-health" data-view-id="set.machine-health" aria-labelledby="health-title">
-    <div class="section-head"><h3 class="section-title" id="health-title">Machine health</h3><a class="section-link" href="/api/v1/machines">Read API</a></div>
-    <div class="health-scroll" tabindex="0" role="region" aria-label="Machine health table, scrollable"><table class="health-table" aria-label="Machine health"><caption class="sr-only">Machine health</caption><thead><tr><th scope="col">Machine</th><th scope="col">Status</th><th scope="col">Last seen</th><th scope="col">Today</th><th scope="col">Week</th><th scope="col">Lifetime</th><th scope="col">Sync context</th></tr></thead><tbody>{{range .MachineHealth}}{{$displayName := machineDisplayName $.MachineAliases .Name}}<tr data-machine="{{.Name}}"{{if eq .Status "Offline"}} class="is-offline"{{end}}><td><span class="machine-head">{{with machineGlyph .Name}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}<span class="machine-name" title="{{$displayName}}">{{$displayName}}</span></span><span class="table-muted" title="{{.OperatingSystem}} · {{.Architecture}} · {{if .DetectedAdapters}}{{joinAdapters .DetectedAdapters}}{{else}}{{adapterSummary .DetectedAdapters}}{{end}}">{{.OperatingSystem}} · {{.Architecture}} · {{adapterSummary .DetectedAdapters}}</span></td><td data-label="Status"><span class="status-pill {{statusClass .Status}}">{{.Status}}</span></td><td data-label="Last seen">{{analyticsTime .LastSeenAt}}</td><td data-label="Today">{{commas .TodayTokens}}</td><td data-label="Week">{{commas .WeekTokens}}</td><td data-label="Lifetime">{{commas .LifetimeTokens}}</td><td data-label="Sync context"{{if .SourceErrorCount}} class="sync-error"{{end}}><span class="sync-summary" title="{{.SyncContext}}{{if .SourceErrorCount}} of {{.SourceCount}} source{{if ne .SourceCount 1}}s{{end}}{{end}}">{{.SyncContext}}</span>{{if .SourceErrorCount}}<span class="table-muted">of {{.SourceCount}} source{{if ne .SourceCount 1}}s{{end}}</span>{{end}}{{if .Sources}}{{$summary := machineSourceGroups .Sources}}<span class="source-health">{{if and $summary.HasDetails (eq $summary.ProblemCount 0)}}<details class="source-details"><summary class="source-details-summary">{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}} · all fresh</summary><div class="source-details-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text" title="{{.Adapter}} · {{.SingleAge}}">{{.Adapter}} · {{.SingleAge}}</span></span>{{else}}<span class="source-health-line" title="{{.Adapter}} · {{.Summary}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}} · {{.Summary}}</span></span>{{end}}{{end}}</div></details>{{else}}<span class="source-health-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{if .SingleSourceHash}}{{.SingleSourceHash}} · {{end}}{{.Adapter}}{{if .ErrorSummary}} · {{.ErrorSummary}}{{end}} · {{.SingleAge}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}} · {{.SingleAge}}</span></span>{{else}}<span class="source-health-line" title="{{.Adapter}} · {{.Summary}}{{if .ErrorSummary}} · {{.ErrorSummary}}{{end}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}} · {{.Summary}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}}</span></span>{{end}}{{end}}</span>{{if $summary.HasDetails}}<details class="source-details"><summary class="source-details-summary">{{if $summary.ProblemCount}}{{$summary.ProblemCount}} stale or errored ({{$summary.TotalSources}} total){{else}}{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}}{{end}}</summary><div class="source-details-list">{{if $summary.ProblemSources}}{{range $summary.ProblemSources}}<span class="source-detail-line" title="{{if .SourceHash}}{{.SourceHash}} · {{end}}{{.Adapter}}{{if .LastErrorClass}} · {{.LastErrorClass}}{{end}} · {{.Age}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}}{{if .LastErrorClass}} · <span class="sync-error">{{.LastErrorClass}}</span>{{end}} · {{.Age}}</span></span>{{end}}{{if $summary.OmittedProblems}}<span class="source-detail-line">+ {{$summary.OmittedProblems}} more stale or errored sources</span>{{end}}{{else}}{{range $summary.Groups}}<span class="source-detail-line" title="{{.Adapter}}: {{.Summary}}">{{.Adapter}}: {{.Summary}}</span>{{end}}{{end}}</div></details>{{end}}{{end}}</span>{{end}}</td></tr>{{end}}</tbody></table></div>
+  <section class="panel health-panel" id="machine-health" data-settings-panel="machines" data-view-id="set.machine-health" aria-labelledby="health-title">
+    <div class="section-head"><h3 class="section-title" id="health-title">Machine health</h3><div class="health-options"><label><input type="checkbox" id="show-usage">Token totals</label><a class="section-link" href="/api/v1/machines">API</a></div></div>
+    <div class="health-scroll" tabindex="0" role="region" aria-label="Machine health table, scrollable"><table class="health-table" aria-label="Machine health"><caption class="sr-only">Machine health</caption><thead><tr><th scope="col">Machine</th><th scope="col">Status</th><th scope="col">Last seen</th><th scope="col">Today</th><th scope="col">Week</th><th scope="col">Lifetime</th><th scope="col">Sync context</th></tr></thead><tbody>{{range .MachineHealth}}{{$displayName := machineDisplayName $.MachineAliases .Name}}<tr data-machine="{{.Name}}"{{if eq .Status "Offline"}} class="is-offline"{{end}}><td><span class="machine-head">{{with machineGlyph .Name}}<span class="pixel-glyph machine-glyph palette-{{.Palette}}" aria-hidden="true">{{range .Cells}}<i class="{{glyphCell .}}"></i>{{end}}</span>{{end}}<span class="machine-name" title="{{$displayName}}">{{$displayName}}</span></span><span class="table-muted" title="{{.OperatingSystem}} · {{.Architecture}} · {{if .DetectedAdapters}}{{joinAdapters .DetectedAdapters}}{{else}}{{adapterSummary .DetectedAdapters}}{{end}}">{{if .OperatingSystem}}{{.OperatingSystem}}{{if .Architecture}} · {{.Architecture}}{{end}}{{if .DetectedAdapters}} · {{end}}{{end}}{{if .DetectedAdapters}}{{adapterSummary .DetectedAdapters}}{{end}}</span></td><td data-label="Status"><span class="status-pill {{statusClass .Status}}">{{.Status}}</span></td><td data-label="Last seen">{{analyticsTime .LastSeenAt}}</td><td data-label="Today">{{commas .TodayTokens}}</td><td data-label="Week">{{commas .WeekTokens}}</td><td data-label="Lifetime">{{commas .LifetimeTokens}}</td><td data-label="Sync context"{{if .SourceErrorCount}} class="sync-error"{{end}}><span class="sync-summary" title="{{.SyncContext}}{{if .SourceErrorCount}} of {{.SourceCount}} source{{if ne .SourceCount 1}}s{{end}}{{end}}">{{.SyncContext}}</span>{{if .SourceErrorCount}}<span class="table-muted">of {{.SourceCount}} source{{if ne .SourceCount 1}}s{{end}}</span>{{end}}{{if .Sources}}{{$summary := machineSourceGroups .Sources}}<span class="source-health">{{if and $summary.HasDetails (eq $summary.ProblemCount 0)}}<details class="source-details"><summary class="source-details-summary">{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}} · all fresh</summary><div class="source-details-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{.SingleSourceHash}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text" title="{{.Adapter}} · {{.SingleAge}}">{{.Adapter}} · {{.SingleAge}}</span></span>{{else}}<span class="source-health-line" title="{{.Adapter}} · {{.Summary}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}} · {{.Summary}}</span></span>{{end}}{{end}}</div></details>{{else}}<span class="source-health-list">{{range $summary.Groups}}{{if eq .Count 1}}<span class="source-health-line" title="{{if .SingleSourceHash}}{{.SingleSourceHash}} · {{end}}{{.Adapter}}{{if .ErrorSummary}} · {{.ErrorSummary}}{{end}} · {{.SingleAge}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}} · {{.SingleAge}}</span></span>{{else}}<span class="source-health-line" title="{{.Adapter}} · {{.Summary}}{{if .ErrorSummary}} · {{.ErrorSummary}}{{end}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}} · {{.Summary}}{{if .ErrorSummary}} · <span class="sync-error">{{.ErrorSummary}}</span>{{end}}</span></span>{{end}}{{end}}</span>{{if $summary.HasDetails}}<details class="source-details"><summary class="source-details-summary">{{if $summary.ProblemCount}}{{$summary.ProblemCount}} stale or errored ({{$summary.TotalSources}} total){{else}}{{$summary.TotalSources}} sources across {{len $summary.Groups}} adapter{{if ne (len $summary.Groups) 1}}s{{end}}{{end}}</summary><div class="source-details-list">{{if $summary.ProblemSources}}{{range $summary.ProblemSources}}<span class="source-detail-line" title="{{if .SourceHash}}{{.SourceHash}} · {{end}}{{.Adapter}}{{if .LastErrorClass}} · {{.LastErrorClass}}{{end}} · {{.Age}}"><span class="status-pill {{sourceStateClass .State}}">{{.State}}</span> <span class="source-health-text">{{.Adapter}}{{if .LastErrorClass}} · <span class="sync-error">{{.LastErrorClass}}</span>{{end}} · {{.Age}}</span></span>{{end}}{{if $summary.OmittedProblems}}<span class="source-detail-line">+ {{$summary.OmittedProblems}} more stale or errored sources</span>{{end}}{{else}}{{range $summary.Groups}}<span class="source-detail-line" title="{{.Adapter}}: {{.Summary}}">{{.Adapter}}: {{.Summary}}</span>{{end}}{{end}}</div></details>{{end}}{{end}}</span>{{end}}</td></tr>{{end}}</tbody></table></div>
   </section>
   {{end}}
 
-  <section class="settings-section" id="add-machine" data-view-id="set.add-machine" aria-labelledby="add-machine-title">
-    <h3 id="add-machine-title">Add a machine</h3>
-    <p class="intro">Per-machine ingest tokens replace the shared <code>TOKEMON_INGEST_TOKEN</code> for new agents: each token can ingest usage and send heartbeats from one machine, and can be revoked without rotating every other agent. The global token keeps working, and a machine token cannot sign in to the dashboard.</p>
+  <section class="settings-section" id="add-machine" data-settings-panel="machines" data-view-id="set.add-machine" aria-labelledby="add-machine-title">
+    <details class="machine-setup"{{if not .MachineHealth}} open{{end}}>
+    <summary id="add-machine-title">Add a machine{{if .MachineTokens}} or manage tokens{{end}}</summary>
+    <p class="intro">Each token lets one machine send usage and heartbeats. Revoke it here to disconnect the agent.</p>
     <form id="machine-token-create-form" class="machine-token-form" aria-label="Create machine token">
       <label for="machine-token-label">Label<input id="machine-token-label" name="label" maxlength="80" placeholder="e.g. Laptop" required></label>
       <label for="machine-token-machine-id">Machine ID (optional)<input id="machine-token-machine-id" name="machine_id" maxlength="128" placeholder="Defaults to the agent hostname"></label>
@@ -406,6 +380,7 @@
     {{else}}
     <p class="empty">No machine tokens yet.</p>
     {{end}}
+    </details>
   </section>
   </section>
 
@@ -416,8 +391,8 @@
       <p>Monthly quotas track token or USD spend from the configured reset day (UI entries override YAML config). Subscriptions scope Insights ROI and weekly pace to exact active plan dates.</p>
     </details>
 
-  <section class="settings-section" id="quotas" data-view-id="set.quotas" aria-labelledby="quotas-title">
-    <h3 id="quotas-title">Monthly quotas <span class="quota-badge">Hub-wide</span></h3>
+  <section class="settings-section" id="quotas" data-settings-panel="quotas" data-view-id="set.quotas" aria-labelledby="quotas-title">
+    <h3 id="quotas-title">Monthly quotas</h3>
     {{if .Quotas}}
     <div class="quota-list">
       {{range $index, $q := .Quotas}}
@@ -477,8 +452,8 @@
     </form>
   </section>
 
-  <section class="settings-section" id="subscriptions" data-view-id="set.subscriptions" aria-labelledby="subscriptions-title">
-    <h3 id="subscriptions-title">Subscriptions <span class="quota-badge">Hub-wide</span></h3>
+  <section class="settings-section" id="subscriptions" data-settings-panel="plans" data-view-id="set.subscriptions" aria-labelledby="subscriptions-title">
+    <h3 id="subscriptions-title">Subscriptions</h3>
     {{if or .ActiveSubscriptions .DetectedUntracked}}
     <div class="subs-summary" aria-label="Active subscriptions summary">
       <div class="subs-kpi">
@@ -486,15 +461,15 @@
         <div class="subs-kpi-value accent">{{.SubsSummary.ActiveCount}}</div>
       </div>
       <div class="subs-kpi">
-        <div class="subs-kpi-label">Committed burn</div>
+        <div class="subs-kpi-label">Monthly cost</div>
         <div class="subs-kpi-value">{{money .SubsSummary.CommittedMonthlyUSD}}/mo</div>
       </div>
       <div class="subs-kpi">
-        <div class="subs-kpi-label">Expiring &le;30d</div>
+        <div class="subs-kpi-label">Expiring in 30 days</div>
         <div class="subs-kpi-value{{if gt .SubsSummary.ExpiringSoonCount 0}} warm{{end}}">{{.SubsSummary.ExpiringSoonCount}}</div>
       </div>
       <div class="subs-kpi">
-        <div class="subs-kpi-label">Untracked detected</div>
+        <div class="subs-kpi-label">Untracked</div>
         <div class="subs-kpi-value{{if gt .SubsSummary.UntrackedDetectedCount 0}} warm{{end}}">{{.SubsSummary.UntrackedDetectedCount}}</div>
       </div>
     </div>
@@ -515,6 +490,8 @@
           </div>
           <span class="quota-scope">{{$sub.ScopeLabel}} · {{$sub.DateSpan}} · <strong>{{$sub.CostLabel}}</strong></span>
         </div>
+        <details class="sub-change-details">
+          <summary>Edit {{$sub.Label}}</summary>
         <form class="quota-edit-form" action="/settings/subscriptions" method="post" aria-label="Edit subscription {{$sub.Label}}">
           <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
           <input type="hidden" name="action" value="update">
@@ -550,7 +527,7 @@
           <div class="quota-form-actions"><button class="quota-save" type="submit">Save plan</button></div>
         </form>
         <details class="sub-change-details">
-          <summary>Change plan (upgrade / downgrade / preserve history)</summary>
+          <summary>Schedule a plan change</summary>
           <form class="quota-edit-form" action="/settings/subscriptions" method="post" aria-label="Change plan for {{$sub.Label}}">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
             <input type="hidden" name="action" value="change">
@@ -611,6 +588,7 @@
             <button class="quota-delete" type="submit">Delete</button>
           </form>
         </div>
+        </details>
       </article>
       {{end}}
     </div>
@@ -655,6 +633,53 @@
     </details>
     {{end}}
 
+  {{if .DetectedUntracked}}
+  <details class="detected-panel" id="detected-accounts">
+    <summary>Detected plans ({{len .DetectedUntracked}})</summary>
+    <div class="detected-head">
+      <h3 id="detected-accounts-title">Auto-detected from harnesses</h3>
+      <span>Local metadata · 1-click plan tracking</span>
+    </div>
+    <div class="detected-list">
+      {{range $index, $det := .DetectedUntracked}}
+      <div class="detected-row" data-detected-account="{{$det.AccountKey}}">
+        <div class="detected-info">
+          <div class="detected-title">
+            {{providerIcon $det.Provider "" 16}}
+            <span>{{$det.DisplayLabel}}</span>
+            {{if $det.ShowRawKey}}<span class="acct-chip key">{{$det.AccountKey}}</span>{{end}}
+            {{range $det.Machines}}<span class="acct-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}
+          </div>
+          <div class="detected-meta">
+            {{if $det.MetaSummary}}{{$det.MetaSummary}}{{else}}{{providerLabel $det.Provider}}{{end}}{{if $det.RateLimitTier}} · {{$det.RateLimitTier}}{{end}}
+          </div>
+        </div>
+        <form class="detected-track-form" action="/settings/subscriptions" method="post" aria-label="Track plan for {{$det.DisplayLabel}}">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="action" value="create">
+          <input type="hidden" name="label" value="{{$det.DefaultLabel}}">
+          <input type="hidden" name="provider" value="{{$det.Provider}}">
+          <input type="hidden" name="account_label" value="{{$det.AccountKey}}">
+          <input type="hidden" name="start_date" value="{{$det.DefaultStart}}">
+          <input type="hidden" name="end_date" value="{{$det.DefaultEnd}}">
+          <select name="billing_mode" aria-label="Billing mode for {{$det.DisplayLabel}}">
+            <option value="subscription"{{if eq $det.DefaultMode "subscription"}} selected{{end}}>Flat plan</option>
+            <option value="trial"{{if eq $det.DefaultMode "trial"}} selected{{end}}>Trial</option>
+            <option value="free"{{if eq $det.DefaultMode "free"}} selected{{end}}>Free</option>
+            <option value="api"{{if eq $det.DefaultMode "api"}} selected{{end}}>API</option>
+            <option value="local"{{if eq $det.DefaultMode "local"}} selected{{end}}>Local rig</option>
+          </select>
+          <input name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $det.DefaultUSD}}" aria-label="Monthly USD for {{$det.DisplayLabel}}">
+          <button class="quota-save" type="submit">Track plan</button>
+        </form>
+      </div>
+      {{end}}
+    </div>
+  </details>
+  {{end}}
+
+    <details class="sub-history-details"{{if not .ActiveSubscriptions}} open{{end}}>
+      <summary>Add subscription</summary>
     <form class="quota-add-form" action="/settings/subscriptions" method="post" aria-label="Add subscription or billing period">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="action" value="create">
@@ -688,6 +713,7 @@
       <label for="sub-new-machine">Machine (optional)<input id="sub-new-machine" name="machine_id" maxlength="128" placeholder="All machines"></label>
       <div class="quota-form-actions"><button class="save-aliases" type="submit">Add subscription</button></div>
     </form>
+    </details>
     <details class="sub-history-details">
       <summary>Enable continuous 5h &amp; weekly tracking for Claude Code</summary>
       <p class="intro" style="margin-top:8px">Add this <code>statusLine</code> command to <code>~/.claude/settings.json</code>. It records 5-hour and 7-day percentages and reset timestamps only — zero prompts, paths, or conversation titles.</p>
@@ -711,8 +737,8 @@
       <p>AI Insights sends aggregate usage metrics only—never prompts, responses, or file paths. Database backups run on the configured interval and prune beyond the retention count.</p>
     </details>
 
-  <section class="settings-section" id="views" data-view-id="set.views" aria-labelledby="views-title">
-    <h3 id="views-title">Dashboard views <span class="quota-badge">Hub-wide</span></h3>
+  <section class="settings-section" id="views" data-settings-panel="dashboard" data-view-id="set.views" aria-labelledby="views-title">
+    <h3 id="views-title">Dashboard views</h3>
     <form class="panel views-panel" action="/settings/views" method="post" aria-label="Dashboard view groups">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <div class="views-grid">
@@ -735,6 +761,7 @@
     </form>
     <details class="calc-details">
       <summary>Diagnostics</summary>
+      <p class="intro">Auth mode: <strong>{{.AuthMode}}</strong> · Dashboard token: <strong>{{.TokenSource}}</strong>.</p>
       <form class="views-toolbar" action="/settings/views" method="post" aria-label="View-ID inspector">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <label class="views-check-inline"><input type="checkbox" name="show_view_ids" value="1"{{if .Views.ShowIDs}} checked{{end}}> Show view IDs on pages</label>
@@ -748,8 +775,9 @@
   </section>
 
   <div class="system-grid">
-  <section class="settings-section" id="ai-insights" data-view-id="set.ai-insights" aria-labelledby="ai-insights-title">
-    <h3 id="ai-insights-title">AI Insights <span class="quota-badge">Hub-wide</span></h3>
+  <section class="settings-section" id="ai-insights" data-settings-panel="ai" data-view-id="set.ai-insights" aria-labelledby="ai-insights-title">
+    <h3 id="ai-insights-title">AI Insights</h3>
+    <p class="intro">The configured endpoint receives aggregate usage data when you request a recap or AI report.</p>
     <div class="quota-card" style="margin-top:12px">
       <div class="quota-card-head">
         <div class="quota-card-title">
@@ -787,8 +815,8 @@
     </div>
   </section>
 
-  <section class="settings-section" id="backups" data-view-id="set.backups" aria-labelledby="backup-title">
-    <h3 id="backup-title">Database backups <span class="quota-badge">Hub-wide</span></h3>
+  <section class="settings-section" id="backups" data-settings-panel="backups" data-view-id="set.backups" aria-labelledby="backup-title">
+    <h3 id="backup-title">Database backups</h3>
     <div class="panel backup-panel">
       <div class="backup-grid">
         <div class="backup-item">
@@ -819,6 +847,38 @@
   </section>
   </div>
   {{template "footer" .}}
+<script>
+  (() => {
+    const tasks = Array.from(document.querySelectorAll('[data-settings-task]'));
+    const groups = Array.from(document.querySelectorAll('.settings-group'));
+    for (const heading of document.querySelectorAll('.settings-group > .settings-group-title, .settings-group > .calc-details')) heading.hidden = true;
+    const panels = Array.from(document.querySelectorAll('[data-settings-panel]'));
+    const legacy = {sources: 'names', limits: 'plans', system: 'dashboard'};
+    const paths = {
+      '/settings/aliases': 'names', '/settings/machines/delete': 'machines', '/settings/quotas': 'quotas',
+      '/settings/subscriptions': 'plans', '/settings/views': 'dashboard', '/settings/ai': 'ai',
+    };
+    const initial = paths[location.pathname] || document.querySelector('[data-settings-notice]')?.dataset.settingsNotice;
+    function showTask() {
+      const id = location.hash.slice(1);
+      const target = document.getElementById(id);
+      const requested = target?.closest('[data-settings-panel]')?.dataset.settingsPanel || legacy[id] || initial;
+      const task = tasks.some(link => link.dataset.settingsTask === requested) ? requested : 'machines';
+      for (const link of tasks) {
+        if (link.dataset.settingsTask === task) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      }
+      for (const panel of panels) panel.hidden = panel.dataset.settingsPanel !== task;
+      for (const group of groups) {
+        group.hidden = !group.querySelector('[data-settings-panel]:not([hidden])');
+      }
+      if (id === 'add-machine') document.querySelector('.machine-setup').open = true;
+    }
+    showTask();
+    const signal = window.tokemon && window.tokemon.signal;
+    window.addEventListener('hashchange', showTask, signal ? {signal} : undefined);
+  })();
+</script>
 <script>
   (() => {
     const filter = document.getElementById('alias-filter');
