@@ -35,9 +35,12 @@ ordinary page loads without JavaScript.
   event.
 - **Efficiency** shows how cache hits vary with idle time and how much context
   requests carry as sessions grow. Use the model table to compare cache and
-  reasoning shares where the tool reports them.
+  reasoning shares where the tool reports them. Expand **Quota burn** for
+  the estimated cost of a million tokens against a five-hour limit.
 - **Value** compares subscription use with plan limits and estimated API costs.
   Expand a plan for its usage history or open Harness ROI to compare tools.
+  Large model and plan tables start with the five highest token totals.
+  **Show all** reveals the remaining rows.
 - **Reports** lists saved reports. Select one to read it, or choose **AI recap**
   for a summary of the current filters if a provider is configured. Opening the
   library does not request a recap. The CLI also supports

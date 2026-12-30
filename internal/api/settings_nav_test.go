@@ -353,3 +353,20 @@ func TestSettingsAliasCollapsingAndThresholds(t *testing.T) {
 		t.Fatalf("old unaliased accounts should be inside collapsed accounts details")
 	}
 }
+
+func TestLargeAliasListKeepsEveryEditableRow(t *testing.T) {
+	var rows []aliasRow
+	for i := 0; i < 12; i++ {
+		rows = append(rows, aliasRow{Identity: fmt.Sprint(i), Alias: "custom"})
+	}
+	rows = append(rows, aliasRow{Identity: "old"})
+	primary, more := partitionAliasRows(rows, nil, 8, false)
+	if len(primary) != 6 || len(more) != 7 || more[0].Identity != "6" || more[6].Identity != "old" {
+		t.Fatalf("unexpected alias preview: %v, %v", primary, more)
+	}
+	for i, row := range append(primary, more...) {
+		if row.Index != i {
+			t.Fatalf("row %d has form index %d", i, row.Index)
+		}
+	}
+}

@@ -2539,6 +2539,13 @@ func partitionAliasRows(rows []aliasRow, active map[string]struct{}, collapseThr
 			more = append(more, row)
 		}
 	}
+	// Search opens the remaining rows automatically, including recent aliases
+	// on larger hubs. Keep small lists intact.
+	const previewLimit = 6
+	if len(primary) > previewLimit {
+		more = append(primary[previewLimit:], more...)
+		primary = primary[:previewLimit:previewLimit]
+	}
 	return primary, more
 }
 
