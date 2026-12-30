@@ -100,7 +100,7 @@ See [Settings](usage.md#settings) for the menu and fallback behavior.
 | `set.sources` | Sources & aliases | Model, machine, and account display aliases (`POST /settings/aliases`, `/settings/machines/delete`) | Always enabled |
 | `set.machine-health` | Machine health | Live agent heartbeat & connector health (`GET /api/v1/machines`) | Always enabled |
 | `set.add-machine` | Add a machine | Per-machine ingest tokens (`GET/POST /api/v1/machines/tokens`) | Always enabled |
-| `set.quotas` | Monthly quotas | Monthly token/USD budgets (`POST /settings/quotas`) | Always enabled |
+| `set.quotas` | Monthly budgets | Monthly token/USD budgets (`POST /settings/quotas`) | Always enabled |
 | `set.subscriptions` | Subscriptions | Plan billing records (`POST /settings/subscriptions`, `/api/v1/subscriptions`) | Always enabled |
 | `set.views` | Dashboard views | Optional view groups & view-ID diagnostics (`POST /settings/views`, `/api/v1/views`) | Always enabled |
 | `set.ai-insights` | AI Insights | OpenAI-compatible recap endpoint (`POST /settings/ai`) | Always enabled |

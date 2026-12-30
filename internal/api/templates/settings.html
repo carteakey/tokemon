@@ -59,28 +59,38 @@
       .settings-group, [data-settings-panel] { scroll-margin-top: 250px; }
     }
     .sub-actions-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; }
-    .subs-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-    .subs-kpi { padding: 9px 11px; border-radius: 7px; background: var(--surface); }
-    .subs-kpi-label { color: var(--faint); font: 600 12px/1.2 var(--font-data); }
-    .subs-kpi-value { margin-top: 4px; color: var(--text); font: 600 18px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
-    .subs-kpi-value.accent { color: var(--accent); }
-    .subs-kpi-value.warm { color: var(--warm); }
-    .detected-panel > summary { cursor: pointer; color: var(--muted); font: 600 13px/1.3 var(--font-data); }
-    .detected-panel { margin-top: 10px; padding: 8px 10px; border-radius: 7px; background: var(--surface); }
-    .detected-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
-    .detected-head h3, .detected-head strong { margin: 0; padding: 0; border: 0; color: var(--accent); font: 600 12px/1.2 var(--font-data); }
-    .detected-head span { color: var(--faint); font: 12px/1.2 var(--font-data); }
-    .detected-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; margin-top: 6px; }
-    .detected-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; padding: 5px 8px; border-radius: 6px; background: #131611; }
-    .detected-info { min-width: 0; }
-    .detected-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 600 13px/1.25 var(--font-data); color: var(--text); }
-    .detected-meta { margin-top: 3px; color: var(--muted); font: 12px/1.3 var(--font-data); }
-    .detected-track-form { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-    .detected-track-form select { width: auto; min-width: 118px; }
-    .detected-track-form input[type="number"] { width: 78px; text-align: right; }
+    .subs-summary { margin-top: 10px; color: var(--muted); font: 12px/1.3 var(--font-data); }
+    .subs-summary strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .subs-summary .warm { color: var(--warm); }
+    .detected-panel { margin-top: 12px; border-radius: 7px; background: var(--surface); }
+    .detected-panel > summary { padding: 11px 12px; cursor: pointer; color: var(--text); font: 600 13px/1.3 var(--font-data); }
+    .detected-row { border-top: 1px solid var(--line); }
+    .detected-row > summary { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 44px 12px; align-items: center; gap: 10px; cursor: pointer; padding: 10px 14px; color: var(--text); font: 600 13px/1.3 var(--font-data); }
+    .detected-row > summary::-webkit-details-marker { display: none; }
+    .detected-row > summary::after { content: ""; grid-column: 5; grid-row: 1; width: 6px; height: 6px; border: solid var(--faint); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+    .detected-row[open] > summary::after { transform: rotate(45deg); border-color: var(--accent); }
+    .detected-row > summary:hover, .detected-row[open] { background: var(--surface-raised); }
+    .detected-row > summary:focus-visible, .detected-panel > summary:focus-visible { outline-offset: -2px; }
+    .detected-account-label, .detected-plan { overflow-wrap: anywhere; }
+    .detected-plan { color: var(--muted); font-weight: 400; }
+    .detected-ended { grid-column: 4; grid-row: 1; color: var(--warm); font-size: 12px; }
+    .detected-details { padding: 0 14px 14px 40px; display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+    .detected-meta { flex: 1 1 260px; color: var(--muted); font: 12px/1.6 var(--font-data); overflow-wrap: anywhere; }
+    .detected-meta div:first-child { color: var(--text); }
+    .detected-track-form { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(110px, 1fr) auto; align-items: end; gap: 8px; }
+    .detected-track-form label { display: grid; gap: 5px; color: var(--muted); font: 600 12px/1.2 var(--font-data); }
+    .detected-track-form button { min-height: 32px; }
+    @media (max-width: 600px) {
+      .detected-row > summary { grid-template-columns: 16px minmax(0, 1fr) auto 12px; gap: 3px 9px; padding: 10px 12px; }
+      .detected-plan { grid-column: 2 / 4; grid-row: 2; font-size: 12px; }
+      .detected-ended { grid-column: 3; }
+      .detected-row > summary::after { grid-column: 4; }
+      .detected-details { padding: 0 12px 12px; }
+      .detected-track-form { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .detected-track-form button { grid-column: 1 / -1; }
+    }
     .acct-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     .acct-chip { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--line-bright); border-radius: 999px; background: var(--bg); color: var(--muted); font: 600 12px/1.3 var(--font-data); }
-    .acct-chip.key { color: var(--faint); }
     .acct-chip.plan { border-color: rgba(255, 154, 107, .4); color: var(--accent); }
     .sub-change-details { margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--line); }
     .sub-change-details summary { color: var(--accent); cursor: pointer; font: 600 12px/1.2 var(--font-data); list-style-position: inside; }
@@ -96,8 +106,8 @@
     .machine-token-created { margin-top: 12px; padding: 10px 12px; border: 2px solid var(--warm); border-radius: 7px; background: var(--surface); }
     .machine-token-snippet-label { margin: 10px 0 0; color: var(--accent); font: 600 12px/1.2 var(--font-data); }
     .machine-token-meta { margin-top: 3px; color: var(--muted); font: 12px/1.35 var(--font-data); overflow-wrap: anywhere; }
-    @media (max-width: 720px) { .ai-form, .subs-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .detected-row { grid-template-columns: 1fr; } .detected-track-form { justify-content: flex-start; } }
-    @media (max-width: 440px) { .ai-form, .subs-summary { grid-template-columns: 1fr; } }
+    @media (max-width: 720px) { .ai-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 440px) { .ai-form { grid-template-columns: 1fr; } }
     .reset-alias { flex: none; min-height: 30px; padding: 5px 9px; border: 1px solid var(--control-border); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; font: 600 12px/1 var(--font-data); }
     .reset-alias:hover:not(:disabled), .reset-alias:focus-visible { border-color: var(--accent); color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
     .reset-alias:disabled { border-color: var(--line); color: var(--faint); opacity: .55; cursor: default; }
@@ -129,6 +139,18 @@
     .quota-edit-form, .quota-add-form, .machine-token-form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; gap: 6px 8px; margin-top: 6px; }
     .quota-add-form, .machine-token-form { padding: 8px 10px; border-radius: 7px; background: var(--surface); }
     .quota-edit-form label, .quota-add-form label, .machine-token-form label { display: grid; gap: 4px; color: var(--faint); font: 600 12px/1.2 var(--font-data); }
+    .quota-advanced-details { grid-column: 1 / -1; margin-top: 2px; }
+    #quotas .quota-add-form { padding: 16px; gap: 14px; margin-top: 16px; }
+    #quotas .quota-add-form label { gap: 7px; color: var(--muted); }
+    #quotas .quota-add-form input { padding: 9px; }
+    #quotas .quota-add-form .quota-form-actions { justify-content: start; }
+    #quotas .quota-add-form .save-aliases { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+    .quota-advanced-details summary { color: var(--muted); cursor: pointer; font: 600 12px/1.2 var(--font-data); list-style-position: inside; }
+    .quota-advanced-details summary:hover, .quota-advanced-details summary:focus-visible { color: var(--accent); }
+    .quota-advanced-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    #quotas { max-width: 740px; }
+    .quota-help { margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+    #quotas .quota-edit-form, #quotas .quota-add-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
     .quota-form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px; }
     .quota-delete-form, .machine-token-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
     .quota-save { padding: 7px 11px; border: 1px solid var(--accent); border-radius: 4px; background: transparent; color: var(--accent); cursor: pointer; font: 600 12px/1 var(--font-data); }
@@ -195,9 +217,8 @@
       .alias-list-models { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 1039px) {
-      .detected-list, .system-grid { grid-template-columns: 1fr; }
+      .system-grid { grid-template-columns: 1fr; }
       .system-grid .backup-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .quota-edit-form, .quota-add-form { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
     @media (max-width: 959px) {
       .alias-list, .alias-list-models { grid-template-columns: 1fr; }
@@ -233,6 +254,7 @@
     }
     @media (max-width: 440px) {
       .quota-edit-form, .quota-add-form, .machine-token-form, .backup-grid, .system-grid .backup-grid { grid-template-columns: 1fr; }
+      .quota-advanced-fields { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -246,7 +268,7 @@
     <a href="{{if .MachineHealth}}#machine-health{{else}}#add-machine{{end}}" data-settings-task="machines">Machines</a>
     {{if or .Models .Machines .Accounts}}<a href="#aliases" data-settings-task="names">Names</a>{{end}}
     <a href="#subscriptions" data-settings-task="plans">Plans</a>
-    <a href="#quotas" data-settings-task="quotas">Quotas</a>
+    <a href="#quotas" data-settings-task="quotas">Budgets</a>
     <a href="#views" data-settings-task="dashboard">Dashboard</a>
     <a href="#ai-insights" data-settings-task="ai">AI</a>
     <a href="#backups" data-settings-task="backups">Backups</a>
@@ -385,14 +407,15 @@
   </section>
 
   <section class="settings-group" id="limits" aria-labelledby="limits-title">
-    <h2 id="limits-title" class="settings-group-title">Limits &amp; plans</h2>
+    <h2 id="limits-title" class="settings-group-title">Budgets &amp; plans</h2>
     <details class="calc-details">
       <summary>How this is calculated</summary>
-      <p>Monthly quotas track token or USD spend from the configured reset day (UI entries override YAML config). Subscriptions scope Insights ROI and weekly pace to exact active plan dates.</p>
+      <p>Monthly budgets are optional targets shown on Overview. Set tokens, USD, or both, and choose a reset day if needed.</p>
     </details>
 
   <section class="settings-section" id="quotas" data-settings-panel="quotas" data-view-id="set.quotas" aria-labelledby="quotas-title">
-    <h3 id="quotas-title">Monthly quotas</h3>
+    <h3 id="quotas-title">Monthly budgets</h3>
+    <p class="quota-help">Track tokens, estimated API cost, or both on Overview. Budgets never block requests or change your bill.</p>
     {{if .Quotas}}
     <div class="quota-list">
       {{range $index, $q := .Quotas}}
@@ -400,29 +423,36 @@
         <div class="quota-card-head">
           <div class="quota-card-title">
             <strong>{{$q.DisplayLabel}}</strong>
-            <span class="quota-badge {{if eq $q.Source "yaml"}}yaml{{else if $q.OverridesYAML}}override{{else}}sqlite{{end}}">{{$q.SourceBadge}}</span>
+            {{if $q.SourceBadge}}<span class="quota-badge {{if $q.OverridesYAML}}override{{else}}yaml{{end}}">{{$q.SourceBadge}}</span>{{end}}
           </div>
-          <span class="quota-scope">{{$q.ScopeLabel}} · resets day {{$q.ResetDay}}</span>
+          <span class="quota-scope">{{if $q.Label}}{{$q.ScopeLabel}} · {{end}}Resets on day {{$q.ResetDay}}</span>
         </div>
         {{if $q.HasStatus}}
         <div class="quota-status-block">
           <div class="quota-status-head">
             <span>Current period</span>
-            <span>{{$q.StatusFigures}} ({{printf "%.0f" $q.StatusPercent}}%)</span>
+            <span>{{$q.StatusFigures}}{{if not $q.StatusUnknown}} ({{printf "%.0f" $q.StatusPercent}}%){{end}}</span>
           </div>
+          {{if not $q.StatusUnknown}}
           <div class="quota-track" role="img" aria-label="{{$q.DisplayLabel}}: {{printf "%.0f" $q.StatusPercent}} percent of the quota used"><div class="quota-fill{{if $q.StatusOver}} over{{end}}" style="width: {{printf "%.1f" $q.StatusFill}}%"></div></div>
+          {{end}}
           <div class="quota-status-detail">{{$q.StatusDetail}}</div>
         </div>
         {{end}}
-        <form class="quota-edit-form" action="/settings/quotas" method="post" aria-label="Edit quota {{$q.DisplayLabel}}">
+        <form class="quota-edit-form" action="/settings/quotas" method="post" aria-label="Edit budget {{$q.DisplayLabel}}">
           <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
           <input type="hidden" name="action" value="upsert">
           <input type="hidden" name="provider" value="{{$q.Provider}}">
           <input type="hidden" name="model" value="{{$q.Model}}">
-          <label for="quota-label-{{$index}}">Label<input id="quota-label-{{$index}}" name="label" value="{{$q.Label}}" maxlength="128" placeholder="{{$q.ScopeLabel}}"></label>
-          <label for="quota-reset-{{$index}}">Reset day<input id="quota-reset-{{$index}}" name="reset_day" type="number" min="1" max="31" step="1" value="{{$q.ResetDay}}" required></label>
           <label for="quota-tokens-{{$index}}">Tokens / month<input id="quota-tokens-{{$index}}" name="tokens_per_month" type="number" min="1" step="1" value="{{$q.TokensValue}}" placeholder="Optional"></label>
-          <label for="quota-cost-{{$index}}">USD / month<input id="quota-cost-{{$index}}" name="cost_per_month" type="number" min="0.01" step="0.01" value="{{$q.CostValue}}" placeholder="Optional"></label>
+          <label for="quota-cost-{{$index}}">Estimated cost (USD)<input id="quota-cost-{{$index}}" name="cost_per_month" type="number" min="0.01" step="0.01" value="{{$q.CostValue}}" placeholder="Optional"></label>
+          <details class="quota-advanced-details">
+            <summary>Label and reset day</summary>
+            <div class="quota-advanced-fields">
+              <label for="quota-label-{{$index}}">Label<input id="quota-label-{{$index}}" name="label" value="{{$q.Label}}" maxlength="128" placeholder="Optional label"></label>
+              <label for="quota-reset-{{$index}}">Reset day<input id="quota-reset-{{$index}}" name="reset_day" type="number" min="1" max="31" step="1" value="{{$q.ResetDay}}" required></label>
+            </div>
+          </details>
           <div class="quota-form-actions"><button class="quota-save" type="submit">{{$q.SaveLabel}}</button></div>
         </form>
         {{if $q.CanDelete}}
@@ -439,39 +469,31 @@
       {{end}}
     </div>
     {{end}}
-    <form class="quota-add-form" action="/settings/quotas" method="post" aria-label="Add or override quota">
+    <form class="quota-add-form" action="/settings/quotas" method="post" aria-label="Add monthly budget">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="action" value="create">
-      <label for="quota-new-provider">Provider<input id="quota-new-provider" name="provider" maxlength="128" placeholder="All providers (blank)"></label>
-      <label for="quota-new-model">Model<input id="quota-new-model" name="model" maxlength="256" placeholder="All models (blank)"></label>
-      <label for="quota-new-label">Label<input id="quota-new-label" name="label" maxlength="128" placeholder="Optional display label"></label>
-      <label for="quota-new-reset">Reset day<input id="quota-new-reset" name="reset_day" type="number" min="1" max="31" step="1" value="1" required></label>
-      <label for="quota-new-tokens">Tokens / month<input id="quota-new-tokens" name="tokens_per_month" type="number" min="1" step="1" placeholder="e.g. 50000000"></label>
-      <label for="quota-new-cost">USD / month<input id="quota-new-cost" name="cost_per_month" type="number" min="0.01" step="0.01" placeholder="e.g. 100.00"></label>
-      <div class="quota-form-actions"><button class="save-aliases" type="submit">Add quota</button></div>
+      <label for="quota-new-tokens">Tokens / month<input id="quota-new-tokens" name="tokens_per_month" type="number" min="1" step="1" placeholder="e.g. 1000000"></label>
+      <label for="quota-new-cost">Estimated cost (USD)<input id="quota-new-cost" name="cost_per_month" type="number" min="0.01" step="0.01" placeholder="e.g. 50.00"></label>
+      <details class="quota-advanced-details">
+        <summary>Provider, model, label and reset day</summary>
+        <div class="quota-advanced-fields">
+          <label for="quota-new-provider">Provider<input id="quota-new-provider" name="provider" maxlength="128" placeholder="All providers"></label>
+          <label for="quota-new-model">Model<input id="quota-new-model" name="model" maxlength="256" placeholder="All models"></label>
+          <label for="quota-new-label">Label<input id="quota-new-label" name="label" maxlength="128" placeholder="Optional display label"></label>
+          <label for="quota-new-reset">Reset day<input id="quota-new-reset" name="reset_day" type="number" min="1" max="31" step="1" value="1" required></label>
+        </div>
+      </details>
+      <div class="quota-form-actions"><button class="save-aliases" type="submit">Add budget</button></div>
     </form>
   </section>
 
   <section class="settings-section" id="subscriptions" data-settings-panel="plans" data-view-id="set.subscriptions" aria-labelledby="subscriptions-title">
     <h3 id="subscriptions-title">Subscriptions</h3>
-    {{if or .ActiveSubscriptions .DetectedUntracked}}
-    <div class="subs-summary" aria-label="Active subscriptions summary">
-      <div class="subs-kpi">
-        <div class="subs-kpi-label">Active plans</div>
-        <div class="subs-kpi-value accent">{{.SubsSummary.ActiveCount}}</div>
-      </div>
-      <div class="subs-kpi">
-        <div class="subs-kpi-label">Monthly cost</div>
-        <div class="subs-kpi-value">{{money .SubsSummary.CommittedMonthlyUSD}}/mo</div>
-      </div>
-      <div class="subs-kpi">
-        <div class="subs-kpi-label">Expiring in 30 days</div>
-        <div class="subs-kpi-value{{if gt .SubsSummary.ExpiringSoonCount 0}} warm{{end}}">{{.SubsSummary.ExpiringSoonCount}}</div>
-      </div>
-      <div class="subs-kpi">
-        <div class="subs-kpi-label">Untracked</div>
-        <div class="subs-kpi-value{{if gt .SubsSummary.UntrackedDetectedCount 0}} warm{{end}}">{{.SubsSummary.UntrackedDetectedCount}}</div>
-      </div>
+    {{if or (gt .SubsSummary.ActiveCount 1) .SubsSummary.ExpiringSoonCount}}
+    <div class="subs-summary">
+      <strong>{{.SubsSummary.ActiveCount}} active plan{{if ne .SubsSummary.ActiveCount 1}}s{{end}}</strong>
+      · {{money .SubsSummary.CommittedMonthlyUSD}}/mo
+      {{if gt .SubsSummary.ExpiringSoonCount 0}} · <span class="warm">{{.SubsSummary.ExpiringSoonCount}} expiring within 30 days</span>{{end}}
     </div>
     {{end}}
 
@@ -483,8 +505,8 @@
           <div class="quota-card-title">
             {{providerIcon $sub.Provider "" 16}}
             <strong>{{$sub.Label}}</strong>
-            <span class="quota-badge {{$sub.StatusClass}}">{{$sub.StatusBadge}}</span>
-            <span class="quota-badge">{{$sub.ModeBadge}}</span>
+            {{if not $sub.IsActive}}<span class="quota-badge {{$sub.StatusClass}}">{{$sub.StatusBadge}}</span>{{end}}
+            <span class="quota-scope">{{$sub.ModeBadge}}</span>
             {{if $sub.HasExpiry}}<span class="quota-badge override">{{$sub.ExpiryBadge}}</span>{{end}}
             {{if $sub.BudgetLabel}}<span class="quota-badge">{{$sub.BudgetLabel}}</span>{{end}}
           </div>
@@ -636,49 +658,50 @@
   {{if .DetectedUntracked}}
   <details class="detected-panel" id="detected-accounts">
     <summary>Detected plans ({{len .DetectedUntracked}})</summary>
-    <div class="detected-head">
-      <h3 id="detected-accounts-title">Auto-detected from harnesses</h3>
-      <span>Local metadata · 1-click plan tracking</span>
-    </div>
-    <div class="detected-list">
       {{range $index, $det := .DetectedUntracked}}
-      <div class="detected-row" data-detected-account="{{$det.AccountKey}}">
-        <div class="detected-info">
-          <div class="detected-title">
-            {{providerIcon $det.Provider "" 16}}
-            <span>{{$det.DisplayLabel}}</span>
-            {{if $det.ShowRawKey}}<span class="acct-chip key">{{$det.AccountKey}}</span>{{end}}
-            {{range $det.Machines}}<span class="acct-chip">{{machineDisplayName $.MachineAliases .}}</span>{{end}}
-          </div>
+      <details class="detected-row" name="detected-account" data-detected-account="{{$det.AccountKey}}">
+        <summary>
+          {{providerIcon $det.Provider "" 16}}
+          <span class="detected-account-label">{{$det.DisplayLabel}}</span>
+          {{if and $det.PlanName (ne $det.DisplayLabel $det.PlanName)}}<span class="detected-plan">{{$det.PlanName}}</span>{{end}}
+          {{if $det.IsEnded}}<span class="detected-ended">Ended</span>{{end}}
+        </summary>
+        <div class="detected-details">
           <div class="detected-meta">
-            {{if $det.MetaSummary}}{{$det.MetaSummary}}{{else}}{{providerLabel $det.Provider}}{{end}}{{if $det.RateLimitTier}} · {{$det.RateLimitTier}}{{end}}
+            <div>{{providerLabel $det.Provider}}{{if $det.ShowRawKey}} · {{$det.AccountKey}}{{end}}{{if $det.PlanTier}} · {{$det.PlanTier}}{{end}}{{if $det.RateLimitTier}} · {{$det.RateLimitTier}}{{end}}</div>
+            {{if $det.Machines}}<div>{{range $i, $machine := $det.Machines}}{{if $i}}, {{end}}{{machineDisplayName $.MachineAliases $machine}}{{end}}</div>{{end}}
+            {{if $det.Tools}}<div>{{joinAdapters $det.Tools}}</div>{{end}}
+            {{if or $det.ActiveStart $det.ActiveUntil}}<div>{{if $det.ActiveStart}}From {{$det.ActiveStart}}{{end}}{{if $det.ActiveUntil}} {{if $det.IsEnded}}Ended{{else}}Ends{{end}} {{$det.ActiveUntil}}{{end}}</div>{{end}}
           </div>
+          <form class="detected-track-form" action="/settings/subscriptions" method="post" aria-label="Track plan for {{$det.DisplayLabel}}">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="action" value="create">
+            <input type="hidden" name="label" value="{{$det.DefaultLabel}}">
+            <input type="hidden" name="provider" value="{{$det.Provider}}">
+            <input type="hidden" name="account_label" value="{{$det.AccountKey}}">
+            <input type="hidden" name="start_date" value="{{$det.DefaultStart}}">
+            <input type="hidden" name="end_date" value="{{$det.DefaultEnd}}">
+            <label for="detected-mode-{{$index}}">Billing mode
+              <select id="detected-mode-{{$index}}" name="billing_mode">
+                <option value="subscription"{{if eq $det.DefaultMode "subscription"}} selected{{end}}>Flat plan</option>
+                <option value="trial"{{if eq $det.DefaultMode "trial"}} selected{{end}}>Trial</option>
+                <option value="free"{{if eq $det.DefaultMode "free"}} selected{{end}}>Free</option>
+                <option value="api"{{if eq $det.DefaultMode "api"}} selected{{end}}>API</option>
+                <option value="local"{{if eq $det.DefaultMode "local"}} selected{{end}}>Local rig</option>
+              </select>
+            </label>
+            <label for="detected-cost-{{$index}}">Monthly cost (USD)
+              <input id="detected-cost-{{$index}}" name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $det.DefaultUSD}}">
+            </label>
+            <button class="quota-save" type="submit">Track plan</button>
+          </form>
         </div>
-        <form class="detected-track-form" action="/settings/subscriptions" method="post" aria-label="Track plan for {{$det.DisplayLabel}}">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <input type="hidden" name="action" value="create">
-          <input type="hidden" name="label" value="{{$det.DefaultLabel}}">
-          <input type="hidden" name="provider" value="{{$det.Provider}}">
-          <input type="hidden" name="account_label" value="{{$det.AccountKey}}">
-          <input type="hidden" name="start_date" value="{{$det.DefaultStart}}">
-          <input type="hidden" name="end_date" value="{{$det.DefaultEnd}}">
-          <select name="billing_mode" aria-label="Billing mode for {{$det.DisplayLabel}}">
-            <option value="subscription"{{if eq $det.DefaultMode "subscription"}} selected{{end}}>Flat plan</option>
-            <option value="trial"{{if eq $det.DefaultMode "trial"}} selected{{end}}>Trial</option>
-            <option value="free"{{if eq $det.DefaultMode "free"}} selected{{end}}>Free</option>
-            <option value="api"{{if eq $det.DefaultMode "api"}} selected{{end}}>API</option>
-            <option value="local"{{if eq $det.DefaultMode "local"}} selected{{end}}>Local rig</option>
-          </select>
-          <input name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $det.DefaultUSD}}" aria-label="Monthly USD for {{$det.DisplayLabel}}">
-          <button class="quota-save" type="submit">Track plan</button>
-        </form>
-      </div>
+      </details>
       {{end}}
-    </div>
   </details>
   {{end}}
 
-    <details class="sub-history-details"{{if not .ActiveSubscriptions}} open{{end}}>
+    <details class="sub-history-details"{{if not (or .ActiveSubscriptions .DetectedUntracked)}} open{{end}}>
       <summary>Add subscription</summary>
     <form class="quota-add-form" action="/settings/subscriptions" method="post" aria-label="Add subscription or billing period">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">

@@ -165,15 +165,15 @@ before.
 
 ## Usage quotas
 
-Optional: define monthly usage budgets and the dashboard plots the current
-period against them on `/analytics` (cumulative per-day line, quota marker,
-linear-pace projection with an overage date). Quotas are operator-defined in
-a static YAML file — providers do not report quota data, and Tokemon never
-invents provider-reported numbers:
+Set optional monthly targets under **Settings → Budgets** or in a YAML file.
+Settings saves budgets in the hub database. For the same provider and model,
+a saved budget overrides the YAML entry until you reset it. The dashboard
+shows progress under **Available now → Monthly budgets**. These targets do
+not enforce spending limits or change your provider plan.
 
 | Setting | Flag | Purpose |
 | --- | --- | --- |
-| `TOKEMON_QUOTAS` | `--quotas` | Path to `quotas.yaml`; unset (the default) disables quota tracking |
+| `TOKEMON_QUOTAS` | `--quotas` | Optional path to a `quotas.yaml` file |
 
 Example `quotas.yaml`:
 

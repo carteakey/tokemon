@@ -213,9 +213,14 @@ func TestM5BSettingsQuotaCRUDBackupAgeAndOverviewPaceBar(t *testing.T) {
 		t.Fatalf("GET /settings = %d", setRec.Code)
 	}
 	setBody := setRec.Body.String()
-	for _, want := range []string{"YAML config", "Override in UI", "Latest backup", "Every 24h0m0s (retain 10)"} {
+	for _, want := range []string{"Budgets", "Monthly budgets", "Track tokens, estimated API cost, or both on Overview.", "never block requests or change your bill", "YAML config", "Override in UI", "Latest backup", "Every 24h0m0s (retain 10)"} {
 		if !strings.Contains(setBody, want) {
 			t.Errorf("/settings missing %q", want)
+		}
+	}
+	for _, want := range []string{"id=\"quota-new-tokens\"", "id=\"quota-new-cost\"", "id=\"quota-new-provider\"", "id=\"quota-new-model\"", "id=\"quota-new-reset\""} {
+		if !strings.Contains(setBody, want) {
+			t.Errorf("/settings budget form missing %q", want)
 		}
 	}
 	if strings.Contains(setBody, backupDir) || strings.Contains(setBody, dbPath) {
@@ -327,7 +332,7 @@ func TestM5BSettingsQuotaCRUDBackupAgeAndOverviewPaceBar(t *testing.T) {
 	}
 	setAfterAdd := httptest.NewRecorder()
 	handler.ServeHTTP(setAfterAdd, httptest.NewRequest(http.MethodGet, "/settings", nil))
-	for _, want := range []string{"UI override", "Reset to YAML", "UI (SQLite)", "Delete"} {
+	for _, want := range []string{"UI override", "Reset to YAML", "Save budget", "Delete"} {
 		if !strings.Contains(setAfterAdd.Body.String(), want) {
 			t.Errorf("/settings after override+add missing %q", want)
 		}

@@ -2347,7 +2347,7 @@ func TestAnalyticsQuotaPanel(t *testing.T) {
 	for _, want := range []string{
 		`id="quota-title">Available now`,
 		`href="/plans">History &rarr;</a>`,
-		"Manage quotas",
+		`href="/settings#quotas">Manage budgets`,
 		"OpenAI cap",
 		"60,000,000 tokens / 50,000,000 tokens",
 		`quota-fill over`,

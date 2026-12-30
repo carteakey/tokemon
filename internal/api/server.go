@@ -394,6 +394,7 @@ type settingsQuotaRow struct {
 	StatusFigures string
 	StatusDetail  string
 	StatusPercent float64
+	StatusUnknown bool
 	StatusFill    float64
 	StatusOver    bool
 	HasStatus     bool
@@ -1516,9 +1517,8 @@ func unpricedSuffix(unpriced int64) string {
 }
 
 // quotaView is one rendered row of the analytics page's quota panel.
-// Percent is the measured usage against the primary budget dimension
-// (tokens when a token budget exists, otherwise cost); Fill clamps it for
-// the bar width so over-budget rows stay on the track.
+// The bar shows whichever target has the higher percentage of usage.
+// Fill clamps the width so over-budget rows stay on the track.
 type quotaView struct {
 	database.QuotaStatus
 	DisplayLabel string
@@ -1535,33 +1535,41 @@ func quotaViews(statuses []database.QuotaStatus) []quotaView {
 	for _, status := range statuses {
 		view := quotaView{QuotaStatus: status}
 		view.DisplayLabel = quotaDisplayLabel(status)
+		tokenPercent, costPercent := quotaDimensionPercents(status)
+		primaryTokens := status.TokensBudget != nil && (status.CostBudget == nil || costPercent <= tokenPercent)
 		switch {
-		case status.TokensBudget != nil:
+		case primaryTokens:
 			view.UsedLabel = commas(status.TokensUsed) + " tokens"
 			view.BudgetLabel = commas(*status.TokensBudget) + " tokens"
-			if *status.TokensBudget > 0 {
-				view.Percent = float64(status.TokensUsed) * 100 / float64(*status.TokensBudget)
-			}
+			view.Percent = tokenPercent
 		case status.CostBudget != nil:
 			if status.CostUsed != nil {
 				view.UsedLabel = money(*status.CostUsed)
-				if *status.CostBudget > 0 {
-					view.Percent = *status.CostUsed * 100 / *status.CostBudget
-				}
 			} else {
 				view.UsedLabel = "Unknown"
 			}
 			view.BudgetLabel = money(*status.CostBudget)
+			view.Percent = costPercent
 		}
 		view.Fill = view.Percent
 		if view.Fill > 100 {
 			view.Fill = 100
 		}
 		view.Over = status.State == "over"
-		view.Detail = quotaDetail(status)
+		view.Detail = quotaDetail(status, primaryTokens)
 		views = append(views, view)
 	}
 	return views
+}
+
+func quotaDimensionPercents(status database.QuotaStatus) (tokens, cost float64) {
+	if status.TokensBudget != nil && *status.TokensBudget > 0 {
+		tokens = float64(status.TokensUsed) * 100 / float64(*status.TokensBudget)
+	}
+	if status.CostBudget != nil && status.CostUsed != nil && *status.CostBudget > 0 {
+		cost = *status.CostUsed * 100 / *status.CostBudget
+	}
+	return tokens, cost
 }
 
 func quotaDisplayLabel(status database.QuotaStatus) string {
@@ -1573,6 +1581,8 @@ func quotaDisplayLabel(status database.QuotaStatus) string {
 		return status.Provider + " · " + status.Model
 	case status.Provider != "":
 		return status.Provider
+	case status.Model != "":
+		return status.Model
 	default:
 		return "All usage"
 	}
@@ -1588,9 +1598,23 @@ func plural(count int64) string {
 
 // quotaDetail is the one-line explanation under each quota bar. Missing
 // measurements say Unknown rather than presenting a zero.
-func quotaDetail(status database.QuotaStatus) string {
+func quotaDetail(status database.QuotaStatus, primaryTokens bool) string {
 	detail := ""
 	switch {
+	case status.TokensBudget != nil && status.CostBudget != nil:
+		// A combined target has one bar. Show the other measure alongside it.
+		if primaryTokens {
+			used := "Unknown"
+			if status.CostUsed != nil {
+				used = money(*status.CostUsed)
+			}
+			detail = "Estimated cost " + used + " / " + money(*status.CostBudget)
+		} else {
+			detail = commas(status.TokensUsed) + " / " + commas(*status.TokensBudget) + " tokens"
+		}
+		if status.ProjectedOverageDate != "" {
+			detail += " · Projected overage around " + status.ProjectedOverageDate
+		}
 	case status.State == "unknown":
 		detail = "Cost unknown — no priced usage in this period yet."
 	case status.TokensUsed == 0 && status.CostUsed == nil:
@@ -5517,13 +5541,13 @@ func writeAnalyticsCSV(w http.ResponseWriter, result database.Analytics) {
 func quotaNoticeMessage(code string) string {
 	switch code {
 	case "1":
-		return "Quota saved."
+		return "Budget saved."
 	case "override":
-		return "Quota override saved in SQLite."
+		return "Budget override saved."
 	case "deleted":
-		return "Quota deleted."
+		return "Budget deleted."
 	case "reset":
-		return "UI override removed; YAML config quota restored."
+		return "UI override removed. YAML budget restored."
 	default:
 		return ""
 	}
@@ -5538,7 +5562,7 @@ func settingsQuotaScopeLabel(provider, model string) string {
 	case model != "":
 		return "Model: " + model
 	default:
-		return "All usage (catch-all)"
+		return "All usage"
 	}
 }
 
@@ -5579,16 +5603,16 @@ func settingsQuotaRows(configured []database.ConfiguredQuota, statuses []databas
 			row.DeleteLabel = "Reset to YAML"
 			row.SaveLabel = "Save override"
 		default:
-			row.SourceBadge = "UI (SQLite)"
 			row.CanDelete = true
 			row.DeleteLabel = "Delete"
-			row.SaveLabel = "Save quota"
+			row.SaveLabel = "Save budget"
 		}
 		if v, ok := viewByKey[quota.Key(item.Provider, item.Model)]; ok {
 			row.HasStatus = true
 			row.StatusFigures = v.UsedLabel + " / " + v.BudgetLabel
 			row.StatusDetail = v.Detail
 			row.StatusPercent = v.Percent
+			row.StatusUnknown = v.State == "unknown"
 			row.StatusFill = v.Fill
 			row.StatusOver = v.Over
 		}
@@ -5685,7 +5709,7 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	primaryAccounts, moreAccounts := partitionAliasRows(allAccounts, recentAccountSet(observedAccounts, since30d), 8, true)
 	allSubs, activeSubs, historySubs := settingsSubscriptionRows(subs, todayDate, accountAliases)
 	untrackedDetected := settingsDetectedUntrackedRows(detected, todayDate)
-	subsSummary := buildSettingsSubsSummary(activeSubs, untrackedDetected)
+	subsSummary := buildSettingsSubsSummary(activeSubs)
 	authMode, tokenSource := s.authSummary()
 	viewPrefs := s.currentViewPreferences(ctx)
 	return settingsPage{
@@ -5805,7 +5829,7 @@ func (s *Server) saveQuota(w http.ResponseWriter, r *http.Request) {
 	if rawDay := strings.TrimSpace(r.Form.Get("reset_day")); rawDay != "" {
 		parsed, err := strconv.Atoi(rawDay)
 		if err != nil {
-			s.renderSettingsError(w, r, http.StatusBadRequest, "Quota reset day must be a whole number between 1 and 31.")
+			s.renderSettingsError(w, r, http.StatusBadRequest, "The reset day must be a whole number between 1 and 31.")
 			return
 		}
 		resetDay = parsed
@@ -5840,9 +5864,13 @@ func (s *Server) saveQuota(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
+	if tokensPtr == nil && costPtr == nil {
+		s.renderSettingsError(w, r, http.StatusBadRequest, "Enter a monthly token count, an estimated cost in USD, or both.")
+		return
+	}
 	normalized := quota.Normalize(candidate)
 	if err := quota.Validate(normalized); err != nil {
-		s.renderSettingsError(w, r, http.StatusBadRequest, "Could not save quota: "+err.Error())
+		s.renderSettingsError(w, r, http.StatusBadRequest, "Could not save budget. "+err.Error())
 		return
 	}
 
@@ -5858,7 +5886,7 @@ func (s *Server) saveQuota(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if action == "create" {
-			s.renderSettingsError(w, r, http.StatusConflict, "A quota for that provider and model already exists. Edit or override the existing rule above instead.")
+			s.renderSettingsError(w, r, http.StatusConflict, "A budget already covers this provider and model. Edit the existing budget or choose a different provider or model.")
 			return
 		}
 		if item.Source == database.QuotaSourceYAML || item.OverridesYAML {
@@ -5869,7 +5897,7 @@ func (s *Server) saveQuota(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	if err := s.store.UpsertQuota(r.Context(), normalized); err != nil {
 		s.metrics.observeDB(started)
-		s.renderSettingsError(w, r, http.StatusBadRequest, "Could not save quota: "+err.Error())
+		s.renderSettingsError(w, r, http.StatusBadRequest, "Could not save budget. "+err.Error())
 		return
 	}
 	s.metrics.observeDB(started)

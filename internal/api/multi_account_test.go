@@ -129,10 +129,11 @@ func TestHeartbeatDetectedAccountsSettingsWorkflowAndInsightsHybridView(t *testi
 	}
 	body := getSettings()
 	for _, want := range []string{
-		"Auto-detected from harnesses",
+		"Detected plans (2)",
 		claudeKey,
 		googleKey,
-		"Claude Pro · since 2026-02-13",
+		"From 2026-02-13",
+		`name="detected-account"`,
 		"Track plan",
 		`id="accounts-title"`,
 	} {

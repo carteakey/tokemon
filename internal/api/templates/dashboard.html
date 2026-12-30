@@ -503,7 +503,7 @@
       <div class="section-head-controls">
         {{if .Limits.Rows}}<span class="section-meta">{{.Limits.Ready}} ready{{if .Limits.Spent}} · {{.Limits.Spent}} used up{{end}}</span>{{end}}
         <a class="section-link" href="/plans">History &rarr;</a>
-        {{if .Quotas}}<a class="section-link" href="/settings#quotas-title">Manage quotas</a>{{end}}
+        {{if .Quotas}}<a class="section-link" href="/settings#quotas">Manage budgets</a>{{end}}
       </div>
     </div>
 
@@ -574,8 +574,10 @@
       <div class="quota-list quota-pace-list">
         {{range .Quotas}}
         <div class="quota quota-pace-item">
-          <div class="quota-head quota-pace-head"><strong>{{.DisplayLabel}}</strong><span class="quota-figures quota-pace-figures">{{.UsedLabel}} / {{.BudgetLabel}} ({{printf "%.0f" .Percent}}%)</span></div>
+          <div class="quota-head quota-pace-head"><strong>{{.DisplayLabel}}</strong><span class="quota-figures quota-pace-figures">{{.UsedLabel}} / {{.BudgetLabel}}{{if ne .State "unknown"}} ({{printf "%.0f" .Percent}}%){{end}}</span></div>
+          {{if ne .State "unknown"}}
           <div class="quota-track" role="img" aria-label="{{.DisplayLabel}}: {{printf "%.0f" .Percent}} percent of the quota used"><div class="quota-fill{{if .Over}} over{{end}}" style="width: {{printf "%.1f" .Fill}}%"></div></div>
+          {{end}}
           <div class="insight-detail quota-pace-detail">{{.Detail}}</div>
         </div>
         {{end}}

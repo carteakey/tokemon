@@ -50,15 +50,27 @@ ordinary page loads without JavaScript.
 ## Settings
 
 Settings opens on **Machines**. Use **Names** for aliases, **Plans** for billing,
-**Quotas** for budgets, **Dashboard** for visible panels and diagnostics, **AI**
+**Budgets** for monthly targets, **Dashboard** for visible panels and diagnostics, **AI**
 for the recap endpoint and **Backups** for snapshot status. Each section has a
 direct link, such as `/settings#subscriptions`. Switching sections preserves
 unsaved edits on the page. Without JavaScript, all sections appear in one list.
 
 ## Budgets
 
-Set monthly token or cost budgets in Settings or `quotas.yaml`, and the Overview
-shows progress against each one. See [usage quotas](../DEPLOYMENT.md#usage-quotas).
+A **plan** records what you pay. In **Settings → Plans**, open **Detected plans**
+and select an account to review its machines, billing mode and monthly price.
+Check the suggested price before choosing **Track plan**.
+
+A **budget** is a target you set. In **Settings → Budgets**, enter a token count,
+an estimated API cost in USD, or both. For example, a $50 target tracks usage
+at API rates even if you pay a flat $20 subscription. It never blocks requests
+or changes your bill.
+
+Check **Overview → Available now → Monthly budgets** for progress. If you set
+both targets, the bar shows the higher percentage used. The default
+covers all usage and resets on the first of each month. You can also choose a
+provider, model or different reset day. See [usage quotas](../DEPLOYMENT.md#usage-quotas)
+for overlapping budgets and YAML configuration.
 
 ## Connector health
 

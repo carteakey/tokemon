@@ -35,21 +35,21 @@ type settingsSubscriptionRow struct {
 }
 
 type settingsSubsSummary struct {
-	ActiveCount            int
-	CommittedMonthlyUSD    float64
-	ExpiringSoonCount      int
-	UntrackedDetectedCount int
+	ActiveCount         int
+	CommittedMonthlyUSD float64
+	ExpiringSoonCount   int
 }
 
 type settingsDetectedAccountRow struct {
 	database.DetectedAccountSummary
-	MetaSummary  string
+
 	DefaultLabel string
 	DefaultMode  string
 	DefaultUSD   float64
 	DefaultStart string
 	DefaultEnd   string
 	ShowRawKey   bool
+	IsEnded      bool
 }
 
 type settingsAIView struct {
@@ -291,19 +291,6 @@ func settingsDetectedUntrackedRows(detected []database.DetectedAccountSummary, t
 		if det.Tracked {
 			continue
 		}
-		var metaParts []string
-		if det.PlanName != "" {
-			metaParts = append(metaParts, det.PlanName)
-		}
-		if det.ActiveStart != "" {
-			metaParts = append(metaParts, "since "+det.ActiveStart)
-		}
-		if det.ActiveUntil != "" {
-			metaParts = append(metaParts, "ends "+det.ActiveUntil)
-		}
-		if len(metaParts) == 0 && det.PlanTier != "" {
-			metaParts = append(metaParts, det.PlanTier)
-		}
 		defLabel := det.PlanName
 		if defLabel == "" {
 			defLabel = det.DisplayLabel
@@ -322,22 +309,20 @@ func settingsDetectedUntrackedRows(detected []database.DetectedAccountSummary, t
 		}
 		out = append(out, settingsDetectedAccountRow{
 			DetectedAccountSummary: det,
-			MetaSummary:            strings.Join(metaParts, " · "),
 			DefaultLabel:           defLabel,
 			DefaultMode:            defMode,
 			DefaultUSD:             defUSD,
 			DefaultStart:           defStart,
 			DefaultEnd:             det.ActiveUntil,
 			ShowRawKey:             !strings.EqualFold(det.DisplayLabel, det.AccountKey),
+			IsEnded:                det.ActiveUntil != "" && det.ActiveUntil < todayDate,
 		})
 	}
 	return out
 }
 
-func buildSettingsSubsSummary(active []settingsSubscriptionRow, untracked []settingsDetectedAccountRow) settingsSubsSummary {
-	summary := settingsSubsSummary{
-		UntrackedDetectedCount: len(untracked),
-	}
+func buildSettingsSubsSummary(active []settingsSubscriptionRow) settingsSubsSummary {
+	var summary settingsSubsSummary
 	for _, row := range active {
 		if !row.IsActive {
 			continue

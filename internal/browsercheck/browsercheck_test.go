@@ -1813,6 +1813,42 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		}
 	})
 
+	t.Run("detected-plans", func(t *testing.T) {
+		store := seedEmptyStore(t)
+		if err := store.UpsertDetectedAccounts(context.Background(), "laptop", []usage.DetectedAccount{
+			{Provider: "openai", AccountKey: "openai-11223344", PlanName: "ChatGPT Plus", BillingMode: "subscription", SuggestedUSD: 20},
+			{Provider: "openai", AccountKey: "openai-55667788", PlanName: "ChatGPT Plus", BillingMode: "subscription", SuggestedUSD: 20},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		assertPageAtViewports(t, ctx, serveStore(t, store, false), "/settings#subscriptions", []string{
+			settingsPanelInvariant("plans"),
+			`(() => {
+				const problems = [];
+				const list = document.getElementById('detected-accounts');
+				if (!list) return JSON.stringify(['missing detected plans']);
+				if (list.open) {
+					// Reusing a fragment URL can retain disclosure state between viewports.
+					list.querySelectorAll('details[open]').forEach(row => row.open = false);
+				} else {
+					list.querySelector('summary').click();
+				}
+				const rows = list.querySelectorAll('details[data-detected-account]');
+				if (rows.length !== 2) return JSON.stringify(['expected both detected accounts']);
+				const editors = () => [...list.querySelectorAll('form')].filter(form => form.checkVisibility());
+				if (editors().length) problems.push('listing accounts exposed tracking forms');
+				for (const row of rows) {
+					row.querySelector('summary').click();
+					const open = editors();
+					if (open.length !== 1 || open[0].elements.account_label.value !== row.dataset.detectedAccount)
+						problems.push('expected one editor for the selected account');
+					if (document.documentElement.scrollWidth > innerWidth)
+						problems.push('expanded account overflows viewport');
+				}
+				return JSON.stringify(problems);
+			})()`,
+		})
+	})
 	t.Run("quotas-settings-and-pace-bar", func(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/settings#quotas")); err != nil {
 			t.Fatalf("navigate /settings: %v", err)
@@ -1820,6 +1856,12 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady("#quota-new-label")); err != nil {
 			t.Fatalf("wait #quota-new-label: %v", err)
 		}
+		assertNoProblems(t, ctx, `(() => {
+			const visible = id => document.getElementById(id).checkVisibility();
+			return JSON.stringify(visible("quota-new-cost") && visible("quota-new-tokens") &&
+				!visible("quota-new-provider") && !visible("quota-new-reset") ? [] : ["expected budget amounts first"]);
+		})()`)
+		mustRun(t, ctx, chromedp.Click("#quotas .quota-add-form details > summary"))
 		if _, err := chromedp.Run(ctx, chromedp.SetValue("#quota-new-label", "Smoke Monthly Cap")); err != nil {
 			t.Fatalf("set #quota-new-label: %v", err)
 		}
