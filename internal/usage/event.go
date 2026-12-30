@@ -62,30 +62,33 @@ type Source struct {
 }
 
 type Event struct {
-	SchemaVersion    string         `json:"schema_version"`
-	EventID          string         `json:"event_id"`
-	Timestamp        time.Time      `json:"timestamp"`
-	MachineID        string         `json:"machine_id"`
-	SessionID        string         `json:"session_id,omitempty"`
-	Project          string         `json:"project,omitempty"`
-	AccountKey       string         `json:"account_key,omitempty"`
-	Provider         string         `json:"provider"`
-	Model            string         `json:"model"`
-	CanonicalModel   string         `json:"canonical_model,omitempty"`
-	Tool             string         `json:"tool"`
-	InputTokens      *int64         `json:"input_tokens"`
-	OutputTokens     *int64         `json:"output_tokens"`
-	CacheReadTokens  *int64         `json:"cache_read_tokens"`
-	CacheWriteTokens *int64         `json:"cache_write_tokens"`
-	ReasoningTokens  *int64         `json:"reasoning_tokens"`
-	TotalTokens      *int64         `json:"total_tokens"`
-	DurationMS       *int64         `json:"duration_ms"`
-	Cost             *float64       `json:"cost"`
-	CostEstimated    bool           `json:"cost_estimated,omitempty"`
-	Currency         string         `json:"currency"`
-	TokenAccuracy    Accuracy       `json:"token_accuracy"`
-	Source           Source         `json:"source"`
-	Metadata         map[string]any `json:"metadata,omitempty"`
+	SchemaVersion    string    `json:"schema_version"`
+	EventID          string    `json:"event_id"`
+	Timestamp        time.Time `json:"timestamp"`
+	MachineID        string    `json:"machine_id"`
+	SessionID        string    `json:"session_id,omitempty"`
+	Project          string    `json:"project,omitempty"`
+	AccountKey       string    `json:"account_key,omitempty"`
+	Provider         string    `json:"provider"`
+	Model            string    `json:"model"`
+	CanonicalModel   string    `json:"canonical_model,omitempty"`
+	Tool             string    `json:"tool"`
+	InputTokens      *int64    `json:"input_tokens"`
+	OutputTokens     *int64    `json:"output_tokens"`
+	CacheReadTokens  *int64    `json:"cache_read_tokens"`
+	CacheWriteTokens *int64    `json:"cache_write_tokens"`
+	// CacheWrite1hTokens is the part of CacheWriteTokens written with a one-hour
+	// lifetime, which Anthropic bills at a higher rate. Nil means unknown.
+	CacheWrite1hTokens *int64         `json:"cache_write_1h_tokens,omitempty"`
+	ReasoningTokens    *int64         `json:"reasoning_tokens"`
+	TotalTokens        *int64         `json:"total_tokens"`
+	DurationMS         *int64         `json:"duration_ms"`
+	Cost               *float64       `json:"cost"`
+	CostEstimated      bool           `json:"cost_estimated,omitempty"`
+	Currency           string         `json:"currency"`
+	TokenAccuracy      Accuracy       `json:"token_accuracy"`
+	Source             Source         `json:"source"`
+	Metadata           map[string]any `json:"metadata,omitempty"`
 }
 
 func (e Event) Validate() error {
@@ -147,12 +150,16 @@ func (e Event) validateAt(now time.Time) error {
 	for name, value := range map[string]*int64{
 		"input_tokens": e.InputTokens, "output_tokens": e.OutputTokens,
 		"cache_read_tokens": e.CacheReadTokens, "cache_write_tokens": e.CacheWriteTokens,
-		"reasoning_tokens": e.ReasoningTokens, "total_tokens": e.TotalTokens,
+		"cache_write_1h_tokens": e.CacheWrite1hTokens,
+		"reasoning_tokens":      e.ReasoningTokens, "total_tokens": e.TotalTokens,
 		"duration_ms": e.DurationMS,
 	} {
 		if value != nil && *value < 0 {
 			return fmt.Errorf("%s cannot be negative", name)
 		}
+	}
+	if e.CacheWrite1hTokens != nil && (e.CacheWriteTokens == nil || *e.CacheWrite1hTokens > *e.CacheWriteTokens) {
+		return errors.New("cache_write_1h_tokens cannot exceed cache_write_tokens")
 	}
 	if e.DurationMS != nil && *e.DurationMS > MaxDurationMS {
 		return errors.New("duration_ms is too large")

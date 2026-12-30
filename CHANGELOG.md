@@ -1,3 +1,17 @@
+## Unreleased
+
+**Before upgrading:** update the hub and its model catalog first, then every
+agent. The hub database moves to schema v15 the first time it starts.
+
+### Fixed
+
+- **One-hour cache writes use their own price.** Claude Code mostly writes to
+  the one-hour cache, which Anthropic bills at twice the input price, but every
+  write was priced at the five-minute rate. API values for Claude read too low.
+  Agents re-read the transcripts they still have once, and existing events are
+  updated, not duplicated. Older events, whose transcripts are gone, keep their
+  old price.
+
 ## 0.7.0
 
 Corrects Claude Code totals that read too high, keeps Codex accounts apart when

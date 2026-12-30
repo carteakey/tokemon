@@ -29,6 +29,39 @@ func TestResolveAndEstimate(t *testing.T) {
 	}
 }
 
+func TestEstimatePricesOneHourCacheWrites(t *testing.T) {
+	model := Model{Pricing: Pricing{CacheWritePricePerMillion: usage.Float64(5), CacheWrite1hPricePerMillion: usage.Float64(8)}}
+	event := usage.Event{CacheWriteTokens: usage.Int64(1_000_000), CacheWrite1hTokens: usage.Int64(600_000)}
+	check := func(name string, want float64) {
+		t.Helper()
+		cost, ok := Estimate(event, model)
+		if !ok || cost == nil || math.Abs(*cost-want) > 1e-9 {
+			t.Errorf("%s: cost = %v, %v, want %v", name, cost, ok, want)
+		}
+	}
+	check("mixed", 0.4*5+0.6*8)
+	event.CacheWrite1hTokens = nil
+	check("lifetime unknown", 5)
+	event.CacheWrite1hTokens = usage.Int64(600_000)
+	model.Pricing.CacheWrite1hPricePerMillion = nil
+	check("no one-hour price", 5)
+}
+
+func TestBundledAnthropicCacheWritesFollowInputPrice(t *testing.T) {
+	cat, err := Load("../../catalog/models.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, m := range cat.Models {
+		if m.Provider != "anthropic" || m.Pricing.CacheWritePricePerMillion == nil {
+			continue
+		}
+		if p := m.Pricing.CacheWrite1hPricePerMillion; p == nil || math.Abs(*p-2**m.Pricing.InputPricePerMillion) > 1e-9 {
+			t.Errorf("%s one-hour cache write = %v, want twice the input price", id, p)
+		}
+	}
+}
+
 func TestEstimateRejectsAggregateOnlyTokens(t *testing.T) {
 	inputPrice := 10.0
 	model := Model{Pricing: Pricing{InputPricePerMillion: &inputPrice}}

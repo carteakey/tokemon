@@ -70,7 +70,8 @@ else can land after the flag ships.
 
    Normalization conventions: OpenAI rates are the published short-context
    (≤272K) standard tier — long-context rates are higher and are not encoded;
-   Anthropic `cache_write_per_million` is the 5-minute cache-write rate;
+   Anthropic `cache_write_per_million` is the 5-minute cache-write rate and
+   `cache_write_1h_per_million` the one-hour rate;
    cached-input rates are recorded where the page states them.
 
    Coverage on the live hub's usage (22.64B observed tokens, read-only copy):

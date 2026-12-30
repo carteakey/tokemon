@@ -125,7 +125,7 @@ func TestNormalizedPayloadIsExactAndMetadataOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = `{"schema_version":"1","event_id":"sha256:18ff56ed97210f57f21a30ce17b70bd266d25b66b52f13bf6f9c6ed26ef90ecf","timestamp":"2026-07-12T12:00:01Z","machine_id":"machine","session_id":"session-123","project":"repo","provider":"anthropic","model":"claude-sonnet-4","tool":"claude-code","input_tokens":10,"output_tokens":20,"cache_read_tokens":30,"cache_write_tokens":40,"reasoning_tokens":null,"total_tokens":100,"duration_ms":1234,"cost":null,"currency":"USD","token_accuracy":"derived","source":{"adapter":"claude-code","adapter_version":"0.3.0","identity":"sha256:51e816557d9eccffd61d80ae073d8208c3a0b2b46332013f8cbb292ad8f9d7c1","offset":1}}`
+	const want = `{"schema_version":"1","event_id":"sha256:18ff56ed97210f57f21a30ce17b70bd266d25b66b52f13bf6f9c6ed26ef90ecf","timestamp":"2026-07-12T12:00:01Z","machine_id":"machine","session_id":"session-123","project":"repo","provider":"anthropic","model":"claude-sonnet-4","tool":"claude-code","input_tokens":10,"output_tokens":20,"cache_read_tokens":30,"cache_write_tokens":40,"reasoning_tokens":null,"total_tokens":100,"duration_ms":1234,"cost":null,"currency":"USD","token_accuracy":"derived","source":{"adapter":"claude-code","adapter_version":"0.4.0","identity":"sha256:51e816557d9eccffd61d80ae073d8208c3a0b2b46332013f8cbb292ad8f9d7c1","offset":1}}`
 	if string(payload) != want {
 		t.Fatalf("payload mismatch\n got: %s\nwant: %s", payload, want)
 	}
@@ -473,10 +473,16 @@ func TestParsePartialCacheCreationTiers(t *testing.T) {
 	if e1.CacheWriteTokens == nil || *e1.CacheWriteTokens != 50 || e1.TotalTokens == nil || *e1.TotalTokens != 110 || e1.TokenAccuracy != usage.AccuracyDerived {
 		t.Fatalf("1h-only event = %+v, want cacheWrite=50 total=110 derived", e1)
 	}
+	if e0.CacheWrite1hTokens != nil || e1.CacheWrite1hTokens == nil || *e1.CacheWrite1hTokens != 50 {
+		t.Fatalf("one-hour writes = %v and %v, want unknown and 50", e0.CacheWrite1hTokens, e1.CacheWrite1hTokens)
+	}
 	// both -> cache_write=90, total=150, derived
 	e2 := result.Events[2]
 	if e2.CacheWriteTokens == nil || *e2.CacheWriteTokens != 90 || e2.TotalTokens == nil || *e2.TotalTokens != 150 || e2.TokenAccuracy != usage.AccuracyDerived {
 		t.Fatalf("both-tiers event = %+v, want cacheWrite=90 total=150 derived", e2)
+	}
+	if e2.CacheWrite1hTokens == nil || *e2.CacheWrite1hTokens != 50 {
+		t.Fatalf("one-hour writes = %v, want 50", e2.CacheWrite1hTokens)
 	}
 	// neither -> cache_write=nil, total=nil, unknown
 	e3 := result.Events[3]
@@ -609,6 +615,41 @@ func TestParseSkipsOversizedRecordAndKeepsTheRest(t *testing.T) {
 
 // Claude Code repeats a message's usage on every content-block row. The
 // message must count once however the polls split its rows.
+func TestParseRereadsLogsSavedByAnOlderVersion(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, ".claude", "projects", "p", "s1.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	row := `{"type":"assistant","timestamp":"2026-12-24T10:00:01Z","sessionId":"s1","message":{"id":"m1","model":"claude-opus-5-6","usage":{"input_tokens":1,"output_tokens":2,"cache_read_input_tokens":3,"cache_creation_input_tokens":4,"cache_creation":{"ephemeral_1h_input_tokens":4}}}}` + "\n"
+	if err := os.WriteFile(path, []byte(row), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	adapter := New(home)
+	parse := func(cursor adapters.Cursor) adapters.ParseResult {
+		t.Helper()
+		result, err := adapter.Parse(context.Background(), adapters.Source{Path: path}, adapters.ParseRequest{MachineID: "m", Cursor: cursor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	first := parse(adapters.Cursor{})
+	if len(first.Events) != 1 {
+		t.Fatalf("events = %d, want 1", len(first.Events))
+	}
+	if again := parse(first.Cursor); len(again.Events) != 0 {
+		t.Fatalf("current cursor re-read %d events, want 0", len(again.Events))
+	}
+	for _, state := range []string{"", `{"version":1,"last_line":1}`} {
+		old := first.Cursor
+		old.State = state
+		if got := parse(old); !reflect.DeepEqual(got.Events, first.Events) {
+			t.Errorf("state %q re-read %+v, want the same event", state, got.Events)
+		}
+	}
+}
+
 func TestParseCountsEachMessageOnce(t *testing.T) {
 	assistant := func(second int, id string, output int, content string) string {
 		return fmt.Sprintf(`{"type":"assistant","timestamp":"2026-12-24T10:00:%02dZ","sessionId":"s1","message":{"id":%q,"model":"claude-opus-5-6","content":[%s],"usage":{"input_tokens":1,"output_tokens":%d,"cache_read_input_tokens":10,"cache_creation_input_tokens":2}}}`, second, id, content, output)

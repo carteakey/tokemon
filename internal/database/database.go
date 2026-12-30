@@ -189,7 +189,7 @@ type TokenComposition struct {
 const activityWeeks = 53
 
 const (
-	databaseSchemaVersion = 14
+	databaseSchemaVersion = 15
 	backupRetention       = 10
 )
 
@@ -779,6 +779,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
   output_tokens INTEGER,
   cache_read_tokens INTEGER,
   cache_write_tokens INTEGER,
+  cache_write_1h_tokens INTEGER,
   reasoning_tokens INTEGER,
   total_tokens INTEGER,
   cost REAL,
@@ -1036,6 +1037,7 @@ WHERE adapter = 'codex'
 		column     string
 		definition string
 	}{
+		{table: "usage_events", column: "cache_write_1h_tokens", definition: "INTEGER"},
 		{table: "usage_events", column: "user_turns", definition: "INTEGER NOT NULL DEFAULT 0"},
 		{table: "usage_events", column: "tool_calls", definition: "INTEGER NOT NULL DEFAULT 0"},
 		{table: "subscriptions", column: "five_hour_budget_usd", definition: "REAL NOT NULL DEFAULT 0"},
@@ -1149,7 +1151,7 @@ func (s *Store) RepriceUnpricedEvents(ctx context.Context) (int64, error) {
 	}
 
 	rows, err := s.db.QueryContext(ctx, `SELECT event_id, raw_model, canonical_model,
-input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
+input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens
 FROM usage_events
 WHERE cost IS NULL
   AND (canonical_model IN (`+placeholders+`) OR raw_model IN (`+placeholders+`))
@@ -1165,8 +1167,8 @@ WHERE cost IS NULL
 	var updates []pendingUpdate
 	for rows.Next() {
 		var eventID, rawModel, canonicalModel string
-		var input, output, cacheRead, cacheWrite sql.NullInt64
-		if err := rows.Scan(&eventID, &rawModel, &canonicalModel, &input, &output, &cacheRead, &cacheWrite); err != nil {
+		var input, output, cacheRead, cacheWrite, cacheWrite1h sql.NullInt64
+		if err := rows.Scan(&eventID, &rawModel, &canonicalModel, &input, &output, &cacheRead, &cacheWrite, &cacheWrite1h); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -1182,10 +1184,11 @@ WHERE cost IS NULL
 			continue
 		}
 		est, ok := catalog.Estimate(usage.Event{
-			InputTokens:      nullInt64(input),
-			OutputTokens:     nullInt64(output),
-			CacheReadTokens:  nullInt64(cacheRead),
-			CacheWriteTokens: nullInt64(cacheWrite),
+			InputTokens:        nullInt64(input),
+			OutputTokens:       nullInt64(output),
+			CacheReadTokens:    nullInt64(cacheRead),
+			CacheWriteTokens:   nullInt64(cacheWrite),
+			CacheWrite1hTokens: nullInt64(cacheWrite1h),
 		}, model)
 		if !ok || est == nil {
 			continue
@@ -1549,10 +1552,10 @@ AND cache_read_tokens IS NULL`, event.MachineID, event.Timestamp.UTC().Format("2
 		args := usageEventArgs(event, canonicalModel, cost, costEstimated)
 		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO usage_events (
 event_id, timestamp, machine_id, project, account_key, provider, raw_model, canonical_model, tool,
-input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
+input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens, reasoning_tokens,
 total_tokens, cost, cost_estimated, currency, session_id, duration_ms, token_accuracy,
 adapter, adapter_version, user_turns, tool_calls
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			args...,
 		)
 		if err != nil {
@@ -1687,13 +1690,16 @@ func extractMetadataInt(meta map[string]any, key string, maxVal int64) int64 {
 	}
 }
 
+// usageEventAccountArg is the index of account_key in usageEventArgs.
+const usageEventAccountArg = 4
+
 func usageEventArgs(event usage.Event, canonicalModel string, cost *float64, costEstimated int) []any {
 	userTurns := extractMetadataInt(event.Metadata, "tokemon_user_turns", 100000)
 	toolCalls := extractMetadataInt(event.Metadata, "tokemon_tool_calls", 100000)
 	return []any{
 		event.EventID, event.Timestamp.UTC().Format("2006-01-02T15:04:05.999999999Z07:00"), event.MachineID,
 		usage.NormalizeProject(event.Project), strings.TrimSpace(event.AccountKey), event.Provider, event.Model, canonicalModel, event.Tool,
-		ptrValue(event.InputTokens), ptrValue(event.OutputTokens), ptrValue(event.CacheReadTokens), ptrValue(event.CacheWriteTokens), ptrValue(event.ReasoningTokens),
+		ptrValue(event.InputTokens), ptrValue(event.OutputTokens), ptrValue(event.CacheReadTokens), ptrValue(event.CacheWriteTokens), ptrValue(event.CacheWrite1hTokens), ptrValue(event.ReasoningTokens),
 		ptrValue(event.TotalTokens), cost, costEstimated, currency(event.Currency), nullString(event.SessionID), ptrValue(event.DurationMS),
 		string(event.TokenAccuracy), event.Source.Adapter, event.Source.AdapterVersion,
 		userTurns, toolCalls,
@@ -1701,18 +1707,24 @@ func usageEventArgs(event usage.Event, canonicalModel string, cost *float64, cos
 }
 
 func refreshUsageEvent(ctx context.Context, tx *sql.Tx, event usage.Event, effectiveModel string, args []any) (bool, bool, error) {
-	var oldMachine, oldProvider, oldModel, oldTool, oldProject string
-	err := tx.QueryRowContext(ctx, `SELECT machine_id, provider, COALESCE(NULLIF(canonical_model, ''), raw_model), tool, project FROM usage_events WHERE event_id = ?`, event.EventID).
-		Scan(&oldMachine, &oldProvider, &oldModel, &oldTool, &oldProject)
+	var oldMachine, oldProvider, oldModel, oldTool, oldProject, oldAccount string
+	err := tx.QueryRowContext(ctx, `SELECT machine_id, provider, COALESCE(NULLIF(canonical_model, ''), raw_model), tool, project, account_key FROM usage_events WHERE event_id = ?`, event.EventID).
+		Scan(&oldMachine, &oldProvider, &oldModel, &oldTool, &oldProject, &oldAccount)
 	haveOld := err == nil
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, false, err
 	}
 
 	updateArgs := append(slices.Clone(args), event.EventID)
+	if event.Source.Adapter == "claude-code" && oldAccount != "" {
+		// Claude transcripts do not name the account, so agents report the one
+		// signed in now. When they re-read old logs, keep the account recorded
+		// at the time.
+		updateArgs[usageEventAccountArg] = oldAccount
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE OR IGNORE usage_events SET
 event_id=?, timestamp=?, machine_id=?, project=?, account_key=?, provider=?, raw_model=?, canonical_model=?, tool=?,
-input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, reasoning_tokens=?,
+input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, cache_write_1h_tokens=?, reasoning_tokens=?,
 total_tokens=?, cost=?, cost_estimated=?, currency=?, session_id=?, duration_ms=?, token_accuracy=?,
 adapter=?, adapter_version=?, user_turns=MAX(user_turns, ?), tool_calls=MAX(tool_calls, ?)
 WHERE event_id=?`, updateArgs...)
@@ -1760,7 +1772,7 @@ WHERE event_id=?`, updateArgs...)
 	updateArgs = append(slices.Clone(args), duplicateID)
 	res, err = tx.ExecContext(ctx, `UPDATE usage_events SET
 event_id=?, timestamp=?, machine_id=?, project=?, account_key=?, provider=?, raw_model=?, canonical_model=?, tool=?,
-input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, reasoning_tokens=?,
+input_tokens=?, output_tokens=?, cache_read_tokens=?, cache_write_tokens=?, cache_write_1h_tokens=?, reasoning_tokens=?,
 total_tokens=?, cost=?, cost_estimated=?, currency=?, session_id=?, duration_ms=?, token_accuracy=?,
 adapter=?, adapter_version=?, user_turns=MAX(user_turns, ?), tool_calls=MAX(tool_calls, ?)
 WHERE event_id=?`, updateArgs...)
@@ -3968,7 +3980,7 @@ func (s *Store) Events(ctx context.Context) ([]usage.Event, error) {
 
 func (s *Store) queryEvents(ctx context.Context, totalColumn string) ([]usage.Event, error) {
 	rows, err := s.readHandle().QueryContext(ctx, `SELECT event_id, timestamp, machine_id, project, account_key, provider, raw_model, canonical_model, tool,
-input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, `+totalColumn+`,
+input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens, reasoning_tokens, `+totalColumn+`,
 cost, cost_estimated, currency, session_id, duration_ms, token_accuracy, adapter, adapter_version,
 user_turns, tool_calls
 FROM usage_events ORDER BY timestamp, event_id`)
@@ -3981,14 +3993,14 @@ FROM usage_events ORDER BY timestamp, event_id`)
 		var event usage.Event
 		var timestamp string
 		var canonicalModel string
-		var input, output, cacheRead, cacheWrite, reasoning, total, duration sql.NullInt64
+		var input, output, cacheRead, cacheWrite, cacheWrite1h, reasoning, total, duration sql.NullInt64
 		var cost sql.NullFloat64
 		var costEstimated int
 		var session sql.NullString
 		var accuracy, adapter, adapterVersion string
 		var userTurns, toolCalls int64
 		if err := rows.Scan(&event.EventID, &timestamp, &event.MachineID, &event.Project, &event.AccountKey, &event.Provider, &event.Model, &canonicalModel, &event.Tool,
-			&input, &output, &cacheRead, &cacheWrite, &reasoning, &total, &cost, &costEstimated, &event.Currency, &session, &duration, &accuracy, &adapter, &adapterVersion,
+			&input, &output, &cacheRead, &cacheWrite, &cacheWrite1h, &reasoning, &total, &cost, &costEstimated, &event.Currency, &session, &duration, &accuracy, &adapter, &adapterVersion,
 			&userTurns, &toolCalls); err != nil {
 			return nil, err
 		}
@@ -4003,6 +4015,7 @@ FROM usage_events ORDER BY timestamp, event_id`)
 		event.OutputTokens = nullInt64(output)
 		event.CacheReadTokens = nullInt64(cacheRead)
 		event.CacheWriteTokens = nullInt64(cacheWrite)
+		event.CacheWrite1hTokens = nullInt64(cacheWrite1h)
 		event.ReasoningTokens = nullInt64(reasoning)
 		event.TotalTokens = nullInt64(total)
 		event.DurationMS = nullInt64(duration)

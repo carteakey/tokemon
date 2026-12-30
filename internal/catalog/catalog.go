@@ -27,6 +27,9 @@ type Pricing struct {
 	OutputPricePerMillion     *float64 `yaml:"output_per_million" json:"output_per_million"`
 	CacheReadPricePerMillion  *float64 `yaml:"cached_input_per_million,omitempty" json:"cached_input_per_million,omitempty"`
 	CacheWritePricePerMillion *float64 `yaml:"cache_write_per_million,omitempty" json:"cache_write_per_million,omitempty"`
+	// CacheWrite1hPricePerMillion prices one-hour cache writes. Without it they
+	// use CacheWritePricePerMillion.
+	CacheWrite1hPricePerMillion *float64 `yaml:"cache_write_1h_per_million,omitempty" json:"cache_write_1h_per_million,omitempty"`
 }
 
 type Model struct {
@@ -169,6 +172,7 @@ func validateModel(id string, model Model) error {
 		{"output", pricing.OutputPricePerMillion},
 		{"cached input", pricing.CacheReadPricePerMillion},
 		{"cache write", pricing.CacheWritePricePerMillion},
+		{"one-hour cache write", pricing.CacheWrite1hPricePerMillion},
 	} {
 		if field.price == nil {
 			continue
@@ -226,11 +230,18 @@ func Estimate(event usage.Event, model Model) (*float64, bool) {
 		return nil, false
 	}
 	pricing := model.Pricing
+	cacheWrite, cacheWrite1h := event.CacheWriteTokens, event.CacheWrite1hTokens
+	if pricing.CacheWrite1hPricePerMillion == nil || cacheWrite == nil {
+		cacheWrite1h = nil
+	} else if cacheWrite1h != nil {
+		cacheWrite = usage.Int64(*cacheWrite - *cacheWrite1h)
+	}
 	amount := float64(0)
 	if !addPriced(&amount, event.InputTokens, pricing.InputPricePerMillion) ||
 		!addPriced(&amount, event.OutputTokens, pricing.OutputPricePerMillion) ||
 		!addPriced(&amount, event.CacheReadTokens, pricing.CacheReadPricePerMillion) ||
-		!addPriced(&amount, event.CacheWriteTokens, pricing.CacheWritePricePerMillion) {
+		!addPriced(&amount, cacheWrite, pricing.CacheWritePricePerMillion) ||
+		!addPriced(&amount, cacheWrite1h, pricing.CacheWrite1hPricePerMillion) {
 		return nil, false
 	}
 	return usage.Float64(amount), true
