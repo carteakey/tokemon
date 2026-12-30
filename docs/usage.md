@@ -120,6 +120,26 @@ If you have not set a separate dashboard token, use the ingest token.
 | `GET /api/v1/machines` | Machines and their health |
 | `GET /api/v1/catalog`, `GET /api/v1/models` | The model catalog |
 
+## CLI
+
+`tokemon stats` reads the SQLite database directly, so scripts and notes match
+dashboard numbers without a running hub or a dashboard token. It opens the
+database read-only and uses the same window, deduplication and pricing logic as
+the dashboard:
+
+```bash
+tokemon stats --period 7d
+tokemon stats --db /opt/tokemon/tokemon.db --dimension projects --json
+tokemon stats --from 2026-12-01 --to 2026-12-15 --harness claude-code
+```
+
+`--period` accepts the dashboard presets (`24h`, `7d`, `30d`, `90d`, `all`).
+`--from`/`--to` take `YYYY-MM-DD` or RFC3339 dates and override the period.
+Filters are `--project`, `--machine`, `--provider`, `--model` and `--harness`.
+`--dimension` adds a breakdown table for `projects`, `models`, `providers`,
+`machines` or `harnesses`. `--json` prints the same summary as stable JSON;
+missing pricing and cache data stay absent instead of becoming zero.
+
 ## MCP
 
 Agents can ask Tokemon about usage through a read-only MCP server, off by
