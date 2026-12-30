@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -537,6 +538,7 @@ func (s *Store) ListDetectedAccounts(ctx context.Context) ([]DetectedAccountSumm
 	aliases, _ := s.DisplayAliases(ctx)
 	acctAliases := accountAliasLookup(aliases)
 	subs, _ := s.ListSubscriptions(ctx)
+	samplePlanTypes := s.detectedPlanTypesByAccount(ctx)
 	rows, err := s.readHandle().QueryContext(ctx, `SELECT
 machine_id, provider, account_key, tool, plan_name, plan_tier, billing_mode,
 suggested_usd, active_start, active_until, rate_limit_tier, source, first_seen_at, last_seen_at
@@ -547,12 +549,14 @@ ORDER BY last_seen_at DESC, provider ASC, account_key ASC, machine_id ASC`)
 	}
 	defer rows.Close()
 
-	todayDate := time.Now().In(s.reportingLocation()).Format("2006-01-02")
+	now := time.Now()
+	todayDate := now.In(s.reportingLocation()).Format("2006-01-02")
 
 	type merged struct {
 		summary  DetectedAccountSummary
 		machines map[string]struct{}
 		tools    map[string]struct{}
+		rows     []detectedPlanRow
 	}
 	byKey := make(map[string]*merged)
 	for rows.Next() {
@@ -570,7 +574,7 @@ ORDER BY last_seen_at DESC, provider ASC, account_key ASC, machine_id ASC`)
 			normProv = strings.ToLower(strings.TrimSpace(provider))
 		}
 		trimmedKey := strings.TrimSpace(accountKey)
-		mapKey := normProv + "\x00" + strings.ToLower(trimmedKey)
+		mapKey := detectedAccountGroupKey(provider, accountKey)
 		m := byKey[mapKey]
 		if m == nil {
 			m = &merged{
@@ -591,29 +595,19 @@ ORDER BY last_seen_at DESC, provider ASC, account_key ASC, machine_id ASC`)
 		if tool != "" {
 			m.tools[tool] = struct{}{}
 		}
-		// Rows are ordered by last_seen_at DESC, so the first non-empty value
-		// reflects the freshest fleet observation.
-		if m.summary.PlanName == "" && planName != "" {
-			m.summary.PlanName = planName
-		}
-		if m.summary.PlanTier == "" && planTier != "" {
-			m.summary.PlanTier = planTier
-		}
-		if m.summary.BillingMode == "" && billingMode != "" {
-			m.summary.BillingMode = billingMode
-		}
-		if m.summary.SuggestedUSD == 0 && suggestedUSD > 0 {
-			m.summary.SuggestedUSD = suggestedUSD
-		}
-		if m.summary.ActiveStart == "" && activeStart != "" {
-			m.summary.ActiveStart = activeStart
-		}
-		if m.summary.ActiveUntil == "" && activeUntil != "" {
-			m.summary.ActiveUntil = activeUntil
-		}
-		if m.summary.RateLimitTier == "" && rateLimitTier != "" {
-			m.summary.RateLimitTier = rateLimitTier
-		}
+		// Plan-scoped fields are resolved over the whole group after every
+		// machine has been read: rows are ordered by last_seen_at DESC, so
+		// newest-first order is the tie-breaker, not the answer.
+		m.rows = append(m.rows, detectedPlanRow{
+			planName:      planName,
+			planTier:      planTier,
+			billingMode:   billingMode,
+			suggestedUSD:  suggestedUSD,
+			activeStart:   activeStart,
+			activeUntil:   activeUntil,
+			rateLimitTier: rateLimitTier,
+			lastSeenAt:    lastSeen,
+		})
 		if m.summary.Source == "" && source != "" {
 			m.summary.Source = source
 		}
@@ -629,7 +623,8 @@ ORDER BY last_seen_at DESC, provider ASC, account_key ASC, machine_id ASC`)
 	}
 
 	out := make([]DetectedAccountSummary, 0, len(byKey))
-	for _, m := range byKey {
+	for mapKey, m := range byKey {
+		resolveDetectedAccountPlan(&m.summary, m.rows, samplePlanTypes[mapKey], now)
 		m.summary.Machines = sortedStringSet(m.machines)
 		m.summary.Tools = sortedStringSet(m.tools)
 		m.summary.DisplayLabel = resolveAccountDisplayLabel(m.summary.Provider, m.summary.AccountKey, acctAliases)
@@ -651,6 +646,277 @@ ORDER BY last_seen_at DESC, provider ASC, account_key ASC, machine_id ASC`)
 		return out[i].AccountKey < out[j].AccountKey
 	})
 	return out, nil
+}
+
+// detectedPlanConsensusWindow bounds how old a machine's detected plan may be
+// and still count as a fleet-consensus vote, so a machine whose cached auth
+// token was never refreshed cannot outvote the machines reporting today.
+// Accounts whose every machine is older than the window fall back to counting
+// all of them, so an idle account never loses its plan.
+const detectedPlanConsensusWindow = 30 * 24 * time.Hour
+
+// detectedPlanRow is the plan-scoped half of one machine's detected-account
+// row, as reported in that machine's latest heartbeat.
+type detectedPlanRow struct {
+	planName      string
+	planTier      string
+	billingMode   string
+	suggestedUSD  float64
+	activeStart   string
+	activeUntil   string
+	rateLimitTier string
+	lastSeenAt    string
+}
+
+// detectedPlanVote is the set of machines whose rows agree on one plan.
+type detectedPlanVote struct {
+	tokens []string
+	rows   []detectedPlanRow
+}
+
+// detectedAccountGroupKey is the (provider, account_key) identity shared by
+// detected_accounts and rate_limit_samples: providers are normalized the same
+// way every fleet-wide account view normalizes them, and account keys compare
+// case-insensitively.
+func detectedAccountGroupKey(provider, accountKey string) string {
+	normProv := normalizeForensicProvider(provider)
+	if normProv == "" {
+		normProv = strings.ToLower(strings.TrimSpace(provider))
+	}
+	return normProv + "\x00" + strings.ToLower(strings.TrimSpace(accountKey))
+}
+
+// detectedPlanTypesByAccount returns the newest non-empty
+// rate_limit_samples plan_type per (provider, account_key). A rate-limit
+// sample is reported by the provider itself, so it outranks any machine's
+// cached auth token for the same account. The lookup is best-effort — plan
+// consensus falls back to machine votes when it fails — and every row is read
+// before the caller opens its own result set, so one pool connection is never
+// asked to serve a nested query.
+func (s *Store) detectedPlanTypesByAccount(ctx context.Context) map[string]string {
+	rows, err := s.readHandle().QueryContext(ctx, `SELECT provider, account_key, plan_type
+FROM rate_limit_samples
+WHERE plan_type <> ''
+ORDER BY observed_at ASC, sample_id ASC`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := make(map[string]string)
+	for rows.Next() {
+		var provider, accountKey, planType string
+		if err := rows.Scan(&provider, &accountKey, &planType); err != nil {
+			return out
+		}
+		planType = strings.TrimSpace(planType)
+		if planType == "" {
+			continue
+		}
+		out[detectedAccountGroupKey(provider, accountKey)] = planType
+	}
+	return out
+}
+
+// resolveDetectedAccountPlan fills the plan-scoped fields of a fleet-merged
+// account from the machine vote that matches the authoritative rate-limit
+// plan_type, else from the vote the most machines agree on. Reported rows
+// arrive newest-first, which breaks ties and backfills fields a machine left
+// unknown within the winning plan.
+func resolveDetectedAccountPlan(summary *DetectedAccountSummary, rows []detectedPlanRow, planType string, now time.Time) {
+	votes := detectedPlanVotes(rows, now.Add(-detectedPlanConsensusWindow))
+	if len(votes) == 0 {
+		votes = detectedPlanVotes(rows, time.Time{})
+	}
+	if len(votes) == 0 {
+		// No machine reported a plan at all: the plan stays unknown rather
+		// than guessed, but plan-scoped metadata the fleet did report is kept.
+		applyDetectedPlanFields(summary, rows)
+		return
+	}
+	winner := majorityDetectedPlanVote(votes)
+	if matched := detectedPlanVoteForType(votes, planType); matched != nil {
+		winner = matched
+	}
+	applyDetectedPlanFields(summary, winner.rows)
+}
+
+// detectedPlanVotes groups rows into plans, skipping rows last seen before
+// cutoff and rows that report no plan. Agreement is transitive only through
+// the vote a row joins, so rows are walked in their newest-first order.
+func detectedPlanVotes(rows []detectedPlanRow, cutoff time.Time) []*detectedPlanVote {
+	var votes []*detectedPlanVote
+	for _, row := range rows {
+		if row.lastSeenAt != "" && !cutoff.IsZero() {
+			seen, err := timeParse(row.lastSeenAt)
+			if err == nil && seen.Before(cutoff) {
+				continue
+			}
+		}
+		candidates := row.planTokens()
+		if len(candidates) == 0 {
+			continue
+		}
+		var target *detectedPlanVote
+		for _, vote := range votes {
+			if vote.agreesWithAny(candidates) {
+				target = vote
+				break
+			}
+		}
+		if target == nil {
+			target = &detectedPlanVote{}
+			votes = append(votes, target)
+		}
+		target.tokens = append(target.tokens, candidates...)
+		target.rows = append(target.rows, row)
+	}
+	return votes
+}
+
+// majorityDetectedPlanVote returns the vote backed by the most machines. Votes
+// are built newest-first, so a count tie keeps the most recently seen plan.
+func majorityDetectedPlanVote(votes []*detectedPlanVote) *detectedPlanVote {
+	best := votes[0]
+	for _, vote := range votes[1:] {
+		if len(vote.rows) > len(best.rows) {
+			best = vote
+		}
+	}
+	return best
+}
+
+// detectedPlanVoteForType returns the newest vote whose plan agrees with an
+// authoritative rate-limit plan_type, or nil when no machine reports it.
+func detectedPlanVoteForType(votes []*detectedPlanVote, planType string) *detectedPlanVote {
+	token := normalizePlanToken(planType)
+	if token == "" {
+		return nil
+	}
+	for _, vote := range votes {
+		if vote.agreesWith(token) {
+			return vote
+		}
+	}
+	return nil
+}
+
+func (v *detectedPlanVote) agreesWith(token string) bool {
+	for _, have := range v.tokens {
+		if planTokensAgree(have, token) {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *detectedPlanVote) agreesWithAny(tokens []string) bool {
+	for _, token := range tokens {
+		if v.agreesWith(token) {
+			return true
+		}
+	}
+	return false
+}
+
+// planTokens returns the normalized plans this row reports. The plan name is
+// the display form and the tier the machine's own enum; both are kept so a
+// name-only report still votes with a tier-only one.
+func (r detectedPlanRow) planTokens() []string {
+	var out []string
+	for _, raw := range []string{r.planName, r.planTier} {
+		if token := normalizePlanToken(raw); token != "" && !slices.Contains(out, token) {
+			out = append(out, token)
+		}
+	}
+	return out
+}
+
+// applyDetectedPlanFields copies the first known value of every plan-scoped
+// field from the given newest-first rows. Rows sharing a plan describe the same
+// billing state, so filling one machine's gaps from another cannot mix plans.
+func applyDetectedPlanFields(summary *DetectedAccountSummary, rows []detectedPlanRow) {
+	summary.PlanName, summary.PlanTier = "", ""
+	summary.BillingMode, summary.SuggestedUSD = "", 0
+	summary.ActiveStart, summary.ActiveUntil, summary.RateLimitTier = "", "", ""
+	for _, row := range rows {
+		if summary.PlanName == "" {
+			summary.PlanName = row.planName
+		}
+		if summary.PlanTier == "" {
+			summary.PlanTier = row.planTier
+		}
+		if summary.BillingMode == "" {
+			summary.BillingMode = row.billingMode
+		}
+		if summary.SuggestedUSD == 0 {
+			summary.SuggestedUSD = row.suggestedUSD
+		}
+		if summary.ActiveStart == "" {
+			summary.ActiveStart = row.activeStart
+		}
+		if summary.ActiveUntil == "" {
+			summary.ActiveUntil = row.activeUntil
+		}
+		if summary.RateLimitTier == "" {
+			summary.RateLimitTier = row.rateLimitTier
+		}
+	}
+}
+
+// normalizePlanToken lowercases a plan label and collapses every run of
+// non-alphanumeric characters into a single space, so a plan name, a plan tier
+// and a provider plan_type ("ChatGPT Plus", "plus", "max_5x") compare on the
+// same words.
+func normalizePlanToken(value string) string {
+	var b strings.Builder
+	pendingSpace := false
+	for _, r := range strings.ToLower(strings.TrimSpace(value)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			if pendingSpace && b.Len() > 0 {
+				b.WriteByte(' ')
+			}
+			pendingSpace = false
+			b.WriteRune(r)
+		default:
+			pendingSpace = true
+		}
+	}
+	return b.String()
+}
+
+// planTokensAgree reports whether two normalized plan tokens describe the same
+// plan. Machines name one plan at different specificity — "Claude Max 5x" as a
+// name on one, "max_5x" as a tier on another — so one token appearing as a
+// whole-word run inside the other counts as the same plan.
+func planTokensAgree(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	aWords, bWords := strings.Fields(a), strings.Fields(b)
+	return containsWordRun(aWords, bWords) || containsWordRun(bWords, aWords)
+}
+
+func containsWordRun(haystack, needle []string) bool {
+	if len(needle) == 0 || len(needle) > len(haystack) {
+		return false
+	}
+	for start := 0; start+len(needle) <= len(haystack); start++ {
+		matched := true
+		for offset := range needle {
+			if haystack[start+offset] != needle[offset] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
 }
 
 const sourceActivityCacheTTL = 5 * time.Minute

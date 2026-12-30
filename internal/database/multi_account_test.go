@@ -347,3 +347,321 @@ PRAGMA user_version = 8;
 		t.Fatalf("UpsertDetectedAccounts after v9 migration failed: %v", err)
 	}
 }
+
+// detectedPlanReport is one machine's detected-account report plus how long ago
+// its heartbeat landed, so a test can build a fleet that still includes a
+// machine whose cached auth token stopped being refreshed.
+type detectedPlanReport struct {
+	machine string
+	acct    usage.DetectedAccount
+	ago     time.Duration
+}
+
+func openDetectedPlanStore(t *testing.T) *Store {
+	t.Helper()
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty(), time.UTC)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	return store
+}
+
+func seedDetectedPlanReports(t *testing.T, store *Store, reports []detectedPlanReport) {
+	t.Helper()
+	ctx := context.Background()
+	for _, report := range reports {
+		if err := store.UpsertDetectedAccounts(ctx, report.machine, []usage.DetectedAccount{report.acct}); err != nil {
+			t.Fatalf("UpsertDetectedAccounts(%s): %v", report.machine, err)
+		}
+	}
+	for _, report := range reports {
+		seen := time.Now().UTC().Add(-report.ago).Format(time.RFC3339Nano)
+		if _, err := store.db.ExecContext(ctx, `UPDATE detected_accounts SET last_seen_at = ?
+WHERE machine_id = ? AND provider = ? AND account_key = ?`,
+			seen, report.machine, report.acct.Provider, report.acct.AccountKey); err != nil {
+			t.Fatalf("restamp detected account %s: %v", report.machine, err)
+		}
+	}
+}
+
+func detectedPlanByKey(t *testing.T, store *Store, accountKey string) DetectedAccountSummary {
+	t.Helper()
+	detected, err := store.ListDetectedAccounts(context.Background())
+	if err != nil {
+		t.Fatalf("ListDetectedAccounts: %v", err)
+	}
+	for _, item := range detected {
+		if item.AccountKey == accountKey {
+			return item
+		}
+	}
+	t.Fatalf("account %q not in %+v", accountKey, detected)
+	return DetectedAccountSummary{}
+}
+
+// ingestCodexPlanSample records one provider-reported rate-limit sample, which
+// is the authoritative plan evidence for an account.
+func ingestCodexPlanSample(t *testing.T, store *Store, machine, accountKey, planType string, observed time.Time, windowMinutes int) {
+	t.Helper()
+	used, resets := 10.0, observed.Add(24*time.Hour).Unix()
+	sample := usage.RateLimitSample{
+		SampleID:             usage.DeterministicRateLimitID(machine, "codex-rollout", "openai", accountKey, "codex", observed.Format(time.RFC3339Nano), planType),
+		ObservedAt:           observed,
+		MachineID:            machine,
+		Provider:             "openai",
+		AccountKey:           accountKey,
+		Tool:                 "codex",
+		LimitID:              "codex",
+		PlanType:             planType,
+		PrimaryWindowMinutes: windowMinutes,
+		PrimaryUsedPercent:   &used,
+		PrimaryResetsAt:      &resets,
+		Source:               "codex-rollout",
+	}
+	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{sample}); err != nil {
+		t.Fatalf("IngestRateLimits: %v", err)
+	}
+}
+
+func TestListDetectedAccountsPlanConsensus(t *testing.T) {
+	const acctKey = "openai-a96f03a9"
+	codex := func(planName, planTier, billingMode string, suggestedUSD float64) usage.DetectedAccount {
+		return usage.DetectedAccount{
+			Provider:     "openai",
+			Tool:         "codex",
+			AccountKey:   acctKey,
+			PlanName:     planName,
+			PlanTier:     planTier,
+			BillingMode:  billingMode,
+			SuggestedUSD: suggestedUSD,
+			Source:       "codex-auth",
+		}
+	}
+	free := codex("ChatGPT Free", "free", "free", 0)
+	plus := codex("ChatGPT Plus", "plus", "subscription", 20)
+	pro := codex("ChatGPT Pro", "pro", "subscription", 200)
+
+	assertPlan := func(t *testing.T, summary DetectedAccountSummary, wantName, wantTier, wantBilling string, wantUSD float64) {
+		t.Helper()
+		if summary.PlanName != wantName || summary.PlanTier != wantTier || summary.BillingMode != wantBilling || summary.SuggestedUSD != wantUSD {
+			t.Fatalf("plan = {%q %q %q %.2f}, want {%q %q %q %.2f} (summary %+v)",
+				summary.PlanName, summary.PlanTier, summary.BillingMode, summary.SuggestedUSD,
+				wantName, wantTier, wantBilling, wantUSD, summary)
+		}
+	}
+
+	t.Run("authoritative plan_type beats newest stale machine", func(t *testing.T) {
+		store := openDetectedPlanStore(t)
+		seedDetectedPlanReports(t, store, []detectedPlanReport{
+			{machine: "Kartikeys-MacBook-Air", acct: free, ago: 20 * time.Minute},
+			{machine: "Kartikeys-MacBook-Air-2", acct: free, ago: 8 * time.Minute},
+			{machine: "kpc-cachy", acct: free, ago: 12 * time.Minute},
+			{machine: "fx505", acct: plus, ago: time.Minute},
+		})
+		ingestCodexPlanSample(t, store, "Kartikeys-MacBook-Air-2", acctKey, "free", time.Now().UTC().Add(-2*time.Minute), 43200)
+
+		summary := detectedPlanByKey(t, store, acctKey)
+		assertPlan(t, summary, "ChatGPT Free", "free", "free", 0)
+		if len(summary.Machines) != 4 {
+			t.Fatalf("machines = %v, want all four reporting machines", summary.Machines)
+		}
+
+		// The available-now projection must agree with the merged account.
+		accounts, err := store.AvailableLimits(context.Background(), time.Now().UTC())
+		if err != nil {
+			t.Fatalf("AvailableLimits: %v", err)
+		}
+		if len(accounts) != 1 || accounts[0].PlanName != "ChatGPT Free" {
+			t.Fatalf("AvailableLimits = %+v, want one ChatGPT Free account", accounts)
+		}
+	})
+
+	t.Run("authoritative plan_type beats fleet majority", func(t *testing.T) {
+		store := openDetectedPlanStore(t)
+		seedDetectedPlanReports(t, store, []detectedPlanReport{
+			{machine: "m1", acct: plus, ago: 5 * time.Minute},
+			{machine: "m2", acct: plus, ago: 6 * time.Minute},
+			{machine: "kpc", acct: plus, ago: 7 * time.Minute},
+			{machine: "fx505", acct: free, ago: 8 * time.Minute},
+		})
+		ingestCodexPlanSample(t, store, "fx505", acctKey, "free", time.Now().UTC().Add(-time.Minute), 43200)
+
+		assertPlan(t, detectedPlanByKey(t, store, acctKey), "ChatGPT Free", "free", "free", 0)
+	})
+
+	t.Run("majority consensus without rate-limit samples", func(t *testing.T) {
+		store := openDetectedPlanStore(t)
+		seedDetectedPlanReports(t, store, []detectedPlanReport{
+			{machine: "m1", acct: plus, ago: 6 * time.Minute},
+			{machine: "m2", acct: plus, ago: 9 * time.Minute},
+			{machine: "fx505", acct: free, ago: 2 * time.Minute},
+		})
+
+		assertPlan(t, detectedPlanByKey(t, store, acctKey), "ChatGPT Plus", "plus", "subscription", 20)
+	})
+
+	t.Run("newest machine breaks a consensus tie", func(t *testing.T) {
+		store := openDetectedPlanStore(t)
+		seedDetectedPlanReports(t, store, []detectedPlanReport{
+			{machine: "m1", acct: free, ago: 2 * time.Hour},
+			{machine: "m2", acct: plus, ago: time.Minute},
+		})
+
+		assertPlan(t, detectedPlanByKey(t, store, acctKey), "ChatGPT Plus", "plus", "subscription", 20)
+	})
+
+	t.Run("genuine single-machine upgrade follows the fresh sample", func(t *testing.T) {
+		store := openDetectedPlanStore(t)
+		seedDetectedPlanReports(t, store, []detectedPlanReport{
+			{machine: "m1", acct: plus, ago: 2 * 24 * time.Hour},
+			{machine: "m2", acct: plus, ago: 3 * 24 * time.Hour},
+			{machine: "fx505", acct: pro, ago: time.Hour},
+		})
+		ingestCodexPlanSample(t, store, "fx505", acctKey, "pro", time.Now().UTC().Add(-30*time.Minute), 300)
+
+		assertPlan(t, detectedPlanByKey(t, store, acctKey), "ChatGPT Pro", "pro", "subscription", 200)
+	})
+
+	t.Run("machines older than the consensus window do not vote", func(t *testing.T) {
+		store := openDetectedPlanStore(t)
+		seedDetectedPlanReports(t, store, []detectedPlanReport{
+			{machine: "m1", acct: plus, ago: 45 * 24 * time.Hour},
+			{machine: "m2", acct: plus, ago: 50 * 24 * time.Hour},
+			{machine: "kpc", acct: plus, ago: 60 * 24 * time.Hour},
+			{machine: "fx505", acct: free, ago: time.Hour},
+		})
+
+		assertPlan(t, detectedPlanByKey(t, store, acctKey), "ChatGPT Free", "free", "free", 0)
+	})
+
+	t.Run("fleet older than the consensus window still resolves its plan", func(t *testing.T) {
+		store := openDetectedPlanStore(t)
+		seedDetectedPlanReports(t, store, []detectedPlanReport{
+			{machine: "m1", acct: plus, ago: 60 * 24 * time.Hour},
+			{machine: "m2", acct: plus, ago: 70 * 24 * time.Hour},
+			{machine: "kpc", acct: free, ago: 80 * 24 * time.Hour},
+		})
+
+		assertPlan(t, detectedPlanByKey(t, store, acctKey), "ChatGPT Plus", "plus", "subscription", 20)
+	})
+
+	t.Run("unknown plan stays unknown", func(t *testing.T) {
+		store := openDetectedPlanStore(t)
+		seedDetectedPlanReports(t, store, []detectedPlanReport{
+			{machine: "m1", acct: codex("", "", "", 0), ago: 3 * time.Minute},
+			{machine: "m2", acct: codex("", "", "", 0), ago: time.Minute},
+		})
+
+		summary := detectedPlanByKey(t, store, acctKey)
+		assertPlan(t, summary, "", "", "", 0)
+		if summary.Source != "codex-auth" {
+			t.Fatalf("source = %q, want the reported source", summary.Source)
+		}
+	})
+}
+
+func TestPlanTokenAgreement(t *testing.T) {
+	if got := normalizePlanToken("  ChatGPT Plus  "); got != "chatgpt plus" {
+		t.Fatalf("normalizePlanToken = %q, want %q", got, "chatgpt plus")
+	}
+	if got := normalizePlanToken("max_5x"); got != "max 5x" {
+		t.Fatalf("normalizePlanToken = %q, want %q", got, "max 5x")
+	}
+	agree := []struct{ a, b string }{
+		{"chatgpt plus", "plus"},
+		{"claude max 5x", "max 5x"},
+		{"chatgpt free", "free"},
+		{"openai api", "api"},
+	}
+	for _, pair := range agree {
+		if !planTokensAgree(pair.a, pair.b) {
+			t.Fatalf("planTokensAgree(%q, %q) = false, want true", pair.a, pair.b)
+		}
+	}
+	disagree := []struct{ a, b string }{
+		{"chatgpt plus", "free"},
+		{"chatgpt plus", "pro"},
+		{"", "free"},
+		{"chatgpt plus", ""},
+	}
+	for _, pair := range disagree {
+		if planTokensAgree(pair.a, pair.b) {
+			t.Fatalf("planTokensAgree(%q, %q) = true, want false", pair.a, pair.b)
+		}
+	}
+}
+
+// TestPlanConsensusReachesAccountEconomicsAndAvailableLimits pins acceptance
+// criterion 3 of issue #100: the plan family views all read the same
+// fleet-merged detected plan, so account economics and the available-now
+// projection never advertise the stale tier that one machine cached.
+func TestPlanConsensusReachesAccountEconomicsAndAvailableLimits(t *testing.T) {
+	const acctKey = "openai-a96f03a9"
+	store := openCompletionTestStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+
+	codex := func(planName, planTier, billingMode string, suggestedUSD float64) usage.DetectedAccount {
+		return usage.DetectedAccount{
+			Provider:     "openai",
+			Tool:         "codex",
+			AccountKey:   acctKey,
+			PlanName:     planName,
+			PlanTier:     planTier,
+			BillingMode:  billingMode,
+			SuggestedUSD: suggestedUSD,
+			Source:       "codex-auth",
+		}
+	}
+	seedDetectedPlanReports(t, store, []detectedPlanReport{
+		{machine: "Kartikeys-MacBook-Air", acct: codex("ChatGPT Free", "free", "free", 0), ago: 11 * time.Minute},
+		{machine: "Kartikeys-MacBook-Air-2", acct: codex("ChatGPT Free", "free", "free", 0), ago: 7 * time.Minute},
+		{machine: "kpc-cachy", acct: codex("ChatGPT Free", "free", "free", 0), ago: 9 * time.Minute},
+		{machine: "fx505", acct: codex("ChatGPT Plus", "plus", "subscription", 20), ago: time.Minute},
+	})
+	ingestCodexPlanSample(t, store, "Kartikeys-MacBook-Air-2", acctKey, "free", now.Add(-3*time.Minute), 43200)
+
+	if _, err := store.Ingest(ctx, []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "plan-consensus-ev-1",
+			Timestamp: now.Add(-2 * time.Hour),
+			MachineID: "Kartikeys-MacBook-Air-2", SessionID: "plan-consensus-s1",
+			AccountKey: acctKey, Provider: "openai", Model: "gpt-5.4-codex", Tool: "codex",
+			InputTokens: usage.Int64(40_000), OutputTokens: usage.Int64(8_000), TotalTokens: usage.Int64(48_000),
+			Cost: usage.Float64(12.0), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "0.2.0"},
+		},
+	}); err != nil {
+		t.Fatalf("Ingest: %v", err)
+	}
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "90d", Now: now})
+	if err != nil {
+		t.Fatalf("Insights: %v", err)
+	}
+	var economics *AccountEconomicRow
+	for i := range ins.Forensics.AccountEconomics {
+		if ins.Forensics.AccountEconomics[i].AccountKey == acctKey {
+			economics = &ins.Forensics.AccountEconomics[i]
+			break
+		}
+	}
+	if economics == nil {
+		t.Fatalf("account %q missing from AccountEconomics: %+v", acctKey, ins.Forensics.AccountEconomics)
+	}
+	// SuggestedPlanUSD is the provider's usual plan price, not the detected
+	// one, so only the detected fields must agree with the consensus.
+	if economics.DetectedPlanName != "ChatGPT Free" || economics.DetectedBillingMode != "free" || economics.DetectedSuggestedUSD != 0 {
+		t.Fatalf("AccountEconomics plan = {%q %q %.2f}, want ChatGPT Free/free/0",
+			economics.DetectedPlanName, economics.DetectedBillingMode, economics.DetectedSuggestedUSD)
+	}
+
+	accounts, err := store.AvailableLimits(ctx, now)
+	if err != nil {
+		t.Fatalf("AvailableLimits: %v", err)
+	}
+	if len(accounts) != 1 || accounts[0].PlanName != "ChatGPT Free" {
+		t.Fatalf("AvailableLimits = %+v, want one ChatGPT Free account", accounts)
+	}
+}
