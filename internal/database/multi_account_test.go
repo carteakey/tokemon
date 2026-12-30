@@ -222,6 +222,16 @@ func TestChangeSubscriptionSplitProratedROIAndExpiry(t *testing.T) {
 	if len(observed) != 2 {
 		t.Fatalf("ObservedAccounts = %+v, want 2", observed)
 	}
+	observedByKey := map[string]ObservedAccount{}
+	for _, item := range observed {
+		observedByKey[item.AccountKey] = item
+	}
+	if got := observedByKey[acctKey].FirstUsedAt; got != "2026-11-10T12:00:00Z" {
+		t.Fatalf("FirstUsedAt = %q, want earliest usage timestamp", got)
+	}
+	if got := observedByKey[acctKey].LastUsedAt; got != "2026-11-25T12:00:00Z" {
+		t.Fatalf("LastUsedAt = %q, want latest usage timestamp", got)
+	}
 }
 
 func TestSchemaV8ToV9MigrationWidensCheckConstraintsAndPreservesRows(t *testing.T) {

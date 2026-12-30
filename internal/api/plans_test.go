@@ -247,8 +247,8 @@ func TestPlansPageAPITrendsTokenQuotaAndInsightsDeclutter(t *testing.T) {
 	defer server.Close()
 	handler := testHandler(server)
 
-	// 1. GET /plans renders Insights Value tab with fleet KPIs, unified plan cards,
-	// pace projection, token-per-quota, completion trend SVGs, and untracked quick-save,
+	// 1. GET /plans renders Insights Plans tab with fleet KPIs, unified plan cards,
+	// pace projection, token-per-quota, completion trend SVGs, and the add-plan editor,
 	// while keeping existing query params valid and omitting the moved allowance section.
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/plans?period=90d&provider=openai", nil))
@@ -258,7 +258,7 @@ func TestPlansPageAPITrendsTokenQuotaAndInsightsDeclutter(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		`<h1>Insights</h1>`,
-		`<span>Value</span>`,
+		`<span>Plans</span>`,
 		`<a class="nav-link active" href="/insights" aria-current="page">Insights</a>`,
 		`Avg Weekly Completion`,
 		`Weekly Cap Hits`,
@@ -395,7 +395,7 @@ func TestPlansPageAPITrendsTokenQuotaAndInsightsDeclutter(t *testing.T) {
 		`Events per session`,
 		`Patterns`,
 		`Efficiency`,
-		`Value`,
+		`Plans`,
 		`Reports`,
 		`How this is calculated`,
 	} {
@@ -483,7 +483,7 @@ func TestPlansEmptyState(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		`No subscription plans or quota telemetry in this window.`,
-		`href="/settings#subscriptions"`,
+		`id="subscriptions"`, `id="add-plan"`, `No monthly subscriptions tracked`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("empty /plans missing %q", want)
@@ -861,5 +861,42 @@ func TestInsightsTabScopingAndCacheIsolation(t *testing.T) {
 	}
 	if len(valueRes.Forensics.SessionArchetypes) != 0 || len(valueRes.Forensics.ModelEconomics) != 0 {
 		t.Fatalf("value scope computed patterns/efficiency data unnecessarily: %+v", valueRes.Forensics)
+	}
+}
+
+func TestPlanHomeCountsOnlyCurrentMonthlySubscriptions(t *testing.T) {
+	store, err := database.Open(t.TempDir()+"/plans.db", catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	server, err := newTestServer(store, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	ctx := context.Background()
+	today := time.Now().In(store.Location())
+	date := func(days int) string { return today.AddDate(0, 0, days).Format(time.DateOnly) }
+	for _, sub := range []database.Subscription{
+		{Label: "Monthly", MonthlyUSD: 22, StartDate: date(-2)},
+		{Label: "Last day", MonthlyUSD: 5.75, StartDate: date(-20), EndDate: date(0)},
+		{Label: "Later", MonthlyUSD: 39, StartDate: date(1)},
+		{Label: "Ended", MonthlyUSD: 45, StartDate: date(-40), EndDate: date(-2)},
+		{Label: "Metered", BillingMode: database.BillingModeAPI, StartDate: date(-2)},
+		{Label: "Included", BillingMode: database.BillingModeFree, StartDate: date(-1)},
+		{Label: "Trial", BillingMode: database.BillingModeTrial, MonthlyUSD: 3, StartDate: date(-1)},
+	} {
+		sub.Provider = "openai"
+		if _, err := store.UpsertSubscription(ctx, sub); err != nil {
+			t.Fatal(err)
+		}
+	}
+	home, err := server.buildPlanHome(ctx, &insightsPageData{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if home.MonthlyUSD != 27.75 || len(home.Paid) != 2 || len(home.History) != 1 || len(home.Metered) != 1 || len(home.Scheduled) != 1 || len(home.Trials) != 1 || len(home.Included) != 1 {
+		t.Fatalf("unexpected billing groups: %+v", home)
 	}
 }

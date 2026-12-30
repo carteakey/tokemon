@@ -469,6 +469,7 @@ type ObservedAccount struct {
 	Events        int64    `json:"events"`
 	UnknownEvents int64    `json:"unknown_events,omitempty"`
 	LastUsedAt    string   `json:"last_used_at,omitempty"`
+	FirstUsedAt   string   `json:"first_used_at,omitempty"`
 }
 
 // UpsertDetectedAccounts validates and persists locally detected accounts
@@ -665,6 +666,7 @@ type observedUsageAgg struct {
 	events        int64
 	unknownEvents int64
 	lastUsedAt    string
+	firstUsedAt   string
 }
 
 type observedUsageDelta struct {
@@ -728,6 +730,27 @@ func newerTimestamp(a, b string) string {
 	return a
 }
 
+func olderTimestamp(a, b string) string {
+	if a == "" {
+		return b
+	}
+	if b == "" {
+		return a
+	}
+	ta, errA := time.Parse(time.RFC3339Nano, a)
+	tb, errB := time.Parse(time.RFC3339Nano, b)
+	if errA == nil && errB == nil {
+		if tb.Before(ta) {
+			return b
+		}
+		return a
+	}
+	if b < a {
+		return b
+	}
+	return a
+}
+
 func (s *Store) currentObservedGeneration() uint64 {
 	s.observedMu.RLock()
 	gen := s.observedGeneration
@@ -775,6 +798,7 @@ func (s *Store) mergeObservedCache(expectedGen uint64, deltas []observedUsageDel
 			agg.unknownEvents++
 		}
 		agg.lastUsedAt = newerTimestamp(agg.lastUsedAt, d.timestamp)
+		agg.firstUsedAt = olderTimestamp(agg.firstUsedAt, d.timestamp)
 		s.observedCache[key] = agg
 	}
 }
@@ -802,6 +826,7 @@ account_key, provider, machine_id,
 COALESCE(SUM(total_tokens), 0),
 COUNT(*),
 SUM(CASE WHEN total_tokens IS NULL THEN 1 ELSE 0 END),
+COALESCE(MIN(timestamp), ''),
 COALESCE(MAX(timestamp), '')
 FROM usage_events
 WHERE account_key <> ''
@@ -811,9 +836,9 @@ GROUP BY account_key, provider, machine_id`)
 	}
 	aggMap := make(map[observedUsageKey]observedUsageAgg)
 	for rows.Next() {
-		var key, provider, machineID, lastUsedAt string
+		var key, provider, machineID, firstUsedAt, lastUsedAt string
 		var tokens, events, unknown int64
-		if err := rows.Scan(&key, &provider, &machineID, &tokens, &events, &unknown, &lastUsedAt); err != nil {
+		if err := rows.Scan(&key, &provider, &machineID, &tokens, &events, &unknown, &firstUsedAt, &lastUsedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -823,6 +848,7 @@ GROUP BY account_key, provider, machine_id`)
 		existing.events += events
 		existing.unknownEvents += unknown
 		existing.lastUsedAt = newerTimestamp(existing.lastUsedAt, lastUsedAt)
+		existing.firstUsedAt = olderTimestamp(existing.firstUsedAt, firstUsedAt)
 		aggMap[k] = existing
 	}
 	if err := rows.Err(); err != nil {
@@ -999,6 +1025,7 @@ func (s *Store) ObservedAccounts(ctx context.Context) ([]ObservedAccount, error)
 		a.item.Events += agg.events
 		a.item.UnknownEvents += agg.unknownEvents
 		a.item.LastUsedAt = newerTimestamp(a.item.LastUsedAt, agg.lastUsedAt)
+		a.item.FirstUsedAt = olderTimestamp(a.item.FirstUsedAt, agg.firstUsedAt)
 	}
 
 	detRows, err := s.readHandle().QueryContext(ctx, `SELECT

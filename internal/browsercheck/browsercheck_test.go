@@ -1358,7 +1358,6 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		{path: "/plans", invariants: []string{plansSmokeInvariantJS}},
 		{path: "/settings", invariants: []string{settingsPanelInvariant("machines")}},
 		{path: "/settings#aliases", invariants: []string{settingsPanelInvariant("names"), settingsAliasInvariantJS}},
-		{path: "/settings#subscriptions", invariants: []string{settingsPanelInvariant("plans")}},
 		{path: "/settings#quotas", invariants: []string{settingsPanelInvariant("quotas")}},
 		{path: "/settings#views", invariants: []string{settingsPanelInvariant("dashboard")}},
 		{path: "/settings#ai-insights", invariants: []string{settingsPanelInvariant("ai")}},
@@ -1821,33 +1820,58 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		assertPageAtViewports(t, ctx, serveStore(t, store, false), "/settings#subscriptions", []string{
-			settingsPanelInvariant("plans"),
+		plansURL := serveStore(t, store, false)
+		assertPageAtViewports(t, ctx, plansURL, "/insights?tab=value", []string{
 			`(() => {
 				const problems = [];
 				const list = document.getElementById('detected-accounts');
 				if (!list) return JSON.stringify(['missing detected plans']);
-				if (list.open) {
-					// Reusing a fragment URL can retain disclosure state between viewports.
-					list.querySelectorAll('details[open]').forEach(row => row.open = false);
-				} else {
-					list.querySelector('summary').click();
-				}
-				const rows = list.querySelectorAll('details[data-detected-account]');
-				if (rows.length !== 2) return JSON.stringify(['expected both detected accounts']);
-				const editors = () => [...list.querySelectorAll('form')].filter(form => form.checkVisibility());
-				if (editors().length) problems.push('listing accounts exposed tracking forms');
-				for (const row of rows) {
-					row.querySelector('summary').click();
-					const open = editors();
-					if (open.length !== 1 || open[0].elements.account_label.value !== row.dataset.detectedAccount)
-						problems.push('expected one editor for the selected account');
-					if (document.documentElement.scrollWidth > innerWidth)
-						problems.push('expanded account overflows viewport');
-				}
-				return JSON.stringify(problems);
+				const rows = list.querySelectorAll('optgroup option');
+                if (rows.length !== 2) return JSON.stringify(['expected both detected accounts']);
+                const add = document.getElementById('add-plan');
+                if (!add || add.open || add.querySelectorAll('form').length !== 1) return JSON.stringify(['expected one closed add-plan editor']);
+                add.open = true;
+                const cost = document.getElementById('sub-new-cost');
+                const start = document.getElementById('sub-new-start');
+                const end = document.getElementById('sub-new-end');
+                const mode = document.getElementById('sub-new-mode');
+                if (mode.checkVisibility()) problems.push('editor shown before choosing an account');
+                list.value = 'manual';
+                list.dispatchEvent(new Event('change'));
+                if (!mode.checkVisibility() || start.value || cost.value || mode.value) problems.push('manual add made assumptions');
+                for (const row of rows) {
+                    list.value = row.value;
+                    list.dispatchEvent(new Event('change'));
+                    if (document.getElementById('sub-new-account').value !== row.value) problems.push('wrong detected account');
+                    if (start.value || end.value) problems.push('guessed dates or stale values');
+                    if (mode.value !== 'subscription' || !cost.checkVisibility() || Number(cost.value) !== 20) problems.push('missing suggested fee');
+                    mode.value = 'api';
+                    mode.dispatchEvent(new Event('change'));
+                    if (cost.checkVisibility() || !cost.disabled) problems.push('monthly charge on a metered plan');
+                    start.value = '2026-02-01';
+                    end.value = '2026-03-01';
+                    if (document.documentElement.scrollWidth > innerWidth) problems.push('expanded account overflows viewport');
+                }
+                return JSON.stringify(problems);
 			})()`,
 		})
+		// Exercise the real POST. A control named "action" can shadow form.action.
+		saveCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		mustRun(t, saveCtx, chromedp.Navigate(plansURL+"/settings#subscriptions"))
+		mustRun(t, saveCtx, chromedp.WaitReady(chromedp.CSS("#add-plan")))
+		mustRun(t, saveCtx, chromedp.Evaluate[bool](`(() => {
+            window.plansLoaded = true;
+            document.getElementById('add-plan').open = true;
+            const chooser = document.getElementById('detected-accounts');
+            chooser.value = 'openai-11223344';
+            chooser.dispatchEvent(new Event('change'));
+            document.getElementById('sub-new-start').value = '2026-01-01';
+            document.querySelector('#add-plan form').requestSubmit();
+            return true;
+        })()`))
+		mustRun(t, saveCtx, chromedp.WaitReady(chromedp.CSS(".plan-notice")))
+		assertNoProblems(t, saveCtx, `JSON.stringify(window.plansLoaded && document.querySelector('[data-sub-row] .plan-name')?.textContent.includes('ChatGPT Plus') ? [] : ['plan save did not update in place', String(window.plansLoaded), location.pathname, document.querySelector('.plan-notice')?.textContent, document.querySelector('[data-sub-row] .plan-name')?.textContent])`)
 	})
 	t.Run("quotas-settings-and-pace-bar", func(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/settings#quotas")); err != nil {
@@ -3404,21 +3428,52 @@ const plansSmokeInvariantJS = `(() => {
 	const problems = [];
 	const h1 = document.querySelector('h1');
 	if (!h1 || !h1.textContent.includes('Insights')) {
-		problems.push('missing Insights heading on /plans alias');
+		problems.push('missing Insights heading on Plans tab');
 	}
 	const activeTab = document.querySelector('.view-tab.active[aria-current="page"]');
-	if (!activeTab || !activeTab.textContent.includes('Value')) {
-		problems.push('/plans alias did not activate Value tab');
+	if (!activeTab || !activeTab.textContent.includes('Plans')) {
+		problems.push('Plans tab did not activate');
 	}
 	const navLink = document.querySelector('nav a[href^="/insights"][aria-current="page"]');
 	if (!navLink) {
 		problems.push('topbar /insights link missing aria-current="page"');
+	}
+	const subscriptions = document.getElementById('subscriptions');
+	const addPlan = document.getElementById('add-plan');
+	if (!subscriptions || !addPlan) {
+		problems.push('Plans tab is missing the subscriptions or add-plan disclosure');
+	} else {
+		const rows = [...subscriptions.querySelectorAll(':scope > .plan-list > [data-sub-row]')];
+		if (rows.some(row => addPlan.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+			problems.push('active plan rows must appear before #add-plan');
+		}
+		const openRow = rows[0];
+        if (openRow) {
+            if (openRow.open) problems.push('plan editor should start closed');
+            openRow.open = true;
+            const form = openRow.querySelector('form');
+			if (!form || !form.checkVisibility()) problems.push('open active plan row is not editable');
+			for (const control of openRow.querySelectorAll('input, select, textarea')) {
+				if (control.type === 'hidden') continue;
+				if (!control.id || !document.querySelector('label[for="' + CSS.escape(control.id) + '"]')) problems.push('plan editor control lacks an associated label');
+			}
+		}
+		const analysis = document.getElementById('plan-analysis');
+		if (!analysis || analysis.tagName !== 'DETAILS') {
+			problems.push('missing closed #plan-analysis disclosure');
+		} else {
+			if (analysis.open) problems.push('#plan-analysis should start closed');
+			analysis.open = true;
+			if (!analysis.querySelector('.util-card')) problems.push('#plan-analysis does not wrap plan analysis cards');
+			if (!analysis.querySelector('[data-util-item-toggle]')) problems.push('#plan-analysis is missing plan filter chips');
+		}
 	}
 	const cards = Array.from(document.querySelectorAll('.util-card'));
 	if (cards.length < 1) {
 		problems.push('expected at least 1 .util-card on seeded /plans page');
 	}
 	const chips = Array.from(document.querySelectorAll('[data-util-item-toggle]'));
+	if (!chips.length) problems.push('expected plan analysis filter chips');
 	if (chips.length > 0) {
 		const chip = chips[0];
 		const key = chip.getAttribute('data-util-item-toggle');
@@ -3460,6 +3515,7 @@ const plansSmokeInvariantJS = `(() => {
 
 const plansPopulatedInvariantJS = `(() => {
 	const problems = [];
+	document.getElementById('plan-analysis').open = true;
 	const fleetKPIs = document.querySelectorAll('.fleet-summary-grid .fleet-kpi');
 	if (fleetKPIs.length !== 4) {
 		problems.push('expected 4 fleet summary KPIs, got ' + fleetKPIs.length);

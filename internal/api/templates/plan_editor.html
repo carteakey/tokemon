@@ -1,0 +1,286 @@
+{{define "planEditorStyles"}}
+  .plan-editor { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .plan-editor summary { cursor: pointer; color: var(--accent); font: 600 12px/1.2 var(--font-data); }
+  .plan-editor summary:hover, .plan-editor summary:focus-visible { color: var(--warm); }
+  .plan-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
+  .plan-form label { display: grid; gap: 4px; color: var(--muted); font: 600 12px/1.2 var(--font-data); }
+  .plan-form input, .plan-form select { width: 100%; min-width: 0; padding: 7px 8px; border: 1px solid var(--control-border); border-radius: 4px; background: #15121b; color: var(--text); font: 13px var(--font-data); }
+  .plan-form input:focus-visible, .plan-form select:focus-visible, #detected-accounts:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .plan-form .wide, .plan-form .plan-actions { grid-column: 1 / -1; }
+  .plan-form small, .plan-help { color: var(--faint); font: 12px/1.35 var(--font-data); }
+  .plan-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+  .plan-actions button { padding: 7px 11px; border: 1px solid var(--accent); border-radius: 4px; background: transparent; color: var(--accent); cursor: pointer; font: 600 12px/1 var(--font-data); }
+  .plan-actions .plan-danger { border-color: var(--warm); color: var(--warm); }
+  .plan-advanced { grid-column: 1 / -1; margin-top: 2px; padding-top: 7px; border-top: 1px dashed var(--line); }
+  .plan-advanced > summary { color: var(--muted); }
+  .plan-advanced-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 8px; }
+  #subscriptions [hidden] { display: none !important; }
+  #add-plan { border: 0; margin: 0; padding: 14px 0; }
+  #add-plan > summary { display: inline-block; padding: 9px 14px; border: 1px solid var(--accent); border-radius: 5px; font-size: 14px; }
+  #add-plan > summary::-webkit-details-marker { display: none; }
+  #add-plan > summary:hover, #add-plan[open] > summary { background: var(--accent); color: var(--bg); }
+  .plan-form, .plan-chooser { max-width: 660px; }
+  .plan-chooser { margin: 16px 0; }
+  .plan-chooser label { font-weight: 600; font-size: 13px; }
+  #detected-accounts { margin-top: 6px; }
+  .plan-text-button { padding: 3px 0; background: none; border: 0; cursor: pointer; font: 12px var(--font-data); color: var(--accent); }
+  .plan-chooser .plan-text-button { margin-right: 12px; }
+  .plan-help { margin: 6px 0; overflow-wrap: anywhere; }
+  .plan-form input[type="date"] { appearance: none; min-height: 34px; }
+  .plan-form label { min-width: 0; }
+  .plan-actions form { margin: 0; }
+  .plan-actions button:hover { background: var(--surface-raised); }
+  .plan-form .plan-actions button { background: var(--accent); color: var(--bg); }
+  .plan-editor > .plan-actions { justify-content: flex-start; margin-top: 18px; }
+  @media (max-width: 600px) { .plan-form, .plan-advanced-grid { grid-template-columns: minmax(0, 1fr); } }
+{{end}}
+
+{{define "planAdd"}}
+<details class="plan-editor" id="add-plan">
+  <summary>+ Add plan</summary>
+  {{if .DetectedUntracked}}
+  <div class="plan-chooser" hidden>
+    <label for="detected-accounts">Account</label>
+    <select id="detected-accounts">
+      <option value="" disabled selected>Choose a detected account…</option>
+      <option value="manual">Enter manually</option>
+      <optgroup label="Detected accounts">
+        {{range .DetectedUntracked}}
+        <option value="{{.AccountKey}}" data-provider="{{.Provider}}" data-label="{{.DefaultLabel}}" data-mode="{{.DefaultMode}}"
+          data-usd="{{if gt .DefaultUSD 0.0}}{{printf "%.2f" .DefaultUSD}}{{end}}" data-start="{{.DefaultStart}}" data-estimate="{{.EstimatedStart}}" data-until="{{.DefaultEnd}}" data-ended="{{.IsEnded}}"
+          data-machines="{{range $i, $m := .Machines}}{{if $i}}, {{end}}{{machineDisplayName $.MachineAliases $m}}{{end}}">{{.DisplayLabel}}{{if and .PlanName (ne .DisplayLabel .PlanName)}} · {{.PlanName}}{{end}}{{if .IsEnded}} (past period){{end}}</option>
+        {{end}}
+      </optgroup>
+    </select>
+    <p class="plan-help" data-source-info hidden></p>
+    <button type="button" class="plan-text-button" data-hide-account hidden>Hide this suggestion</button>
+    <button type="button" class="plan-text-button" data-restore-accounts hidden>Restore hidden accounts</button>
+  </div>
+  {{end}}
+  {{template "planForm" .AddForm}}
+  <datalist id="provider-suggestions">{{range .Facets.Providers}}<option value="{{.}}"></option>{{end}}</datalist>
+  <datalist id="tool-suggestions">{{range .Facets.Tools}}<option value="{{.}}"></option>{{end}}</datalist>
+  <datalist id="account-suggestions">{{range .Accounts}}<option value="{{.Identity}}">{{if .Alias}}{{.Alias}}{{else}}{{.Default}}{{end}}</option>{{end}}</datalist>
+</details>
+{{end}}
+
+{{define "planEdit"}}
+<div class="plan-editor">
+  {{template "planForm" .EditForm}}
+  {{if .IsActive}}
+  <details class="plan-editor">
+    <summary>Schedule a plan change</summary>
+    {{template "planForm" .ChangeForm}}
+  </details>
+  {{end}}
+  <div class="plan-actions">
+    {{if and .IsActive (not .EndDate)}}
+    <form action="/settings/subscriptions" method="post" aria-label="End {{.Label}} today">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="action" value="end">
+      <input type="hidden" name="id" value="{{.ID}}">
+      <button type="submit">End today</button>
+    </form>
+    {{end}}
+    <form action="/settings/subscriptions" method="post" aria-label="Delete {{.Label}}">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="action" value="delete">
+      <input type="hidden" name="id" value="{{.ID}}">
+      <button type="submit" class="plan-danger">Delete plan</button>
+    </form>
+  </div>
+</div>
+{{end}}
+
+{{define "planForm"}}
+  {{$id := .Prefix}}
+  <form class="plan-form" action="/settings/subscriptions" method="post" aria-label="{{if eq .Action "create"}}Add plan{{else if eq .Action "change"}}Change {{.Label}}{{else}}Edit subscription {{.Label}}{{end}}">
+    <input type="hidden" name="csrf_token" value="{{.Token}}">
+    <input type="hidden" name="action" value="{{.Action}}">
+    {{if .ID}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+    {{if .Notes}}<input type="hidden" name="notes" value="{{.Notes}}">{{end}}
+    <label for="{{$id}}-mode">How do you pay?
+      <select id="{{$id}}-mode" name="billing_mode" required>
+        <option value="">Choose how you pay</option>
+        <option value="subscription"{{if eq .BillingMode "subscription"}} selected{{end}}>Monthly subscription</option>
+        <option value="api"{{if eq .BillingMode "api"}} selected{{end}}>Pay per use</option>
+        <option value="free"{{if eq .BillingMode "free"}} selected{{end}}>Free or included</option>
+        <option value="trial"{{if eq .BillingMode "trial"}} selected{{end}}>Trial</option>
+        <option value="local"{{if eq .BillingMode "local"}} selected{{end}}>I run it locally</option>
+      </select>
+    </label>
+    <label for="{{$id}}-cost">Monthly fee (USD)<input id="{{$id}}-cost" name="monthly_usd" type="number" min="0" step="0.01" value="{{if gt .MonthlyUSD 0.0}}{{printf "%.2f" .MonthlyUSD}}{{end}}"><small data-price-hint hidden>Suggested price. Check it against your bill.</small></label>
+    <label for="{{$id}}-label">Plan name<input id="{{$id}}-label" name="label" value="{{.Label}}" maxlength="80" required placeholder="e.g. Claude Pro"></label>
+    <div><label for="{{$id}}-start">{{if eq .Action "change"}}Change takes effect{{else}}Start date{{end}}<input id="{{$id}}-start" name="{{if eq .Action "change"}}effective_date{{else}}start_date{{end}}" type="date" value="{{if ne .Action "change"}}{{.StartDate}}{{end}}" required></label>
+      {{if eq .Action "create"}}<button type="button" class="plan-text-button" data-estimate-date hidden></button>{{end}}
+    </div>
+    <label for="{{$id}}-provider" data-provider-field>Provider<input id="{{$id}}-provider" name="provider" value="{{.Provider}}" list="provider-suggestions" maxlength="64" required placeholder="e.g. anthropic"></label>
+    <label for="{{$id}}-end">Last day of service (optional)<input id="{{$id}}-end" name="end_date" type="date" value="{{.EndDate}}"><small>Leave blank if it renews.</small></label>
+    <details class="plan-advanced"><summary>Account, tools and budgets</summary><div class="plan-advanced-grid">
+      <label for="{{$id}}-account">Account<input id="{{$id}}-account" name="account_label" value="{{.AccountLabel}}" list="account-suggestions" maxlength="80" placeholder="All accounts"></label>
+      <label for="{{$id}}-tool">Tool<input id="{{$id}}-tool" name="tool" value="{{.Tool}}" list="tool-suggestions" maxlength="64" placeholder="All tools"></label>
+      <label for="{{$id}}-machine">Machine<input id="{{$id}}-machine" name="machine_id" maxlength="128" value="{{.MachineID}}" placeholder="All machines"></label>
+      <label for="{{$id}}-day">Billing day<input id="{{$id}}-day" name="billing_day" type="number" min="1" max="31" value="{{if .BillingDay}}{{.BillingDay}}{{end}}" placeholder="Optional"></label>
+      <label for="{{$id}}-5h-usd">5-hour budget (USD)<input id="{{$id}}-5h-usd" name="five_hour_budget_usd" type="number" min="0" step="0.01" value="{{if gt .FiveHourBudgetUSD 0.0}}{{printf "%.2f" .FiveHourBudgetUSD}}{{end}}"></label>
+      <label for="{{$id}}-weekly-usd">Weekly budget (USD)<input id="{{$id}}-weekly-usd" name="weekly_budget_usd" type="number" min="0" step="0.01" value="{{if gt .WeeklyBudgetUSD 0.0}}{{printf "%.2f" .WeeklyBudgetUSD}}{{end}}"></label>
+      <label for="{{$id}}-weekly-tokens">Weekly token budget<input id="{{$id}}-weekly-tokens" name="weekly_budget_tokens" type="number" min="0" step="1" value="{{if gt .WeeklyBudgetTokens 0}}{{.WeeklyBudgetTokens}}{{end}}"></label>
+      <label for="{{$id}}-monthly-usd">Monthly usage budget (USD)<input id="{{$id}}-monthly-usd" name="monthly_budget_usd" type="number" min="0" step="0.01" value="{{if gt .MonthlyBudgetUSD 0.0}}{{printf "%.2f" .MonthlyBudgetUSD}}{{end}}"></label>
+      <label for="{{$id}}-weekly-window">Weekly window<select id="{{$id}}-weekly-window" name="weekly_window"><option value="calendar"{{if ne .WeeklyWindow "rolling"}} selected{{end}}>Calendar (Mon–Sun)</option><option value="rolling"{{if eq .WeeklyWindow "rolling"}} selected{{end}}>Rolling (7 days)</option></select></label>
+    </div></details>
+    <div class="plan-actions"><button type="submit">{{if eq .Action "create"}}Add plan{{else if eq .Action "change"}}Schedule change{{else}}Save plan{{end}}</button></div>
+  </form>
+{{end}}
+
+{{define "planEditorScript"}}
+<script>
+(() => {
+  const add = document.getElementById('add-plan');
+  const form = add.querySelector('form');
+  const chooser = document.getElementById('detected-accounts');
+  const estimate = add.querySelector('[data-estimate-date]');
+  const hide = add.querySelector('[data-hide-account]');
+  const restore = add.querySelector('[data-restore-accounts]');
+  const options = chooser ? Array.from(chooser.querySelectorAll('optgroup option')) : [];
+  const field = name => form.elements.namedItem(name);
+
+  for (const editor of document.querySelectorAll('.plan-form')) {
+    const mode = editor.elements.namedItem('billing_mode');
+    const price = editor.elements.namedItem('monthly_usd');
+    const start = editor.querySelector('input[type=date]');
+    const end = editor.elements.namedItem('end_date');
+    const update = () => {
+      const paid = mode.value === 'subscription';
+      price.required = paid;
+      price.min = paid ? '0.01' : '0';
+      price.disabled = !paid && mode.value !== 'trial';
+      price.closest('label').hidden = price.disabled;
+      editor.elements.namedItem('billing_day').closest('label').hidden = price.disabled;
+      end.min = start.value;
+    };
+    mode.addEventListener('change', update);
+    start.addEventListener('change', update);
+    editor.addEventListener('invalid', e => {
+      const advanced = e.target.closest('.plan-advanced');
+      if (advanced) advanced.open = true;
+    }, true);
+    update();
+  }
+
+  function choose(option, fallback = {}) {
+    form.reset();
+    form.querySelector('.plan-advanced').open = false;
+    form.querySelector('.plan-error')?.remove();
+    const data = option?.dataset || fallback;
+    const detected = Boolean(data.provider && option);
+    form.hidden = false;
+    field('account_label').value = detected ? option.value : data.addAccount || '';
+    field('provider').value = data.provider || '';
+    field('label').value = data.label || '';
+    field('billing_mode').value = data.mode || '';
+    field('monthly_usd').value = data.usd || '';
+    field('start_date').value = data.start || '';
+    if (data.ended === 'true') field('end_date').value = data.until;
+    field('billing_mode').dispatchEvent(new Event('change'));
+    form.querySelector('[data-provider-field]').hidden = detected;
+    form.querySelector('[data-price-hint]').hidden = !data.usd;
+    estimate.hidden = !data.estimate;
+    estimate.textContent = data.estimate ? 'Use first usage as an estimate (' + data.estimate + ')' : '';
+    estimate.onclick = () => {
+      field('start_date').value = data.estimate;
+      field('start_date').dispatchEvent(new Event('change'));
+    };
+    if (!chooser) return;
+    chooser.value = detected ? option.value : 'manual';
+    hide.hidden = !detected;
+    const info = add.querySelector('[data-source-info]');
+    info.textContent = [data.machines, data.start && 'Reported start ' + data.start, data.until && 'Reported through ' + data.until].filter(Boolean).join(' · ');
+    info.hidden = !info.textContent;
+  }
+
+  if (chooser) {
+    chooser.closest('.plan-chooser').hidden = false;
+    form.hidden = true;
+    const storageKey = 'tokemon-hidden-plan-accounts';
+    const hidden = new Set();
+    try { for (const key of JSON.parse(localStorage.getItem(storageKey) || '[]')) hidden.add(key); } catch (_) {}
+    function refresh() {
+      for (const option of options) {
+        option.disabled = option.hidden = hidden.has(option.value);
+      }
+      restore.hidden = !hidden.size;
+      const count = options.filter(option => !option.disabled).length;
+      chooser.options[0].textContent = count ? 'Choose from ' + count + ' detected account' + (count === 1 ? '' : 's') + ' or enter manually' : 'Choose how to add a plan';
+      try { localStorage.setItem(storageKey, JSON.stringify([...hidden])); } catch (_) {}
+    }
+    chooser.addEventListener('change', () => choose(chooser.selectedOptions[0]));
+    hide.addEventListener('click', () => {
+      hidden.add(chooser.value);
+      choose(null);
+      chooser.value = '';
+      form.hidden = true;
+      refresh();
+      chooser.focus();
+    });
+    restore.addEventListener('click', () => {
+      hidden.clear();
+      refresh();
+      chooser.focus();
+    });
+    refresh();
+  }
+
+  for (const link of document.querySelectorAll('[data-add-account]')) {
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      add.open = true;
+      const match = options.find(option => option.value === link.dataset.addAccount && !option.disabled);
+      choose(match, link.dataset);
+      field('billing_mode').focus();
+      add.scrollIntoView({block: 'start'});
+    });
+  }
+
+  for (const target of document.querySelectorAll('form[action="/settings/subscriptions"]')) {
+    target.addEventListener('submit', async event => {
+      const action = target.elements.namedItem('action').value;
+      if (action === 'delete' && !confirm('Delete this plan and its billing history for this period?')) {
+        event.preventDefault();
+        return;
+      }
+      if (!window.tokemon) return;
+      event.preventDefault();
+      if (target.hasAttribute('aria-busy')) return;
+      target.setAttribute('aria-busy', 'true');
+      target.querySelector('.plan-error')?.remove();
+      const signal = window.tokemon.signal;
+      let message = 'Could not confirm the change. Check your plans before retrying.';
+      try {
+        const response = await fetch(location.origin + target.getAttribute('action'), {
+          method: 'POST', body: new URLSearchParams(new FormData(target)), headers: {Accept: 'application/json'}, signal
+        });
+        if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+          const url = new URL(location.href);
+          const result = await response.json();
+          if (signal.aborted) return;
+          url.searchParams.set('sub_saved', result.sub_saved);
+          url.hash = '';
+          await window.tokemon.navigate(url, true);
+          return;
+        }
+        const error = new DOMParser().parseFromString(await response.text(), 'text/html');
+        message = error.querySelector('[role=alert]')?.textContent || message;
+      } catch (_) {
+        if (signal.aborted) return;
+      } finally {
+        target.removeAttribute('aria-busy');
+      }
+      const alert = document.createElement('p');
+      alert.className = 'plan-error';
+      alert.setAttribute('role', 'alert');
+      alert.textContent = message;
+      target.append(alert);
+    });
+  }
+})();
+</script>
+{{end}}

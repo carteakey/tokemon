@@ -19,25 +19,14 @@ import (
 
 type settingsSubscriptionRow struct {
 	database.Subscription
-	StatusBadge         string
-	StatusClass         string
+	CSRFToken           string
 	ModeBadge           string
 	ScopeLabel          string
 	DateSpan            string
 	CostLabel           string
 	BudgetLabel         string
 	AccountDisplayLabel string
-	ExpiryBadge         string
-	DaysRemaining       int
-	HasExpiry           bool
 	IsActive            bool
-	IsHistorical        bool
-}
-
-type settingsSubsSummary struct {
-	ActiveCount         int
-	CommittedMonthlyUSD float64
-	ExpiringSoonCount   int
 }
 
 type settingsDetectedAccountRow struct {
@@ -48,8 +37,10 @@ type settingsDetectedAccountRow struct {
 	DefaultUSD   float64
 	DefaultStart string
 	DefaultEnd   string
-	ShowRawKey   bool
-	IsEnded      bool
+	// EstimatedStart is populated only from first-used usage history. It is not
+	// a confirmed billing date and must remain separate from DefaultStart.
+	EstimatedStart string
+	IsEnded        bool
 }
 
 type settingsAIView struct {
@@ -147,44 +138,34 @@ func (s *Server) settingsAIStatus(ctx context.Context, notice, errMsg string) se
 	}
 }
 
-func settingsSubscriptionRows(subs []database.Subscription, todayDate string, accountAliases map[string]string) ([]settingsSubscriptionRow, []settingsSubscriptionRow, []settingsSubscriptionRow) {
-	all := make([]settingsSubscriptionRow, 0, len(subs))
-	var activeRows []settingsSubscriptionRow
+func settingsSubscriptionRows(subs []database.Subscription, todayDate string, accountAliases map[string]string) ([]settingsSubscriptionRow, []settingsSubscriptionRow) {
+	var currentRows []settingsSubscriptionRow
 	var historyRows []settingsSubscriptionRow
 	for _, sub := range subs {
 		active := sub.StartDate <= todayDate && (sub.EndDate == "" || todayDate <= sub.EndDate)
 		historical := sub.EndDate != "" && sub.EndDate < todayDate
-		statusBadge := "Active"
-		statusClass := "sqlite"
-		if historical {
-			statusBadge = "Ended"
-			statusClass = ""
-		} else if sub.StartDate > todayDate {
-			statusBadge = "Upcoming"
-			statusClass = "override"
-		}
-		modeBadge := "Flat plan"
-		costLabel := fmt.Sprintf("$%.2f/mo", sub.MonthlyUSD)
+		modeBadge := "Monthly plan"
+		costLabel := fmt.Sprintf("$%.2f per month", sub.MonthlyUSD)
 		if sub.MonthlyUSD == float64(int64(sub.MonthlyUSD)) {
-			costLabel = fmt.Sprintf("$%.0f/mo", sub.MonthlyUSD)
+			costLabel = fmt.Sprintf("$%.0f per month", sub.MonthlyUSD)
 		}
 		switch sub.BillingMode {
 		case database.BillingModeTrial:
 			modeBadge = "Trial"
 			if sub.MonthlyUSD <= 0 {
-				costLabel = "$0/mo (trial)"
+				costLabel = "No monthly charge (trial)"
 			} else {
-				costLabel += " (trial)"
+				costLabel += " (trial pricing)"
 			}
 		case database.BillingModeAPI:
-			modeBadge = "Pay-as-you-go API"
-			costLabel = "Usage-based (1.0×)"
+			modeBadge = "Pay as you go"
+			costLabel = "Usage-based pricing"
 		case database.BillingModeFree:
-			modeBadge = "Included / Free"
-			costLabel = "$0/mo"
+			modeBadge = "Included"
+			costLabel = "No monthly charge"
 		case database.BillingModeLocal:
-			modeBadge = "Local rig"
-			costLabel = "$0/mo"
+			modeBadge = "Local model"
+			costLabel = "No monthly charge"
 		}
 		acctDisplay := sub.AccountLabel
 		if sub.AccountLabel != "" && len(accountAliases) > 0 {
@@ -200,51 +181,29 @@ func settingsSubscriptionRows(subs []database.Subscription, todayDate string, ac
 			parts = append(parts, sub.MachineID)
 		}
 		if acctDisplay != "" {
-			parts = append(parts, "acct: "+acctDisplay)
+			parts = append(parts, acctDisplay)
 		}
 		endLabel := "Present"
 		if sub.EndDate != "" {
 			endLabel = sub.EndDate
 		}
-		hasExpiry := false
-		daysRemaining := 0
-		expiryBadge := ""
-		if sub.EndDate != "" && sub.EndDate >= todayDate {
-			if tEnd, err1 := time.Parse("2006-01-02", sub.EndDate); err1 == nil {
-				if tToday, err2 := time.Parse("2006-01-02", todayDate); err2 == nil {
-					days := int(tEnd.Sub(tToday).Hours() / 24.0)
-					if days >= 0 {
-						hasExpiry = true
-						daysRemaining = days
-						expiryBadge = expiryPillLabel(days)
-					}
-				}
-			}
-		}
 		row := settingsSubscriptionRow{
 			Subscription:        sub,
-			StatusBadge:         statusBadge,
-			StatusClass:         statusClass,
 			ModeBadge:           modeBadge,
 			ScopeLabel:          strings.Join(parts, " · "),
 			DateSpan:            sub.StartDate + " → " + endLabel,
 			CostLabel:           costLabel,
 			BudgetLabel:         formatSubscriptionBudgetLabel(sub),
 			AccountDisplayLabel: acctDisplay,
-			ExpiryBadge:         expiryBadge,
-			DaysRemaining:       daysRemaining,
-			HasExpiry:           hasExpiry,
 			IsActive:            active,
-			IsHistorical:        historical,
 		}
-		all = append(all, row)
 		if historical {
 			historyRows = append(historyRows, row)
 		} else {
-			activeRows = append(activeRows, row)
+			currentRows = append(currentRows, row)
 		}
 	}
-	return all, activeRows, historyRows
+	return currentRows, historyRows
 }
 
 func formatBudgetDollarPart(amount float64, suffix string) string {
@@ -278,13 +237,6 @@ func formatSubscriptionBudgetLabel(sub database.Subscription) string {
 	return "Budget: " + strings.Join(parts, " · ")
 }
 
-func expiryPillLabel(days int) string {
-	if days <= 0 {
-		return "Expires today"
-	}
-	return fmt.Sprintf("Expires in %dd", days)
-}
-
 func settingsDetectedUntrackedRows(detected []database.DetectedAccountSummary, todayDate string) []settingsDetectedAccountRow {
 	var out []settingsDetectedAccountRow
 	for _, det := range detected {
@@ -295,18 +247,11 @@ func settingsDetectedUntrackedRows(detected []database.DetectedAccountSummary, t
 		if defLabel == "" {
 			defLabel = det.DisplayLabel
 		}
-		defMode := det.BillingMode
-		if defMode == "" {
-			defMode = database.BillingModeSubscription
-		}
+		// Empty provider metadata stays empty. In particular, do not turn an
+		// unknown account into a guessed flat subscription.
+		defMode := strings.ToLower(strings.TrimSpace(det.BillingMode))
 		defUSD := det.SuggestedUSD
-		if defMode == database.BillingModeSubscription && defUSD <= 0 {
-			defUSD = 20
-		}
 		defStart := det.ActiveStart
-		if defStart == "" {
-			defStart = todayDate
-		}
 		out = append(out, settingsDetectedAccountRow{
 			DetectedAccountSummary: det,
 			DefaultLabel:           defLabel,
@@ -314,40 +259,24 @@ func settingsDetectedUntrackedRows(detected []database.DetectedAccountSummary, t
 			DefaultUSD:             defUSD,
 			DefaultStart:           defStart,
 			DefaultEnd:             det.ActiveUntil,
-			ShowRawKey:             !strings.EqualFold(det.DisplayLabel, det.AccountKey),
 			IsEnded:                det.ActiveUntil != "" && det.ActiveUntil < todayDate,
 		})
 	}
 	return out
 }
 
-func buildSettingsSubsSummary(active []settingsSubscriptionRow) settingsSubsSummary {
-	var summary settingsSubsSummary
-	for _, row := range active {
-		if !row.IsActive {
-			continue
-		}
-		summary.ActiveCount++
-		if row.BillingMode == database.BillingModeSubscription || row.BillingMode == database.BillingModeTrial {
-			summary.CommittedMonthlyUSD += row.MonthlyUSD
-		}
-		if row.HasExpiry && row.DaysRemaining <= 30 {
-			summary.ExpiringSoonCount++
-		}
-	}
-	return summary
-}
-
 func subscriptionNoticeMessage(code string) string {
 	switch code {
 	case "1":
-		return "Subscription saved. Historical and current Insights ROI updated."
+		return "Plan saved."
+	case "budgets":
+		return "Plan budgets saved."
 	case "changed":
-		return "Plan change recorded. Previous period closed and new plan started."
+		return "Plan change recorded."
 	case "ended":
-		return "Subscription marked ended as of today."
+		return "Plan ends today. It moves to past plans tomorrow."
 	case "deleted":
-		return "Subscription removed."
+		return "Plan removed."
 	default:
 		return ""
 	}
@@ -366,6 +295,10 @@ func safeSubscriptionRedirect(raw, fallback string) string {
 		return fallback
 	}
 	return u.RequestURI()
+}
+
+func defaultSubscriptionRedirect(code string) string {
+	return "/insights?tab=value&sub_saved=" + url.QueryEscape(code) + "#subscriptions"
 }
 
 func aiNoticeMessage(code string) string {
@@ -439,13 +372,35 @@ func (s *Server) saveSubscription(w http.ResponseWriter, r *http.Request) {
 	if redirectOverride == "" {
 		redirectOverride = strings.TrimSpace(r.URL.Query().Get("redirect"))
 	}
+	success := func(code string) {
+		s.dropInsightsCache()
+		if r.Header.Get("Accept") == "application/json" {
+			writeJSON(w, http.StatusOK, map[string]string{"sub_saved": code})
+			return
+		}
+		http.Redirect(w, r, safeSubscriptionRedirect(redirectOverride, defaultSubscriptionRedirect(code)), http.StatusSeeOther)
+	}
 	if action == "delete" {
 		if err := s.store.DeleteSubscription(r.Context(), id); err != nil && !errors.Is(err, database.ErrSubscriptionNotFound) {
 			s.renderSettingsError(w, r, http.StatusBadRequest, "Could not delete subscription: "+err.Error())
 			return
 		}
-		s.dropInsightsCache()
-		http.Redirect(w, r, safeSubscriptionRedirect(redirectOverride, "/settings?sub_saved=deleted#subscriptions"), http.StatusSeeOther)
+		success("deleted")
+		return
+	}
+
+	if action == "end" {
+		existing, err := s.store.GetSubscription(r.Context(), id)
+		if err != nil {
+			s.renderSettingsError(w, r, http.StatusBadRequest, "Could not load this plan.")
+			return
+		}
+		existing.EndDate = time.Now().In(s.store.Location()).Format("2006-01-02")
+		if _, err = s.store.UpsertSubscription(r.Context(), existing); err != nil {
+			s.renderSettingsError(w, r, http.StatusBadRequest, "Could not end this plan: "+err.Error())
+			return
+		}
+		success("ended")
 		return
 	}
 
@@ -527,47 +482,9 @@ func (s *Server) saveSubscription(w http.ResponseWriter, r *http.Request) {
 			s.renderSettingsError(w, r, http.StatusBadRequest, "Could not save subscription budgets: "+err.Error())
 			return
 		}
-		s.dropInsightsCache()
-		http.Redirect(w, r, safeSubscriptionRedirect(redirectOverride, "/plans"), http.StatusSeeOther)
+		success("budgets")
 		return
 	}
-	if action == "change" {
-		effectiveDate := strings.TrimSpace(r.Form.Get("effective_date"))
-		if effectiveDate == "" {
-			effectiveDate = time.Now().In(s.store.Location()).Format("2006-01-02")
-		}
-		nextSub := database.Subscription{
-			Label:              r.Form.Get("label"),
-			Provider:           r.Form.Get("provider"),
-			Tool:               r.Form.Get("tool"),
-			MachineID:          r.Form.Get("machine_id"),
-			AccountLabel:       r.Form.Get("account_label"),
-			BillingMode:        r.Form.Get("billing_mode"),
-			MonthlyUSD:         monthlyUSD,
-			FiveHourBudgetUSD:  fiveHourBudgetUSD,
-			WeeklyBudgetUSD:    weeklyBudgetUSD,
-			WeeklyBudgetTokens: weeklyBudgetTokens,
-			WeeklyWindow:       weeklyWindow,
-			MonthlyBudgetUSD:   monthlyBudgetUSD,
-			BillingDay:         billingDay,
-			EndDate:            strings.TrimSpace(r.Form.Get("end_date")),
-			Notes:              r.Form.Get("notes"),
-		}
-		if _, _, err := s.store.ChangeSubscription(r.Context(), id, effectiveDate, nextSub); err != nil {
-			s.renderSettingsError(w, r, http.StatusBadRequest, "Could not change plan: "+err.Error())
-			return
-		}
-		s.dropInsightsCache()
-		http.Redirect(w, r, safeSubscriptionRedirect(redirectOverride, "/settings?sub_saved=changed#subscriptions"), http.StatusSeeOther)
-		return
-	}
-	endDate := strings.TrimSpace(r.Form.Get("end_date"))
-	redirectCode := "1"
-	if action == "end" {
-		endDate = time.Now().In(s.store.Location()).Format("2006-01-02")
-		redirectCode = "ended"
-	}
-
 	sub := database.Subscription{
 		ID:                 id,
 		Label:              r.Form.Get("label"),
@@ -584,18 +501,31 @@ func (s *Server) saveSubscription(w http.ResponseWriter, r *http.Request) {
 		MonthlyBudgetUSD:   monthlyBudgetUSD,
 		BillingDay:         billingDay,
 		StartDate:          r.Form.Get("start_date"),
-		EndDate:            endDate,
+		EndDate:            r.Form.Get("end_date"),
 		Notes:              r.Form.Get("notes"),
 	}
+	if action == "change" {
+		effectiveDate := strings.TrimSpace(r.Form.Get("effective_date"))
+		if effectiveDate == "" {
+			s.renderSettingsError(w, r, http.StatusBadRequest, "Choose when the new plan starts.")
+			return
+		}
+		if _, _, err := s.store.ChangeSubscription(r.Context(), id, effectiveDate, sub); err != nil {
+			s.renderSettingsError(w, r, http.StatusBadRequest, "Could not change plan: "+err.Error())
+			return
+		}
+		success("changed")
+		return
+	}
 	if strings.TrimSpace(sub.StartDate) == "" {
-		sub.StartDate = time.Now().In(s.store.Location()).Format("2006-01-02")
+		s.renderSettingsError(w, r, http.StatusBadRequest, "Enter the date this plan started.")
+		return
 	}
 	if _, err := s.store.UpsertSubscription(r.Context(), sub); err != nil {
 		s.renderSettingsError(w, r, http.StatusBadRequest, "Could not save subscription: "+err.Error())
 		return
 	}
-	s.dropInsightsCache()
-	http.Redirect(w, r, safeSubscriptionRedirect(redirectOverride, "/settings?sub_saved="+redirectCode+"#subscriptions"), http.StatusSeeOther)
+	success("1")
 }
 
 func (s *Server) saveInsightsAI(w http.ResponseWriter, r *http.Request) {

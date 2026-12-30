@@ -155,7 +155,7 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 	for _, want := range []string{
 		`<span>Patterns</span>`,
 		`<span>Efficiency</span>`,
-		`<span>Value</span>`,
+		`<span>Plans</span>`,
 		`<span>Reports</span>`,
 		`When you work`,
 		`data-view-id="ins.weekday"`,
@@ -346,8 +346,13 @@ func TestInsightsReportsAPIAndForensicRendering(t *testing.T) {
 		t.Fatalf("GET /settings = %d", settingsRec.Code)
 	}
 	settingsBody := settingsRec.Body.String()
-	if !strings.Contains(settingsBody, "Google AI Pro") || !strings.Contains(settingsBody, "inkling-2-mini") {
-		t.Fatal("/settings missing saved subscription or AI model")
+	if !strings.Contains(settingsBody, "inkling-2-mini") {
+		t.Fatal("/settings missing saved AI model")
+	}
+	planRec := httptest.NewRecorder()
+	testHandler(server).ServeHTTP(planRec, httptest.NewRequest(http.MethodGet, "/insights?tab=plans", nil))
+	if planRec.Code != http.StatusOK || !strings.Contains(planRec.Body.String(), "Google AI Pro") {
+		t.Fatal("Plans missing saved subscription")
 	}
 	if strings.Contains(settingsBody, "super-secret-ui-key") {
 		t.Fatal("/settings leaked AI API key in rendered HTML")

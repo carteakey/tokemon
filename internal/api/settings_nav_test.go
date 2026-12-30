@@ -137,7 +137,7 @@ func TestSettingsRegroupedSectionsMachineHealthAndEmptyPanelHiding(t *testing.T)
 	emptyBody := emptyRec.Body.String()
 	for _, want := range []string{
 		`href="#add-machine"`,
-		`href="#subscriptions"`,
+		`href="/insights?tab=value"`,
 		`href="#views"`,
 		`href="#quotas"`,
 		`href="#ai-insights"`,
@@ -146,8 +146,6 @@ func TestSettingsRegroupedSectionsMachineHealthAndEmptyPanelHiding(t *testing.T)
 		`id="limits"`,
 		`id="system"`,
 		`id="quotas-title"`,
-		`id="subscriptions"`,
-		`id="subscriptions-title"`,
 		`id="ai-insights"`,
 		`id="ai-insights-title"`,
 		`id="backup-title"`,
@@ -159,7 +157,7 @@ func TestSettingsRegroupedSectionsMachineHealthAndEmptyPanelHiding(t *testing.T)
 	}
 	for _, hidden := range []string{
 		`id="machine-health"`,
-		`class="subs-summary"`,
+		`data-settings-task="plans"`, `id="subscriptions"`, `action="/settings/subscriptions"`,
 		`No machine heartbeats yet.`,
 		`No models recorded yet.`,
 		`No machines recorded yet.`,

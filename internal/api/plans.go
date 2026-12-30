@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"html/template"
 	"math"
@@ -215,7 +216,6 @@ type utilRowData struct {
 	Index      int
 	CSRFToken  string
 	CurrentURL string
-	TodayDate  string
 	Timezone   string
 }
 
@@ -226,7 +226,6 @@ func makeUtilRowData(page insightsPageData, u database.SubscriptionUtilization, 
 		Index:      idx,
 		CSRFToken:  page.CSRFToken,
 		CurrentURL: page.CurrentURL,
-		TodayDate:  page.TodayDate,
 		Timezone:   page.Timezone,
 	}
 }
@@ -894,4 +893,107 @@ func renderFiveHourCompletionHTML(c *database.CompletionTrends, label string) te
 	}
 	b.WriteString(`</tbody></table></div></div>`)
 	return template.HTML(b.String())
+}
+
+// The billing list is independent of the Insights date and usage filters.
+// A quiet subscription still belongs in the monthly total.
+type planHome struct {
+	CSRFToken                                  string
+	Notice                                     string
+	Facets                                     database.AnalyticsFacets
+	Accounts                                   []aliasRow
+	MachineAliases                             map[string]string
+	DetectedUntracked                          []settingsDetectedAccountRow
+	MonthlyUSD                                 float64
+	Paid, Metered, Trials, Included, Scheduled []planEntry
+	History                                    []settingsSubscriptionRow
+}
+
+type planEntry struct {
+	Plan  settingsSubscriptionRow
+	Usage *database.SubscriptionUtilization
+}
+
+func (s *Server) buildPlanHome(ctx context.Context, page *insightsPageData, aliases map[string]string) (*planHome, error) {
+	subs, err := s.store.ListSubscriptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	detected, err := s.store.ListDetectedAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	observed, err := s.store.ObservedAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	loc := s.store.Location()
+	today := time.Now().In(loc).Format("2006-01-02")
+	current, history := settingsSubscriptionRows(subs, today, aliases)
+	home := &planHome{
+		CSRFToken: page.CSRFToken, Facets: page.Facets, MachineAliases: page.MachineAliases,
+		Accounts:          accountAliasRows(observed, aliases, page.MachineAliases),
+		DetectedUntracked: settingsDetectedUntrackedRows(detected, today),
+		History:           history,
+	}
+	firstUsage := make(map[string]string)
+	for _, account := range observed {
+		if t, err := time.Parse(time.RFC3339Nano, account.FirstUsedAt); err == nil {
+			firstUsage[strings.ToLower(account.AccountKey)] = t.In(loc).Format("2006-01-02")
+		}
+	}
+	for i := range home.DetectedUntracked {
+		row := &home.DetectedUntracked[i]
+		if row.DefaultStart == "" {
+			row.EstimatedStart = firstUsage[strings.ToLower(row.AccountKey)]
+		}
+	}
+	usage := make(map[string]*database.SubscriptionUtilization)
+	if page.Forensics != nil {
+		for i := range page.Forensics.SubscriptionUtilization {
+			item := &page.Forensics.SubscriptionUtilization[i]
+			if item.SubscriptionID != "" {
+				usage[item.SubscriptionID] = item
+			}
+		}
+	}
+	for _, row := range current {
+		row.CSRFToken = page.CSRFToken
+		entry := planEntry{row, usage[row.ID]}
+		switch {
+		case !row.IsActive:
+			home.Scheduled = append(home.Scheduled, entry)
+		case row.BillingMode == database.BillingModeAPI:
+			home.Metered = append(home.Metered, entry)
+		case row.BillingMode == database.BillingModeTrial:
+			home.Trials = append(home.Trials, entry)
+		case row.BillingMode == database.BillingModeFree || row.BillingMode == database.BillingModeLocal:
+			home.Included = append(home.Included, entry)
+		default:
+			home.Paid = append(home.Paid, entry)
+			home.MonthlyUSD += row.MonthlyUSD
+		}
+	}
+	return home, nil
+}
+
+type planForm struct {
+	database.Subscription
+	Prefix, Action, Token string
+}
+
+func (h *planHome) AddForm() planForm {
+	return planForm{Prefix: "sub-new", Action: "create", Token: h.CSRFToken}
+}
+
+func (r settingsSubscriptionRow) EditForm() planForm {
+	return planForm{Subscription: r.Subscription, Prefix: "sub-" + r.ID, Action: "update", Token: r.CSRFToken}
+}
+
+func (r settingsSubscriptionRow) ChangeForm() planForm {
+	f := r.EditForm()
+	f.Prefix = "sub-change-" + r.ID
+	f.Action = "change"
+	f.EndDate = ""
+	return f
 }

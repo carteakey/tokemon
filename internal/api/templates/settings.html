@@ -58,50 +58,9 @@
       .settings-task-menu a { padding: 8px; font-size: 12px; }
       .settings-group, [data-settings-panel] { scroll-margin-top: 250px; }
     }
-    .sub-actions-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; }
-    .subs-summary { margin-top: 10px; color: var(--muted); font: 12px/1.3 var(--font-data); }
-    .subs-summary strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-    .subs-summary .warm { color: var(--warm); }
-    .detected-panel { margin-top: 12px; border-radius: 7px; background: var(--surface); }
-    .detected-panel > summary { padding: 11px 12px; cursor: pointer; color: var(--text); font: 600 13px/1.3 var(--font-data); }
-    .detected-row { border-top: 1px solid var(--line); }
-    .detected-row > summary { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 44px 12px; align-items: center; gap: 10px; cursor: pointer; padding: 10px 14px; color: var(--text); font: 600 13px/1.3 var(--font-data); }
-    .detected-row > summary::-webkit-details-marker { display: none; }
-    .detected-row > summary::after { content: ""; grid-column: 5; grid-row: 1; width: 6px; height: 6px; border: solid var(--faint); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
-    .detected-row[open] > summary::after { transform: rotate(45deg); border-color: var(--accent); }
-    .detected-row > summary:hover, .detected-row[open] { background: var(--surface-raised); }
-    .detected-row > summary:focus-visible, .detected-panel > summary:focus-visible { outline-offset: -2px; }
-    .detected-account-label, .detected-plan { overflow-wrap: anywhere; }
-    .detected-plan { color: var(--muted); font-weight: 400; }
-    .detected-ended { grid-column: 4; grid-row: 1; color: var(--warm); font-size: 12px; }
-    .detected-details { padding: 0 14px 14px 40px; display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
-    .detected-meta { flex: 1 1 260px; color: var(--muted); font: 12px/1.6 var(--font-data); overflow-wrap: anywhere; }
-    .detected-meta div:first-child { color: var(--text); }
-    .detected-track-form { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(110px, 1fr) auto; align-items: end; gap: 8px; }
-    .detected-track-form label { display: grid; gap: 5px; color: var(--muted); font: 600 12px/1.2 var(--font-data); }
-    .detected-track-form button { min-height: 32px; }
-    @media (max-width: 600px) {
-      .detected-row > summary { grid-template-columns: 16px minmax(0, 1fr) auto 12px; gap: 3px 9px; padding: 10px 12px; }
-      .detected-plan { grid-column: 2 / 4; grid-row: 2; font-size: 12px; }
-      .detected-ended { grid-column: 3; }
-      .detected-row > summary::after { grid-column: 4; }
-      .detected-details { padding: 0 12px 12px; }
-      .detected-track-form { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .detected-track-form button { grid-column: 1 / -1; }
-    }
     .acct-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     .acct-chip { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--line-bright); border-radius: 999px; background: var(--bg); color: var(--muted); font: 600 12px/1.3 var(--font-data); }
     .acct-chip.plan { border-color: rgba(255, 154, 107, .4); color: var(--accent); }
-    .sub-change-details { margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--line); }
-    .sub-change-details summary { color: var(--accent); cursor: pointer; font: 600 12px/1.2 var(--font-data); list-style-position: inside; }
-    .sub-change-details summary:hover, .sub-change-details summary:focus-visible { color: var(--warm); }
-    .sub-history-details { margin-top: 12px; padding: 9px 12px; border-radius: 7px; background: var(--surface); }
-    .sub-history-details summary { color: var(--muted); cursor: pointer; font: 600 12px/1.2 var(--font-data); list-style-position: inside; }
-    .sub-history-wrap { margin-top: 8px; overflow-x: auto; }
-    .sub-history-table { width: 100%; min-width: 520px; border-collapse: collapse; }
-    .sub-history-table th, .sub-history-table td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); text-align: left; font: 12px/1.3 var(--font-data); color: var(--muted); }
-    .sub-history-table th { color: var(--faint); font-size: 12px; font-weight: 600; }
-    .sub-history-table td strong { color: var(--text); }
     .statusline-snippet { margin: 8px 0 0; padding: 8px 10px; border-radius: 5px; background: #15121b; color: var(--accent); font: 12px/1.4 var(--font-data); white-space: pre-wrap; overflow-wrap: anywhere; }
     .machine-token-created { margin-top: 12px; padding: 10px 12px; border: 2px solid var(--warm); border-radius: 7px; background: var(--surface); }
     .machine-token-snippet-label { margin: 10px 0 0; color: var(--accent); font: 600 12px/1.2 var(--font-data); }
@@ -267,7 +226,6 @@
   <nav class="settings-task-menu" aria-label="Settings tasks">
     <a href="{{if .MachineHealth}}#machine-health{{else}}#add-machine{{end}}" data-settings-task="machines">Machines</a>
     {{if or .Models .Machines .Accounts}}<a href="#aliases" data-settings-task="names">Names</a>{{end}}
-    <a href="#subscriptions" data-settings-task="plans">Plans</a>
     <a href="#quotas" data-settings-task="quotas">Budgets</a>
     <a href="#views" data-settings-task="dashboard">Dashboard</a>
     <a href="#ai-insights" data-settings-task="ai">AI</a>
@@ -276,7 +234,6 @@
   {{if .Saved}}<div data-settings-notice="names" data-settings-panel="names" class="notice" role="status">Aliases saved.</div>{{end}}
   {{if .MachineNotice}}<div data-settings-notice="machines" data-settings-panel="machines" class="notice" role="status">{{.MachineNotice}}</div>{{end}}
   {{if .QuotaNotice}}<div data-settings-notice="quotas" data-settings-panel="quotas" class="notice" role="status">{{.QuotaNotice}}</div>{{end}}
-  {{if .SubNotice}}<div data-settings-notice="plans" data-settings-panel="plans" class="notice" role="status">{{.SubNotice}}</div>{{end}}
   {{if .ViewsNotice}}<div data-settings-notice="dashboard" data-settings-panel="dashboard" class="notice" role="status">{{.ViewsNotice}}</div>{{end}}
   {{if .AI.Notice}}<div data-settings-notice="ai" data-settings-panel="ai" class="notice" role="status">{{.AI.Notice}}</div>{{end}}
   {{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}</div>{{end}}
@@ -407,7 +364,7 @@
   </section>
 
   <section class="settings-group" id="limits" aria-labelledby="limits-title">
-    <h2 id="limits-title" class="settings-group-title">Budgets &amp; plans</h2>
+    <h2 id="limits-title" class="settings-group-title">Budgets</h2>
     <details class="calc-details">
       <summary>How this is calculated</summary>
       <p>Monthly budgets are optional targets shown on Overview. Set tokens, USD, or both, and choose a reset day if needed.</p>
@@ -415,6 +372,7 @@
 
   <section class="settings-section" id="quotas" data-settings-panel="quotas" data-view-id="set.quotas" aria-labelledby="quotas-title">
     <h3 id="quotas-title">Monthly budgets</h3>
+    <noscript><a href="/insights?tab=value">Manage plans in Insights</a></noscript>
     <p class="quota-help">Track tokens, estimated API cost, or both on Overview. Budgets never block requests or change your bill.</p>
     {{if .Quotas}}
     <div class="quota-list">
@@ -485,271 +443,6 @@
       </details>
       <div class="quota-form-actions"><button class="save-aliases" type="submit">Add budget</button></div>
     </form>
-  </section>
-
-  <section class="settings-section" id="subscriptions" data-settings-panel="plans" data-view-id="set.subscriptions" aria-labelledby="subscriptions-title">
-    <h3 id="subscriptions-title">Subscriptions</h3>
-    {{if or (gt .SubsSummary.ActiveCount 1) .SubsSummary.ExpiringSoonCount}}
-    <div class="subs-summary">
-      <strong>{{.SubsSummary.ActiveCount}} active plan{{if ne .SubsSummary.ActiveCount 1}}s{{end}}</strong>
-      · {{money .SubsSummary.CommittedMonthlyUSD}}/mo
-      {{if gt .SubsSummary.ExpiringSoonCount 0}} · <span class="warm">{{.SubsSummary.ExpiringSoonCount}} expiring within 30 days</span>{{end}}
-    </div>
-    {{end}}
-
-    {{if .ActiveSubscriptions}}
-    <div class="quota-list">
-      {{range $index, $sub := .ActiveSubscriptions}}
-      <article class="quota-card" data-sub-row>
-        <div class="quota-card-head">
-          <div class="quota-card-title">
-            {{providerIcon $sub.Provider "" 16}}
-            <strong>{{$sub.Label}}</strong>
-            {{if not $sub.IsActive}}<span class="quota-badge {{$sub.StatusClass}}">{{$sub.StatusBadge}}</span>{{end}}
-            <span class="quota-scope">{{$sub.ModeBadge}}</span>
-            {{if $sub.HasExpiry}}<span class="quota-badge override">{{$sub.ExpiryBadge}}</span>{{end}}
-            {{if $sub.BudgetLabel}}<span class="quota-badge">{{$sub.BudgetLabel}}</span>{{end}}
-          </div>
-          <span class="quota-scope">{{$sub.ScopeLabel}} · {{$sub.DateSpan}} · <strong>{{$sub.CostLabel}}</strong></span>
-        </div>
-        <details class="sub-change-details">
-          <summary>Edit {{$sub.Label}}</summary>
-        <form class="quota-edit-form" action="/settings/subscriptions" method="post" aria-label="Edit subscription {{$sub.Label}}">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-          <input type="hidden" name="action" value="update">
-          <input type="hidden" name="id" value="{{$sub.ID}}">
-          <label for="sub-label-{{$index}}">Plan label<input id="sub-label-{{$index}}" name="label" value="{{$sub.Label}}" maxlength="80" required></label>
-          <label for="sub-provider-{{$index}}">Provider<input id="sub-provider-{{$index}}" name="provider" value="{{$sub.Provider}}" maxlength="64" required></label>
-          <label for="sub-tool-{{$index}}">Harness (optional)<input id="sub-tool-{{$index}}" name="tool" value="{{$sub.Tool}}" maxlength="64" placeholder="All harnesses"></label>
-          <label for="sub-account-{{$index}}">Account (optional)<input id="sub-account-{{$index}}" name="account_label" list="account-suggestions" value="{{$sub.AccountLabel}}" maxlength="80" placeholder="All accounts"></label>
-          <label for="sub-mode-{{$index}}">Billing mode
-            <select id="sub-mode-{{$index}}" name="billing_mode">
-              <option value="subscription"{{if eq $sub.BillingMode "subscription"}} selected{{end}}>Flat subscription</option>
-              <option value="trial"{{if eq $sub.BillingMode "trial"}} selected{{end}}>Trial / promo</option>
-              <option value="api"{{if eq $sub.BillingMode "api"}} selected{{end}}>Pay-as-you-go API</option>
-              <option value="free"{{if eq $sub.BillingMode "free"}} selected{{end}}>Included / Free</option>
-              <option value="local"{{if eq $sub.BillingMode "local"}} selected{{end}}>Local rig</option>
-            </select>
-          </label>
-          <label for="sub-cost-{{$index}}">Monthly USD<input id="sub-cost-{{$index}}" name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $sub.MonthlyUSD}}"></label>
-          <label for="sub-5h-usd-{{$index}}">5h budget ($/5h)<input id="sub-5h-usd-{{$index}}" name="five_hour_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $sub.FiveHourBudgetUSD}}{{end}}" placeholder="Optional"></label>
-          <label for="sub-weekly-usd-{{$index}}">Weekly budget ($/wk)<input id="sub-weekly-usd-{{$index}}" name="weekly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $sub.WeeklyBudgetUSD}}{{end}}" placeholder="Optional"></label>
-          <label for="sub-weekly-window-{{$index}}">Weekly window
-            <select id="sub-weekly-window-{{$index}}" name="weekly_window">
-              <option value="calendar"{{if ne $sub.WeeklyWindow "rolling"}} selected{{end}}>Calendar (Mon–Sun)</option>
-              <option value="rolling"{{if eq $sub.WeeklyWindow "rolling"}} selected{{end}}>Rolling (7d)</option>
-            </select>
-          </label>
-          <label for="sub-weekly-tokens-{{$index}}">Weekly token budget<input id="sub-weekly-tokens-{{$index}}" name="weekly_budget_tokens" type="number" min="0" step="1" value="{{if gt $sub.WeeklyBudgetTokens 0}}{{$sub.WeeklyBudgetTokens}}{{end}}" placeholder="Optional"></label>
-          <label for="sub-monthly-usd-{{$index}}">Monthly budget ($/mo)<input id="sub-monthly-usd-{{$index}}" name="monthly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $sub.MonthlyBudgetUSD}}{{end}}" placeholder="Optional"></label>
-          <label for="sub-start-{{$index}}">Start date<input id="sub-start-{{$index}}" name="start_date" type="date" value="{{$sub.StartDate}}" required></label>
-          <label for="sub-end-{{$index}}">End date (blank = active)<input id="sub-end-{{$index}}" name="end_date" type="date" value="{{$sub.EndDate}}"></label>
-          <input type="hidden" name="machine_id" value="{{$sub.MachineID}}">
-          <input type="hidden" name="billing_day" value="{{$sub.BillingDay}}">
-          <div class="quota-form-actions"><button class="quota-save" type="submit">Save plan</button></div>
-        </form>
-        <details class="sub-change-details">
-          <summary>Schedule a plan change</summary>
-          <form class="quota-edit-form" action="/settings/subscriptions" method="post" aria-label="Change plan for {{$sub.Label}}">
-            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <input type="hidden" name="action" value="change">
-            <input type="hidden" name="id" value="{{$sub.ID}}">
-            <label for="sub-change-eff-{{$index}}">Effective date<input id="sub-change-eff-{{$index}}" name="effective_date" type="date" value="{{$.TodayDate}}" required></label>
-            <label for="sub-change-label-{{$index}}">New plan label<input id="sub-change-label-{{$index}}" name="label" value="{{$sub.Label}}" maxlength="80" required></label>
-            <label for="sub-change-mode-{{$index}}">New mode
-              <select id="sub-change-mode-{{$index}}" name="billing_mode">
-                <option value="subscription"{{if eq $sub.BillingMode "subscription"}} selected{{end}}>Flat subscription</option>
-                <option value="trial"{{if eq $sub.BillingMode "trial"}} selected{{end}}>Trial / promo</option>
-                <option value="api"{{if eq $sub.BillingMode "api"}} selected{{end}}>Pay-as-you-go API</option>
-                <option value="free"{{if eq $sub.BillingMode "free"}} selected{{end}}>Included / Free</option>
-                <option value="local"{{if eq $sub.BillingMode "local"}} selected{{end}}>Local rig</option>
-              </select>
-            </label>
-            <label for="sub-change-cost-{{$index}}">New USD/mo<input id="sub-change-cost-{{$index}}" name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $sub.MonthlyUSD}}"></label>
-            <label for="sub-change-5h-usd-{{$index}}">5h budget ($/5h)<input id="sub-change-5h-usd-{{$index}}" name="five_hour_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $sub.FiveHourBudgetUSD}}{{end}}" placeholder="Optional"></label>
-            <label for="sub-change-weekly-usd-{{$index}}">Weekly budget ($/wk)<input id="sub-change-weekly-usd-{{$index}}" name="weekly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $sub.WeeklyBudgetUSD}}{{end}}" placeholder="Optional"></label>
-            <label for="sub-change-weekly-window-{{$index}}">Weekly window
-              <select id="sub-change-weekly-window-{{$index}}" name="weekly_window">
-                <option value="calendar"{{if ne $sub.WeeklyWindow "rolling"}} selected{{end}}>Calendar (Mon–Sun)</option>
-                <option value="rolling"{{if eq $sub.WeeklyWindow "rolling"}} selected{{end}}>Rolling (7d)</option>
-              </select>
-            </label>
-            <label for="sub-change-weekly-tokens-{{$index}}">Weekly token budget<input id="sub-change-weekly-tokens-{{$index}}" name="weekly_budget_tokens" type="number" min="0" step="1" value="{{if gt $sub.WeeklyBudgetTokens 0}}{{$sub.WeeklyBudgetTokens}}{{end}}" placeholder="Optional"></label>
-            <label for="sub-change-monthly-usd-{{$index}}">Monthly budget ($/mo)<input id="sub-change-monthly-usd-{{$index}}" name="monthly_budget_usd" type="number" min="0" step="0.01" value="{{if gt $sub.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $sub.MonthlyBudgetUSD}}{{end}}" placeholder="Optional"></label>
-            <label for="sub-change-end-{{$index}}">Optional end date<input id="sub-change-end-{{$index}}" name="end_date" type="date"></label>
-            <div class="quota-form-actions"><button class="save-aliases" type="submit">Record plan change</button></div>
-          </form>
-        </details>
-        <div class="sub-actions-row">
-          {{if eq $sub.EndDate ""}}
-          <form action="/settings/subscriptions" method="post" aria-label="End subscription {{$sub.Label}} today">
-            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <input type="hidden" name="action" value="end">
-            <input type="hidden" name="id" value="{{$sub.ID}}">
-            <input type="hidden" name="label" value="{{$sub.Label}}">
-            <input type="hidden" name="provider" value="{{$sub.Provider}}">
-            <input type="hidden" name="tool" value="{{$sub.Tool}}">
-            <input type="hidden" name="machine_id" value="{{$sub.MachineID}}">
-            <input type="hidden" name="account_label" value="{{$sub.AccountLabel}}">
-            <input type="hidden" name="billing_mode" value="{{$sub.BillingMode}}">
-            <input type="hidden" name="monthly_usd" value="{{printf "%.2f" $sub.MonthlyUSD}}">
-            <input type="hidden" name="five_hour_budget_usd" value="{{if gt $sub.FiveHourBudgetUSD 0.0}}{{printf "%.2f" $sub.FiveHourBudgetUSD}}{{end}}">
-            <input type="hidden" name="weekly_budget_usd" value="{{if gt $sub.WeeklyBudgetUSD 0.0}}{{printf "%.2f" $sub.WeeklyBudgetUSD}}{{end}}">
-            <input type="hidden" name="weekly_window" value="{{$sub.WeeklyWindow}}">
-            <input type="hidden" name="weekly_budget_tokens" value="{{if gt $sub.WeeklyBudgetTokens 0}}{{$sub.WeeklyBudgetTokens}}{{end}}">
-            <input type="hidden" name="monthly_budget_usd" value="{{if gt $sub.MonthlyBudgetUSD 0.0}}{{printf "%.2f" $sub.MonthlyBudgetUSD}}{{end}}">
-            <input type="hidden" name="billing_day" value="{{$sub.BillingDay}}">
-            <input type="hidden" name="start_date" value="{{$sub.StartDate}}">
-            <button class="quota-delete" type="submit">End today</button>
-          </form>
-          {{end}}
-          <form action="/settings/subscriptions" method="post" aria-label="Delete subscription {{$sub.Label}}">
-            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <input type="hidden" name="action" value="delete">
-            <input type="hidden" name="id" value="{{$sub.ID}}">
-            <button class="quota-delete" type="submit">Delete</button>
-          </form>
-        </div>
-        </details>
-      </article>
-      {{end}}
-    </div>
-    {{end}}
-
-    {{if .HistoricalSubscriptions}}
-    <details class="sub-history-details">
-      <summary>Plan history ({{len .HistoricalSubscriptions}} ended)</summary>
-      <div class="sub-history-wrap">
-        <table class="sub-history-table" aria-label="Subscription plan history">
-          <thead>
-            <tr>
-              <th>Date span</th>
-              <th>Plan</th>
-              <th>Mode</th>
-              <th>Cost</th>
-              <th>Scope</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {{range $sub := .HistoricalSubscriptions}}
-            <tr data-sub-history-row>
-              <td>{{$sub.DateSpan}}</td>
-              <td><strong>{{$sub.Label}}</strong></td>
-              <td>{{$sub.ModeBadge}}</td>
-              <td>{{$sub.CostLabel}}</td>
-              <td>{{$sub.ScopeLabel}}</td>
-              <td>
-                <form action="/settings/subscriptions" method="post" aria-label="Delete historical subscription {{$sub.Label}}">
-                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                  <input type="hidden" name="action" value="delete">
-                  <input type="hidden" name="id" value="{{$sub.ID}}">
-                  <button class="reset-alias" type="submit">Delete</button>
-                </form>
-              </td>
-            </tr>
-            {{end}}
-          </tbody>
-        </table>
-      </div>
-    </details>
-    {{end}}
-
-  {{if .DetectedUntracked}}
-  <details class="detected-panel" id="detected-accounts">
-    <summary>Detected plans ({{len .DetectedUntracked}})</summary>
-      {{range $index, $det := .DetectedUntracked}}
-      <details class="detected-row" name="detected-account" data-detected-account="{{$det.AccountKey}}">
-        <summary>
-          {{providerIcon $det.Provider "" 16}}
-          <span class="detected-account-label">{{$det.DisplayLabel}}</span>
-          {{if and $det.PlanName (ne $det.DisplayLabel $det.PlanName)}}<span class="detected-plan">{{$det.PlanName}}</span>{{end}}
-          {{if $det.IsEnded}}<span class="detected-ended">Ended</span>{{end}}
-        </summary>
-        <div class="detected-details">
-          <div class="detected-meta">
-            <div>{{providerLabel $det.Provider}}{{if $det.ShowRawKey}} · {{$det.AccountKey}}{{end}}{{if $det.PlanTier}} · {{$det.PlanTier}}{{end}}{{if $det.RateLimitTier}} · {{$det.RateLimitTier}}{{end}}</div>
-            {{if $det.Machines}}<div>{{range $i, $machine := $det.Machines}}{{if $i}}, {{end}}{{machineDisplayName $.MachineAliases $machine}}{{end}}</div>{{end}}
-            {{if $det.Tools}}<div>{{joinAdapters $det.Tools}}</div>{{end}}
-            {{if or $det.ActiveStart $det.ActiveUntil}}<div>{{if $det.ActiveStart}}From {{$det.ActiveStart}}{{end}}{{if $det.ActiveUntil}} {{if $det.IsEnded}}Ended{{else}}Ends{{end}} {{$det.ActiveUntil}}{{end}}</div>{{end}}
-          </div>
-          <form class="detected-track-form" action="/settings/subscriptions" method="post" aria-label="Track plan for {{$det.DisplayLabel}}">
-            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <input type="hidden" name="action" value="create">
-            <input type="hidden" name="label" value="{{$det.DefaultLabel}}">
-            <input type="hidden" name="provider" value="{{$det.Provider}}">
-            <input type="hidden" name="account_label" value="{{$det.AccountKey}}">
-            <input type="hidden" name="start_date" value="{{$det.DefaultStart}}">
-            <input type="hidden" name="end_date" value="{{$det.DefaultEnd}}">
-            <label for="detected-mode-{{$index}}">Billing mode
-              <select id="detected-mode-{{$index}}" name="billing_mode">
-                <option value="subscription"{{if eq $det.DefaultMode "subscription"}} selected{{end}}>Flat plan</option>
-                <option value="trial"{{if eq $det.DefaultMode "trial"}} selected{{end}}>Trial</option>
-                <option value="free"{{if eq $det.DefaultMode "free"}} selected{{end}}>Free</option>
-                <option value="api"{{if eq $det.DefaultMode "api"}} selected{{end}}>API</option>
-                <option value="local"{{if eq $det.DefaultMode "local"}} selected{{end}}>Local rig</option>
-              </select>
-            </label>
-            <label for="detected-cost-{{$index}}">Monthly cost (USD)
-              <input id="detected-cost-{{$index}}" name="monthly_usd" type="number" min="0" step="0.01" value="{{printf "%.2f" $det.DefaultUSD}}">
-            </label>
-            <button class="quota-save" type="submit">Track plan</button>
-          </form>
-        </div>
-      </details>
-      {{end}}
-  </details>
-  {{end}}
-
-    <details class="sub-history-details"{{if not (or .ActiveSubscriptions .DetectedUntracked)}} open{{end}}>
-      <summary>Add subscription</summary>
-    <form class="quota-add-form" action="/settings/subscriptions" method="post" aria-label="Add subscription or billing period">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <input type="hidden" name="action" value="create">
-      <label for="sub-new-label">Plan label<input id="sub-new-label" name="label" maxlength="80" placeholder="e.g. Claude Max 20x" required></label>
-      <label for="sub-new-provider">Provider<input id="sub-new-provider" name="provider" list="provider-suggestions" maxlength="64" placeholder="anthropic, openai, google" required></label>
-      <label for="sub-new-tool">Harness (optional)<input id="sub-new-tool" name="tool" list="tool-suggestions" maxlength="64" placeholder="claude-code, codex, antigravity"></label>
-      <label for="sub-new-account">Account key / alias (optional)<input id="sub-new-account" name="account_label" list="account-suggestions" maxlength="80" placeholder="Personal, Work, google-1a2b3c4d"></label>
-      <label for="sub-new-mode">Billing mode
-        <select id="sub-new-mode" name="billing_mode">
-          <option value="subscription" selected>Flat subscription</option>
-          <option value="trial">Trial / promo</option>
-          <option value="api">Pay-as-you-go API</option>
-          <option value="free">Included / Free</option>
-          <option value="local">Local rig</option>
-        </select>
-      </label>
-      <label for="sub-new-cost">Monthly USD<input id="sub-new-cost" name="monthly_usd" type="number" min="0" step="0.01" placeholder="200"></label>
-      <label for="sub-new-5h-usd">5h budget ($/5h)<input id="sub-new-5h-usd" name="five_hour_budget_usd" type="number" min="0" step="0.01" placeholder="Optional"></label>
-      <label for="sub-new-weekly-usd">Weekly budget ($/wk)<input id="sub-new-weekly-usd" name="weekly_budget_usd" type="number" min="0" step="0.01" placeholder="Optional"></label>
-      <label for="sub-new-weekly-window">Weekly window
-        <select id="sub-new-weekly-window" name="weekly_window">
-          <option value="calendar" selected>Calendar (Mon–Sun)</option>
-          <option value="rolling">Rolling (7d)</option>
-        </select>
-      </label>
-      <label for="sub-new-weekly-tokens">Weekly token budget<input id="sub-new-weekly-tokens" name="weekly_budget_tokens" type="number" min="0" step="1" placeholder="Optional"></label>
-      <label for="sub-new-monthly-usd">Monthly budget ($/mo)<input id="sub-new-monthly-usd" name="monthly_budget_usd" type="number" min="0" step="0.01" placeholder="Optional"></label>
-      <label for="sub-new-start">Start date<input id="sub-new-start" name="start_date" type="date" value="{{.TodayDate}}" required></label>
-      <label for="sub-new-end">End date (blank = active)<input id="sub-new-end" name="end_date" type="date"></label>
-      <label for="sub-new-day">Billing day<input id="sub-new-day" name="billing_day" type="number" min="1" max="31" value="1"></label>
-      <label for="sub-new-machine">Machine (optional)<input id="sub-new-machine" name="machine_id" maxlength="128" placeholder="All machines"></label>
-      <div class="quota-form-actions"><button class="save-aliases" type="submit">Add subscription</button></div>
-    </form>
-    </details>
-    <details class="sub-history-details">
-      <summary>Enable continuous 5h &amp; weekly tracking for Claude Code</summary>
-      <p class="intro" style="margin-top:8px">Add this <code>statusLine</code> command to <code>~/.claude/settings.json</code>. It records 5-hour and 7-day percentages and reset timestamps only — zero prompts, paths, or conversation titles.</p>
-      <pre class="statusline-snippet"><code>{
-  "statusLine": {
-    "type": "command",
-    "command": "tokemon claude-statusline"
-  }
-}</code></pre>
-    </details>
-    <datalist id="provider-suggestions">{{range .Facets.Providers}}<option value="{{.}}"></option>{{end}}</datalist>
-    <datalist id="tool-suggestions">{{range .Facets.Tools}}<option value="{{.}}"></option>{{end}}</datalist>
-    <datalist id="account-suggestions">{{range .Accounts}}<option value="{{.Identity}}">{{if .Alias}}{{.Alias}}{{else}}{{.Default}}{{end}}</option>{{end}}</datalist>
   </section>
   </section>
 
@@ -876,14 +569,20 @@
     const groups = Array.from(document.querySelectorAll('.settings-group'));
     for (const heading of document.querySelectorAll('.settings-group > .settings-group-title, .settings-group > .calc-details')) heading.hidden = true;
     const panels = Array.from(document.querySelectorAll('[data-settings-panel]'));
-    const legacy = {sources: 'names', limits: 'plans', system: 'dashboard'};
+    const legacy = {sources: 'names', limits: 'quotas', system: 'dashboard'};
     const paths = {
       '/settings/aliases': 'names', '/settings/machines/delete': 'machines', '/settings/quotas': 'quotas',
-      '/settings/subscriptions': 'plans', '/settings/views': 'dashboard', '/settings/ai': 'ai',
+      '/settings/views': 'dashboard', '/settings/ai': 'ai',
     };
     const initial = paths[location.pathname] || document.querySelector('[data-settings-notice]')?.dataset.settingsNotice;
     function showTask() {
       const id = location.hash.slice(1);
+      if (['subscriptions', 'detected-accounts', 'plans'].includes(id)) {
+        const destination = '/insights?tab=value';
+        if (window.tokemon) window.tokemon.navigate(destination, true);
+        else location.replace(destination);
+        return;
+      }
       const target = document.getElementById(id);
       const requested = target?.closest('[data-settings-panel]')?.dataset.settingsPanel || legacy[id] || initial;
       const task = tasks.some(link => link.dataset.settingsTask === requested) ? requested : 'machines';

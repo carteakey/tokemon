@@ -354,7 +354,7 @@ type insightsPageData struct {
 	ActiveFilterCount    int
 	ShowUnknownAlertBar  bool
 	UnknownEventsMessage string
-	TodayDate            string
+	Plans                *planHome
 	CurrentURL           string
 }
 
@@ -412,37 +412,29 @@ type settingsBackupInfo struct {
 
 type settingsPage struct {
 	PageChrome
-	Models                  []aliasRow
-	PrimaryModels           []aliasRow
-	MoreModels              []aliasRow
-	Machines                []aliasRow
-	PrimaryMachines         []aliasRow
-	MoreMachines            []aliasRow
-	MachineHealth           []database.MachineInfo
-	Accounts                []aliasRow
-	PrimaryAccounts         []aliasRow
-	MoreAccounts            []aliasRow
-	MachineAliases          map[string]string
-	Quotas                  []settingsQuotaRow
-	Subscriptions           []settingsSubscriptionRow
-	ActiveSubscriptions     []settingsSubscriptionRow
-	HistoricalSubscriptions []settingsSubscriptionRow
-	DetectedUntracked       []settingsDetectedAccountRow
-	SubsSummary             settingsSubsSummary
-	Facets                  database.AnalyticsFacets
-	TodayDate               string
-	AI                      settingsAIView
-	Backup                  settingsBackupInfo
-	Saved                   bool
-	MachineNotice           string
-	QuotaNotice             string
-	SubNotice               string
-	Error                   string
-	AuthMode                string
-	TokenSource             string
-	MachineTokens           []database.MachineToken
-	Views                   settingsViews
-	ViewsNotice             string
+	Models          []aliasRow
+	PrimaryModels   []aliasRow
+	MoreModels      []aliasRow
+	Machines        []aliasRow
+	PrimaryMachines []aliasRow
+	MoreMachines    []aliasRow
+	MachineHealth   []database.MachineInfo
+	Accounts        []aliasRow
+	PrimaryAccounts []aliasRow
+	MoreAccounts    []aliasRow
+	MachineAliases  map[string]string
+	Quotas          []settingsQuotaRow
+	AI              settingsAIView
+	Backup          settingsBackupInfo
+	Saved           bool
+	MachineNotice   string
+	QuotaNotice     string
+	Error           string
+	AuthMode        string
+	TokenSource     string
+	MachineTokens   []database.MachineToken
+	Views           settingsViews
+	ViewsNotice     string
 }
 
 type activeFilterPill struct {
@@ -2763,7 +2755,13 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		"renderHourlySparkline":        renderHourlySparklineHTML,
 		"renderWeeklyUtilizationChart": renderWeeklyUtilizationChartHTML,
 		"partitionPlanValue":           partitionPlanValue,
-		"makeUtilRowData":              makeUtilRowData,
+		"planDate": func(date string) string {
+			if d, err := time.Parse(time.DateOnly, date); err == nil {
+				return d.Format("Jan 2, 2006")
+			}
+			return date
+		},
+		"makeUtilRowData": makeUtilRowData,
 		"hasSubscriptionUtilization": func(f *database.InsightsForensics) bool {
 			return f != nil && len(f.SubscriptionUtilization) > 0
 		},
@@ -2843,19 +2841,6 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 				}
 			}
 			return out
-		},
-		"expiryPill": expiryPillLabel,
-		"accountPlanLabel": func(acct database.AccountEconomicRow) string {
-			if acct.DetectedPlanName != "" {
-				return acct.DetectedPlanName
-			}
-			return acct.Label
-		},
-		"accountBillingMode": func(acct database.AccountEconomicRow) string {
-			if acct.DetectedBillingMode != "" {
-				return acct.DetectedBillingMode
-			}
-			return database.BillingModeSubscription
 		},
 		"subBarWidth": func(mult float64) float64 {
 			if mult <= 0 {
@@ -4818,6 +4803,8 @@ func (s *Server) insightsRecap(ctx context.Context, result database.Insights) In
 func resolveInsightsTab(r *http.Request) string {
 	tab := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tab")))
 	switch tab {
+	case "plans":
+		return "value"
 	case "patterns", "efficiency", "value", "reports":
 		return tab
 	}
@@ -4926,7 +4913,6 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 			showUnknownAlert = true
 		}
 	}
-	todayDate := time.Now().In(s.store.Location()).Format("2006-01-02")
 	currentURL := r.URL.Path
 	if currentURL == "" {
 		currentURL = "/insights"
@@ -4952,8 +4938,15 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 		ActiveFilterCount:    activeFilters,
 		ShowUnknownAlertBar:  showUnknownAlert,
 		UnknownEventsMessage: unknownMsg,
-		TodayDate:            todayDate,
 		CurrentURL:           currentURL,
+	}
+	if activeTab == "value" {
+		page.Plans, err = s.buildPlanHome(r.Context(), &page, accountAliasMap(aliases))
+		if err != nil {
+			unavailable(err)
+			return
+		}
+		page.Plans.Notice = subscriptionNoticeMessage(r.URL.Query().Get("sub_saved"))
 	}
 	if activeTab == "patterns" {
 		page.Patterns = buildPatternsView(result)
@@ -5671,7 +5664,7 @@ func (s *Server) settingsBackupStatus() settingsBackupInfo {
 	}
 }
 
-func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotice, quotaNotice, subNotice, aiNotice, errMsg string) (settingsPage, error) {
+func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotice, quotaNotice, aiNotice, errMsg string) (settingsPage, error) {
 	started := time.Now()
 	result, _, err := s.cachedOverview(ctx)
 	s.metrics.observeDB(started)
@@ -5691,14 +5684,10 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 		return settingsPage{}, err
 	}
 	statuses := s.store.QuotaStatus(ctx, time.Now())
-	subs, _ := s.store.ListSubscriptions(ctx)
 	machineTokens, _ := s.store.ListMachineTokens(ctx)
-	detected, _ := s.store.ListDetectedAccounts(ctx)
 	observedAccounts, _ := s.store.ObservedAccounts(ctx)
-	facets, _ := s.store.Facets(ctx)
 	since30d := recentActiveSince(time.Now())
 	recentActive, _ := s.store.RecentActiveDimensions(ctx, since30d)
-	todayDate := time.Now().In(s.store.Location()).Format("2006-01-02")
 	modelAliases, machineAliases := aliasMaps(aliases)
 	accountAliases := accountAliasMap(aliases)
 	allModels := modelAliasRows(result.ByModel, modelAliases, s.config.EnableTokedex)
@@ -5707,43 +5696,32 @@ func (s *Server) buildSettingsPage(ctx context.Context, saved bool, machineNotic
 	primaryMachines, moreMachines := partitionAliasRows(allMachines, recentActive.Machines, 8, false)
 	allAccounts := accountAliasRows(observedAccounts, accountAliases, machineAliases)
 	primaryAccounts, moreAccounts := partitionAliasRows(allAccounts, recentAccountSet(observedAccounts, since30d), 8, true)
-	allSubs, activeSubs, historySubs := settingsSubscriptionRows(subs, todayDate, accountAliases)
-	untrackedDetected := settingsDetectedUntrackedRows(detected, todayDate)
-	subsSummary := buildSettingsSubsSummary(activeSubs)
 	authMode, tokenSource := s.authSummary()
 	viewPrefs := s.currentViewPreferences(ctx)
 	return settingsPage{
-		PageChrome:              s.pageChrome("Tokemon · Settings", "settings", false),
-		Models:                  allModels,
-		PrimaryModels:           primaryModels,
-		MoreModels:              moreModels,
-		Machines:                allMachines,
-		PrimaryMachines:         primaryMachines,
-		MoreMachines:            moreMachines,
-		MachineHealth:           result.Machines,
-		Accounts:                allAccounts,
-		PrimaryAccounts:         primaryAccounts,
-		MoreAccounts:            moreAccounts,
-		MachineAliases:          machineAliases,
-		Quotas:                  settingsQuotaRows(configuredQuotas, statuses),
-		Subscriptions:           allSubs,
-		ActiveSubscriptions:     activeSubs,
-		HistoricalSubscriptions: historySubs,
-		DetectedUntracked:       untrackedDetected,
-		SubsSummary:             subsSummary,
-		Facets:                  facets,
-		TodayDate:               todayDate,
-		AI:                      s.settingsAIStatus(ctx, aiNotice, ""),
-		Backup:                  s.settingsBackupStatus(),
-		Saved:                   saved,
-		MachineNotice:           machineNotice,
-		QuotaNotice:             quotaNotice,
-		SubNotice:               subNotice,
-		Error:                   errMsg,
-		AuthMode:                authMode,
-		TokenSource:             tokenSource,
-		MachineTokens:           machineTokens,
-		Views:                   buildSettingsViews(viewPrefs, s.config.EnableTokedex),
+		PageChrome:      s.pageChrome("Tokemon · Settings", "settings", false),
+		Models:          allModels,
+		PrimaryModels:   primaryModels,
+		MoreModels:      moreModels,
+		Machines:        allMachines,
+		PrimaryMachines: primaryMachines,
+		MoreMachines:    moreMachines,
+		MachineHealth:   result.Machines,
+		Accounts:        allAccounts,
+		PrimaryAccounts: primaryAccounts,
+		MoreAccounts:    moreAccounts,
+		MachineAliases:  machineAliases,
+		Quotas:          settingsQuotaRows(configuredQuotas, statuses),
+		AI:              s.settingsAIStatus(ctx, aiNotice, ""),
+		Backup:          s.settingsBackupStatus(),
+		Saved:           saved,
+		MachineNotice:   machineNotice,
+		QuotaNotice:     quotaNotice,
+		Error:           errMsg,
+		AuthMode:        authMode,
+		TokenSource:     tokenSource,
+		MachineTokens:   machineTokens,
+		Views:           buildSettingsViews(viewPrefs, s.config.EnableTokedex),
 	}, nil
 }
 
@@ -5757,7 +5735,6 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		r.URL.Query().Get("saved") == "1",
 		machineNoticeMessage(r.URL.Query().Get("machine_saved")),
 		quotaNoticeMessage(r.URL.Query().Get("quota_saved")),
-		subscriptionNoticeMessage(r.URL.Query().Get("sub_saved")),
 		aiNotice,
 		"",
 	)
@@ -5775,7 +5752,13 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderSettingsError(w http.ResponseWriter, r *http.Request, status int, errMsg string) {
-	page, err := s.buildSettingsPage(r.Context(), false, "", "", "", "", errMsg)
+	if r.URL.Path == "/settings/subscriptions" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+		fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Plan error</title></head><body><main><h1>Could not save plan</h1><p role="alert">%s</p><a href="/insights?tab=value">Return to Plans</a></main></body></html>`, template.HTMLEscapeString(errMsg))
+		return
+	}
+	page, err := s.buildSettingsPage(r.Context(), false, "", "", "", errMsg)
 	if err != nil {
 		writeAccessibleError(w, status, errMsg)
 		return

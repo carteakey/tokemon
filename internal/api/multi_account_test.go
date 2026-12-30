@@ -116,29 +116,28 @@ func TestHeartbeatDetectedAccountsSettingsWorkflowAndInsightsHybridView(t *testi
 		t.Fatal(err)
 	}
 
-	// 3. GET /settings shows auto-detected panel and Accounts alias table.
-	getSettings := func() string {
-		r := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	// Account names stay in Settings. Plans owns suggestions and billing.
+	getPage := func(path string) string {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.SetBasicAuth("tokemon", testDashboardToken)
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
 		if w.Code != http.StatusOK {
-			t.Fatalf("GET /settings = %d", w.Code)
+			t.Fatalf("GET %s = %d", path, w.Code)
 		}
 		return w.Body.String()
 	}
-	body := getSettings()
+	settings := getPage("/settings")
+	if !strings.Contains(settings, `id="accounts-title"`) || strings.Contains(settings, `id="detected-accounts"`) {
+		t.Fatal("expected account aliases only in Settings")
+	}
+	body := getPage("/insights?tab=value")
 	for _, want := range []string{
-		"Detected plans (2)",
-		claudeKey,
-		googleKey,
-		"From 2026-02-13",
-		`name="detected-account"`,
-		"Track plan",
-		`id="accounts-title"`,
+		`id="detected-accounts"`, `value="` + claudeKey + `"`, `value="` + googleKey + `"`,
+		`data-start="2026-02-13"`, `id="sub-new-start"`, `Add plan`,
 	} {
 		if !strings.Contains(body, want) {
-			t.Fatalf("/settings missing %q", want)
+			t.Fatalf("Plans missing %q", want)
 		}
 	}
 
@@ -178,8 +177,16 @@ func TestHeartbeatDetectedAccountsSettingsWorkflowAndInsightsHybridView(t *testi
 		"account_label": {claudeKey},
 		"billing_mode":  {"subscription"},
 		"monthly_usd":   {"20"},
-		"start_date":    {"2026-02-13"},
 	}
+	req = httptest.NewRequest(http.MethodPost, "/settings/subscriptions", strings.NewReader(trackForm.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("tokemon", testDashboardToken)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Enter the date this plan started") {
+		t.Fatalf("missing date should require confirmation, got %d", rec.Code)
+	}
+	trackForm.Set("start_date", "2026-02-13")
 	req = httptest.NewRequest(http.MethodPost, "/settings/subscriptions", strings.NewReader(trackForm.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.SetBasicAuth("tokemon", testDashboardToken)
@@ -231,14 +238,14 @@ func TestHeartbeatDetectedAccountsSettingsWorkflowAndInsightsHybridView(t *testi
 	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "sub_saved=changed") {
 		t.Fatalf("Change plan redirect = %d -> %q", rec.Code, rec.Header().Get("Location"))
 	}
-	afterSettings := getSettings()
+	afterPlans := getPage("/plans")
 	for _, want := range []string{
 		"Claude Max 5x",
-		"Plan history (1 ended)",
+		`Past plans <span>1</span>`,
 		"Claude Pro",
 	} {
-		if !strings.Contains(afterSettings, want) {
-			t.Fatalf("/settings after plan change missing %q", want)
+		if !strings.Contains(afterPlans, want) {
+			t.Fatalf("/plans after plan change missing %q", want)
 		}
 	}
 
@@ -307,7 +314,7 @@ func TestSettingsWeeklyBudgetsAndClaudeStatuslineNote(t *testing.T) {
 		t.Fatalf("negative weekly_budget_tokens = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 2. Valid create persists WeeklyBudgetUSD + WeeklyBudgetTokens and renders them + Claude statusline setup note on /settings.
+	// 2. Valid create persists WeeklyBudgetUSD + WeeklyBudgetTokens and renders them + Claude statusline setup note on /plans.
 	good := url.Values{
 		"csrf_token":           {csrf},
 		"action":               {"create"},
@@ -360,14 +367,14 @@ func TestSettingsWeeklyBudgetsAndClaudeStatuslineNote(t *testing.T) {
 		t.Fatalf("update subscription = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	getReq := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	getReq := httptest.NewRequest(http.MethodGet, "/plans", nil)
 	getReq.SetBasicAuth("tokemon", testDashboardToken)
 	getRec := httptest.NewRecorder()
 	handler.ServeHTTP(getRec, getReq)
 	if getRec.Code != http.StatusOK {
-		t.Fatalf("GET /settings = %d", getRec.Code)
+		t.Fatalf("GET /plans = %d", getRec.Code)
 	}
-	settingsBody := getRec.Body.String()
+	plansBody := getRec.Body.String()
 	for _, want := range []string{
 		`Budget: $60/wk · 3M tok/wk`,
 		`name="weekly_budget_usd"`,
@@ -376,8 +383,8 @@ func TestSettingsWeeklyBudgetsAndClaudeStatuslineNote(t *testing.T) {
 		`tokemon claude-statusline`,
 		`~/.claude/settings.json`,
 	} {
-		if !strings.Contains(settingsBody, want) {
-			t.Fatalf("/settings missing %q", want)
+		if !strings.Contains(plansBody, want) {
+			t.Fatalf("/plans missing %q", want)
 		}
 	}
 }

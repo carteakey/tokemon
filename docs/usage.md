@@ -8,9 +8,9 @@ sign-in, see the [deployment guide](../DEPLOYMENT.md).
 | Page | What it shows |
 | --- | --- |
 | **Overview** (`/`) | The creature and lifetime tokens, today and this week, remaining limits, the token trend, usage by project, tool, provider, model or machine, recent sessions and an activity calendar |
-| **Insights** (`/insights`) | Usage patterns, cache and context trends, subscription value and saved reports |
+| **Insights** (`/insights`) | Usage patterns, cache and context trends, subscriptions, plan value and saved reports |
 | **Sessions** (`/sessions`) | Every session, with filters and sorting. Open one for its models and timeline |
-| **Settings** (`/settings`) | Machine and connector health, names and aliases, subscriptions and display options |
+| **Settings** (`/settings`) | Machine and connector health, names and aliases, budgets and display options |
 | **Tokedex** (`/tokedex`) | The model catalog with tiers and prices. Off by default; set `TOKEMON_ENABLE_TOKEDEX=true` |
 
 Filters change the period and lists you are looking at. The creature and lifetime
@@ -37,29 +37,42 @@ ordinary page loads without JavaScript.
   requests carry as sessions grow. Use the model table to compare cache and
   reasoning shares where the tool reports them. Expand **Quota burn** for
   the estimated cost of a million tokens against a five-hour limit.
-- **Value** compares subscription use with plan limits and estimated API costs.
-  Expand a plan for its usage history or open Harness ROI to compare tools.
-  Large model and plan tables start with the five highest token totals.
-  **Show all** reveals the remaining rows.
+- **Plans** shows active subscriptions and their monthly fees. Select a plan
+  to edit it or see its usage. Open **Compare usage and value** for weekly
+  charts, account filters and the tool cost estimator.
 - **Reports** lists saved reports. Select one to read it, or choose **AI recap**
   for a summary of the current filters if a provider is configured. Opening the
   library does not request a recap. The CLI also supports
   `tokemon insights generate --runner api --period 30d`, `tokemon insights brief`
   and `tokemon insights publish`.
 
+## Plans
+
+Open **Insights → Plans** (`/plans`). The monthly total covers active monthly
+subscriptions. The yearly estimate assumes the same price for twelve months.
+Usage filters affect the comparison and leave your subscription list intact.
+Pay-per-use accounts, trials, free plans and past periods are listed separately.
+
+Choose **Add plan**, then pick a detected account or enter the details manually.
+Review any suggested price and start date. If only the first recorded usage is
+known, you can use that date as an estimate. Leave the last day blank for a
+renewing subscription. An end date includes that day. **Schedule a plan change**
+keeps the old price in earlier comparisons.
+
+Detected accounts stay unconfirmed until you save a plan with a start date
+and, for a monthly subscription, a price. You can hide suggestions and restore
+them later in the same browser. The old `/settings#subscriptions` link opens
+Plans when JavaScript is enabled.
+
 ## Settings
 
-Settings opens on **Machines**. Use **Names** for aliases, **Plans** for billing,
-**Budgets** for monthly targets, **Dashboard** for visible panels and diagnostics, **AI**
+Settings opens on **Machines**. Use **Names** for aliases, **Budgets** for
+monthly targets, **Dashboard** for visible panels and diagnostics, **AI**
 for the recap endpoint and **Backups** for snapshot status. Each section has a
-direct link, such as `/settings#subscriptions`. Switching sections preserves
+direct link, such as `/settings#quotas`. Switching sections preserves
 unsaved edits on the page. Without JavaScript, all sections appear in one list.
 
 ## Budgets
-
-A **plan** records what you pay. In **Settings → Plans**, open **Detected plans**
-and select an account to review its machines, billing mode and monthly price.
-Check the suggested price before choosing **Track plan**.
 
 A **budget** is a target you set. In **Settings → Budgets**, enter a token count,
 an estimated API cost in USD, or both. For example, a $50 target tracks usage

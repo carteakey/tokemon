@@ -11,7 +11,7 @@
     .heading-cta-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .inline-form { display: inline-flex; margin: 0; }
 
-    /* Workspace view tabs (Patterns | Efficiency | Value | Reports) */
+    /* Workspace view tabs (Patterns | Efficiency | Plans | Reports) */
     .workspace-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 2px; padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
     .view-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; }
     .view-tab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 11px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); font: 600 12px/1 var(--font-data); transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out; }
@@ -287,15 +287,12 @@
     .util-spark-empty .util-spark-head { width: 100%; margin-bottom: 0; }
     .util-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
     .util-card-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-    .util-card-right { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .sub-row-name { color: var(--text); font: 600 14px/1.2 var(--font-data); }
     .harness-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     .harness-chip { padding: 2px 6px; border: 1px solid var(--line-bright); border-radius: 3px; background: #15121b; color: var(--muted); font: 600 12px/1.1 var(--font-data); }
     .util-mult-pill { display: inline-flex; align-items: center; padding: 3px 8px; border: 1px solid rgba(255, 211, 122, .55); border-radius: 4px; background: #15121b; color: var(--warm); font: 600 13px/1 var(--font-data); font-variant-numeric: tabular-nums; }
-    .sub-row-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .sub-plan-wrap { display: inline-flex; align-items: center; gap: 5px; color: var(--faint); font: 12px var(--font-data); }
     .plan-input { width: 64px; padding: 3px 6px; font-size: 12px; text-align: right; }
-    .sub-quick-save { display: inline-flex; margin: 0; }
     .sub-save-btn { padding: 4px 8px; border: 1px solid rgba(255, 154, 107, .6); border-radius: 4px; background: transparent; color: var(--accent); cursor: pointer; font: 600 12px/1 var(--font-data); white-space: nowrap; }
     .sub-save-btn:hover, .sub-save-btn:focus-visible { background: rgba(255, 154, 107, .14); border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -543,6 +540,7 @@
       .hour-label { font-size: 11px; }
       .hour-value { font-size: 10px; }
     }
+    {{if eq .ActiveTab "value"}}{{template "planHomeStyles"}}{{template "planEditorStyles"}}{{end}}
   </style>
 </head>
 <body{{if .ShowViewIDs}} data-show-view-ids="1"{{end}}>{{template "topbar" .}}
@@ -566,15 +564,11 @@
     <nav class="view-tabs" aria-label="Insights sections">
       <a class="view-tab{{if eq .ActiveTab "patterns"}} active{{end}}" href="{{insightsViewTabURL .Filter "patterns"}}"{{if eq .ActiveTab "patterns"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg><span>Patterns</span></a>
       <a class="view-tab{{if eq .ActiveTab "efficiency"}} active{{end}}" href="{{insightsViewTabURL .Filter "efficiency"}}"{{if eq .ActiveTab "efficiency"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Efficiency</span></a>
-      <a class="view-tab{{if eq .ActiveTab "value"}} active{{end}}" href="{{insightsViewTabURL .Filter "value"}}"{{if eq .ActiveTab "value"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Value</span></a>
+      <a class="view-tab{{if eq .ActiveTab "value"}} active{{end}}" href="{{insightsViewTabURL .Filter "value"}}"{{if eq .ActiveTab "value"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Plans</span></a>
       <a class="view-tab{{if eq .ActiveTab "reports"}} active{{end}}" href="{{insightsViewTabURL .Filter "reports"}}"{{if eq .ActiveTab "reports"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 4 3 5-6"/></svg><span>Reports</span>{{if .Reports}} <span class="tab-count">{{len .Reports}}</span>{{end}}</a>
     </nav>
-    {{if or (eq .ActiveTab "value") (eq .ActiveTab "reports")}}
+    {{if eq .ActiveTab "reports"}}
     <div class="workspace-links">
-      {{if eq .ActiveTab "value"}}
-      <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Manage plans &rarr;</a>
-      <a class="analytics-deep-link" style="margin-top:0" href="{{.PlansJSONURL}}">Plans JSON</a>
-      {{else if eq .ActiveTab "reports"}}
       <form class="inline-form heading-cta-row" method="post" action="/insights/reports/generate" data-generate-report-form>
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <input type="hidden" name="period" value="{{.Filter.Period}}">
@@ -588,7 +582,6 @@
       </form>
       <a class="action" href="{{insightsBriefURL .Filter}}"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Export brief (JSON)</span></a>
       {{if and (.ViewEnabled "ins.ai-recap") (not .Recap.Status)}}<a class="action" data-view-id="ins.ai-recap" href="{{insightsViewTabURL .Filter "reports"}}&amp;recap=1">AI recap</a>{{end}}
-      {{end}}
     </div>
     {{end}}
     {{if .ViewEnabled "ins.filters"}}
@@ -840,6 +833,9 @@
 
   {{$f := .Forensics}}
   {{$fs := .FleetSummary}}
+  {{template "planHome" .Plans}}
+  <details id="plan-analysis">
+    <summary>Compare usage and value</summary>
   {{if and $f (or (hasSubscriptionUtilization $f) (hasHarnessEconomicsRows $f))}}
     {{if or (and (hasSubscriptionUtilization $f) (.ViewEnabled "ins.plan-value")) (and (hasHarnessEconomicsRows $f) (.ViewEnabled "ins.harness-roi"))}}
     <section class="plans-stack" aria-label="Plan value and harness ROI">
@@ -849,7 +845,7 @@
         <div class="section-head">
           <h2 class="section-title" id="sub-util-title">Plan value</h2>
           <div class="section-head-controls">
-            {{if gt (len $groups.Active) 5}}<label class="show-all"><input type="checkbox">Show all {{len $groups.Active}} active plans</label>{{else}}<span class="section-meta">{{len $groups.Active}} active</span>{{end}}
+            {{if gt (len $groups.Active) 5}}<label class="show-all"><input type="checkbox">Show all {{len $groups.Active}} accounts with usage</label>{{else}}<span class="section-meta">{{len $groups.Active}} with usage</span>{{end}}
           </div>
         </div>
         <div class="forensic-body">
@@ -1007,8 +1003,21 @@
     </details>
     {{end}}
   {{else}}
-    <p class="compact-empty" role="status">No subscription plans or quota telemetry in this window. <a class="analytics-deep-link" style="margin-top:0" href="/settings#subscriptions">Configure plans in Settings &rarr;</a></p>
+    <p class="compact-empty" role="status">No subscription plans or quota telemetry in this window.</p>
   {{end}}
+    <details class="calc-details">
+      <summary>Enable continuous 5h &amp; weekly tracking for Claude Code</summary>
+      <p>Add this <code>statusLine</code> command to <code>~/.claude/settings.json</code> to record quota percentages and reset times.</p>
+      <pre><code>{
+  "statusLine": {
+    "type": "command",
+    "command": "tokemon claude-statusline"
+  }
+}</code></pre>
+    </details>
+    <a class="analytics-deep-link" href="{{.PlansJSONURL}}">Plans JSON</a>
+  </details>
+  {{template "planEditorScript"}}
 
   {{/* ==================== TAB 4: REPORTS ==================== */}}
   {{else if eq .ActiveTab "reports"}}
@@ -1319,7 +1328,6 @@
           if (g) g.classList.toggle('is-hidden', !visible);
         });
         if (resetBtn) resetBtn.hidden = !customized;
-        if (customized) subUtilPanel.querySelector('.plan-filter').open = true;
         layoutEndLabels();
         if (activeBucket >= 0) renderReadout(activeBucket);
       };
@@ -1424,13 +1432,11 @@
     {{end}}
 
     {{if eq .ActiveTab "value"}}
-    // 3. Value tab: Unified Plan Cards filter chips + inline $/mo sync for untracked quick-save
+    // Account comparison filters
     const subUtilPanel = document.querySelector('[data-sub-util-panel]');
     if (subUtilPanel) {
       const UTIL_HIDDEN_KEY = 'tokemon-sub-util-hidden-v1';
-      const PLANS_KEY = 'tokemon-sub-plans-v1';
       const savedUtilHidden = readJSON(UTIL_HIDDEN_KEY, {});
-      const savedPlans = readJSON(PLANS_KEY, {});
       const chips = Array.from(subUtilPanel.querySelectorAll('[data-util-item-toggle]'));
       const resetBtn = subUtilPanel.querySelector('[data-util-reset]');
 
@@ -1473,38 +1479,26 @@
       }
       syncUtilFilters();
 
-      subUtilPanel.querySelectorAll('.util-card').forEach((card) => {
-        const key = card.dataset.provider || '';
-        const input = card.querySelector('.plan-input');
-        const saveUSD = card.querySelector('[data-quick-save-usd]');
-        const preview = card.querySelector('[data-plan-preview-mult]');
-        const runRate = Number(card.dataset.runrate || 0);
-        if (!input) return;
-        if (key && savedPlans[key] && Number(savedPlans[key]) > 0) {
-          input.value = String(savedPlans[key]);
-        }
-        const syncCardUSD = () => {
-          const val = Math.max(1, Number(input.value) || Number(card.dataset.defaultPlan || 20));
-          if (saveUSD && Number(input.value) > 0) {
-            saveUSD.value = String(input.value);
-          }
-          if (preview && runRate > 0) {
-            preview.textContent = (runRate / val).toFixed(1) + '×';
-          }
-        };
-        syncCardUSD();
-        input.addEventListener('input', () => {
-          const val = Number(input.value);
-          if (key && val > 0) {
-            savedPlans[key] = val;
-            writeJSON(PLANS_KEY, savedPlans);
-          }
-          syncCardUSD();
+      document.querySelectorAll('[data-see-usage]').forEach(link => {
+        link.addEventListener('click', event => {
+          const key = link.dataset.seeUsage;
+          const card = subUtilPanel.querySelector('[data-util-card="' + CSS.escape(key) + '"]');
+          if (!card) return;
+          event.preventDefault();
+          if (card.hidden) chips.find(chip => chip.dataset.utilItemToggle === key)?.click();
+          const showAll = subUtilPanel.querySelector('.show-all input');
+          if (showAll) showAll.checked = true;
+          document.getElementById('plan-analysis').open = true;
+          const idle = card.closest('[data-util-idle-group]');
+          if (idle) idle.open = true;
+          card.open = true;
+          card.querySelector('summary').focus();
+          card.scrollIntoView({block: 'start'});
         });
       });
     }
 
-    // 4. Value tab: Harness ROI Breakdown estimator & filter chips
+    // Plans tab: Harness ROI Breakdown estimator & filter chips
     const multPanel = document.querySelector('[data-mult-panel]');
     if (multPanel) {
       const HIDDEN_KEY = 'tokemon-mult-hidden-v1';
@@ -1520,17 +1514,17 @@
           const computed = rows.map((row) => {
             const runRate = Number(row.dataset.runrate || 0);
             const input = row.querySelector('.plan-input');
-            const plan = Math.max(1, Number(input ? input.value : row.dataset.defaultPlan) || 20);
-            return { row, mult: runRate / plan, visible: !row.hidden };
+            const plan = Number(input ? input.value : row.dataset.defaultPlan);
+            return { row, mult: plan > 0 ? runRate / plan : null, visible: !row.hidden };
           });
           const visibleMults = computed.filter((item) => item.visible).map((item) => item.mult);
           const maxMult = Math.max(5, ...(visibleMults.length > 0 ? visibleMults : computed.map((i) => i.mult)));
           computed.forEach(({ row, mult }) => {
             const fill = row.querySelector('.sub-fill');
             const label = row.querySelector('.sub-mult');
-            if (label) label.textContent = mult.toFixed(1) + '×';
+            if (label) label.textContent = mult === null ? '—' : mult.toFixed(1) + '×';
             if (fill) {
-              fill.style.width = Math.max(2, Math.min(100, (mult / maxMult) * 100)).toFixed(1) + '%';
+              fill.style.width = mult === null ? '0%' : Math.max(2, Math.min(100, (mult / maxMult) * 100)).toFixed(1) + '%';
               fill.classList.toggle('high', mult >= 5);
             }
           });
@@ -1567,7 +1561,6 @@
             if (row) row.hidden = excluded;
           });
           if (resetBtn) resetBtn.hidden = !customized;
-        if (customized) subUtilPanel.querySelector('.plan-filter').open = true;
           recompute();
         };
         chips.forEach((chip) => {
@@ -1617,7 +1610,7 @@
 {{$u := .Item}}
 {{$acct := .Account}}
 {{$idx := .Index}}
-<details class="util-card util-row" data-util-card="{{$u.Key}}"{{if not $u.Tracked}} data-provider="{{$u.AccountKey}}" data-runrate="{{if $acct}}{{printf "%.2f" $acct.MonthlyRunRateUSD}}{{else}}0{{end}}" data-default-plan="{{if and $acct (gt $acct.SuggestedPlanUSD 0.0)}}{{printf "%.0f" $acct.SuggestedPlanUSD}}{{else}}20{{end}}"{{end}}>
+<details class="util-card util-row" data-util-card="{{$u.Key}}">
   <summary class="util-row-summary" aria-label="{{$u.Label}} utilization summary">
     <div class="util-col-plan">
       <span class="util-row-chevron" aria-hidden="true"></span>
@@ -1681,8 +1674,6 @@
       <span class="util-m-lbl">ROI</span>
       {{if $u.Summary.HasMultiplier}}
       <span class="util-mult-pill">{{printf "%.1f×" $u.Summary.ValueMultiplier}}</span>
-      {{else if and (not $u.Tracked) $acct (gt $acct.MonthlyRunRateUSD 0.0) (gt $acct.SuggestedPlanUSD 0.0)}}
-      <span class="util-mult-pill" data-plan-preview-mult>{{printf "%.1f×" (divFloat $acct.MonthlyRunRateUSD $acct.SuggestedPlanUSD)}}</span>
       {{else}}
       <span class="unknown-value">—</span>
       {{end}}
@@ -1698,26 +1689,7 @@
         {{if and $u.AccountDisplayLabel (ne $u.AccountDisplayLabel $u.Label)}}<span class="harness-chip">{{$u.AccountDisplayLabel}}</span>{{end}}
       </div>
       {{if not $u.Tracked}}
-      <div class="util-card-right">
-        <div class="sub-row-controls">
-          {{$defUSD := 20.0}}
-          {{if and $acct (gt $acct.SuggestedPlanUSD 0.0)}}{{$defUSD = $acct.SuggestedPlanUSD}}{{end}}
-          <label class="sub-plan-wrap">$/mo <input class="plan-input" type="number" min="1" step="1" value="{{printf "%.0f" $defUSD}}" aria-label="Monthly plan cost in USD for {{$u.Label}}"></label>
-          <form class="sub-quick-save" action="/settings/subscriptions" method="post" aria-label="Save plan for {{$u.Label}}">
-            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-            <input type="hidden" name="action" value="create">
-            <input type="hidden" name="redirect" value="{{.CurrentURL}}">
-            <input type="hidden" name="label" value="{{if and $acct $acct.DetectedPlanName}}{{$acct.DetectedPlanName}}{{else}}{{$u.Label}}{{end}}">
-            <input type="hidden" name="provider" value="{{$u.Provider}}">
-            {{if and $u.AccountKey (ne $u.AccountKey $u.Provider)}}<input type="hidden" name="account_label" value="{{$u.AccountKey}}">{{end}}
-            <input type="hidden" name="billing_mode" value="{{if and $acct (eq (accountBillingMode $acct) "trial")}}trial{{else}}subscription{{end}}">
-            <input type="hidden" name="monthly_usd" value="{{printf "%.0f" $defUSD}}" data-quick-save-usd>
-            <input type="hidden" name="start_date" value="{{if and $acct $acct.DetectedActiveStart}}{{$acct.DetectedActiveStart}}{{else}}{{.TodayDate}}{{end}}">
-            {{if and $acct $acct.DetectedActiveUntil}}<input type="hidden" name="end_date" value="{{$acct.DetectedActiveUntil}}">{{end}}
-            <button class="sub-save-btn" type="submit">Save plan</button>
-          </form>
-        </div>
-      </div>
+      <a class="sub-save-btn" href="#add-plan" data-add-account="{{$u.AccountKey}}" data-provider="{{$u.Provider}}" data-label="{{if and $acct $acct.DetectedPlanName}}{{$acct.DetectedPlanName}}{{else}}{{$u.Label}}{{end}}">Add plan</a>
       {{end}}
     </div>
 

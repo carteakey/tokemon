@@ -50,6 +50,7 @@ Template: `internal/api/templates/insights.html` · Handler: `Server.insightsPag
 | `ins.reasoning-cost` | Reasoning cost | `Forensics.ModelEconomics` | `GET /api/v1/insights` | Yes |
 | `ins.quota-burn` | Quota burn | `Forensics.RateLimits.ModelBurn` | `GET /api/v1/insights` | Yes |
 | `ins.fleet-summary` | Fleet completion & value | `FleetSummary` (avg weekly completion, cap hits, work value) | `GET /api/v1/plans` | Yes |
+| `set.subscriptions` | Your plans | Active subscriptions, billing history and account suggestions | `POST /settings/subscriptions`, `/api/v1/subscriptions` | Always enabled |
 | `ins.plan-value` | Plan value | `Forensics.SubscriptionUtilization` | `GET /api/v1/plans`, `/api/v1/subscriptions` | Always enabled |
 | `ins.harness-roi` | Harness ROI | `Forensics.HarnessEconomics` | `GET /api/v1/insights` | Yes |
 | `ins.ai-recap` | AI recap (on request) | `InsightsRecapProvider` aggregate synthesis | `GET /api/v1/insights/brief` | Yes |
@@ -101,7 +102,6 @@ See [Settings](usage.md#settings) for the menu and fallback behavior.
 | `set.machine-health` | Machine health | Live agent heartbeat & connector health (`GET /api/v1/machines`) | Always enabled |
 | `set.add-machine` | Add a machine | Per-machine ingest tokens (`GET/POST /api/v1/machines/tokens`) | Always enabled |
 | `set.quotas` | Monthly budgets | Monthly token/USD budgets (`POST /settings/quotas`) | Always enabled |
-| `set.subscriptions` | Subscriptions | Plan billing records (`POST /settings/subscriptions`, `/api/v1/subscriptions`) | Always enabled |
 | `set.views` | Dashboard views | Optional view groups & view-ID diagnostics (`POST /settings/views`, `/api/v1/views`) | Always enabled |
 | `set.ai-insights` | AI Insights | OpenAI-compatible recap endpoint (`POST /settings/ai`) | Always enabled |
 | `set.backups` | Database backups | SQLite backup schedule & retention status | Always enabled |
