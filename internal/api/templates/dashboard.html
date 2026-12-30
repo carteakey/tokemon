@@ -539,7 +539,7 @@
         <span class="limit-name"{{if .Machines}} title="Reported by {{.Machines}}"{{end}}><strong>{{or .Pool .Plan .Label}}</strong> <span class="limit-sub">{{.Label}}</span></span>
         <div class="limit-meters{{if le (len .Bars) 1}} single{{end}}">
           {{range .Bars}}
-          <span class="limit-meter">
+          <span class="limit-meter"{{if .Title}} title="{{.Title}}"{{end}}>
             <span class="limit-meter-head">
               <span class="limit-window">{{.Window}}</span>
               <span class="limit-value {{.Level}}"><strong>{{.Value}}</strong>{{if .Of}} of {{.Of}}{{end}} left</span>

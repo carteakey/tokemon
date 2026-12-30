@@ -50,7 +50,11 @@ type limitBar struct {
 	Spent    bool
 	Reset    string
 	ResetsAt int64
-	Note     string
+	Note     string // inline sample caveats: age when stale, "estimated"
+	// Title carries the sample age on hover when Note drops it. A spent bar
+	// whose reset is still ahead stays put until that reset, so a repeated
+	// "seen Nd ago" there is noise the operator only needs on demand.
+	Title string
 }
 
 // limitRow describes a pool by its tightest window, since that is the one that
@@ -210,7 +214,12 @@ func limitBarFor(window database.AvailableLimitWindow, now time.Time) limitBar {
 	}
 	var notes []string
 	if window.Stale {
-		notes = append(notes, "seen "+coarseAge(now.Sub(observedTime(window.ObservedAt)))+" ago")
+		age := coarseAge(now.Sub(observedTime(window.ObservedAt))) + " ago"
+		if bar.Spent && bar.ResetsAt > now.Unix() {
+			bar.Title = "Observed " + age
+		} else {
+			notes = append(notes, "seen "+age)
+		}
 	}
 	if window.DataConfidence == usage.DataConfidenceEstimated {
 		notes = append(notes, "estimated")
