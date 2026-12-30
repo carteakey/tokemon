@@ -183,7 +183,7 @@
     .forensic-panel:has(.show-all input:not(:checked)) .util-table-wrap .util-card:nth-child(n+6 of :not([hidden])),
     .forensic-panel:has(.show-all input:not(:checked)) .model-costs tbody tr:nth-child(n+6),
     .util-card[hidden] { display: none; }
-    .quota-details { grid-column: 1 / -1; }
+    .quota-details { grid-column: 1 / -1; min-width: 0; overflow: hidden; }
     .quota-details > summary { cursor: pointer; color: var(--text); font: 500 18px var(--font-display); padding: 12px; }
     .quota-details > summary::marker { color: var(--accent); font-size: 12px; }
     .quota-details > summary .section-meta { margin-left: 8px; }
@@ -275,7 +275,8 @@
     .util-col-5h, .util-col-7d, .util-col-task, .util-col-chat, .util-col-roi { display: flex; align-items: center; justify-content: flex-end; gap: 5px; min-width: 0; text-align: right; white-space: nowrap; }
     .util-cell-sub { color: var(--faint); font-size: 12px; }
     .util-m-lbl { display: none; color: var(--faint); font: 600 12px/1 var(--font-data); }
-    .util-row-detail { display: grid; gap: 9px; padding: 10px 12px 12px; background: var(--bg); }
+    .util-row-detail > * { min-width: 0; }
+    .util-row-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 10px 12px 12px; background: var(--bg); }
     .util-idle-group { margin-top: 8px; border-radius: 6px; background: #15121b; overflow: hidden; }
     .util-idle-summary { padding: 8px 12px; cursor: pointer; color: var(--muted); font: 600 12px/1.2 var(--font-data); list-style: none; }
     .util-idle-summary::-webkit-details-marker { display: none; }

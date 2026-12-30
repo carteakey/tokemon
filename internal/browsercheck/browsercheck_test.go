@@ -3452,6 +3452,11 @@ const plansPopulatedInvariantJS = `(() => {
 	for (const d of document.querySelectorAll('details.util-idle-group, details.util-row, details.comp-details, details.util-ledger-details')) {
 		d.open = true;
 	}
+	for (const detail of document.querySelectorAll('.util-row-detail')) {
+		if (detail.scrollWidth > detail.clientWidth + 1) {
+			problems.push('expanded plan details are clipped outside the card at ' + innerWidth + 'px');
+		}
+	}
 	const svgs = Array.from(document.querySelectorAll('svg.viz-svg, svg.util-spark-svg'));
 	const completionAndSparkSVGs = Array.from(document.querySelectorAll('.comp-chart-card svg.viz-svg, svg.util-spark-svg'));
 	const labels = completionAndSparkSVGs.map((s) => s.getAttribute('aria-label') || '');
