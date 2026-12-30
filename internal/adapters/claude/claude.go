@@ -21,7 +21,7 @@ import (
 
 const (
 	adapterID      = "claude-code"
-	Version        = "0.3.0"
+	Version        = "0.4.0"
 	maxRecordBytes = 4 << 20
 )
 
@@ -172,7 +172,11 @@ func (a *Adapter) Parse(ctx context.Context, source adapters.Source, request ada
 		offset = 0
 		lineNumber = 0
 	} else if offset > 0 {
-		state, _ = decodeClaudeParseState(request.Cursor.State)
+		var ok bool
+		if state, ok = decodeClaudeParseState(request.Cursor.State); !ok {
+			offset = 0
+			lineNumber = 0
+		}
 	}
 	pendingUserTurns := state.PendingUserTurns
 	lastLine := state.LastLine
@@ -434,7 +438,10 @@ type messageRecord struct {
 	Usage   *tokenUsage     `json:"usage"`
 }
 
-const claudeParseStateVersion = 1
+// claudeParseStateVersion is part of every saved cursor. Raising it makes agents
+// re-read the transcripts they still have once; event IDs do not change, so the
+// hub updates its rows. Version 2 added one-hour cache writes.
+const claudeParseStateVersion = 2
 
 type claudeParseState struct {
 	Version          int   `json:"version"`
@@ -457,9 +464,6 @@ type claudeOpenMessage struct {
 }
 
 func encodeClaudeParseState(state claudeParseState) string {
-	if state.PendingUserTurns == 0 && state.LastUserTurns == 0 && state.Open.ID == "" {
-		return ""
-	}
 	state.Version = claudeParseStateVersion
 	encoded, err := json.Marshal(state)
 	if err != nil {
@@ -562,6 +566,13 @@ func normalize(record transcriptRecord, raw *tokenUsage, machineID, identity str
 		cacheWrite = sumPresentPointers(raw.CacheCreation.Ephemeral5mInputTokens, raw.CacheCreation.Ephemeral1hInputTokens)
 	}
 
+	// Claude Code logs which cache writes last an hour. They cost more than the
+	// default five-minute ones.
+	var cacheWrite1h *int64
+	if raw.CacheCreation != nil && raw.CacheCreation.Ephemeral1hInputTokens != nil && cacheWrite != nil {
+		cacheWrite1h = usage.Int64(min(*raw.CacheCreation.Ephemeral1hInputTokens, *cacheWrite))
+	}
+
 	total := raw.TotalTokens
 	accuracy := usage.AccuracyReported
 	if total == nil && raw.InputTokens != nil && raw.OutputTokens != nil && raw.CacheReadTokens != nil && cacheWrite != nil {
@@ -581,22 +592,23 @@ func normalize(record transcriptRecord, raw *tokenUsage, machineID, identity str
 		tool = "claude-desktop"
 	}
 	return usage.Event{
-		SchemaVersion:    usage.SchemaVersion,
-		EventID:          usage.DeterministicID(machineID, adapterID, identity, lineNumber, timestamp.UTC().Format(time.RFC3339Nano), sessionID),
-		Timestamp:        timestamp,
-		MachineID:        machineID,
-		SessionID:        sessionID,
-		Provider:         "anthropic",
-		Model:            model,
-		Tool:             tool,
-		InputTokens:      raw.InputTokens,
-		OutputTokens:     raw.OutputTokens,
-		CacheReadTokens:  raw.CacheReadTokens,
-		CacheWriteTokens: cacheWrite,
-		TotalTokens:      total,
-		Currency:         "USD",
-		TokenAccuracy:    accuracy,
-		Source:           usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: identity, Offset: lineNumber},
+		SchemaVersion:      usage.SchemaVersion,
+		EventID:            usage.DeterministicID(machineID, adapterID, identity, lineNumber, timestamp.UTC().Format(time.RFC3339Nano), sessionID),
+		Timestamp:          timestamp,
+		MachineID:          machineID,
+		SessionID:          sessionID,
+		Provider:           "anthropic",
+		Model:              model,
+		Tool:               tool,
+		InputTokens:        raw.InputTokens,
+		OutputTokens:       raw.OutputTokens,
+		CacheReadTokens:    raw.CacheReadTokens,
+		CacheWriteTokens:   cacheWrite,
+		CacheWrite1hTokens: cacheWrite1h,
+		TotalTokens:        total,
+		Currency:           "USD",
+		TokenAccuracy:      accuracy,
+		Source:             usage.Source{Adapter: adapterID, AdapterVersion: Version, Identity: identity, Offset: lineNumber},
 	}
 }
 

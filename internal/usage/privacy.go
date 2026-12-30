@@ -25,8 +25,9 @@ var allowedEventFields = map[string]struct{}{
 	"schema_version": {}, "event_id": {}, "timestamp": {}, "machine_id": {},
 	"session_id": {}, "project": {}, "account_key": {}, "provider": {}, "model": {},
 	"canonical_model": {}, "tool": {}, "input_tokens": {}, "output_tokens": {},
-	"cache_read_tokens": {}, "cache_write_tokens": {}, "reasoning_tokens": {},
-	"total_tokens": {}, "duration_ms": {}, "cost": {}, "cost_estimated": {},
+	"cache_read_tokens": {}, "cache_write_tokens": {}, "cache_write_1h_tokens": {},
+	"reasoning_tokens": {},
+	"total_tokens":     {}, "duration_ms": {}, "cost": {}, "cost_estimated": {},
 	"currency": {}, "token_accuracy": {}, "source": {}, "metadata": {},
 }
 
