@@ -121,3 +121,39 @@ func TestBuildEventsPerSession(t *testing.T) {
 		t.Errorf("buckets = %+v, want the two non-empty ranges", buckets)
 	}
 }
+
+func TestBuildEventsPerSessionComparisonShares(t *testing.T) {
+	result := database.Insights{
+		Forensics: &database.InsightsForensics{
+			ModelSwitches: database.ModelSwitchSummary{TotalSessions: 4},
+			SessionArchetypes: []database.SessionArchetypeRow{
+				{Sessions: 2, SessionShare: .5},
+				{Sessions: 2, SessionShare: .5, Tokens: 900, TokenShare: 1},
+			},
+		},
+	}
+	view := buildEventsPerSession(result)
+	if view == nil || len(view.Buckets) != 2 || view.TopByTokens.Events != "5–20" {
+		t.Fatalf("view = %+v, want two buckets with known token share", view)
+	}
+	if view.Buckets[0].SessionShare == view.Buckets[0].TokenShare {
+		t.Fatalf("session share and token share must remain distinct: %+v", view.Buckets[0])
+	}
+}
+
+func TestBuildEventsPerSessionComparisonKeepsMissingTokenShareUnknown(t *testing.T) {
+	result := database.Insights{
+		Forensics: &database.InsightsForensics{
+			ModelSwitches: database.ModelSwitchSummary{TotalSessions: 3},
+			SessionArchetypes: []database.SessionArchetypeRow{
+				{Label: "short", Sessions: 2},
+				{Label: "medium", Sessions: 1},
+			},
+		},
+	}
+
+	view := buildEventsPerSession(result)
+	if view == nil || len(view.Buckets) != 2 || view.TopByTokens.Tokens != 0 {
+		t.Fatalf("view = %+v, want two buckets with unknown token share", view)
+	}
+}

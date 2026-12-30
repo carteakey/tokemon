@@ -1388,6 +1388,57 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		}
 	})
 
+	// In-place transitions have no browser document response. Check the actual
+	// fetch status, URL and document identity after the selected view renders.
+	clickThrough := func(t *testing.T, selector string) string {
+		t.Helper()
+		mustRun(t, ctx, chromedp.Evaluate[bool](`(() => {
+			performance.clearResourceTimings();
+			window.beforeClick = location.href;
+			return true;
+		})()`))
+		mustRun(t, ctx, chromedp.Click(selector))
+		path, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(async () => {
+			const deadline = Date.now() + 5000;
+			while (location.href === window.beforeClick && Date.now() < deadline) {
+				await new Promise(resolve => setTimeout(resolve, 20));
+			}
+			if (!window.beforeClick || location.href === window.beforeClick) return 'no in-place transition';
+			const request = performance.getEntriesByType('resource').find(entry =>
+				entry.initiatorType === 'fetch' && entry.name === location.origin + location.pathname + location.search);
+			if (request?.responseStatus !== 200) return 'unexpected fetch status ' + request?.responseStatus;
+			return location.pathname + location.search;
+		})()`, chromedp.EvalAwaitPromise))
+		if err != nil || !strings.HasPrefix(path, "/") {
+			t.Fatalf("in-place navigation from %s failed: %q, err=%v", selector, path, err)
+		}
+		return path
+	}
+
+	t.Run("progressive-navigation", func(t *testing.T) {
+		mustRun(t, ctx, chromedp.Navigate(baseURL+"/insights"))
+		path := clickThrough(t, `.view-tab[href*="tab=efficiency"]`)
+		if !strings.Contains(path, "tab=efficiency") {
+			t.Fatalf("unexpected tab URL %s", path)
+		}
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.activeElement.tagName === "H1" &&
+			document.querySelector('.view-tab.active span').textContent === "Efficiency"`))
+		if err != nil || !ok {
+			t.Fatalf("tab selection or heading focus failed: %v", err)
+		}
+		mustRun(t, ctx, chromedp.Evaluate[bool](`history.back(); true`))
+		mustRun(t, ctx, chromedp.WaitReady("#when-you-work"))
+		clickThrough(t, `.nav-link[href="/sessions"]`)
+		clickThrough(t, `.nav-link[href="/insights"]`)
+		ok, err = chromedp.Run(ctx, chromedp.Evaluate[bool](`(() => {
+			document.querySelector('[data-when-toggle="day"]').click();
+			return !document.querySelector('[data-when="day"]').hidden;
+		})()`))
+		if err != nil || !ok {
+			t.Fatalf("day toggle after navigation: %v", err)
+		}
+	})
+
 	t.Run("sessions-phone-and-return", func(t *testing.T) {
 		store := seedEmptyStore(t)
 		var events []usage.Event
@@ -1474,7 +1525,7 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 			eval(`(Array.from(document.querySelectorAll('.session-link, .phone-link')).find(a => a.getClientRects().length && a.getBoundingClientRect().top > 200).click(), '')`)
 			waitFor(`location.pathname.startsWith('/sessions/') && document.readyState === 'complete'`)
 			eval(`(document.querySelector('.back-link').click(), '')`)
-			waitFor(`location.pathname === '/sessions' && document.readyState === 'complete' && window.scrollY > 0`)
+			waitFor(`location.pathname === '/sessions' && document.querySelector('#sessions-search') && window.scrollY > 0`)
 			if after := eval(state); after != before {
 				t.Fatalf("returning at %d wide restored %q, want %q", viewport.width, after, before)
 			}
@@ -1718,8 +1769,8 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`#tokedex-model-dialog[open] a[data-dialog-detail-link][href="/tokedex/claude-sonnet-4"]`)); err != nil {
 			t.Fatalf("model inspector dialog detail link missing: %v", err)
 		}
-		if _, err := chromedp.RunResponse(ctx, chromedp.Click(`#tokedex-model-dialog[open] a[data-dialog-detail-link]`)); err != nil {
-			t.Fatalf("tokedex detail click-through failed: %v", err)
+		if path := clickThrough(t, `#tokedex-model-dialog[open] a[data-dialog-detail-link]`); path != "/tokedex/claude-sonnet-4" {
+			t.Fatalf("unexpected model detail path %s", path)
 		}
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`a[href="/sessions/smoke-sess-alpha"]`)); err != nil {
 			t.Fatalf("tokedex detail session link missing: %v", err)
@@ -2126,12 +2177,8 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 			return JSON.stringify(problems);
 		})()`
 		assertNoProblems(t, ctx, filteredProblems)
-		resp, err := chromedp.RunResponse(ctx, chromedp.Click("a.session-link"))
-		if err != nil {
-			t.Fatalf("click session-link: %v", err)
-		}
-		if resp.Status != http.StatusOK || !strings.Contains(resp.URL, "/sessions/smoke-sess-alpha") {
-			t.Fatalf("click session-link landed on %s status=%d", resp.URL, resp.Status)
+		if path := clickThrough(t, "a.session-link"); path != "/sessions/smoke-sess-alpha" {
+			t.Fatalf("unexpected session detail path %s", path)
 		}
 		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](settleAnimationJS)); err != nil {
 			t.Fatalf("settle animations after session-link click: %v", err)
@@ -2196,12 +2243,8 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 			return JSON.stringify(problems);
 		})()`
 		assertNoProblems(t, ctx, p1Problems)
-		resp, err := chromedp.RunResponse(ctx, chromedp.Click("nav.pagination a.page-link"))
-		if err != nil {
-			t.Fatalf("click next page: %v", err)
-		}
-		if resp.Status != http.StatusOK || !strings.Contains(resp.URL, "page=2") {
-			t.Fatalf("page 2 landed on %s status=%d", resp.URL, resp.Status)
+		if path := clickThrough(t, "nav.pagination a.page-link"); !strings.Contains(path, "page=2") {
+			t.Fatalf("unexpected destination %s", path)
 		}
 		p2Problems := `(() => {
 			const problems = [];
@@ -2232,12 +2275,8 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`, chromedp.EvalAwaitPromise)); err != nil {
 			t.Fatalf("await render frame: %v", err)
 		}
-		resp, err := chromedp.RunResponse(ctx, chromedp.Click("a.breakdown-link"))
-		if err != nil {
-			t.Fatalf("click overview row-link: %v", err)
-		}
-		if resp.Status != http.StatusOK || (!strings.Contains(resp.URL, "/sessions?") && !strings.Contains(resp.URL, "/analytics?")) {
-			t.Fatalf("overview row-link landed on %s status=%d", resp.URL, resp.Status)
+		if path := clickThrough(t, "a.breakdown-link"); !strings.Contains(path, "/sessions?") && !strings.Contains(path, "/analytics?") {
+			t.Fatalf("unexpected destination %s", path)
 		}
 
 		// Heatmap day click-through on /.
@@ -2254,12 +2293,8 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		// land where the cell used to be and never navigate.
 		mustRun(t, ctx, chromedp.ScrollIntoView(`.activity-cell[data-date]`))
 		mustRun(t, ctx, chromedp.Evaluate[bool](`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`, chromedp.EvalAwaitPromise))
-		hmResp, err := chromedp.RunResponse(ctx, chromedp.Click(`.activity-cell[data-date]`))
-		if err != nil {
-			t.Fatalf("click heatmap cell: %v", err)
-		}
-		if hmResp.Status != http.StatusOK || !strings.Contains(hmResp.URL, "/sessions?from=") {
-			t.Fatalf("heatmap click landed on %s status=%d", hmResp.URL, hmResp.Status)
+		if path := clickThrough(t, ".activity-cell[data-date]"); !strings.Contains(path, "/sessions?from=") {
+			t.Fatalf("unexpected destination %s", path)
 		}
 
 		// Trend bar click-through on /analytics.
@@ -2269,12 +2304,8 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`.trend-column[data-from]`)); err != nil {
 			t.Fatalf("trend-column missing data-from: %v", err)
 		}
-		trendResp, err := chromedp.RunResponse(ctx, chromedp.Click(`.trend-column[data-from]`))
-		if err != nil {
-			t.Fatalf("click trend-column: %v", err)
-		}
-		if trendResp.Status != http.StatusOK || !strings.Contains(trendResp.URL, "/sessions?from=") {
-			t.Fatalf("trend click landed on %s status=%d", trendResp.URL, trendResp.Status)
+		if path := clickThrough(t, ".trend-column[data-from]"); !strings.Contains(path, "/sessions?from=") {
+			t.Fatalf("unexpected destination %s", path)
 		}
 	})
 

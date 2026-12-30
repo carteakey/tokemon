@@ -37,9 +37,10 @@ type whenBar struct {
 }
 
 type eventsPerSession struct {
-	Total    int64
-	Buckets  []sessionBucket // non-empty buckets only
-	Sentence string          // set instead of a distribution when one bucket holds everything
+	Total       int64
+	TopByTokens sessionBucket   // zero Tokens means there is no denominator for token shares
+	Buckets     []sessionBucket // non-empty buckets only
+	Sentence    string          // set instead of a distribution when one bucket holds everything
 }
 
 type sessionBucket struct {
@@ -99,7 +100,11 @@ func buildEventsPerSession(result database.Insights) *eventsPerSession {
 	view := &eventsPerSession{Total: result.Forensics.ModelSwitches.TotalSessions}
 	for index, row := range rows {
 		if row.Sessions > 0 {
-			view.Buckets = append(view.Buckets, sessionBucket{SessionArchetypeRow: row, Events: ranges[index], Index: index})
+			bucket := sessionBucket{SessionArchetypeRow: row, Events: ranges[index], Index: index}
+			view.Buckets = append(view.Buckets, bucket)
+			if row.Tokens > view.TopByTokens.Tokens {
+				view.TopByTokens = bucket
+			}
 		}
 	}
 	if len(view.Buckets) != 1 {

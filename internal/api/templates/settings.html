@@ -980,7 +980,7 @@
       }
     });
 
-    document.addEventListener('click', async (event) => {
+    document.body.addEventListener('click', async (event) => {
       const copyButton = event.target instanceof Element ? event.target.closest('[data-copy-target]') : null;
       if (copyButton) {
         const target = document.getElementById(copyButton.getAttribute('data-copy-target'));

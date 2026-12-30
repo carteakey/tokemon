@@ -848,6 +848,16 @@
 {{copyIDScript}}
 <script>
 (() => {
+  const signal = window.tokemon.signal;
+  const listen = (target, type, handler, options) => {
+    target.addEventListener(type, handler, {...options, signal});
+  };
+  const dashboardIntervals = [];
+  signal.addEventListener('abort', () => {
+    dashboardIntervals.forEach(id => window.clearInterval(id));
+    window.clearTimeout(dashboardRetryTimer);
+    window.clearTimeout(navBusyTimer);
+  });
   const odometerAriaLabel = (odometer, display) => {
     const label = odometer.dataset.label || '';
     return label ? label + ': ' + display : display;
@@ -985,7 +995,7 @@
   document.querySelectorAll('.odometer, .mini-odometer').forEach((odometer) => {
     renderOdometer(odometer, odometer.dataset.display || '', true);
   });
-  window.addEventListener('resize', () => {
+  listen(window, 'resize', () => {
     document.querySelectorAll('.odometer, .mini-odometer').forEach(fitOdometer);
   }, { passive: true });
 
@@ -1032,7 +1042,7 @@
     });
   };
   refreshAvailableCountdowns();
-  window.setInterval(refreshAvailableCountdowns, 30000);
+  dashboardIntervals.push(window.setInterval(refreshAvailableCountdowns, 30000));
 
   const wireTrendPanel = () => {
     const value = document.getElementById('trend-readout-value');
@@ -1062,7 +1072,7 @@
         if (chart.dataset.filterTool) params.set('tool', chart.dataset.filterTool);
         if (chart.dataset.filterProject) params.set('project', chart.dataset.filterProject);
       }
-      window.location.assign('/sessions?' + params.toString());
+      window.tokemon.navigate('/sessions?' + params.toString());
     };
     document.querySelectorAll('.trend-column').forEach((column, index, columns) => {
       if (column.dataset.wired === '1') return;
@@ -1224,7 +1234,7 @@
   };
   wireUsageModeToggle();
   wireSharePanel();
-  window.addEventListener('resize', () => {
+  listen(window, 'resize', () => {
     const shareTooltip = document.getElementById('share-tooltip');
     const active = document.querySelector('.share-point.active');
     if (active && shareTooltip && !shareTooltip.hidden) {
@@ -1812,8 +1822,7 @@
     const currentPath = (window.location.pathname || '/') + (window.location.search || '');
     if (pushState && nextPath === currentPath) return;
 
-    if (navAbortController) navAbortController.abort();
-    const controller = new AbortController();
+    const controller = window.tokemon.start();
     navAbortController = controller;
     pauseEpoch += 1;
     if (dashboardRetryTimer) {
@@ -1858,6 +1867,7 @@
       if (pushState && nextPath !== currentPath) {
         window.history.pushState({ tokemonUrl: nextPath }, '', nextPath);
       }
+      window.tokemon.didUpdate();
       applyDashboardDocument(doc, { force: true });
       if (serverRefreshing && pauseEpoch === startPauseEpoch && !authExpired) {
         dashboardRetryTimer = window.setTimeout(() => refreshDashboard({ force: true, retryCount: 1 }), 400);
@@ -1895,7 +1905,7 @@
     });
   }
 
-  window.addEventListener('popstate', () => {
+  listen(window, 'popstate', () => {
     if (window.location.pathname === '/' || window.location.pathname === '/analytics') {
       const target = (window.location.pathname || '/') + (window.location.search || '');
       navigateDashboard(target, { pushState: false, scope: 'analytics' });
@@ -1921,7 +1931,7 @@
       const headers = { Accept: 'text/html' };
       if (dashboardETag) headers['If-None-Match'] = dashboardETag;
       const targetURL = originPrefix + requestPath;
-      const response = await fetch(targetURL, { cache: 'no-store', redirect: 'manual', headers });
+      const response = await fetch(targetURL, { signal, cache: 'no-store', redirect: 'manual', headers });
       if (((window.location.pathname || '/') + (window.location.search || '')) !== requestPath) return;
       if (response.type === 'opaqueredirect') {
         authExpired = true;
@@ -1953,7 +1963,7 @@
     } catch (_) {
     } finally {
       dashboardRefreshing = false;
-      if (pendingForceRefresh && !authExpired) {
+      if (pendingForceRefresh && !authExpired && !signal.aborted) {
         pendingForceRefresh = false;
         refreshDashboard({ force: true, retryCount: 0 });
       }
@@ -1967,7 +1977,7 @@
     try {
       const headers = { Accept: 'application/json' };
       if (evolutionETag) headers['If-None-Match'] = evolutionETag;
-      const response = await fetch('/api/v1/evolution'.replace('', originPrefix), { cache: 'no-store', headers });
+      const response = await fetch('/api/v1/evolution'.replace('', originPrefix), { signal, cache: 'no-store', headers });
       if (response.status === 401) {
         refreshDashboard({ force: true });
         return;
@@ -2021,8 +2031,9 @@
     }
   };
   pollLifetime();
-  window.setInterval(pollLifetime, 2000);
-  document.addEventListener('visibilitychange', pollLifetime);
+  const pollLifetimeInterval = window.setInterval(pollLifetime, 2000);
+  dashboardIntervals.push(pollLifetimeInterval);
+  listen(document, 'visibilitychange', pollLifetime);
 
   const autoToggle = document.getElementById('auto-refresh-toggle');
   const renderAutoToggle = () => {
@@ -2065,7 +2076,7 @@
     if (hasTextSelection()) return;
     refreshDashboard();
   };
-  window.setInterval(autoRefreshTick, AUTO_REFRESH_MS);
+  dashboardIntervals.push(window.setInterval(autoRefreshTick, AUTO_REFRESH_MS));
 
   const tooltip = document.createElement('div');
   tooltip.className = 'activity-tooltip';
@@ -2179,28 +2190,28 @@
   };
 
   const tooltipTarget = (node) => (node && node.closest ? node.closest('.activity-cell[data-tooltip], .composition-item[data-tooltip-kind]') : null);
-  document.addEventListener('pointerover', (event) => {
+  listen(document, 'pointerover', (event) => {
     const cell = tooltipTarget(event.target);
     if (!cell || (event.relatedTarget && cell.contains(event.relatedTarget))) return;
     showTooltip(cell);
   });
-  document.addEventListener('pointerout', (event) => {
+  listen(document, 'pointerout', (event) => {
     if (!activeCell) return;
     const cell = tooltipTarget(event.target);
     if (cell !== activeCell || (event.relatedTarget && activeCell.contains(event.relatedTarget))) return;
     hideTooltip();
   });
-  document.addEventListener('focusin', (event) => {
+  listen(document, 'focusin', (event) => {
     const cell = tooltipTarget(event.target);
     if (cell) showTooltip(cell);
   });
-  document.addEventListener('focusout', (event) => {
+  listen(document, 'focusout', (event) => {
     if (!activeCell) return;
     if (event.relatedTarget && activeCell.contains(event.relatedTarget)) return;
     hideTooltip();
   });
-  window.addEventListener('resize', positionTooltip, { passive: true });
-  window.addEventListener('scroll', positionTooltip, { passive: true, capture: true });
+  listen(window, 'resize', positionTooltip, { passive: true });
+  listen(window, 'scroll', positionTooltip, { passive: true, capture: true });
 })();
 
 (() => {
@@ -2231,7 +2242,7 @@
   const openDaySessions = (cell) => {
     const date = cell && cell.dataset ? cell.dataset.date || '' : '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    window.location.assign('/sessions?from=' + encodeURIComponent(date) + '&to=' + encodeURIComponent(date));
+    window.tokemon.navigate('/sessions?from=' + encodeURIComponent(date) + '&to=' + encodeURIComponent(date));
   };
   grid.addEventListener('click', (event) => {
     const cell = event.target.closest ? event.target.closest('.activity-cell') : null;

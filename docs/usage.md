@@ -30,8 +30,8 @@ ordinary page loads without JavaScript.
   and calculation. Switch between Hour and Day to see when token volume peaks
   in the hub’s time zone. Select a bar for the exact total and event count.
 - **Events per session** compares each group’s share of sessions with its share
-  of known tokens. If the token bar is longer, that group recorded more known tokens per
-  session than the overall average. Some tools combine several turns into one
+  of known tokens. A longer token bar means the group averaged more recorded
+  tokens per session than the full set. Some tools combine several turns into one
   event.
 - **Efficiency** shows how cache hits vary with idle time and how much context
   requests carry as sessions grow. Use the model table to compare cache and

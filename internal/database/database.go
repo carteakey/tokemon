@@ -2865,7 +2865,7 @@ func insightMomentumCard(query AnalyticsQuery, analytics Analytics, quality Insi
 	card := InsightCard{
 		ID:             "momentum-vs-prior",
 		Category:       insightCategoryMomentum,
-		Title:          "Momentum vs prior window",
+		Title:          "Change from previous period",
 		Narrative:      fmt.Sprintf("Token volume is %s relative to the equal prior window; this is a volume comparison, not a productivity or causal claim.", direction),
 		Observation:    fmt.Sprintf("%+.1f%% change in tokens", change),
 		Evidence:       fmt.Sprintf("Tokens: %d current vs %d equal prior (%+.1f%%).", analytics.Summary.Tokens, analytics.Comparison.PreviousTokens, change),
@@ -2903,9 +2903,9 @@ func insightRhythmCard(query AnalyticsQuery, aggregate insightAggregate, quality
 	card := InsightCard{
 		ID:             "rhythm-peak-time",
 		Category:       insightCategoryRhythm,
-		Title:          "Peak time and day",
+		Title:          "Peak hour and day",
 		Narrative:      fmt.Sprintf("The largest token buckets occur around %s local time and on %s; this describes timing only.", peakHour, peakWeekday),
-		Observation:    fmt.Sprintf("%s local hour and %s are the highest token buckets", peakHour, peakWeekday),
+		Observation:    fmt.Sprintf("%s local time · %s", peakHour, peakWeekday),
 		Evidence:       fmt.Sprintf("Peak local hour %s: %d tokens (%.1f%%); peak local day %s: %d tokens (%.1f%%).", peakHour, hourTokens, hourShare*100, peakWeekday, dayTokens, dayShare*100),
 		Basis:          "tokens grouped by event timestamp converted to the configured timezone; ties use earliest hour and Sunday-first weekday order",
 		AnalyticsURL:   analyticsURL,
@@ -2934,7 +2934,7 @@ func insightConcentrationCard(query AnalyticsQuery, analytics Analytics, quality
 	card := InsightCard{
 		ID:             "dimension-concentration",
 		Category:       insightCategoryConcentration,
-		Title:          fmt.Sprintf("Top %s concentration", dimension),
+		Title:          dimension + " by token share",
 		Narrative:      fmt.Sprintf("%s accounts for %.1f%% of tokens in the selected %s dimension.", top.Name, share*100, strings.ToLower(dimension)),
 		Observation:    fmt.Sprintf("%s: %.1f%% of tokens", top.Name, share*100),
 		Evidence:       fmt.Sprintf("Top %s %q: %d tokens (%.1f%% of %d tokens).", strings.ToLower(dimension), top.Name, top.Tokens, share*100, analytics.Summary.Tokens),
@@ -2979,7 +2979,7 @@ func insightCompositionCard(query AnalyticsQuery, aggregate insightAggregate, su
 	card := InsightCard{
 		ID:             "token-composition",
 		Category:       insightCategoryComposition,
-		Title:          "Token composition and coverage",
+		Title:          "Token mix",
 		Narrative:      fmt.Sprintf("Component fields are split %.1f%% input, %.1f%% cached input, and %.1f%% output; %s and %s.", inputShare*100, cachedShare*100, outputShare*100, cacheText, costText),
 		Observation:    fmt.Sprintf("Input %.1f%% · cached %.1f%% · output %.1f%%", inputShare*100, cachedShare*100, outputShare*100),
 		Evidence:       fmt.Sprintf("Component totals: input %d, cached %d, output %d, unclassified %d; %s; %s.", aggregate.inputTokens, aggregate.cachedTokens, aggregate.outputTokens, aggregate.unclassified, cacheText, costText),

@@ -903,7 +903,7 @@ const copyIDScript = `<script>
     } else if (legacyCopy(value)) {
       markCopied(button);
     }
-  });
+  }, {signal: window.tokemon.signal});
 })();
 </script>`
 
