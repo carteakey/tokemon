@@ -299,10 +299,38 @@ func DetectLocalAccounts(home string) []usage.DetectedAccount {
 		}
 		return out[i].AccountKey < out[j].AccountKey
 	})
+	out = foldBareProviderHints(out)
 	if len(out) > usage.MaxDetectedAccounts {
 		out = out[:usage.MaxDetectedAccounts]
 	}
 	return out
+}
+
+// foldBareProviderHints drops provider-only hint rows (account_key equal to
+// the provider, as OpenCode's provider-keyed auth.json reports them) when this
+// machine also reports a keyed account for the same provider. The keyed row
+// identifies the account the bare row only gestures at, so reporting both
+// leaves a ghost "No live data" entry with no sample source. Providers whose
+// plans are provider-scoped (zai, opencode-go, nvidia) never report a keyed
+// sibling, so their hint rows stay.
+func foldBareProviderHints(accounts []usage.DetectedAccount) []usage.DetectedAccount {
+	keyedProviders := make(map[string]struct{}, len(accounts))
+	for _, acct := range accounts {
+		if usage.KeyedAccountKey(acct.Provider, acct.AccountKey) {
+			keyedProviders[acct.Provider] = struct{}{}
+		}
+	}
+	if len(keyedProviders) == 0 {
+		return accounts
+	}
+	kept := make([]usage.DetectedAccount, 0, len(accounts))
+	for _, acct := range accounts {
+		if _, keyed := keyedProviders[acct.Provider]; keyed && usage.BareProviderAccountKey(acct.Provider, acct.AccountKey) {
+			continue
+		}
+		kept = append(kept, acct)
+	}
+	return kept
 }
 
 func mergeDetectedAccount(base, extra usage.DetectedAccount) usage.DetectedAccount {

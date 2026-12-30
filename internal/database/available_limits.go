@@ -170,7 +170,11 @@ func betterAvailableCandidate(cand, current availableLimitCandidate) bool {
 // no classifiable side at all are skipped. Detected
 // accounts without a sample are appended as hint entries (see
 // AvailableLimitAccount); detected plan names and user display aliases are
-// merged onto sampled accounts too.
+// merged onto sampled accounts too. A bare provider-only hint row (account_key
+// equal to the provider, as provider-keyed sources report it) is folded into
+// the keyed accounts for its provider when no sample backs it and every
+// machine reporting it already reports a keyed account (see
+// foldBareProviderHint).
 func (s *Store) AvailableLimits(ctx context.Context, now time.Time) ([]AvailableLimitAccount, error) {
 	if s == nil || s.db == nil {
 		return nil, errors.New("store is nil")
@@ -401,12 +405,36 @@ ORDER BY observed_at ASC`)
 	aliases, _ := s.DisplayAliases(ctx)
 	acctAliases := accountAliasLookup(aliases)
 
-	out := make([]AvailableLimitAccount, 0, len(byGroup))
+	groups := make([]*accum, 0, len(byGroup))
 	for _, acc := range byGroup {
 		for _, cand := range acc.windows {
 			if cand.machineID != "" {
 				acc.machines[cand.machineID] = struct{}{}
 			}
+		}
+		groups = append(groups, acc)
+	}
+	// Machines that already report a keyed account for a provider decide
+	// whether a bare provider-only hint row for that provider is folded away.
+	keyedMachines := make(map[string]map[string]struct{}, len(groups))
+	for _, acc := range groups {
+		if !usage.KeyedAccountKey(acc.provider, acc.accountKey) {
+			continue
+		}
+		byProvider, ok := keyedMachines[acc.provider]
+		if !ok {
+			byProvider = make(map[string]struct{}, len(acc.machines))
+			keyedMachines[acc.provider] = byProvider
+		}
+		for machine := range acc.machines {
+			byProvider[machine] = struct{}{}
+		}
+	}
+
+	out := make([]AvailableLimitAccount, 0, len(groups))
+	for _, acc := range groups {
+		if foldBareProviderHint(acc.provider, acc.accountKey, len(acc.windows) > 0, acc.machines, keyedMachines) {
+			continue
 		}
 		account := AvailableLimitAccount{
 			Provider:   acc.provider,
@@ -471,6 +499,30 @@ ORDER BY observed_at ASC`)
 		return am < bm
 	})
 	return out, nil
+}
+
+// foldBareProviderHint reports whether a group is a bare provider-only hint
+// row that keyed accounts already speak for, so emitting it would only repeat
+// a provider "No live data" entry next to the accounts it belongs to. The row
+// must carry no sample, name the provider as its account key ("openai" rather
+// than "openai-652982ec"), and report at least one machine — every one of them
+// reporting a keyed account for that provider. A bare row is kept when it has
+// a sample (real data, not a hint), when any machine has no keyed sibling (the
+// only trace of that provider's login), or when it reports no machine at all.
+func foldBareProviderHint(provider, accountKey string, hasSample bool, machines map[string]struct{}, keyedMachines map[string]map[string]struct{}) bool {
+	if hasSample || len(machines) == 0 || !usage.BareProviderAccountKey(provider, accountKey) {
+		return false
+	}
+	keyed := keyedMachines[provider]
+	if len(keyed) == 0 {
+		return false
+	}
+	for machine := range machines {
+		if _, ok := keyed[machine]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // codexMonthlyOnly reports whether an OpenAI/Codex account has a live 30d
