@@ -43,7 +43,7 @@ Template: `internal/api/templates/insights.html` · Handler: `Server.insightsPag
 | `ins.filters` | Insights filters | `Store.Facets`, `InsightsDataQuality` | `GET /api/v1/insights` | Always enabled |
 | `ins.rhythm-24h` | When you work: hour (Hour mode) | `InsightsResult.Hourly` | `GET /api/v1/insights` | Always enabled |
 | `ins.weekday` | When you work: day (Day mode) | `InsightsResult.Weekdays` | `GET /api/v1/insights` | Always enabled |
-| `ins.session-types` | Events per session | `Forensics.SessionArchetypes`, `ModelSwitches` | `GET /api/v1/insights` | Yes |
+| `ins.session-types` | Events per session (session share and known token share by event count) | `Forensics.SessionArchetypes`, `ModelSwitches` | `GET /api/v1/insights` | Yes |
 | `ins.evidence-cards` | Findings (top three, first on Patterns) | `InsightsResult.Cards` | `GET /api/v1/insights` | Always enabled |
 | `ins.cache-survival` | Cache survival | `Forensics.CacheSurvival` | `GET /api/v1/insights` | Yes |
 | `ins.context-bloat` | Context bloat | `Forensics.ContextGrowth` | `GET /api/v1/insights` | Yes |

@@ -8,7 +8,7 @@ sign-in, see the [deployment guide](../DEPLOYMENT.md).
 | Page | What it shows |
 | --- | --- |
 | **Overview** (`/`) | The creature and lifetime tokens, today and this week, remaining limits, the token trend, usage by project, tool, provider, model or machine, recent sessions and an activity calendar |
-| **Insights** (`/insights`) | Patterns in when and how you work, efficiency, and what each subscription is worth |
+| **Insights** (`/insights`) | Usage patterns, cache and context trends, subscription value and saved reports |
 | **Sessions** (`/sessions`) | Every session, with filters and sorting. Open one for its models and timeline |
 | **Settings** (`/settings`) | Machine and connector health, names and aliases, subscriptions and display options |
 | **Tokedex** (`/tokedex`) | The model catalog with tiers and prices. Off by default; set `TOKEMON_ENABLE_TOKEDEX=true` |
@@ -18,6 +18,26 @@ total always count everything.
 
 Costs are estimates of what the same usage would cost through each provider's
 API. They are not your bill.
+
+With JavaScript enabled, dashboard links, Insights tabs and time windows, and
+Sessions filters, sort order and pagination update in place. Bookmark the URL
+or use Back and Forward to revisit a view. Links and forms still work through
+ordinary page loads without JavaScript.
+
+## Reading Insights
+
+- **Patterns** shows up to three findings. Expand a finding for its evidence
+  and calculation. Switch between Hour and Day to see when token volume peaks
+  in the hub’s time zone. Select a bar for the exact total and event count.
+- **Events per session** compares each group’s share of sessions with its share
+  of known tokens. If the token bar is longer, that group recorded more known tokens per
+  session than the overall average. Some tools combine several turns into one
+  event.
+- **Efficiency** shows how cache hits vary with idle time and how much context
+  requests carry as sessions grow. Use the model table to compare cache and
+  reasoning shares where the tool reports them.
+- **Value** compares subscription use with plan limits and estimated API costs.
+  **Reports** keeps snapshots, pinned reports and saved views together.
 
 ## Budgets
 
