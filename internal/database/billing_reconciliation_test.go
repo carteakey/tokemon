@@ -301,6 +301,37 @@ func TestBillingReconciliationStaleAndMissingMetersStayUnknown(t *testing.T) {
 		}
 	})
 
+	t.Run("interval that closes before it opens", func(t *testing.T) {
+		store := openCompletionTestStore(t)
+		sample := billingTestVibeSample(now)
+		// A 30-day window resetting 30 days out puts cycle_start exactly on the
+		// observation, so the interval is empty and must not be summed.
+		resets := now.Add(30 * 24 * time.Hour).Unix()
+		sample.PrimaryResetsAt = &resets
+		billingTestMeter(t, store, sample)
+		billingTestIngestEvents(t, store,
+			billingTestEvent("evt-degenerate", "m1", "vibe", now.Add(-time.Hour), "USD", billingTestMoney(6), usage.Int64(100)),
+		)
+		result, err := store.BillingReconciliation(context.Background(), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pool := billingTestPool(t, result.Pools, "vibe")
+		if pool.Status != BillingStatusUnavailable {
+			t.Fatalf("status = %q, want unavailable for an empty interval", pool.Status)
+		}
+		if pool.LocalEstimatedUSD != nil || pool.LocalEvents != 0 {
+			t.Fatalf("degenerate interval summed local usage: %+v", pool)
+		}
+		notes := strings.Join(pool.Notes, " ")
+		if !strings.Contains(notes, "at or before its own cycle start") {
+			t.Fatalf("notes = %q, want the degenerate-interval explanation", notes)
+		}
+		if strings.Contains(notes, "No local usage events fall in this interval.") {
+			t.Fatalf("notes = %q, want no empty-window claim", notes)
+		}
+	})
+
 	t.Run("no meters at all", func(t *testing.T) {
 		store := openCompletionTestStore(t)
 		result, err := store.BillingReconciliation(context.Background(), now)
@@ -366,6 +397,35 @@ func TestBillingReconciliationKeepsCurrencyAndPricingUnknown(t *testing.T) {
 			t.Fatalf("notes %q missing %q", notes, want)
 		}
 	}
+
+	t.Run("only non-USD local events", func(t *testing.T) {
+		store := openCompletionTestStore(t)
+		billingTestMeter(t, store, billingTestVibeSample(now))
+		billingTestIngestEvents(t, store,
+			billingTestEvent("evt-only-eur", "m1", "vibe", time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), "EUR", billingTestMoney(2), usage.Int64(300)),
+		)
+		result, err := store.BillingReconciliation(context.Background(), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pool := billingTestPool(t, result.Pools, "vibe")
+		if pool.LocalEstimatedUSD != nil || pool.GapUSD != nil || pool.GapPct != nil {
+			t.Fatalf("non-USD-only window produced a USD figure: %+v", pool)
+		}
+		if pool.LocalEvents != 0 || pool.LocalNonUSDEvents != 1 {
+			t.Fatalf("local counters = %+v, want one non-USD event and no USD events", pool)
+		}
+		notes := strings.Join(pool.Notes, " ")
+		if strings.Contains(notes, "No local usage events fall in this interval.") {
+			t.Fatalf("notes = %q, want no empty-window claim when events exist", notes)
+		}
+		if strings.Count(strings.ToLower(notes), "another currency") != 1 {
+			t.Fatalf("notes = %q, want exactly one non-USD note", notes)
+		}
+		if result.Totals != nil {
+			t.Fatalf("totals counted a pool with no USD local estimate: %+v", result.Totals)
+		}
+	})
 
 	t.Run("no priced local events", func(t *testing.T) {
 		store := openCompletionTestStore(t)

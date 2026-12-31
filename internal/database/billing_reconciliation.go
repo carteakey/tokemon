@@ -357,7 +357,9 @@ func (s *Store) billingPoolComparison(ctx context.Context, reading billingMeterR
 		}
 	}
 
-	if !aligned {
+	// A cycle whose own bounds are unusable has no interval to sum: the pool
+	// stays unavailable and every local figure stays unknown rather than 0.
+	if !aligned || !reading.observedAt.After(cycleStart) {
 		return pool, nil
 	}
 	local, err := s.billingLocalUsage(ctx, pool.LocalScope, cycleStart, reading.observedAt)
@@ -374,15 +376,18 @@ func (s *Store) billingPoolComparison(ctx context.Context, reading billingMeterR
 		if local.unpricedEvents > 0 {
 			pool.Notes = append(pool.Notes, "Local estimate omits unpriced events, so it is a lower bound.")
 		}
+		if local.nonUSDEvents > 0 {
+			pool.Notes = append(pool.Notes, "Local events billed in another currency are excluded from the USD estimate.")
+		}
 	case local.unpricedEvents > 0:
 		pool.Notes = append(pool.Notes, "Local events in this interval carry no catalog price, so no USD estimate is stated.")
+	case local.nonUSDEvents > 0:
+		// Nothing locally priced in USD: stating 0 would invent a comparison.
+		pool.Notes = append(pool.Notes, "Every local event in this interval is billed in another currency, so no USD estimate is stated.")
 	default:
 		total := 0.0
 		pool.LocalEstimatedUSD = &total
 		pool.Notes = append(pool.Notes, "No local usage events fall in this interval.")
-	}
-	if local.nonUSDEvents > 0 {
-		pool.Notes = append(pool.Notes, "Local events billed in another currency are excluded from the USD estimate.")
 	}
 
 	if pool.ProviderSpentUSD != nil && pool.LocalEstimatedUSD != nil {
