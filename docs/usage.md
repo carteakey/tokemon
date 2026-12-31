@@ -16,6 +16,11 @@ sign-in, see the [deployment guide](../DEPLOYMENT.md).
 Filters change the period and lists you are looking at. The creature and lifetime
 total always count everything.
 
+On **Available now**, pools that report a live five-hour or weekly limit always
+show the two windows in that order. If one reading is missing or has expired,
+that slot says **Unknown** (and may still show its reset status), and it is never
+treated as zero. Monthly and other standalone limits keep their own layout.
+
 Costs are estimates of what the same usage would cost through each provider's
 API. They are not your bill.
 

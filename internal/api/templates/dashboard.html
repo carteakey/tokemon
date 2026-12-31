@@ -82,7 +82,7 @@
     .limit-name strong { color: var(--text); font: 600 16px/1.2 var(--font-display); }
     .limit-sub { color: var(--faint); font-size: 12px; }
     .limit-name .limit-sub { display: inline-block; margin-left: 4px; }
-    .limit-meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; min-width: 0; align-items: end; }
+    .limit-meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; min-width: 0; align-items: start; }
     .limit-meters.single { grid-template-columns: minmax(0, 1fr); }
     .limit-meter { display: grid; gap: 4px; min-width: 0; }
     .limit-meter-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
@@ -96,6 +96,7 @@
     .limit-value strong { color: var(--good); font: 600 17px/1 var(--font-display); }
     .limit-value.mid strong { color: var(--warm); }
     .limit-value.low strong { color: var(--danger); }
+    .limit-value.unknown { color: var(--faint); }
     .limit-row.is-spent .limit-name strong { color: var(--muted); }
     .limit-reset { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; }
     .limit-meter-note { color: var(--faint); font-size: 11px; line-height: 1.2; text-align: right; }
@@ -518,10 +519,10 @@
           <span class="limit-meter">
             <span class="limit-meter-head">
               <span class="limit-window">{{.Window}}</span>
-              <span class="limit-value {{.Level}}"><strong>{{.Value}}</strong>{{if .Of}} of {{.Of}}{{end}} left</span>
+              <span class="limit-value {{if .Known}}{{.Level}}{{else}}unknown{{end}}">{{if .Known}}<strong>{{.Value}}</strong>{{if .Of}} of {{.Of}}{{end}} left{{else}}{{.Value}}{{end}}</span>
               <span class="limit-reset"{{if .ResetsAt}} data-resets-at="{{.ResetsAt}}"{{end}}>{{.Reset}}</span>
             </span>
-            <span class="limit-track" aria-hidden="true"><span class="limit-fill {{.Level}}" style="width: {{printf "%.1f" .Fill}}%"></span></span>
+            {{if .Known}}<span class="limit-track" aria-hidden="true"><span class="limit-fill {{.Level}}" style="width: {{printf "%.1f" .Fill}}%"></span></span>{{end}}
             {{if .Note}}<span class="limit-meter-note">{{.Note}}</span>{{end}}
           </span>
           {{end}}
@@ -542,10 +543,10 @@
           <span class="limit-meter"{{if .Title}} title="{{.Title}}"{{end}}>
             <span class="limit-meter-head">
               <span class="limit-window">{{.Window}}</span>
-              <span class="limit-value {{.Level}}"><strong>{{.Value}}</strong>{{if .Of}} of {{.Of}}{{end}} left</span>
+              <span class="limit-value {{if .Known}}{{.Level}}{{else}}unknown{{end}}">{{if .Known}}<strong>{{.Value}}</strong>{{if .Of}} of {{.Of}}{{end}} left{{else}}{{.Value}}{{end}}</span>
               <span class="limit-reset"{{if .ResetsAt}} data-resets-at="{{.ResetsAt}}"{{end}}>{{.Reset}}</span>
             </span>
-            <span class="limit-track" aria-hidden="true"><span class="limit-fill {{.Level}}" style="width: {{printf "%.1f" .Fill}}%"></span></span>
+            {{if .Known}}<span class="limit-track" aria-hidden="true"><span class="limit-fill {{.Level}}" style="width: {{printf "%.1f" .Fill}}%"></span></span>{{end}}
             {{if .Note}}<span class="limit-meter-note">{{.Note}}</span>{{end}}
           </span>
           {{end}}

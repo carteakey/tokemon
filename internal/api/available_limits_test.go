@@ -141,6 +141,7 @@ func TestOverviewAvailableNowTopFoldAndFilterScope(t *testing.T) {
 	futureReset := now.Add(2*time.Hour + 15*time.Minute).Unix()
 	pastReset := now.Add(-10 * time.Minute).Unix()
 	used35 := 35.0
+	weekly60 := 60.0
 	staleUsed80 := 80.0
 	if _, err := store.Ingest(context.Background(), []usage.Event{{
 		SchemaVersion: usage.SchemaVersion,
@@ -161,6 +162,23 @@ func TestOverviewAvailableNowTopFoldAndFilterScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{
+		{
+			SampleID:               usage.DeterministicRateLimitID("mac-studio", "codex-rollout", "openai", "openai-acct-2", "codex", now.Add(-3*time.Minute).Format(time.RFC3339Nano), "1"),
+			ObservedAt:             now.Add(-3 * time.Minute),
+			MachineID:              "mac-studio",
+			Provider:               "openai",
+			AccountKey:             "openai-acct-2",
+			Tool:                   "codex",
+			LimitID:                "codex",
+			PlanType:               "pro",
+			PrimaryWindowMinutes:   300,
+			PrimaryResetsAt:        &pastReset,
+			SecondaryWindowMinutes: 10080,
+			SecondaryUsedPercent:   &weekly60,
+			SecondaryResetsAt:      &futureReset,
+			Source:                 "codex-rollout",
+			DataConfidence:         usage.DataConfidenceEstimated,
+		},
 		{
 			SampleID:             usage.DeterministicRateLimitID("mac-studio", "codex-rollout", "openai", "openai-acct-1", "codex", now.Add(-3*time.Minute).Format(time.RFC3339Nano), "1"),
 			ObservedAt:           now.Add(-3 * time.Minute),
@@ -223,7 +241,8 @@ func TestOverviewAvailableNowTopFoldAndFilterScope(t *testing.T) {
 		`id="quota-title">Available now</h2>`,
 		`href="/plans">History &rarr;</a>`,
 		`data-avail-limits`,
-		`1 ready`,
+		`2 ready`,
+		`Unknown`,
 		`<strong>65%</strong> left`,
 		`estimated`,
 		`No live data (2)`,
@@ -333,20 +352,42 @@ func TestBuildLimitsPanel(t *testing.T) {
 	if row := panel.Rows[0]; row.Pool != "Claude & GPT models" || row.Window != "Week" || row.Value != "98%" || row.Others != "5h 100%" || len(row.Bars) != 2 || row.Bars[0].Window != "5h" || row.Bars[0].Value != "100%" || row.Bars[1].Window != "Week" || row.Bars[1].Value != "98%" {
 		t.Errorf("third-party pool = %+v", row)
 	}
-	if row := panel.Rows[1]; row.Window != "Week" || row.Level != "mid" || row.Others != "5h —" || row.Note != "seen 3h ago" || len(row.Bars) != 1 || row.Bars[0].Window != "Week" {
-		t.Errorf("codex row = %+v, want the recent 5h unknown kept and the old 30d dropped", row)
+	if row := panel.Rows[1]; row.Window != "Week" || row.Level != "mid" || row.Others != "5h —" || row.Note != "seen 3h ago" || len(row.Bars) != 2 || row.Bars[0].Window != "5h" || row.Bars[0].Known || row.Bars[0].Value != "Unknown" || row.Bars[0].Reset != "Reset passed · awaiting sample" || row.Bars[1].Window != "Week" {
+		t.Errorf("codex row = %+v, want stable 5h + Week with unknown reset-due 5h", row)
 	}
 	if row := panel.Rows[2]; row.Pool != "Vibe Code" || row.Window != "Month" || row.Value != "$18.60" || row.Of != "$30.00" || row.Reset != "Resets in 8d 0h" || len(row.Bars) != 1 || row.Bars[0].Window != "Month" {
 		t.Errorf("vibe credits row = %+v", row)
 	}
-	if row := panel.Rows[3]; !row.Spent || row.Window != "Week" || row.Others != "" || row.Level != "low" || len(row.Bars) != 1 || row.Bars[0].Window != "Week" {
-		t.Errorf("spent gemini row = %+v, want it last with no moot windows", row)
+	if row := panel.Rows[3]; !row.Spent || row.Window != "Week" || row.Others != "" || row.Level != "low" || len(row.Bars) != 2 || row.Bars[0].Window != "5h" || !row.Bars[0].Known || row.Bars[0].Value != "100%" || row.Bars[1].Window != "Week" || !row.Bars[1].Known {
+		t.Errorf("spent gemini row = %+v, want paired 5h + Week readings", row)
 	}
 	if len(panel.Waiting) == 2 && (panel.Waiting[1].Label != "Anthropic" || !strings.Contains(panel.Waiting[1].Note, "TOKEMON_CLAUDE_LIMITS") || !strings.Contains(panel.Waiting[1].Note, "13d")) {
 		t.Errorf("anthropic waiting = %+v", panel.Waiting[1])
 	}
 	if len(panel.Waiting) != 2 || !strings.Contains(panel.Waiting[0].Note, "TOKEMON_MISTRAL_API_KEY") {
 		t.Errorf("waiting = %+v", panel.Waiting)
+	}
+}
+
+func TestLimitBarsStablePairAndStandaloneWindow(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	pct := func(v float64) *float64 { return &v }
+	at := func(in time.Duration) *int64 { v := now.Add(in).Unix(); return &v }
+	seen := now.Add(-time.Minute).Format(time.RFC3339Nano)
+
+	ready, ok := limitRowFor([]database.AvailableLimitWindow{
+		{Window: "5h", WindowMinutes: 300, RemainingPct: pct(72), ObservedAt: seen},
+		{Window: "7d", WindowMinutes: 10080, RemainingPct: pct(41), ResetsAt: at(24 * time.Hour), ObservedAt: seen},
+	}, now)
+	if !ok || len(ready.Bars) != 2 || ready.Bars[0].Window != "5h" || ready.Bars[0].Value != "72%" || ready.Bars[1].Window != "Week" || ready.Bars[1].Value != "41%" {
+		t.Fatalf("ready pair = %+v, want 5h then Week", ready)
+	}
+
+	monthly, ok := limitRowFor([]database.AvailableLimitWindow{
+		{Window: "30d", WindowMinutes: 43200, RemainingPct: pct(62), LimitAmount: pct(30), RemainingAmount: pct(18.6), Currency: "USD", ResetsAt: at(8 * 24 * time.Hour), ObservedAt: seen},
+	}, now)
+	if !ok || len(monthly.Bars) != 1 || monthly.Bars[0].Window != "Month" || monthly.Bars[0].Value != "$18.60" || !monthly.Bars[0].Known {
+		t.Fatalf("monthly standalone = %+v, want one known Month bar", monthly)
 	}
 }
 

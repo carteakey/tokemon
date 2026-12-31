@@ -5,6 +5,9 @@ agent. The hub database moves to schema v15 the first time it starts.
 
 ### Fixed
 
+- **Available-now windows stay paired.** Live five-hour and weekly limits keep
+  their stable order, while missing readings are shown as Unknown.
+
 - **One-hour cache writes use their own price.** Claude Code mostly writes to
   the one-hour cache, which Anthropic bills at twice the input price, but every
   write was priced at the five-minute rate. API values for Claude read too low.

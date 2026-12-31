@@ -44,6 +44,7 @@ type limitsPanel struct {
 type limitBar struct {
 	Window   string
 	Value    string
+	Known    bool
 	Of       string
 	Fill     float64
 	Level    string // "", "mid", "low"
@@ -164,15 +165,55 @@ func limitRowFor(windows []database.AvailableLimitWindow, now time.Time) (limitR
 			}
 		}
 		row.Others = strings.Join(others, " · ")
+	}
+	row.Bars = limitBarsFor(windows, now)
+	return row, true
+}
+
+// limitBarsFor keeps the common 5h/7d pair stable. A pool that has either
+// live short window gets both slots, with an expired or missing counterpart
+// rendered as unknown. Other window shapes retain the older standalone layout.
+func limitBarsFor(windows []database.AvailableLimitWindow, now time.Time) []limitBar {
+	byName := make(map[string]database.AvailableLimitWindow, len(windows))
+	hasLivePair := false
+	for _, window := range windows {
+		if _, exists := byName[window.Window]; !exists {
+			byName[window.Window] = window
+		}
+		if (window.Window == "5h" || window.Window == "7d") && limitWindowLive(window, now) {
+			hasLivePair = true
+		}
+	}
+	if !hasLivePair {
+		bars := make([]limitBar, 0, len(windows))
 		for _, window := range windows {
 			if limitWindowLive(window, now) {
-				row.Bars = append(row.Bars, limitBarFor(window, now))
+				bars = append(bars, limitBarFor(window, now))
 			}
 		}
-	} else {
-		row.Bars = []limitBar{limitBarFor(windows[tightest], now)}
+		return bars
 	}
-	return row, true
+
+	bars := make([]limitBar, 0, len(windows))
+	for _, name := range []string{"5h", "7d"} {
+		window, ok := byName[name]
+		if ok && limitWindowLive(window, now) {
+			bars = append(bars, limitBarFor(window, now))
+			continue
+		}
+		bar := limitBar{Window: limitWindowName(name), Value: "Unknown"}
+		if ok {
+			bar.Reset = availableWindowResetLabelAt(window, now)
+		}
+		bars = append(bars, bar)
+	}
+	for _, window := range windows {
+		if window.Window == "5h" || window.Window == "7d" || !limitWindowLive(window, now) {
+			continue
+		}
+		bars = append(bars, limitBarFor(window, now))
+	}
+	return bars
 }
 
 func limitRowFromWindow(window database.AvailableLimitWindow, now time.Time) limitRow {
@@ -195,6 +236,7 @@ func limitBarFor(window database.AvailableLimitWindow, now time.Time) limitBar {
 	bar := limitBar{
 		Window: limitWindowName(window.Window),
 		Value:  fmt.Sprintf("%.0f%%", remaining),
+		Known:  true,
 		Fill:   remaining,
 		Spent:  window.IsHit || remaining < 1,
 		Reset:  availableWindowResetLabelAt(window, now),
