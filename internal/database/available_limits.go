@@ -174,7 +174,9 @@ func betterAvailableCandidate(cand, current availableLimitCandidate) bool {
 // equal to the provider, as provider-keyed sources report it) is folded into
 // the keyed accounts for its provider when no sample backs it and every
 // machine reporting it already reports a keyed account (see
-// foldBareProviderHint).
+// foldBareProviderHint). An OpenAI account's 30d window is dropped when a newer
+// 5h/7d window under the same limit_id supersedes it (see
+// dropSupersededCodexMonthlyWindows).
 func (s *Store) AvailableLimits(ctx context.Context, now time.Time) ([]AvailableLimitAccount, error) {
 	if s == nil || s.db == nil {
 		return nil, errors.New("store is nil")
@@ -412,6 +414,10 @@ ORDER BY observed_at ASC`)
 				acc.machines[cand.machineID] = struct{}{}
 			}
 		}
+		// Drop a Codex monthly window that a newer short window supersedes
+		// after the machines are collected, so the group still reports every
+		// machine that sampled the account.
+		dropSupersededCodexMonthlyWindows(acc.provider, acc.windows)
 		groups = append(groups, acc)
 	}
 	// Machines that already report a keyed account for a provider decide
@@ -523,6 +529,43 @@ func foldBareProviderHint(provider, accountKey string, hasSample bool, machines 
 		}
 	}
 	return true
+}
+
+// dropSupersededCodexMonthlyWindows deletes, in place, every 30d Codex window
+// that a newer 5h or 7d window under the same limit_id supersedes.
+//
+// Codex reports a 30d window only on the Free plan, and nothing refreshes it
+// after an upgrade: the last Free-era sample otherwise lingers in
+// rate_limit_samples for months next to the live 5h/7d windows and pollutes the
+// raw /api/v1/limits/available and get_available_limits payloads even though
+// the dashboard panel already ignores it. Recency alone decides, so a 30d
+// window newer than every short window — Codex downgraded back to Free — is
+// kept. Only provider openai is touched, so metered monthly windows such as
+// Mistral's vibe/api_budget allowance are never affected.
+func dropSupersededCodexMonthlyWindows(provider string, windows map[string]availableLimitCandidate) {
+	if !strings.EqualFold(strings.TrimSpace(provider), "openai") {
+		return
+	}
+	newestShort := make(map[string]time.Time)
+	for _, cand := range windows {
+		switch cand.window.Window {
+		case "5h", "7d":
+			if cand.observedAt.After(newestShort[cand.window.LimitID]) {
+				newestShort[cand.window.LimitID] = cand.observedAt
+			}
+		}
+	}
+	if len(newestShort) == 0 {
+		return
+	}
+	for key, cand := range windows {
+		if cand.window.Window != "30d" {
+			continue
+		}
+		if newest, ok := newestShort[cand.window.LimitID]; ok && cand.observedAt.Before(newest) {
+			delete(windows, key)
+		}
+	}
 }
 
 // codexMonthlyOnly reports whether an OpenAI/Codex account has a live 30d

@@ -486,3 +486,99 @@ func TestOverviewRechargingMovesStaleSampleAgeToHover(t *testing.T) {
 		t.Errorf("GET / renders the spent bar's sample age inline, want it only in the title tooltip")
 	}
 }
+
+// TestAvailableLimitsPayloadDropsStaleCodexMonthlyWindow proves both public
+// surfaces of the projection — the REST route and the get_available_limits MCP
+// tool — stop reporting a Codex 30d window that a newer 7d window superseded.
+func TestAvailableLimitsPayloadDropsStaleCodexMonthlyWindow(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	reset7d := now.Add(72 * time.Hour).Unix()
+	reset30d := now.Add(11 * 24 * time.Hour).Unix()
+	stalePct, freshPct := 60.0, 45.0
+
+	staleMonthly := usage.RateLimitSample{
+		SampleID:             usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-cda42fcc", "codex", now.Add(-13*24*time.Hour).Format(time.RFC3339Nano), "stale-30d"),
+		ObservedAt:           now.Add(-13 * 24 * time.Hour),
+		MachineID:            "m1",
+		Provider:             "openai",
+		AccountKey:           "openai-cda42fcc",
+		Tool:                 "codex",
+		LimitID:              "codex",
+		PlanType:             "free",
+		PrimaryWindowMinutes: 43200,
+		PrimaryUsedPercent:   &stalePct,
+		PrimaryResetsAt:      &reset30d,
+		Source:               "codex-rollout",
+	}
+	freshWeekly := usage.RateLimitSample{
+		SampleID:             usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-cda42fcc", "codex", now.Add(-3*time.Minute).Format(time.RFC3339Nano), "fresh-7d"),
+		ObservedAt:           now.Add(-3 * time.Minute),
+		MachineID:            "m1",
+		Provider:             "openai",
+		AccountKey:           "openai-cda42fcc",
+		Tool:                 "codex",
+		LimitID:              "codex",
+		PlanType:             "plus",
+		PrimaryWindowMinutes: 10080,
+		PrimaryUsedPercent:   &freshPct,
+		PrimaryResetsAt:      &reset7d,
+		Source:               "codex-rollout",
+	}
+	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{staleMonthly, freshWeekly}); err != nil {
+		t.Fatal(err)
+	}
+
+	server := newMCPTestServer(t, store, true)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/limits/available", nil)
+	req.Header.Set("Authorization", "Bearer "+testDashboardToken)
+	rec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var accounts []database.AvailableLimitAccount
+	if err := json.Unmarshal(rec.Body.Bytes(), &accounts); err != nil {
+		t.Fatalf("decode: %v (%s)", err, rec.Body.String())
+	}
+	if len(accounts) != 1 {
+		t.Fatalf("accounts = %d, want the single openai account: %+v", len(accounts), accounts)
+	}
+	if got := accounts[0].Windows; len(got) != 1 || got[0].Window != "7d" {
+		t.Fatalf("/api/v1/limits/available windows = %+v, want only the newer 7d", got)
+	}
+	if strings.Contains(rec.Body.String(), `"window":"30d"`) {
+		t.Fatalf("stale 30d window leaked into the REST payload: %s", rec.Body.String())
+	}
+
+	if rec := postMCP(t, server, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}`, true); rec.Code != http.StatusOK {
+		t.Fatalf("initialize status = %d: %s", rec.Code, rec.Body.String())
+	}
+	postMCP(t, server, `{"jsonrpc":"2.0","method":"notifications/initialized"}`, true)
+	structured, text := callMCPTool(t, server, 2, "get_available_limits", `{}`)
+	rows, _ := structured["accounts"].([]any)
+	if len(rows) != 1 {
+		t.Fatalf("get_available_limits accounts = %v, want the single openai account", structured["accounts"])
+	}
+	row, _ := rows[0].(map[string]any)
+	windows, _ := row["windows"].([]any)
+	if len(windows) != 1 {
+		t.Fatalf("get_available_limits windows = %v, want only the newer 7d", row["windows"])
+	}
+	if window, _ := windows[0].(map[string]any); window["window"] != "7d" {
+		t.Fatalf("get_available_limits window = %v, want 7d", windows[0])
+	}
+	if strings.Contains(text, `"window":"30d"`) {
+		t.Fatalf("stale 30d window leaked into the MCP payload: %s", text)
+	}
+}
