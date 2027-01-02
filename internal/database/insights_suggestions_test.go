@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -521,6 +522,61 @@ func TestUsageSuggestionsNeighboringValidCase(t *testing.T) {
 	}
 	if ins.DataQuality.KnownEvents != 6 {
 		t.Errorf("known events = %d, want 6 (existing insights unchanged)", ins.DataQuality.KnownEvents)
+	}
+}
+
+// TestUsageSuggestionsRule1JointToolMachineAttribution is the review round 1
+// regression test: Rule 1 must attribute Tool and Machine jointly, so the
+// sessions URL never combines a tool and a machine that never co-occur.
+func TestUsageSuggestionsRule1JointToolMachineAttribution(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	store := newSuggestionsTestStore(t)
+
+	// claude-code has 6 oversized events split 2+2+2 across three machines;
+	// codex has 4 oversized events, all on oci-1. The marginal mode of tool
+	// (claude-code, 6 events) and of machine (oci-1, 4 events) never co-occur.
+	var events []usage.Event
+	for i, machine := range []string{"mac-a", "mac-a", "mac-b", "mac-b", "mac-c", "mac-c"} {
+		events = append(events, suggestionEvent(
+			fmt.Sprintf("joint-cc-%d", i), now.Add(-time.Hour).Add(time.Duration(i)*time.Minute),
+			machine, "claude-code", "claude-code", fmt.Sprintf("sess-joint-cc-%d", i),
+			usage.Int64(250_000), usage.Int64(0), usage.Int64(0)))
+	}
+	for i := 0; i < 4; i++ {
+		events = append(events, suggestionEvent(
+			fmt.Sprintf("joint-cx-%d", i), now.Add(-time.Hour).Add(time.Duration(i)*time.Minute),
+			"oci-1", "codex", "codex", fmt.Sprintf("sess-joint-cx-%d", i),
+			usage.Int64(250_000), usage.Int64(0), usage.Int64(0)))
+	}
+	if _, err := store.Ingest(ctx, events); err != nil {
+		t.Fatal(err)
+	}
+
+	suggestions := runSuggestions(t, store, now)
+	assertSuggestionWording(t, suggestions)
+	got := findSuggestion(suggestions, "start-fresh-sooner")
+	if got == nil {
+		t.Fatalf("no start-fresh-sooner suggestion: %+v", suggestions)
+	}
+	// The joint pair with the most oversized tokens is (codex, oci-1) at 1M;
+	// each (claude-code, mac-*) pair holds 500K. Marginal-mode attribution
+	// emitted (claude-code, oci-1), which matches zero sessions.
+	if got.Tool != "codex" || got.Machine != "oci-1" {
+		t.Errorf("tool/machine = %q/%q, want the co-occurring pair codex/oci-1", got.Tool, got.Machine)
+	}
+	if got.Tool == "claude-code" && got.Machine == "oci-1" {
+		t.Errorf("tool/machine combine a tool and machine that never co-occur: %q/%q", got.Tool, got.Machine)
+	}
+	// The returned pair must be one that actually produced oversized events.
+	coOccurring := map[[2]string]bool{
+		{"claude-code", "mac-a"}: true,
+		{"claude-code", "mac-b"}: true,
+		{"claude-code", "mac-c"}: true,
+		{"codex", "oci-1"}:       true,
+	}
+	if !coOccurring[[2]string{got.Tool, got.Machine}] {
+		t.Errorf("tool/machine pair %q/%q never produced oversized events", got.Tool, got.Machine)
 	}
 }
 

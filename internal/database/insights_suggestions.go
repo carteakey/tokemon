@@ -131,6 +131,20 @@ func dominantSuggestionKey(counts map[string]int64) string {
 	return best
 }
 
+// dominantSuggestionPair returns the tool and machine of the
+// tool + "\x1f" + machine key with the largest weight, breaking ties
+// lexicographically. Because the pair is tracked jointly, a populated tool
+// and machine always co-occur in the underlying events. Either component is
+// empty when the winning events never reported it.
+func dominantSuggestionPair(pairs map[string]int64) (tool, machine string) {
+	best := dominantSuggestionKey(pairs)
+	if best == "" {
+		return "", ""
+	}
+	tool, machine, _ = strings.Cut(best, "\x1f")
+	return tool, machine
+}
+
 // suggestionMachineStarts accumulates first-request prompt sizes for one
 // (tool, machine) pair.
 type suggestionMachineStarts struct {
@@ -148,8 +162,10 @@ type suggestionAccumulator struct {
 	rule1PromptTokens int64
 	rule1LargeEvents  int64
 	rule1LargeTokens  int64
-	rule1Tools        map[string]int64
-	rule1Machines     map[string]int64
+	// rule1Pairs attributes oversized events jointly by tool + "\x1f" +
+	// machine, weighted by prompt tokens, so the sessions URL never combines
+	// a tool and a machine that never co-occur.
+	rule1Pairs map[string]int64
 
 	// Rule "trim-startup-context".
 	rule2Sessions  int64
@@ -179,11 +195,10 @@ type suggestionAccumulator struct {
 
 func newSuggestionAccumulator() *suggestionAccumulator {
 	return &suggestionAccumulator{
-		rule1Tools:    make(map[string]int64),
-		rule1Machines: make(map[string]int64),
-		rule2Tools:    make(map[string]int64),
-		rule3:         make(map[string]*suggestionMachineStarts),
-		rule4Tools:    make(map[string]int64),
+		rule1Pairs: make(map[string]int64),
+		rule2Tools: make(map[string]int64),
+		rule3:      make(map[string]*suggestionMachineStarts),
+		rule4Tools: make(map[string]int64),
 	}
 }
 
@@ -204,12 +219,7 @@ func (a *suggestionAccumulator) observe(parsedAt time.Time, parseErr error, mach
 		if prompt > suggestionLargePromptTokens {
 			a.rule1LargeEvents++
 			a.rule1LargeTokens += prompt
-			if toolNorm != "" {
-				a.rule1Tools[toolNorm]++
-			}
-			if machine != "" {
-				a.rule1Machines[machine]++
-			}
+			a.rule1Pairs[toolNorm+"\x1f"+machine] += prompt
 		}
 	}
 
@@ -306,14 +316,15 @@ func (a *suggestionAccumulator) build() []UsageSuggestion {
 	if a.rule1LargeEvents >= suggestionLargePromptMinEvents && a.rule1PromptTokens > 0 &&
 		float64(a.rule1LargeTokens)/float64(a.rule1PromptTokens) >= suggestionLargePromptMinShare {
 		share := float64(a.rule1LargeTokens) / float64(a.rule1PromptTokens)
+		tool, machine := dominantSuggestionPair(a.rule1Pairs)
 		candidates = append(candidates, UsageSuggestion{
 			Rule:  "start-fresh-sooner",
 			Title: "Start fresh sooner",
 			Evidence: fmt.Sprintf("%d of %d per-request events hold more than %s tokens of prompt input (%.0f%% of prompt tokens); %s tokens involved",
 				a.rule1LargeEvents, a.rule1Events, suggestionTokenLabel(suggestionLargePromptTokens), share*100, suggestionTokenLabel(a.rule1LargeTokens)),
 			TokensInvolved: a.rule1LargeTokens,
-			Tool:           dominantSuggestionKey(a.rule1Tools),
-			Machine:        dominantSuggestionKey(a.rule1Machines),
+			Tool:           tool,
+			Machine:        machine,
 		})
 	}
 
@@ -340,6 +351,11 @@ func (a *suggestionAccumulator) build() []UsageSuggestion {
 	byTool := make(map[string][]machineCandidate)
 	for key, starts := range a.rule3 {
 		tool, machine, _ := strings.Cut(key, "\x1f")
+		if tool == "" || machine == "" {
+			// Events missing a tool or machine label cannot produce
+			// meaningful comparison evidence.
+			continue
+		}
 		if starts.sessions < suggestionMachineMinSessions {
 			continue
 		}
