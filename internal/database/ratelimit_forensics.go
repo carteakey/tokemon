@@ -196,15 +196,78 @@ func subscriptionInstantBounds(sub Subscription, loc *time.Location) (start, end
 	// EndDate is inclusive, so the exclusive bound is the next local midnight.
 	// time.Date normalizes day overflow and stays correct across DST changes.
 	end = time.Date(endDate.Year(), endDate.Month(), endDate.Day()+1, 0, 0, 0, 0, loc)
+	if !end.After(start) {
+		// Malformed stored row (end date before start date): unknown, never guessed.
+		return time.Time{}, time.Time{}, false, false
+	}
 	return start, end, true, true
+}
+
+// winnerChange records one instant where the active winner identity changed
+// between two adjacent sub-intervals of a limit window.
+type winnerChange struct {
+	at                 time.Time
+	oldLabel, newLabel string
+}
+
+// walkWinnerChanges splits [winStart, winEnd) at pts (candidate boundaries
+// strictly inside the window, sorted and deduplicated) and evaluates the
+// active winner on each resulting sub-interval. It returns the winner identity
+// ("" = none) and label per sub-interval plus every instant where the identity
+// changed, in chronological order. winnerAt(a, b) must return the winner on
+// sub-interval [a, b); activity is constant inside a sub-interval because
+// every candidate boundary lies on its edges.
+func walkWinnerChanges(winStart, winEnd time.Time, pts []time.Time, winnerAt func(a, b time.Time) (id, label string)) (ids, labels []string, changes []winnerChange) {
+	bounds := make([]time.Time, 0, len(pts)+2)
+	bounds = append(bounds, winStart)
+	bounds = append(bounds, pts...)
+	bounds = append(bounds, winEnd)
+	for i := 0; i+1 < len(bounds); i++ {
+		id, label := winnerAt(bounds[i], bounds[i+1])
+		ids = append(ids, id)
+		labels = append(labels, label)
+	}
+	for i := 1; i < len(ids); i++ {
+		if ids[i] != ids[i-1] {
+			changes = append(changes, winnerChange{
+				at: bounds[i], oldLabel: labels[i-1], newLabel: labels[i],
+			})
+		}
+	}
+	return ids, labels, changes
+}
+
+// collectBoundaryPoints returns the given instants strictly inside
+// (winStart, winEnd), sorted ascending and deduplicated.
+func collectBoundaryPoints(winStart, winEnd time.Time, times []time.Time) []time.Time {
+	var pts []time.Time
+	for _, t := range times {
+		if t.After(winStart) && t.Before(winEnd) {
+			pts = append(pts, t)
+		}
+	}
+	sort.Slice(pts, func(i, j int) bool { return pts[i].Before(pts[j]) })
+	dedup := pts[:0]
+	for _, t := range pts {
+		if len(dedup) == 0 || !t.Equal(dedup[len(dedup)-1]) {
+			dedup = append(dedup, t)
+		}
+	}
+	return dedup
 }
 
 // matchLimitWindowPlan matches a window's [winStart, winEnd] UTC interval
 // against subscriptions (YYYY-MM-DD dates interpreted in loc) and promotions
-// (RFC3339 UTC instants, half-open [start, end)). A window cleanly inside one
-// subscription and/or promotion is tagged with that identity; a window
-// crossing any subscription or promotion boundary is flagged mixed; a window
-// overlapping no configured record keeps its plan unknown.
+// (RFC3339 UTC instants, half-open [start, end)). The window is split into
+// sub-intervals at every candidate boundary strictly inside it, and the active
+// winner is picked on each sub-interval with the same precedence as
+// matchSubscriptionWithAliases (non-fallback over fallback, highest scope
+// score, latest StartDate, lowest ID; promotions: latest start, lowest ID).
+// Identical winners on every sub-interval mean a clean match (all empty means
+// the plan stays unknown); any winner change flags the window mixed and
+// reports each change point once, in chronological order. This catches
+// effective plan/promotion transitions even when an older open-ended or
+// broader record covers the whole window.
 func matchLimitWindowPlan(subs []Subscription, promos []Promotion, acctAliases map[string]string, provider, accountKey, tool, machineID string, winStart, winEnd time.Time, loc *time.Location) windowPlanMatch {
 	var m windowPlanMatch
 	if loc == nil {
@@ -225,14 +288,17 @@ func matchLimitWindowPlan(subs []Subscription, promos []Promotion, acctAliases m
 		acctAlias = strings.TrimSpace(acctAliases[acct])
 	}
 
+	// --- Subscriptions ---
 	type subCand struct {
-		sub    Subscription
-		score  int
-		start  time.Time
-		end    time.Time
-		hasEnd bool
+		sub      Subscription
+		score    int
+		fallback bool
+		start    time.Time
+		end      time.Time
+		hasEnd   bool
 	}
-	var exact, fallback []subCand
+	var cands []subCand
+	var subBounds []time.Time
 	for _, sub := range subs {
 		score, isFallback, ok := subscriptionScopeScore(sub, prov, tl, mach, acct, acctAlias)
 		if !ok {
@@ -242,82 +308,78 @@ func matchLimitWindowPlan(subs []Subscription, promos []Promotion, acctAliases m
 		if !ok {
 			continue
 		}
-		c := subCand{sub: sub, score: score, start: st, end: en, hasEnd: hasEnd}
-		if isFallback {
-			fallback = append(fallback, c)
-		} else {
-			exact = append(exact, c)
-		}
-	}
-	cands := exact
-	if len(cands) == 0 {
-		cands = fallback
-	}
-	covers := func(c subCand) bool {
-		if c.start.After(winStart) {
-			return false
-		}
-		return !c.hasEnd || !winEnd.After(c.end)
-	}
-	overlaps := func(c subCand) bool {
-		if !c.start.Before(winEnd) {
-			return false
-		}
-		return !c.hasEnd || winStart.Before(c.end)
-	}
-	bestIdx := -1
-	for i, c := range cands {
-		if !covers(c) {
+		// Keep only candidates overlapping [winStart, winEnd) so expired or
+		// future records never shadow active ones; the exact/fallback
+		// preference is applied per sub-interval, after this filter.
+		if !st.Before(winEnd) || (hasEnd && !en.After(winStart)) {
 			continue
 		}
-		if bestIdx < 0 || c.score > cands[bestIdx].score ||
-			(c.score == cands[bestIdx].score && c.sub.StartDate > cands[bestIdx].sub.StartDate) {
-			bestIdx = i
+		cands = append(cands, subCand{sub: sub, score: score, fallback: isFallback, start: st, end: en, hasEnd: hasEnd})
+		subBounds = append(subBounds, st)
+		if hasEnd {
+			subBounds = append(subBounds, en)
 		}
 	}
-	if bestIdx >= 0 {
-		m.hasPlan = true
-		m.planID = cands[bestIdx].sub.ID
-		m.planName = cands[bestIdx].sub.Label
-	} else {
-		// No single subscription covers the window. Any scope-matching
-		// subscription that overlaps it without covering it contributes a
-		// boundary strictly inside the window.
-		type boundary struct {
-			at    time.Time
-			label string
+	betterSub := func(c, cur *subCand) bool {
+		if c.score != cur.score {
+			return c.score > cur.score
 		}
-		var boundaries []boundary
-		for _, c := range cands {
-			if !overlaps(c) {
+		if c.sub.StartDate != cur.sub.StartDate {
+			return c.sub.StartDate > cur.sub.StartDate
+		}
+		return c.sub.ID < cur.sub.ID
+	}
+	// subWinner returns the active subscription on [a, b), mirroring
+	// matchSubscriptionWithAliases precedence.
+	subWinner := func(a, b time.Time) *subCand {
+		var bestExact, bestFallback *subCand
+		for i := range cands {
+			c := &cands[i]
+			if c.start.After(a) || (c.hasEnd && c.end.Before(b)) {
 				continue
 			}
-			if c.start.After(winStart) && c.start.Before(winEnd) {
-				boundaries = append(boundaries, boundary{at: c.start, label: c.sub.Label})
-			}
-			if c.hasEnd && c.end.After(winStart) && c.end.Before(winEnd) {
-				boundaries = append(boundaries, boundary{at: c.end, label: c.sub.Label})
+			if c.fallback {
+				if bestFallback == nil || betterSub(c, bestFallback) {
+					bestFallback = c
+				}
+			} else if bestExact == nil || betterSub(c, bestExact) {
+				bestExact = c
 			}
 		}
-		if len(boundaries) > 0 {
-			m.mixed = true
-			sort.Slice(boundaries, func(i, j int) bool { return boundaries[i].at.Before(boundaries[j].at) })
-			parts := make([]string, 0, len(boundaries))
-			for _, b := range boundaries {
-				parts = append(parts, fmt.Sprintf("%s (%s)", b.at.In(loc).Format("2006-01-02"), b.label))
-			}
-			m.reasons = append(m.reasons, "crosses subscription plan boundary at "+strings.Join(parts, ", "))
+		if bestExact != nil {
+			return bestExact
 		}
+		return bestFallback
+	}
+	subIDs, subLabels, subChanges := walkWinnerChanges(winStart, winEnd, collectBoundaryPoints(winStart, winEnd, subBounds), func(a, b time.Time) (string, string) {
+		if w := subWinner(a, b); w != nil {
+			return w.sub.ID, w.sub.Label
+		}
+		return "", ""
+	})
+	if allSameWinner(subIDs) {
+		if subIDs[0] != "" {
+			m.hasPlan = true
+			m.planID = subIDs[0]
+			m.planName = subLabels[0]
+		}
+	} else {
+		m.mixed = true
+		parts := make([]string, 0, len(subChanges))
+		for _, ch := range subChanges {
+			parts = append(parts, fmt.Sprintf("%s (%s → %s)", ch.at.In(loc).Format("2006-01-02"), labelOrUnknown(ch.oldLabel), labelOrUnknown(ch.newLabel)))
+		}
+		m.reasons = append(m.reasons, "crosses subscription plan boundary at "+strings.Join(parts, ", "))
 	}
 
-	var bestPromo *Promotion
-	var bestPromoStart time.Time
-	type promoBoundary struct {
-		at    time.Time
-		kind  string
-		label string
+	// --- Promotions ---
+	type promoCand struct {
+		promo *Promotion
+		start time.Time
+		end   time.Time
 	}
-	var promoBoundaries []promoBoundary
+	var pcands []promoCand
+	var promoBounds []time.Time
 	for i := range promos {
 		p := &promos[i]
 		if normalizeForensicProvider(p.Provider) != prov {
@@ -327,37 +389,69 @@ func matchLimitWindowPlan(subs []Subscription, promos []Promotion, acctAliases m
 		if !ok {
 			continue
 		}
-		if !ps.After(winStart) && !winEnd.After(pe) {
-			// Window cleanly inside this promotion; prefer the latest-starting
-			// covering promotion when several overlap.
-			if bestPromo == nil || ps.After(bestPromoStart) {
-				bestPromo = p
-				bestPromoStart = ps
-			}
-			continue
-		}
 		if !ps.Before(winEnd) || !pe.After(winStart) {
 			continue
 		}
-		if ps.After(winStart) && ps.Before(winEnd) {
-			promoBoundaries = append(promoBoundaries, promoBoundary{at: ps, kind: "start", label: p.Label})
-		}
-		if pe.After(winStart) && pe.Before(winEnd) {
-			promoBoundaries = append(promoBoundaries, promoBoundary{at: pe, kind: "end", label: p.Label})
-		}
+		pcands = append(pcands, promoCand{promo: p, start: ps, end: pe})
+		promoBounds = append(promoBounds, ps, pe)
 	}
-	if bestPromo != nil {
-		m.promo = bestPromo
-	} else if len(promoBoundaries) > 0 {
+	promoWinner := func(a, b time.Time) *promoCand {
+		var best *promoCand
+		for i := range pcands {
+			c := &pcands[i]
+			if c.start.After(a) || c.end.Before(b) {
+				continue
+			}
+			if best == nil || c.start.After(best.start) || (c.start.Equal(best.start) && c.promo.ID < best.promo.ID) {
+				best = c
+			}
+		}
+		return best
+	}
+	promoIDs, _, promoChanges := walkWinnerChanges(winStart, winEnd, collectBoundaryPoints(winStart, winEnd, promoBounds), func(a, b time.Time) (string, string) {
+		if w := promoWinner(a, b); w != nil {
+			return w.promo.ID, w.promo.Label
+		}
+		return "", ""
+	})
+	if allSameWinner(promoIDs) {
+		if promoIDs[0] != "" {
+			for i := range pcands {
+				if pcands[i].promo.ID == promoIDs[0] {
+					m.promo = pcands[i].promo
+					break
+				}
+			}
+		}
+	} else {
 		m.mixed = true
-		sort.Slice(promoBoundaries, func(i, j int) bool { return promoBoundaries[i].at.Before(promoBoundaries[j].at) })
-		parts := make([]string, 0, len(promoBoundaries))
-		for _, b := range promoBoundaries {
-			parts = append(parts, fmt.Sprintf("%s %s (%s)", b.at.UTC().Format(time.RFC3339), b.kind, b.label))
+		parts := make([]string, 0, len(promoChanges))
+		for _, ch := range promoChanges {
+			parts = append(parts, fmt.Sprintf("%s (%s → %s)", ch.at.UTC().Format(time.RFC3339), labelOrUnknown(ch.oldLabel), labelOrUnknown(ch.newLabel)))
 		}
 		m.reasons = append(m.reasons, "crosses promotion boundary at "+strings.Join(parts, ", "))
 	}
 	return m
+}
+
+// allSameWinner reports whether every sub-interval winner identity is
+// identical. ids always has at least one entry (the window itself).
+func allSameWinner(ids []string) bool {
+	for _, id := range ids[1:] {
+		if id != ids[0] {
+			return false
+		}
+	}
+	return true
+}
+
+// labelOrUnknown renders an empty winner label as "unknown" for boundary
+// reasons, so transitions to or from no matching record stay explicit.
+func labelOrUnknown(label string) string {
+	if label == "" {
+		return "unknown"
+	}
+	return label
 }
 
 // applyWindowPlanMatch stamps the matched plan/promotion identity and mixed

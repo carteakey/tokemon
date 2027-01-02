@@ -78,7 +78,8 @@ func ValidatePromotion(p Promotion) (Promotion, error) {
 }
 
 // bounds parses the stored RFC3339 instants into UTC times. ok is false when
-// either instant is missing or unparseable (treated as unknown, never guessed).
+// either instant is missing, unparseable, or not strictly ordered (end must be
+// after start); such rows are treated as unknown, never guessed.
 func (p Promotion) bounds() (start, end time.Time, ok bool) {
 	start, err := timeParse(p.Start)
 	if err != nil {
@@ -88,7 +89,12 @@ func (p Promotion) bounds() (start, end time.Time, ok bool) {
 	if err != nil {
 		return time.Time{}, time.Time{}, false
 	}
-	return start.UTC(), end.UTC(), true
+	start = start.UTC()
+	end = end.UTC()
+	if !end.After(start) {
+		return time.Time{}, time.Time{}, false
+	}
+	return start, end, true
 }
 
 const promotionSelectCols = `id, label, provider, start_at, end_at, usage_multiplier, source_url, notes, updated_at`

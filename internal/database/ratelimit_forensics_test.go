@@ -888,3 +888,235 @@ func TestMatchLimitWindowPlanBoundaries(t *testing.T) {
 		t.Fatalf("unparseable subscription dates = %+v", m)
 	}
 }
+
+// TestMatchLimitWindowPlanSubIntervalWinners covers review round 1 findings:
+// covering records must not shadow effective winner changes inside the window,
+// and expired records must not shadow active fallback records.
+func TestMatchLimitWindowPlanSubIntervalWinners(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("tzdata unavailable: %v", err)
+	}
+	mustTime := func(s string) time.Time {
+		t.Helper()
+		ts, err := timeParse(s)
+		if err != nil {
+			t.Fatalf("bad test instant %q: %v", s, err)
+		}
+		return ts
+	}
+
+	// 1. Open-ended older subscription + newer open-ended subscription starting
+	// mid-window: the active plan changes Plus -> Pro inside the window even
+	// though Plus covers it entirely.
+	openEnded := []Subscription{
+		{ID: "sub-plus", Label: "Plus", Provider: "openai", AccountLabel: "acct-1", StartDate: "2026-11-01"},
+		{ID: "sub-pro", Label: "Pro", Provider: "openai", AccountLabel: "acct-1", StartDate: "2026-12-11"},
+	}
+	m := matchLimitWindowPlan(openEnded, nil, nil, "openai", "acct-1", "codex", "m1", mustTime("2026-12-11T03:00:00Z"), mustTime("2026-12-11T08:00:00Z"), ny)
+	if !m.mixed || m.hasPlan {
+		t.Fatalf("open-ended upgrade crossing = %+v, want mixed with no single plan", m)
+	}
+	joined := strings.Join(m.reasons, "; ")
+	if !strings.Contains(joined, "2026-12-11") || !strings.Contains(joined, "Plus") || !strings.Contains(joined, "Pro") {
+		t.Fatalf("open-ended upgrade reason = %q", joined)
+	}
+	// Neighboring valid cases: fully before -> clean Plus; fully after -> clean
+	// Pro (latest StartDate wins when both are active).
+	m = matchLimitWindowPlan(openEnded, nil, nil, "openai", "acct-1", "codex", "m1", mustTime("2026-12-05T10:00:00Z"), mustTime("2026-12-05T15:00:00Z"), ny)
+	if !m.hasPlan || m.planID != "sub-plus" || m.mixed {
+		t.Fatalf("open-ended pre-upgrade window = %+v", m)
+	}
+	m = matchLimitWindowPlan(openEnded, nil, nil, "openai", "acct-1", "codex", "m1", mustTime("2026-12-12T10:00:00Z"), mustTime("2026-12-12T15:00:00Z"), ny)
+	if !m.hasPlan || m.planID != "sub-pro" || m.mixed {
+		t.Fatalf("open-ended post-upgrade window = %+v", m)
+	}
+
+	// 2. Provider-wide covering subscription + account-specific subscription
+	// starting mid-window: the winner changes Default -> Pro for acct-1.
+	scoped := []Subscription{
+		{ID: "sub-default", Label: "Default", Provider: "openai", StartDate: "2026-01-01"},
+		{ID: "sub-pro", Label: "Pro", Provider: "openai", AccountLabel: "acct-1", StartDate: "2026-12-11"},
+	}
+	m = matchLimitWindowPlan(scoped, nil, nil, "openai", "acct-1", "", "", mustTime("2026-12-11T03:00:00Z"), mustTime("2026-12-11T08:00:00Z"), ny)
+	if !m.mixed || m.hasPlan {
+		t.Fatalf("provider-wide -> account-specific crossing = %+v, want mixed", m)
+	}
+	// The account-specific subscription does not leak to other accounts.
+	m = matchLimitWindowPlan(scoped, nil, nil, "openai", "acct-2", "", "", mustTime("2026-12-11T03:00:00Z"), mustTime("2026-12-11T08:00:00Z"), ny)
+	if !m.hasPlan || m.planID != "sub-default" || m.mixed {
+		t.Fatalf("other-account window = %+v, want clean Default", m)
+	}
+	// Neighboring valid case: account-specific winner throughout + lower-priority
+	// provider-wide subscription ending mid-window -> stays cleanly matched.
+	covering := []Subscription{
+		{ID: "sub-pro", Label: "Pro", Provider: "openai", AccountLabel: "acct-1", StartDate: "2026-12-01"},
+		{ID: "sub-default", Label: "Default", Provider: "openai", StartDate: "2026-01-01", EndDate: "2026-12-15"},
+	}
+	m = matchLimitWindowPlan(covering, nil, nil, "openai", "acct-1", "", "", mustTime("2026-12-10T00:00:00Z"), mustTime("2026-12-20T00:00:00Z"), ny)
+	if !m.hasPlan || m.planID != "sub-pro" || m.mixed {
+		t.Fatalf("lower-priority boundary under covering winner = %+v, want clean Pro", m)
+	}
+
+	// 3. Expired non-fallback subscription must not shadow an active
+	// account-labeled fallback subscription when the window carries no account.
+	fallbackSubs := []Subscription{
+		{ID: "sub-ended", Label: "Ended", Provider: "openai", StartDate: "2026-01-01", EndDate: "2026-06-30"},
+		{ID: "sub-fallback", Label: "Fallback", Provider: "openai", AccountLabel: "acct-1", StartDate: "2026-12-01"},
+	}
+	m = matchLimitWindowPlan(fallbackSubs, nil, nil, "openai", "", "codex", "m1", mustTime("2026-12-10T00:00:00Z"), mustTime("2026-12-12T00:00:00Z"), ny)
+	if !m.hasPlan || m.planID != "sub-fallback" || m.mixed {
+		t.Fatalf("expired exact + active fallback = %+v, want clean Fallback", m)
+	}
+
+	// 4. Overlapping promotions: an outer covering promo must not shadow an
+	// inner newer promo starting or ending mid-window.
+	overlappingPromos := []Promotion{
+		{ID: "promo-outer", Label: "Outer", Provider: "openai", Start: "2026-12-01T00:00:00Z", End: "2026-12-31T00:00:00Z", UsageMultiplier: 1.5},
+		{ID: "promo-inner", Label: "Inner", Provider: "openai", Start: "2026-12-05T00:00:00Z", End: "2026-12-07T00:00:00Z", UsageMultiplier: 2},
+	}
+	m = matchLimitWindowPlan(nil, overlappingPromos, nil, "openai", "acct-1", "", "", mustTime("2026-12-04T21:00:00Z"), mustTime("2026-12-05T02:00:00Z"), time.UTC)
+	if !m.mixed || m.promo != nil {
+		t.Fatalf("inner promo start crossing = %+v, want mixed with no promo tag", m)
+	}
+	if !strings.Contains(strings.Join(m.reasons, "; "), "promotion") {
+		t.Fatalf("inner promo start reason = %q", strings.Join(m.reasons, "; "))
+	}
+	m = matchLimitWindowPlan(nil, overlappingPromos, nil, "openai", "acct-1", "", "", mustTime("2026-12-06T21:00:00Z"), mustTime("2026-12-07T02:00:00Z"), time.UTC)
+	if !m.mixed || m.promo != nil {
+		t.Fatalf("inner promo end crossing = %+v, want mixed with no promo tag", m)
+	}
+	// Cleanly inside the inner promo -> the latest-starting promo wins.
+	m = matchLimitWindowPlan(nil, overlappingPromos, nil, "openai", "acct-1", "", "", mustTime("2026-12-06T07:00:00Z"), mustTime("2026-12-06T12:00:00Z"), time.UTC)
+	if m.mixed || m.promo == nil || m.promo.ID != "promo-inner" {
+		t.Fatalf("inner promo interior = %+v, want clean Inner", m)
+	}
+	// Inside the outer promo only -> clean Outer.
+	m = matchLimitWindowPlan(nil, overlappingPromos, nil, "openai", "acct-1", "", "", mustTime("2026-12-10T07:00:00Z"), mustTime("2026-12-10T12:00:00Z"), time.UTC)
+	if m.mixed || m.promo == nil || m.promo.ID != "promo-outer" {
+		t.Fatalf("outer promo only = %+v, want clean Outer", m)
+	}
+	// Spanning the whole inner promo -> two winner changes (Outer -> Inner ->
+	// Outer), each reported once in chronological order.
+	m = matchLimitWindowPlan(nil, overlappingPromos, nil, "openai", "acct-1", "", "", mustTime("2026-12-04T21:00:00Z"), mustTime("2026-12-08T02:00:00Z"), time.UTC)
+	if !m.mixed || m.promo != nil || len(m.reasons) != 1 {
+		t.Fatalf("full inner promo span = %+v, want one mixed reason", m)
+	}
+	if got := strings.Count(m.reasons[0], "→"); got != 2 {
+		t.Fatalf("full inner promo span reason = %q, want 2 changes", m.reasons[0])
+	}
+
+	// A subscription ending mid-window with nothing after it: winner changes
+	// from the plan to unknown.
+	endingSubs := []Subscription{
+		{ID: "sub-plus", Label: "Plus", Provider: "openai", AccountLabel: "acct-1", StartDate: "2026-12-01", EndDate: "2026-12-10"},
+	}
+	m = matchLimitWindowPlan(endingSubs, nil, nil, "openai", "acct-1", "", "", mustTime("2026-12-05T00:00:00Z"), mustTime("2026-12-15T00:00:00Z"), ny)
+	if !m.mixed || m.hasPlan {
+		t.Fatalf("plan ending mid-window = %+v, want mixed with no plan", m)
+	}
+	if !strings.Contains(strings.Join(m.reasons, "; "), "unknown") {
+		t.Fatalf("plan-ending reason = %q, want an explicit unknown transition", strings.Join(m.reasons, "; "))
+	}
+
+	// 5. Malformed stored rows (end not after start) are skipped as unknown.
+	badPromos := []Promotion{
+		{ID: "promo-bad", Label: "Bad", Provider: "openai", Start: "2026-12-05T00:00:00Z", End: "2026-12-05T00:00:00Z", UsageMultiplier: 2},
+	}
+	m = matchLimitWindowPlan(nil, badPromos, nil, "openai", "acct-1", "", "", mustTime("2026-12-05T01:00:00Z"), mustTime("2026-12-05T02:00:00Z"), time.UTC)
+	if m.promo != nil || m.mixed {
+		t.Fatalf("zero-length promotion = %+v, want unknown", m)
+	}
+	badSubs := []Subscription{
+		{ID: "sub-bad", Label: "Bad", Provider: "openai", AccountLabel: "acct-1", StartDate: "2026-12-10", EndDate: "2026-12-05"},
+	}
+	m = matchLimitWindowPlan(badSubs, nil, nil, "openai", "acct-1", "", "", mustTime("2026-12-07T00:00:00Z"), mustTime("2026-12-08T00:00:00Z"), ny)
+	if m.hasPlan || m.mixed {
+		t.Fatalf("end-before-start subscription = %+v, want unknown", m)
+	}
+}
+
+// TestRateLimitForensicsOpenEndedPlanUpgrade verifies end-to-end that a window
+// crossing an open-ended plan upgrade (older subscription never ended) is
+// flagged mixed and excluded from cap medians instead of being silently
+// attributed to the older covering plan.
+func TestRateLimitForensicsOpenEndedPlanUpgrade(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("tzdata unavailable: %v", err)
+	}
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), cat, ny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	const acct = "openai-a96f03a9"
+	// Both subscriptions stay open-ended; Pro supersedes Plus from 2026-12-11
+	// by latest-StartDate precedence, exactly like matchSubscriptionWithAliases.
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Plus", Provider: "openai", AccountLabel: acct,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 20, BillingDay: 1,
+		StartDate: "2026-11-01",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Pro", Provider: "openai", AccountLabel: acct,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 200, BillingDay: 1,
+		StartDate: "2026-12-11",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	plusEnd := time.Date(2026, 12, 5, 15, 0, 0, 0, time.UTC)  // clean Plus
+	mixedEnd := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC) // crosses the Dec 11 local midnight upgrade
+	proEnd := time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)  // clean Pro
+
+	ingestContinuous5hWindow(t, store, "plus", acct, plusEnd, 10_000_000, 20.0)     // implied $40 / 20M
+	ingestContinuous5hWindow(t, store, "mixed", acct, mixedEnd, 100_000_000, 500.0) // implied $1000 / 200M
+	ingestContinuous5hWindow(t, store, "pro", acct, proEnd, 15_000_000, 30.0)       // implied $60 / 30M
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := ins.Forensics.RateLimits
+	if rl == nil || len(rl.Windows) != 3 {
+		t.Fatalf("expected 3 windows, got %+v", rl)
+	}
+	byUnix := windowsByUnix(rl.Windows)
+
+	mixed := byUnix[mixedEnd.Unix()]
+	if !mixed.MixedBoundary || mixed.PlanID != "" || mixed.PlanName != "" {
+		t.Fatalf("open-ended upgrade crossing = %+v, want mixed with no plan", mixed)
+	}
+	if !strings.Contains(mixed.MixedBoundaryReason, "2026-12-11") {
+		t.Fatalf("crossing reason = %q", mixed.MixedBoundaryReason)
+	}
+	if plus := byUnix[plusEnd.Unix()]; plus.PlanName != "ChatGPT Plus" || plus.MixedBoundary {
+		t.Fatalf("pre-upgrade window = %+v", plus)
+	}
+	if pro := byUnix[proEnd.Unix()]; pro.PlanName != "ChatGPT Pro" || pro.MixedBoundary {
+		t.Fatalf("post-upgrade window = %+v", pro)
+	}
+
+	// Cap medians exclude the crossing window: median($40, $60) = $50 and
+	// median(20M, 30M) = 25M. Attributing it to the covering Plus plan (the
+	// round-1 bug) would include $1000/200M and yield $60/30M.
+	summary := providerSummaryByName(rl.Providers, "openai")
+	if summary == nil {
+		t.Fatalf("missing openai summary: %+v", rl.Providers)
+	}
+	if !summary.Has5hAPIUSD || math.Abs(summary.Median5hAPIUSD-50.0) > 0.01 {
+		t.Fatalf("Median5hAPIUSD = %v (has=%v), want 50 with the crossing $1000 excluded", summary.Median5hAPIUSD, summary.Has5hAPIUSD)
+	}
+	if summary.Median5hTokens != 25_000_000 {
+		t.Fatalf("Median5hTokens = %d, want 25000000 with the crossing 200M excluded", summary.Median5hTokens)
+	}
+}
