@@ -1120,3 +1120,696 @@ func TestRateLimitForensicsOpenEndedPlanUpgrade(t *testing.T) {
 		t.Fatalf("Median5hTokens = %d, want 25000000 with the crossing 200M excluded", summary.Median5hTokens)
 	}
 }
+
+// --- Grouped cap summaries (tokemon#91) ---
+
+// ingestContinuous5hWindowModel is like ingestContinuous5hWindow but with a
+// configurable model name on the usage event, for dominant-model group tests.
+func ingestContinuous5hWindowModel(t *testing.T, store *Store, id, accountKey, model string, windowEnd time.Time, tok int64, costUSD float64) {
+	t.Helper()
+	ctx := context.Background()
+	anchor := windowEnd.Add(2 * time.Hour).Unix()
+	p2, p50 := 2.0, 50.0
+	samples := []usage.RateLimitSample{
+		{
+			SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", accountKey, "codex", windowEnd.Add(-20*time.Minute).Format(time.RFC3339Nano), id+"-a"),
+			ObservedAt: windowEnd.Add(-20 * time.Minute),
+			MachineID:  "m1", Provider: "openai", AccountKey: accountKey, Tool: "codex", Model: model,
+			LimitID: "codex", PlanType: "plus",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p2, PrimaryResetsAt: &anchor,
+			Source: "codex-rollout",
+		},
+		{
+			SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", accountKey, "codex", windowEnd.Format(time.RFC3339Nano), id+"-b"),
+			ObservedAt: windowEnd,
+			MachineID:  "m1", Provider: "openai", AccountKey: accountKey, Tool: "codex", Model: model,
+			LimitID: "codex", PlanType: "plus",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p50, PrimaryResetsAt: &anchor,
+			Source: "codex-rollout",
+		},
+	}
+	if _, err := store.IngestRateLimits(ctx, samples); err != nil {
+		t.Fatalf("IngestRateLimits(%s): %v", id, err)
+	}
+	event := usage.Event{
+		SchemaVersion: usage.SchemaVersion, EventID: "ev-" + id,
+		Timestamp: windowEnd.Add(-1 * time.Hour), MachineID: "m1", SessionID: "sess-" + id,
+		AccountKey: accountKey, Provider: "openai", Model: model, Tool: "codex",
+		InputTokens: usage.Int64(tok * 4 / 5), OutputTokens: usage.Int64(tok / 5), TotalTokens: usage.Int64(tok),
+		Cost: usage.Float64(costUSD), TokenAccuracy: usage.AccuracyReported,
+		Source: usage.Source{Adapter: "codex", AdapterVersion: "0.6.0"},
+	}
+	if _, err := store.Ingest(ctx, []usage.Event{event}); err != nil {
+		t.Fatalf("Ingest(%s): %v", id, err)
+	}
+}
+
+// ingestContinuous5hWindowTwoModels records a continuous 5h window whose usage
+// is split across two models, for testing dominant-model vs mixed-model cap
+// grouping. Both events fall inside the reconstructed window span.
+func ingestContinuous5hWindowTwoModels(t *testing.T, store *Store, id, accountKey string, windowEnd time.Time, modelA string, tokA int64, costA float64, modelB string, tokB int64, costB float64) {
+	t.Helper()
+	ctx := context.Background()
+	anchor := windowEnd.Add(2 * time.Hour).Unix()
+	p2, p50 := 2.0, 50.0
+	samples := []usage.RateLimitSample{
+		{
+			SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", accountKey, "codex", windowEnd.Add(-20*time.Minute).Format(time.RFC3339Nano), id+"-a"),
+			ObservedAt: windowEnd.Add(-20 * time.Minute),
+			MachineID:  "m1", Provider: "openai", AccountKey: accountKey, Tool: "codex", Model: modelA,
+			LimitID: "codex", PlanType: "plus",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p2, PrimaryResetsAt: &anchor,
+			Source: "codex-rollout",
+		},
+		{
+			SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", accountKey, "codex", windowEnd.Format(time.RFC3339Nano), id+"-b"),
+			ObservedAt: windowEnd,
+			MachineID:  "m1", Provider: "openai", AccountKey: accountKey, Tool: "codex", Model: modelA,
+			LimitID: "codex", PlanType: "plus",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p50, PrimaryResetsAt: &anchor,
+			Source: "codex-rollout",
+		},
+	}
+	if _, err := store.IngestRateLimits(ctx, samples); err != nil {
+		t.Fatalf("IngestRateLimits(%s): %v", id, err)
+	}
+	events := []usage.Event{
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "ev-" + id + "-a",
+			Timestamp: windowEnd.Add(-1 * time.Hour), MachineID: "m1", SessionID: "sess-" + id + "-a",
+			AccountKey: accountKey, Provider: "openai", Model: modelA, Tool: "codex",
+			InputTokens: usage.Int64(tokA * 4 / 5), OutputTokens: usage.Int64(tokA / 5), TotalTokens: usage.Int64(tokA),
+			Cost: usage.Float64(costA), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "0.6.0"},
+		},
+		{
+			SchemaVersion: usage.SchemaVersion, EventID: "ev-" + id + "-b",
+			Timestamp: windowEnd.Add(-50 * time.Minute), MachineID: "m1", SessionID: "sess-" + id + "-b",
+			AccountKey: accountKey, Provider: "openai", Model: modelB, Tool: "codex",
+			InputTokens: usage.Int64(tokB * 4 / 5), OutputTokens: usage.Int64(tokB / 5), TotalTokens: usage.Int64(tokB),
+			Cost: usage.Float64(costB), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "0.6.0"},
+		},
+	}
+	if _, err := store.Ingest(ctx, events); err != nil {
+		t.Fatalf("Ingest(%s): %v", id, err)
+	}
+}
+
+func capGroupsByModel(groups []LimitCapGroup) map[string]LimitCapGroup {
+	out := make(map[string]LimitCapGroup, len(groups))
+	for _, g := range groups {
+		out[g.DominantModel] = g
+	}
+	return out
+}
+
+// TestRateLimitForensicsCapGroupsIsolateAccounts verifies the attribution &
+// isolation invariant: two OpenAI accounts on different tiers (Plus vs Pro)
+// with very different 5h windows MUST yield two distinct cap groups, never one
+// blended median. The legacy provider summary keeps its blended median but is
+// flagged BlendsGroups.
+func TestRateLimitForensicsCapGroupsIsolateAccounts(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	const acctPlus = "openai-aaaa1111"
+	const acctPro = "openai-bbbb2222"
+
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Plus", Provider: "openai", AccountLabel: acctPlus,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 20, BillingDay: 1,
+		StartDate: "2026-12-01",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Pro", Provider: "openai", AccountLabel: acctPro,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 200, BillingDay: 1,
+		StartDate: "2026-12-01",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Plus account: two 5h windows implying $15 each (7.5M tok at 50% -> $15 implied).
+	plusEnd1 := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	plusEnd2 := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	ingestContinuous5hWindowModel(t, store, "plus-1", acctPlus, "gpt-5-codex", plusEnd1, 5_000_000, 7.5)
+	ingestContinuous5hWindowModel(t, store, "plus-2", acctPlus, "gpt-5-codex", plusEnd2, 5_000_000, 7.5)
+
+	// Pro account: two 5h windows implying $120 each (60M tok at 50% -> $120 implied).
+	proEnd1 := time.Date(2026, 12, 3, 14, 0, 0, 0, time.UTC)
+	proEnd2 := time.Date(2026, 12, 4, 14, 0, 0, 0, time.UTC)
+	ingestContinuous5hWindowModel(t, store, "pro-1", acctPro, "gpt-5-codex", proEnd1, 40_000_000, 60.0)
+	ingestContinuous5hWindowModel(t, store, "pro-2", acctPro, "gpt-5-codex", proEnd2, 40_000_000, 60.0)
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := ins.Forensics.RateLimits
+	if rl == nil {
+		t.Fatal("expected RateLimits forensics")
+	}
+
+	// Exactly two cap groups: one per account, each with its own plan identity.
+	if len(rl.CapGroups) != 2 {
+		t.Fatalf("expected 2 cap groups (Plus + Pro), got %d: %+v", len(rl.CapGroups), rl.CapGroups)
+	}
+	var plusGroup, proGroup *LimitCapGroup
+	for i := range rl.CapGroups {
+		g := &rl.CapGroups[i]
+		switch g.AccountKey {
+		case acctPlus:
+			plusGroup = g
+		case acctPro:
+			proGroup = g
+		}
+	}
+	if plusGroup == nil || proGroup == nil {
+		t.Fatalf("missing per-account cap groups: %+v", rl.CapGroups)
+	}
+
+	// Plus group: implied $15 / 10M tokens per window (5M tok / 0.5 = 10M; $7.5 / 0.5 = $15).
+	if !plusGroup.Has5hAPIUSD || math.Abs(plusGroup.Median5hAPIUSD-15.0) > 0.01 {
+		t.Fatalf("Plus group Median5hAPIUSD = %v (has=%v), want 15", plusGroup.Median5hAPIUSD, plusGroup.Has5hAPIUSD)
+	}
+	if plusGroup.Median5hTokens != 10_000_000 {
+		t.Fatalf("Plus group Median5hTokens = %d, want 10000000", plusGroup.Median5hTokens)
+	}
+	if plusGroup.PlanName != "ChatGPT Plus" {
+		t.Fatalf("Plus group PlanName = %q, want ChatGPT Plus", plusGroup.PlanName)
+	}
+	if plusGroup.DominantModel != "gpt-5-codex" {
+		t.Fatalf("Plus group DominantModel = %q, want gpt-5-codex", plusGroup.DominantModel)
+	}
+	if plusGroup.Observed5hWindows != 2 {
+		t.Fatalf("Plus group Observed5hWindows = %d, want 2", plusGroup.Observed5hWindows)
+	}
+	if plusGroup.FirstObserved != "2026-12-03" || plusGroup.LastObserved != "2026-12-04" {
+		t.Fatalf("Plus group period = %s..%s, want 2026-12-03..2026-12-04", plusGroup.FirstObserved, plusGroup.LastObserved)
+	}
+
+	// Pro group: implied $120 / 80M tokens per window. MUST NOT share the Plus median.
+	if !proGroup.Has5hAPIUSD || math.Abs(proGroup.Median5hAPIUSD-120.0) > 0.01 {
+		t.Fatalf("Pro group Median5hAPIUSD = %v (has=%v), want 120", proGroup.Median5hAPIUSD, proGroup.Has5hAPIUSD)
+	}
+	if proGroup.Median5hTokens != 80_000_000 {
+		t.Fatalf("Pro group Median5hTokens = %d, want 80000000", proGroup.Median5hTokens)
+	}
+	if proGroup.PlanName != "ChatGPT Pro" {
+		t.Fatalf("Pro group PlanName = %q, want ChatGPT Pro", proGroup.PlanName)
+	}
+
+	// Legacy provider summary still blends both accounts (median of $15,$15,$120,$120)
+	// but MUST be flagged BlendsGroups so the UI never shows it as a single plan's cap.
+	summary := providerSummaryByName(rl.Providers, "openai")
+	if summary == nil {
+		t.Fatalf("missing openai provider summary: %+v", rl.Providers)
+	}
+	if !summary.BlendsGroups {
+		t.Fatal("provider summary blending Plus+Pro accounts must set BlendsGroups")
+	}
+	if !summary.Has5hAPIUSD {
+		t.Fatal("legacy provider summary lost its blended median (backwards compat broken)")
+	}
+}
+
+// TestRateLimitForensicsCapGroupsDominantVsMixedModel covers the synthetic
+// failing input: a 5h window split 52% opus / 48% sonnet has no clear dominant
+// model (below the 80% threshold) and MUST land in the "mixed" group rather
+// than polluting the pure Opus cap group. A neighboring 90/10 window DOES
+// attribute to the dominant model's group.
+func TestRateLimitForensicsCapGroupsDominantVsMixedModel(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	const acct = "anthropic-cccc3333"
+
+	// Clear dominant: 90% claude-opus-5-6 / 10% claude-sonnet-5-6 -> Opus group.
+	dominantEnd := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	ingestContinuous5hWindowTwoModels(t, store, "dominant", acct, dominantEnd,
+		"claude-opus-5-6", 9_000_000, 90.0,
+		"claude-sonnet-5-6", 1_000_000, 5.0)
+
+	// No clear dominant: 52% opus / 48% sonnet -> "mixed" group.
+	mixedEnd := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	ingestContinuous5hWindowTwoModels(t, store, "mixed", acct, mixedEnd,
+		"claude-opus-5-6", 5_200_000, 52.0,
+		"claude-sonnet-5-6", 4_800_000, 24.0)
+
+	// Another clear dominant Opus window on a different day, same group as the first.
+	dominantEnd2 := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	ingestContinuous5hWindowTwoModels(t, store, "dominant-2", acct, dominantEnd2,
+		"claude-opus-5-6", 9_500_000, 95.0,
+		"claude-sonnet-5-6", 500_000, 2.5)
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := ins.Forensics.RateLimits
+	if rl == nil {
+		t.Fatal("expected RateLimits forensics")
+	}
+
+	// Wait: the provider is "openai" in the helper samples but the account is anthropic-*.
+	// The helper hardcodes Provider: "openai". Let me check what provider the groups land under.
+	// Actually the helper uses Provider: "openai" for samples and events. The account key is
+	// just a string. So all groups are under "openai" provider. That's fine for this test.
+
+	if len(rl.CapGroups) != 2 {
+		t.Fatalf("expected 2 cap groups (opus + mixed), got %d: %+v", len(rl.CapGroups), rl.CapGroups)
+	}
+	byModel := capGroupsByModel(rl.CapGroups)
+
+	opus, ok := byModel["claude-opus-5-6"]
+	if !ok {
+		t.Fatalf("missing claude-opus-5-6 cap group: %+v", rl.CapGroups)
+	}
+	if opus.Observed5hWindows != 2 {
+		t.Fatalf("opus group Observed5hWindows = %d, want 2 (52/48 window must NOT join)", opus.Observed5hWindows)
+	}
+
+	mixed, ok := byModel["mixed"]
+	if !ok {
+		t.Fatalf("missing \"mixed\" cap group: %+v", rl.CapGroups)
+	}
+	if mixed.Observed5hWindows != 1 {
+		t.Fatalf("mixed group Observed5hWindows = %d, want 1", mixed.Observed5hWindows)
+	}
+
+	// The provider summary blends two model groups -> BlendsGroups must be set.
+	summary := providerSummaryByName(rl.Providers, "openai")
+	if summary == nil {
+		t.Fatalf("missing provider summary: %+v", rl.Providers)
+	}
+	if !summary.BlendsGroups {
+		t.Fatal("provider summary blending opus + mixed model groups must set BlendsGroups")
+	}
+}
+
+// TestRateLimitForensicsCapGroupsPeriodSplitting verifies that windows on
+// different sides of a plan/promotion transition from #90 land in distinct cap
+// groups keyed by plan and promotion, each with their own first/last observed
+// dates. Mixed-boundary windows are excluded from all groups.
+func TestRateLimitForensicsCapGroupsPeriodSplitting(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	const acct = "openai-a96f03a9"
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Plus", Provider: "openai", AccountLabel: acct,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 20, BillingDay: 1,
+		StartDate: "2026-12-01",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	promo, err := store.UpsertPromotion(ctx, Promotion{
+		Label: "Double Usage Weekend", Provider: "openai",
+		Start: "2026-12-05T00:00:00Z", End: "2026-12-07T00:00:00Z",
+		UsageMultiplier: 2.0, SourceURL: "https://example.com/promo",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	preEnd := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)    // before promo, no promotion
+	insideEnd := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC) // inside promo
+	postEnd := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)   // after promo, no promotion
+
+	ingestContinuous5hWindowModel(t, store, "pre", acct, "gpt-5-codex", preEnd, 10_000_000, 20.0)       // implied $40
+	ingestContinuous5hWindowModel(t, store, "inside", acct, "gpt-5-codex", insideEnd, 10_000_000, 40.0) // implied $80 (raw)
+	ingestContinuous5hWindowModel(t, store, "post", acct, "gpt-5-codex", postEnd, 15_000_000, 30.0)     // implied $60
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := ins.Forensics.RateLimits
+	if rl == nil {
+		t.Fatal("expected RateLimits forensics")
+	}
+
+	// Three cap groups: pre-promo (no promotion), inside-promo (promotion tagged),
+	// post-promo (no promotion, different period from pre).
+	// Pre and post share the same group key (same plan, account, model, no promo)
+	// so they merge into ONE group spanning both periods.
+	if len(rl.CapGroups) != 2 {
+		t.Fatalf("expected 2 cap groups (no-promo + promo), got %d: %+v", len(rl.CapGroups), rl.CapGroups)
+	}
+
+	var noPromoGroup, promoGroup *LimitCapGroup
+	for i := range rl.CapGroups {
+		g := &rl.CapGroups[i]
+		if g.PromotionID == "" {
+			noPromoGroup = g
+		} else {
+			promoGroup = g
+		}
+	}
+	if noPromoGroup == nil || promoGroup == nil {
+		t.Fatalf("missing promo/no-promo groups: %+v", rl.CapGroups)
+	}
+
+	// No-promo group merges pre ($40) and post ($60): median = $50.
+	// Period spans both windows.
+	if !noPromoGroup.Has5hAPIUSD || math.Abs(noPromoGroup.Median5hAPIUSD-50.0) > 0.01 {
+		t.Fatalf("no-promo group Median5hAPIUSD = %v, want 50 (median of 40, 60)", noPromoGroup.Median5hAPIUSD)
+	}
+	if noPromoGroup.FirstObserved != "2026-12-03" || noPromoGroup.LastObserved != "2026-12-09" {
+		t.Fatalf("no-promo group period = %s..%s, want 2026-12-03..2026-12-09", noPromoGroup.FirstObserved, noPromoGroup.LastObserved)
+	}
+	if noPromoGroup.Observed5hWindows != 2 {
+		t.Fatalf("no-promo group Observed5hWindows = %d, want 2", noPromoGroup.Observed5hWindows)
+	}
+
+	// Promo group: only the inside window, raw implied $80, tagged with the promo.
+	if promoGroup.PromotionID != promo.ID || promoGroup.PromotionLabel != "Double Usage Weekend" {
+		t.Fatalf("promo group promotion = %q/%q, want %q/Double Usage Weekend", promoGroup.PromotionID, promoGroup.PromotionLabel, promo.ID)
+	}
+	if !promoGroup.Has5hAPIUSD || math.Abs(promoGroup.Median5hAPIUSD-80.0) > 0.01 {
+		t.Fatalf("promo group Median5hAPIUSD = %v, want 80 (raw implied)", promoGroup.Median5hAPIUSD)
+	}
+	if promoGroup.FirstObserved != "2026-12-06" || promoGroup.LastObserved != "2026-12-06" {
+		t.Fatalf("promo group period = %s..%s, want 2026-12-06..2026-12-06", promoGroup.FirstObserved, promoGroup.LastObserved)
+	}
+
+	// Two distinct groups for one provider -> BlendsGroups set.
+	summary := providerSummaryByName(rl.Providers, "openai")
+	if summary == nil || !summary.BlendsGroups {
+		t.Fatalf("provider summary must set BlendsGroups with 2 cap groups: %+v", summary)
+	}
+}
+
+// TestRateLimitForensicsCapGroupsSingleGroupMatchesLegacy covers the
+// neighboring valid case: a single account on a single tier using one model
+// (>80% share) with no promotions produces exactly one grouped cap matching
+// its 5h/weekly medians and exact first/last observed bounds. The legacy
+// Providers array remains populated and BlendsGroups is false.
+func TestRateLimitForensicsCapGroupsSingleGroupMatchesLegacy(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	const acct = "openai-a96f03a9"
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Plus", Provider: "openai", AccountLabel: acct,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 20, BillingDay: 1,
+		StartDate: "2026-12-01",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	end1 := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	end2 := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	end3 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	// Three windows: implied $40, $60, $50 -> median $50. Tokens 20M, 30M, 25M -> median 25M.
+	ingestContinuous5hWindowModel(t, store, "w1", acct, "gpt-5-codex", end1, 10_000_000, 20.0) // implied $40 / 20M
+	ingestContinuous5hWindowModel(t, store, "w2", acct, "gpt-5-codex", end2, 15_000_000, 30.0) // implied $60 / 30M
+	ingestContinuous5hWindowModel(t, store, "w3", acct, "gpt-5-codex", end3, 12_500_000, 25.0) // implied $50 / 25M
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := ins.Forensics.RateLimits
+	if rl == nil {
+		t.Fatal("expected RateLimits forensics")
+	}
+
+	if len(rl.CapGroups) != 1 {
+		t.Fatalf("expected exactly 1 cap group, got %d: %+v", len(rl.CapGroups), rl.CapGroups)
+	}
+	g := rl.CapGroups[0]
+	if g.DominantModel != "gpt-5-codex" || g.AccountKey != acct || g.PlanName != "ChatGPT Plus" {
+		t.Fatalf("unexpected single cap group identity: %+v", g)
+	}
+	if !g.Has5hAPIUSD || math.Abs(g.Median5hAPIUSD-50.0) > 0.01 {
+		t.Fatalf("cap group Median5hAPIUSD = %v, want 50", g.Median5hAPIUSD)
+	}
+	if g.Median5hTokens != 25_000_000 {
+		t.Fatalf("cap group Median5hTokens = %d, want 25000000", g.Median5hTokens)
+	}
+	if g.FirstObserved != "2026-12-03" || g.LastObserved != "2026-12-08" {
+		t.Fatalf("cap group period = %s..%s, want 2026-12-03..2026-12-08", g.FirstObserved, g.LastObserved)
+	}
+	if g.Observed5hWindows != 3 {
+		t.Fatalf("cap group Observed5hWindows = %d, want 3", g.Observed5hWindows)
+	}
+
+	// Legacy provider summary matches the group median and is NOT flagged blended.
+	summary := providerSummaryByName(rl.Providers, "openai")
+	if summary == nil {
+		t.Fatalf("missing provider summary: %+v", rl.Providers)
+	}
+	if summary.BlendsGroups {
+		t.Fatal("single-group provider must NOT set BlendsGroups")
+	}
+	if !summary.Has5hAPIUSD || math.Abs(summary.Median5hAPIUSD-50.0) > 0.01 {
+		t.Fatalf("legacy Median5hAPIUSD = %v, want 50 (matches group)", summary.Median5hAPIUSD)
+	}
+	if summary.Median5hTokens != 25_000_000 {
+		t.Fatalf("legacy Median5hTokens = %d, want 25000000 (matches group)", summary.Median5hTokens)
+	}
+}
+
+// TestRateLimitForensicsCapGroupsExcludeMixedBoundary verifies that windows
+// flagged MixedBoundary by #90's plan/promotion matching are excluded from all
+// cap groups (they contribute no medians, counts, or period bounds), matching
+// the legacy provider median behavior.
+func TestRateLimitForensicsCapGroupsExcludeMixedBoundary(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("tzdata unavailable: %v", err)
+	}
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), cat, ny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	const acct = "openai-a96f03a9"
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Plus", Provider: "openai", AccountLabel: acct,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 20, BillingDay: 1,
+		StartDate: "2026-12-01", EndDate: "2026-12-10",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Pro", Provider: "openai", AccountLabel: acct,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 200, BillingDay: 1,
+		StartDate: "2026-12-11",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	plusEnd := time.Date(2026, 12, 5, 15, 0, 0, 0, time.UTC)  // clean Plus
+	mixedEnd := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC) // crosses Dec 11 local midnight upgrade
+	proEnd := time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)  // clean Pro
+
+	ingestContinuous5hWindowModel(t, store, "plus", acct, "gpt-5-codex", plusEnd, 10_000_000, 20.0)     // implied $40
+	ingestContinuous5hWindowModel(t, store, "mixed", acct, "gpt-5-codex", mixedEnd, 100_000_000, 500.0) // implied $1000 (excluded)
+	ingestContinuous5hWindowModel(t, store, "pro", acct, "gpt-5-codex", proEnd, 15_000_000, 30.0)       // implied $60
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := ins.Forensics.RateLimits
+	if rl == nil {
+		t.Fatal("expected RateLimits forensics")
+	}
+
+	// Two cap groups: Plus period and Pro period. The mixed window is in NEITHER.
+	if len(rl.CapGroups) != 2 {
+		t.Fatalf("expected 2 cap groups (Plus + Pro), got %d: %+v", len(rl.CapGroups), rl.CapGroups)
+	}
+	var plusGroup, proGroup *LimitCapGroup
+	for i := range rl.CapGroups {
+		g := &rl.CapGroups[i]
+		switch g.PlanName {
+		case "ChatGPT Plus":
+			plusGroup = g
+		case "ChatGPT Pro":
+			proGroup = g
+		}
+	}
+	if plusGroup == nil || proGroup == nil {
+		t.Fatalf("missing Plus/Pro cap groups: %+v", rl.CapGroups)
+	}
+
+	// Plus group has ONLY the clean Plus window — the mixed $1000 window is excluded.
+	if plusGroup.Observed5hWindows != 1 {
+		t.Fatalf("Plus group Observed5hWindows = %d, want 1 (mixed window excluded)", plusGroup.Observed5hWindows)
+	}
+	if !plusGroup.Has5hAPIUSD || math.Abs(plusGroup.Median5hAPIUSD-40.0) > 0.01 {
+		t.Fatalf("Plus group Median5hAPIUSD = %v, want 40 (mixed $1000 excluded)", plusGroup.Median5hAPIUSD)
+	}
+
+	// Pro group has ONLY the clean Pro window.
+	if proGroup.Observed5hWindows != 1 {
+		t.Fatalf("Pro group Observed5hWindows = %d, want 1", proGroup.Observed5hWindows)
+	}
+	if !proGroup.Has5hAPIUSD || math.Abs(proGroup.Median5hAPIUSD-60.0) > 0.01 {
+		t.Fatalf("Pro group Median5hAPIUSD = %v, want 60", proGroup.Median5hAPIUSD)
+	}
+
+	// No group may carry the mixed window's $1000 implied value.
+	for _, g := range rl.CapGroups {
+		if g.Has5hAPIUSD && g.Median5hAPIUSD > 100.0 {
+			t.Fatalf("cap group %+v absorbed the mixed-boundary $1000 window", g)
+		}
+	}
+}
+
+// TestComputeCapGroupsUnit unit-tests the grouping function directly with
+// synthetic window points, covering edge cases that are expensive to set up
+// end-to-end: empty model, exact-threshold share, and weekly-only groups.
+func TestComputeCapGroupsUnit(t *testing.T) {
+	mkPoint := func(provider, account, planID, planName, model string, share float64, date string, impliedUSD float64, impliedTok int64, mixedBoundary bool) LimitWindowPoint {
+		return LimitWindowPoint{
+			Provider:            provider,
+			AccountKey:          account,
+			PlanID:              planID,
+			PlanName:            planName,
+			PrimaryModel:        model,
+			PrimaryModelShare:   share,
+			Date:                date,
+			ImpliedFull5hUSD:    impliedUSD,
+			ImpliedFull5hTokens: impliedTok,
+			HasAPIUSD:           impliedUSD > 0,
+			MixedBoundary:       mixedBoundary,
+		}
+	}
+
+	t.Run("empty model goes to mixed", func(t *testing.T) {
+		groups := computeCapGroups([]LimitWindowPoint{
+			mkPoint("openai", "a1", "sub-1", "Plus", "", 0, "2026-12-03", 40, 20_000_000, false),
+		}, nil)
+		if len(groups) != 1 || groups[0].DominantModel != "mixed" {
+			t.Fatalf("empty model = %+v, want one mixed group", groups)
+		}
+	})
+
+	t.Run("exact threshold share attributes to model", func(t *testing.T) {
+		groups := computeCapGroups([]LimitWindowPoint{
+			mkPoint("openai", "a1", "sub-1", "Plus", "gpt-5", capGroupDominantModelShare, "2026-12-03", 40, 20_000_000, false),
+		}, nil)
+		if len(groups) != 1 || groups[0].DominantModel != "gpt-5" {
+			t.Fatalf("exact-threshold share = %+v, want gpt-5 group", groups)
+		}
+	})
+
+	t.Run("just below threshold goes to mixed", func(t *testing.T) {
+		groups := computeCapGroups([]LimitWindowPoint{
+			mkPoint("openai", "a1", "sub-1", "Plus", "gpt-5", capGroupDominantModelShare-0.01, "2026-12-03", 40, 20_000_000, false),
+		}, nil)
+		if len(groups) != 1 || groups[0].DominantModel != "mixed" {
+			t.Fatalf("below-threshold share = %+v, want mixed group", groups)
+		}
+	})
+
+	t.Run("mixed boundary windows excluded", func(t *testing.T) {
+		groups := computeCapGroups([]LimitWindowPoint{
+			mkPoint("openai", "a1", "sub-1", "Plus", "gpt-5", 0.95, "2026-12-03", 40, 20_000_000, false),
+			mkPoint("openai", "a1", "sub-1", "Plus", "gpt-5", 0.95, "2026-12-04", 9999, 999_000_000, true),
+		}, nil)
+		if len(groups) != 1 {
+			t.Fatalf("expected 1 group, got %d: %+v", len(groups), groups)
+		}
+		if groups[0].Observed5hWindows != 1 || math.Abs(groups[0].Median5hAPIUSD-40.0) > 0.01 {
+			t.Fatalf("mixed-boundary window leaked into group: %+v", groups[0])
+		}
+		if groups[0].LastObserved != "2026-12-03" {
+			t.Fatalf("mixed-boundary window leaked into period bounds: %+v", groups[0])
+		}
+	})
+
+	t.Run("weekly windows form weekly medians on same group", func(t *testing.T) {
+		fiveHour := mkPoint("openai", "a1", "sub-1", "Plus", "gpt-5", 0.95, "2026-12-03", 40, 20_000_000, false)
+		weekly := mkPoint("openai", "a1", "sub-1", "Plus", "gpt-5", 0.95, "2026-12-05", 200, 100_000_000, false)
+		groups := computeCapGroups([]LimitWindowPoint{fiveHour}, []LimitWindowPoint{weekly})
+		if len(groups) != 1 {
+			t.Fatalf("expected 1 merged group, got %d: %+v", len(groups), groups)
+		}
+		g := groups[0]
+		if g.Observed5hWindows != 1 || g.ObservedWeeklyWindows != 1 {
+			t.Fatalf("window counts = %d 5h / %d wk, want 1/1", g.Observed5hWindows, g.ObservedWeeklyWindows)
+		}
+		if !g.Has5hAPIUSD || math.Abs(g.Median5hAPIUSD-40.0) > 0.01 {
+			t.Fatalf("Median5hAPIUSD = %v, want 40", g.Median5hAPIUSD)
+		}
+		if !g.HasWeeklyAPIUSD || math.Abs(g.MedianWeeklyAPIUSD-200.0) > 0.01 {
+			t.Fatalf("MedianWeeklyAPIUSD = %v, want 200", g.MedianWeeklyAPIUSD)
+		}
+		if g.FirstObserved != "2026-12-03" || g.LastObserved != "2026-12-05" {
+			t.Fatalf("period = %s..%s, want 2026-12-03..2026-12-05", g.FirstObserved, g.LastObserved)
+		}
+	})
+
+	t.Run("same account different plans never share a group", func(t *testing.T) {
+		groups := computeCapGroups([]LimitWindowPoint{
+			mkPoint("openai", "a1", "sub-plus", "Plus", "gpt-5", 0.95, "2026-12-03", 40, 20_000_000, false),
+			mkPoint("openai", "a1", "sub-pro", "Pro", "gpt-5", 0.95, "2026-12-12", 600, 300_000_000, false),
+		}, nil)
+		if len(groups) != 2 {
+			t.Fatalf("expected 2 plan groups, got %d: %+v", len(groups), groups)
+		}
+	})
+
+	t.Run("unknown plan preserved as empty not fabricated", func(t *testing.T) {
+		groups := computeCapGroups([]LimitWindowPoint{
+			mkPoint("openai", "a1", "", "", "gpt-5", 0.95, "2026-12-03", 40, 20_000_000, false),
+		}, nil)
+		if len(groups) != 1 {
+			t.Fatalf("expected 1 group, got %d", len(groups))
+		}
+		if groups[0].PlanID != "" || groups[0].PlanName != "" {
+			t.Fatalf("unknown plan fabricated: %+v", groups[0])
+		}
+	})
+
+	t.Run("empty input yields no groups", func(t *testing.T) {
+		if groups := computeCapGroups(nil, nil); len(groups) != 0 {
+			t.Fatalf("empty input = %+v, want no groups", groups)
+		}
+	})
+}
