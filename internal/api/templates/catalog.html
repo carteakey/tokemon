@@ -48,7 +48,16 @@
     .tier-row.tier-unranked .tier-letter { font-size: 12px; font-family: var(--font-data); }
 
     .tier-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 6px; padding: 8px; align-content: start; background: #131512; }
-    .model-card { position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; min-height: 102px; padding: 8px; border-radius: 6px; background: var(--surface-raised); cursor: pointer; text-align: left; }
+    #tier-board .tier-cards { min-height: 118px; }
+    #tier-board .tier-cards:empty::after { content: "Drop a model here"; grid-column: 1 / -1; align-self: center; justify-self: center; color: var(--faint); font: 12px/1.2 var(--font-data); }
+    .model-card { position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; min-height: 102px; padding: 8px; border: 1px solid transparent; border-radius: 6px; background: var(--surface-raised); cursor: pointer; text-align: left; }
+    #tier-board .model-card { cursor: grab; }
+    #tier-board .model-card:active { cursor: grabbing; }
+    #tier-board .model-card.is-dragging { opacity: .42; border: 1px dashed var(--accent); cursor: grabbing; }
+    #tier-board .tier-row.is-drop-target .tier-cards { background: rgba(255, 154, 107, .08); outline: 1px dashed var(--accent); outline-offset: -2px; }
+    #tier-board .tier-row.is-drop-target .tier-rail { filter: brightness(1.15); }
+    #tier-board .model-card.drop-before { box-shadow: -3px 0 0 0 var(--accent); }
+    #tier-board .model-card.drop-after { box-shadow: 3px 0 0 0 var(--accent); }
     @media (prefers-reduced-motion: no-preference) {
       .model-card { transition: transform 130ms ease-out, border-color 130ms ease-out, background-color 130ms ease-out; }
       .model-card:hover { transform: translateY(-1px); border-color: var(--accent); background: var(--surface-soft); }
@@ -248,12 +257,12 @@
       </div>
       <div class="tier-cards" data-card-grid>
         {{range .Models}}{{$wi := index $.WhatIfByID .ID}}{{$icon := providerIcon .Provider .ID 24}}
-        <article class="model-card" data-model-card data-name="{{.DisplayName}}" data-search="{{.DisplayName}}{{range .Aliases}} {{.}}{{end}}" data-tier="{{.Tier}}" data-provider="{{.Provider}}" data-pricing="{{if pricingKnown .Pricing}}priced{{else}}unknown{{end}}" data-tokens="{{.UsageTokens}}" data-events="{{.UsageEvents}}" data-model-id="{{.ID}}" data-original-tier="{{.Tier}}" data-provider-label="{{providerLabel .Provider}}" data-detail-url="{{tokedexDetailURL .ID}}" data-analytics-url="{{$.AnalyticsModelURL .ID}}"{{if .OpenWeights}} data-open-weights="1"{{end}}{{if pricingKnown .Pricing}} data-whatif-cost="{{$wi.Cost}}" data-input-rate="{{$wi.InputRateAttr}}" data-cache-read-rate="{{$wi.CacheReadRateAttr}}" data-cache-write-rate="{{$wi.CacheWriteRateAttr}}" data-output-rate="{{$wi.OutputRateAttr}}"{{end}} tabindex="0" aria-haspopup="dialog">
+        <article class="model-card" data-model-card data-name="{{.DisplayName}}" data-search="{{.DisplayName}}{{range .Aliases}} {{.}}{{end}}" data-tier="{{.Tier}}" data-provider="{{.Provider}}" data-pricing="{{if pricingKnown .Pricing}}priced{{else}}unknown{{end}}" data-tokens="{{.UsageTokens}}" data-events="{{.UsageEvents}}" data-model-id="{{.ID}}" data-original-tier="{{.Tier}}" data-provider-label="{{providerLabel .Provider}}" data-detail-url="{{tokedexDetailURL .ID}}" data-analytics-url="{{$.AnalyticsModelURL .ID}}"{{if .OpenWeights}} data-open-weights="1"{{end}}{{if pricingKnown .Pricing}} data-whatif-cost="{{$wi.Cost}}" data-input-rate="{{$wi.InputRateAttr}}" data-cache-read-rate="{{$wi.CacheReadRateAttr}}" data-cache-write-rate="{{$wi.CacheWriteRateAttr}}" data-output-rate="{{$wi.OutputRateAttr}}"{{end}} tabindex="0" draggable="true" aria-haspopup="dialog">
           <div class="tile-top">
             <span class="tile-icon">{{if $icon}}{{$icon}}{{else}}<span class="provider-icon provider-fallback" aria-hidden="true">{{$.ProviderMonogram .Provider}}</span>{{end}}</span>
             <span class="tile-badges">{{if .Rank}}<span class="tile-rank">#{{.Rank}}</span>{{end}}{{if .OpenWeights}}<span class="ow-badge" title="Open weights">OW</span>{{end}}</span>
           </div>
-          <h3 class="model-name" title="{{.DisplayName}} ({{.ID}})"><a class="model-card-link" href="{{tokedexDetailURL .ID}}">{{.DisplayName}}</a></h3>
+          <h3 class="model-name" title="{{.DisplayName}} ({{.ID}})"><a class="model-card-link" href="{{tokedexDetailURL .ID}}" draggable="false">{{.DisplayName}}</a></h3>
           <div class="tile-foot">
             <span class="tile-rate{{if not (pricingKnown .Pricing)}} unknown-value{{end}}">{{$.CompactRate .Pricing}}</span>
             {{if .UsageEvents}}<span class="tile-usage" title="{{commas .UsageTokens}} tokens · {{commas .UsageEvents}} events">{{compact .UsageTokens}}</span>{{end}}
@@ -451,25 +460,43 @@
     // sort can restore the page exactly as it was delivered.
     const originalOrder = new Map(cards.map((card, index) => [card, index]));
     const customTierKey = 'tokemon-tokedex-custom-tiers';
+    const customOrderKey = 'tokemon-tokedex-custom-order';
     const tierResetBtn = document.getElementById('tokedex-reset-tiers');
     const dialogResetBtn = document.getElementById('tokedex-dialog-reset-tiers');
+    const tierRows = Array.from(document.querySelectorAll('#tier-board [data-tier-row]'));
+    let customOrder = {};
 
     const updateTierTotals = () => {
-      document.querySelectorAll('#tier-board [data-tier-row]').forEach((row) => {
+      tierRows.forEach((row) => {
         const count = row.querySelector('[data-tier-count]');
         if (count) count.dataset.total = String(row.querySelectorAll('[data-model-card]').length);
       });
     };
 
     const syncCustomTierButtons = () => {
-      let hasCustom = false;
-      document.querySelectorAll('#tier-board [data-model-card]').forEach((card) => {
-        if (card.dataset.originalTier && card.dataset.tier !== card.dataset.originalTier) {
-          hasCustom = true;
-        }
-      });
+      let hasCustom = Object.keys(customOrder).length > 0;
+      if (!hasCustom) {
+        document.querySelectorAll('#tier-board [data-model-card]').forEach((card) => {
+          if (card.dataset.originalTier && card.dataset.tier !== card.dataset.originalTier) {
+            hasCustom = true;
+          }
+        });
+      }
       if (tierResetBtn) tierResetBtn.hidden = !hasCustom;
       if (dialogResetBtn) dialogResetBtn.hidden = !hasCustom;
+    };
+
+    const recordTierOrder = (tierName) => {
+      const row = tierRows.find((r) => r.dataset.tierRow === tierName);
+      if (!row) return;
+      const ids = Array.from(row.querySelectorAll('[data-model-card]'))
+        .map((c) => c.dataset.modelId)
+        .filter(Boolean);
+      if (ids.length > 0) {
+        customOrder[tierName] = ids;
+      } else {
+        delete customOrder[tierName];
+      }
     };
 
     const saveCustomTiers = () => {
@@ -485,43 +512,80 @@
         } else {
           window.localStorage.removeItem(customTierKey);
         }
+        if (Object.keys(customOrder).length > 0) {
+          window.localStorage.setItem(customOrderKey, JSON.stringify(customOrder));
+        } else {
+          window.localStorage.removeItem(customOrderKey);
+        }
       } catch (err) { /* ignore storage errors */ }
       syncCustomTierButtons();
     };
 
-    const moveCardToTier = (card, targetTier, persist) => {
+    const moveCardToTier = (card, targetTier, persist, beforeNode = null) => {
       if (!card || card.dataset.archived === '1' || card.dataset.uncataloged === '1') return;
-      const row = Array.from(document.querySelectorAll('#tier-board [data-tier-row]')).find((r) => r.dataset.tierRow === targetTier);
+      const row = tierRows.find((r) => r.dataset.tierRow === targetTier);
       if (!row) return;
       const grid = row.querySelector('[data-card-grid]');
       if (!grid) return;
-      grid.appendChild(card);
+      const prevTier = card.dataset.tier;
+      if (beforeNode && beforeNode.parentNode === grid && beforeNode !== card) {
+        grid.insertBefore(card, beforeNode);
+      } else if (beforeNode !== card) {
+        grid.appendChild(card);
+      }
       card.dataset.tier = targetTier;
       updateTierTotals();
-      if (persist) saveCustomTiers();
+      if (persist) {
+        if (prevTier && prevTier !== targetTier) recordTierOrder(prevTier);
+        recordTierOrder(targetTier);
+        saveCustomTiers();
+      }
     };
 
     const restoreSavedTiers = () => {
       try {
         const raw = window.localStorage.getItem(customTierKey);
-        if (!raw) return;
-        const saved = JSON.parse(raw);
-        if (!saved || typeof saved !== 'object') return;
-        document.querySelectorAll('#tier-board [data-model-card]').forEach((card) => {
-          const next = saved[card.dataset.modelId];
-          if (typeof next === 'string' && next && next !== card.dataset.tier) {
-            moveCardToTier(card, next, false);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (saved && typeof saved === 'object') {
+            document.querySelectorAll('#tier-board [data-model-card]').forEach((card) => {
+              const next = saved[card.dataset.modelId];
+              if (typeof next === 'string' && next && next !== card.dataset.tier) {
+                moveCardToTier(card, next, false);
+              }
+            });
           }
-        });
+        }
       } catch (err) { /* ignore invalid saved state */ }
+      try {
+        const rawOrder = window.localStorage.getItem(customOrderKey);
+        if (rawOrder) {
+          const parsed = JSON.parse(rawOrder);
+          if (parsed && typeof parsed === 'object') {
+            const cleaned = {};
+            tierRows.forEach((row) => {
+              const name = row.dataset.tierRow;
+              const list = parsed[name];
+              if (Array.isArray(list) && list.length > 0) {
+                cleaned[name] = list.filter((id) => typeof id === 'string');
+              }
+            });
+            customOrder = cleaned;
+          }
+        }
+      } catch (err) { /* ignore invalid saved order */ }
       syncCustomTierButtons();
     };
 
     const resetCustomTiers = () => {
+      customOrder = {};
       document.querySelectorAll('#tier-board [data-model-card]').forEach((card) => {
         if (card.dataset.originalTier) moveCardToTier(card, card.dataset.originalTier, false);
       });
-      try { window.localStorage.removeItem(customTierKey); } catch (err) { /* ignore */ }
+      try {
+        window.localStorage.removeItem(customTierKey);
+        window.localStorage.removeItem(customOrderKey);
+      } catch (err) { /* ignore */ }
       syncCustomTierButtons();
       apply();
     };
@@ -555,6 +619,14 @@
         return a.dataset.name.localeCompare(b.dataset.name);
       }
       if (sort.value === 'name') return a.dataset.name.localeCompare(b.dataset.name);
+      const order = a.dataset.tier && a.dataset.tier === b.dataset.tier ? customOrder[a.dataset.tier] : null;
+      if (order) {
+        const ai = order.indexOf(a.dataset.modelId);
+        const bi = order.indexOf(b.dataset.modelId);
+        if (ai !== -1 && bi !== -1 && ai !== bi) return ai - bi;
+        if (ai !== -1 && bi === -1) return -1;
+        if (ai === -1 && bi !== -1) return 1;
+      }
       return originalOrder.get(a) - originalOrder.get(b);
     };
     let statusTimer = 0;
@@ -586,6 +658,8 @@
           } else if (!filtered && !wantArchived && !section.dataset.userOpened) {
             section.open = false;
           }
+        } else if (section.hasAttribute('data-tier-row')) {
+          section.hidden = filtered && shown === 0;
         } else {
           section.hidden = shown === 0;
         }
@@ -744,8 +818,86 @@
       dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dialog.close(); });
     }
 
+    // Drag-and-drop between tier rows and within a tier row on #tier-board.
+    let draggedCard = null;
+    let suppressClickUntil = 0;
+    const clearDropIndicators = () => {
+      tierRows.forEach((row) => row.classList.remove('is-drop-target'));
+      document.querySelectorAll('#tier-board .drop-before, #tier-board .drop-after').forEach((el) => {
+        el.classList.remove('drop-before', 'drop-after');
+      });
+    };
+
+    document.querySelectorAll('#tier-board [data-model-card]').forEach((card) => {
+      card.addEventListener('dragstart', (event) => {
+        draggedCard = card;
+        card.classList.add('is-dragging');
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', card.dataset.modelId || '');
+        }
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('is-dragging');
+        clearDropIndicators();
+        draggedCard = null;
+        suppressClickUntil = Date.now() + 250;
+      });
+    });
+
+    tierRows.forEach((row) => {
+      row.addEventListener('dragover', (event) => {
+        if (!draggedCard) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        clearDropIndicators();
+        row.classList.add('is-drop-target');
+        const target = event.target instanceof Element ? event.target.closest('#tier-board [data-model-card]') : null;
+        if (target && row.contains(target) && target !== draggedCard) {
+          const rect = target.getBoundingClientRect();
+          const after = event.clientX >= rect.left + rect.width / 2;
+          target.classList.add(after ? 'drop-after' : 'drop-before');
+        }
+      });
+      row.addEventListener('dragleave', (event) => {
+        if (!draggedCard) return;
+        if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
+        row.classList.remove('is-drop-target');
+        row.querySelectorAll('.drop-before, .drop-after').forEach((el) => {
+          el.classList.remove('drop-before', 'drop-after');
+        });
+      });
+      row.addEventListener('drop', (event) => {
+        if (!draggedCard) return;
+        event.preventDefault();
+        const card = draggedCard;
+        const targetTier = row.dataset.tierRow;
+        const prevTier = card.dataset.tier;
+        const target = event.target instanceof Element ? event.target.closest('#tier-board [data-model-card]') : null;
+        let beforeNode = null;
+        if (target && row.contains(target) && target !== card) {
+          const rect = target.getBoundingClientRect();
+          const after = event.clientX >= rect.left + rect.width / 2;
+          beforeNode = after ? target.nextElementSibling : target;
+        }
+        if (prevTier === targetTier && sort.value !== 'catalog') {
+          sort.value = 'catalog';
+        }
+        moveCardToTier(card, targetTier, true, beforeNode);
+        clearDropIndicators();
+        draggedCard = null;
+        suppressClickUntil = Date.now() + 250;
+        apply();
+        const modelLabel = card.dataset.name || card.dataset.modelId || 'Model';
+        announce(prevTier === targetTier
+          ? 'Reordered ' + modelLabel + ' in Tier ' + targetTier + '.'
+          : 'Moved ' + modelLabel + ' to Tier ' + targetTier + '.');
+      });
+    });
+
     cards.forEach((card) => {
       card.addEventListener('click', (event) => {
+        if (Date.now() < suppressClickUntil) return;
         if (event.target.closest('.copy-id')) return;
         const link = event.target.closest('a.model-card-link');
         if (link && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)) {

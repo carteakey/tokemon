@@ -309,7 +309,7 @@ func TestAvailableWindowHelpers(t *testing.T) {
 	if got := availableWindowResetLabelAt(database.AvailableLimitWindow{ResetsAt: &in12m}, now); got != "Resets in 12m" {
 		t.Errorf("12m reset label = %q", got)
 	}
-	if got := availableWindowResetLabelAt(database.AvailableLimitWindow{ResetsAt: &past, ResetDue: true}, now); got != "Reset passed · awaiting sample" {
+	if got := availableWindowResetLabelAt(database.AvailableLimitWindow{ResetsAt: &past, ResetDue: true}, now); got != "Reset · updates on next check" {
 		t.Errorf("reset-due label = %q", got)
 	}
 	if got := availableWindowResetLabelAt(database.AvailableLimitWindow{}, now); got != "" {
@@ -352,7 +352,7 @@ func TestBuildLimitsPanel(t *testing.T) {
 	if row := panel.Rows[0]; row.Pool != "Claude & GPT models" || row.Window != "Week" || row.Value != "98%" || row.Others != "5h 100%" || len(row.Bars) != 2 || row.Bars[0].Window != "5h" || row.Bars[0].Value != "100%" || row.Bars[1].Window != "Week" || row.Bars[1].Value != "98%" {
 		t.Errorf("third-party pool = %+v", row)
 	}
-	if row := panel.Rows[1]; row.Window != "Week" || row.Level != "mid" || row.Others != "5h —" || row.Note != "seen 3h ago" || len(row.Bars) != 2 || row.Bars[0].Window != "5h" || row.Bars[0].Known || row.Bars[0].Value != "Unknown" || row.Bars[0].Reset != "Reset passed · awaiting sample" || row.Bars[1].Window != "Week" {
+	if row := panel.Rows[1]; row.Window != "Week" || row.Level != "mid" || row.Others != "5h —" || row.Note != "seen 3h ago" || len(row.Bars) != 2 || row.Bars[0].Window != "5h" || row.Bars[0].Known || row.Bars[0].Value != "Unknown" || row.Bars[0].Reset != "Reset · updates on next check" || row.Bars[1].Window != "Week" {
 		t.Errorf("codex row = %+v, want stable 5h + Week with unknown reset-due 5h", row)
 	}
 	if row := panel.Rows[2]; row.Pool != "Vibe Code" || row.Window != "Month" || row.Value != "$18.60" || row.Of != "$30.00" || row.Reset != "Resets in 8d 0h" || len(row.Bars) != 1 || row.Bars[0].Window != "Month" {

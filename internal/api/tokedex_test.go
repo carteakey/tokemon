@@ -78,6 +78,8 @@ func TestTokedexDenseTierBoardArchivedDrawerAndDialog(t *testing.T) {
 		`id="tokedex-include-archived"`,
 		`id="tokedex-reset-tiers"`,
 		`id="tokedex-move-tier"`,
+		`draggable="true"`,
+		`tokemon-tokedex-custom-order`,
 		`<details class="panel drawer archived-section"`,
 		`Archived &amp; superseded models (31)`,
 		`<details class="panel drawer whatif-panel">`,

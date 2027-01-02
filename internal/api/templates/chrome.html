@@ -62,6 +62,10 @@
         page.abort();
         page = new AbortController();
         const styles = 'style:not([data-tokemon-shell-style])';
+        // DOMParser parses with scripting disabled, turning <noscript> children
+        // (such as fallback <style> blocks) into live elements when adopted.
+        next.head.querySelectorAll('noscript').forEach(el => el.remove());
+        next.body.querySelectorAll('noscript').forEach(el => el.remove());
         document.head.querySelectorAll(styles).forEach(style => style.remove());
         document.head.append(...next.head.querySelectorAll(styles));
         document.title = next.title;

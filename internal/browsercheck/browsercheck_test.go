@@ -1436,11 +1436,16 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		clickThrough(t, `.nav-link[href="/sessions"]`)
 		clickThrough(t, `.nav-link[href="/insights"]`)
 		ok, err = chromedp.Run(ctx, chromedp.Evaluate[bool](`(() => {
+			const hour = document.querySelector('[data-when="hour"]');
+			const day = document.querySelector('[data-when="day"]');
+			if (!hour || !day) return false;
+			// Initial view after in-place navigation must show Hour only, not both stacked.
+			if (getComputedStyle(hour).display === 'none' || getComputedStyle(day).display !== 'none') return false;
 			document.querySelector('[data-when-toggle="day"]').click();
-			return !document.querySelector('[data-when="day"]').hidden;
+			return !day.hidden && hour.hidden && getComputedStyle(hour).display === 'none' && getComputedStyle(day).display !== 'none';
 		})()`))
 		if err != nil || !ok {
-			t.Fatalf("day toggle after navigation: %v", err)
+			t.Fatalf("day toggle or initial stacking check after navigation failed: %v", err)
 		}
 	})
 
@@ -1809,6 +1814,52 @@ func TestDashboardBrowserSmokeAndAccessibility(t *testing.T) {
 		}
 		if notFoundResp.Status != http.StatusNotFound {
 			t.Fatalf("/tokedex/nonexistent-model status = %d, want 404", notFoundResp.Status)
+		}
+	})
+
+	t.Run("tokedex-drag-and-drop", func(t *testing.T) {
+		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/tokedex")); err != nil {
+			t.Fatalf("navigate /tokedex: %v", err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.WaitReady(`#tier-board .model-card[draggable="true"]`)); err != nil {
+			t.Fatalf("draggable model card missing: %v", err)
+		}
+		moved, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(() => {
+			const card = document.querySelector('#tier-board .model-card[data-model-id="claude-sonnet-4"]');
+			const targetRow = document.querySelector('#tier-board [data-tier-row="B"]');
+			if (!card || !targetRow) return 'missing card or target row';
+			const dt = new DataTransfer();
+			card.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+			targetRow.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+			targetRow.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+			card.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+			if (!targetRow.contains(card)) return 'card did not move into tier B';
+			if (card.dataset.tier !== 'B') return 'card dataset.tier = ' + card.dataset.tier;
+			const resetBtn = document.getElementById('tokedex-reset-tiers');
+			if (!resetBtn || resetBtn.hidden) return 'reset button stayed hidden';
+			return 'ok';
+		})()`))
+		if err != nil || moved != "ok" {
+			t.Fatalf("tokedex drag-and-drop failed: %q err=%v", moved, err)
+		}
+		// Reload and confirm custom tier persisted via localStorage, then reset.
+		if _, err := chromedp.Run(ctx, chromedp.Navigate(baseURL+"/tokedex")); err != nil {
+			t.Fatalf("reload /tokedex: %v", err)
+		}
+		persisted, err := chromedp.Run(ctx, chromedp.Evaluate[string](`(() => {
+			const card = document.querySelector('#tier-board .model-card[data-model-id="claude-sonnet-4"]');
+			const targetRow = document.querySelector('#tier-board [data-tier-row="B"]');
+			if (!card || !targetRow || !targetRow.contains(card) || card.dataset.tier !== 'B') {
+				return 'dragged tier did not persist across reload';
+			}
+			document.getElementById('tokedex-reset-tiers').click();
+			if (card.dataset.tier !== card.dataset.originalTier) {
+				return 'reset did not restore original tier';
+			}
+			return 'ok';
+		})()`))
+		if err != nil || persisted != "ok" {
+			t.Fatalf("tokedex drag persistence/reset failed: %q err=%v", persisted, err)
 		}
 	})
 

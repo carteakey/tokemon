@@ -62,7 +62,7 @@
       <div class="detail-title-row">
         <h1>{{sessionDisplayName .Detail.SessionID}}</h1>
       </div>
-      <div class="detail-id"><code>{{.Detail.SessionID}}</code>{{copyID .Detail.SessionID "session"}}</div>
+      <div class="detail-id"><code>{{.Detail.SessionID}}</code>{{copyID .Detail.SessionID "session"}}{{copyResume .Detail.SessionID .Detail.Tool}}</div>
     </div>
     <a class="back-link" href="/sessions">&larr; All sessions</a>
   </section>

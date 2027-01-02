@@ -856,22 +856,87 @@ func copyIDButton(value, kind string) template.HTML {
 	return template.HTML(`<button type="button" class="copy-id" data-copy-value="` + template.HTMLEscapeString(trimmed) + `" title="` + label + `" aria-label="` + label + `"><span class="copy-id-text">Copy ID</span></button>`)
 }
 
+// sessionResumeCommand returns the CLI command to resume a session for a known
+// harness, or empty when the harness has no CLI resume command or the session
+// ID is an opaque fallback hash.
+func sessionResumeCommand(sessionID, tool string) string {
+	trimmed := strings.TrimSpace(sessionID)
+	if trimmed == "" || strings.HasPrefix(strings.ToLower(trimmed), "sha256:") {
+		return ""
+	}
+	arg := shellQuoteArg(trimmed)
+	switch strings.ToLower(strings.TrimSpace(tool)) {
+	case "claude-code", "claude":
+		return "claude --resume " + arg
+	case "codex":
+		return "codex resume " + arg
+	case "opencode":
+		return "opencode --session " + arg
+	case "antigravity":
+		return "agy --conversation " + arg
+	case "vibe":
+		return "vibe --resume " + arg
+	case "zcode":
+		return "zcode --resume " + arg
+	case "muse":
+		return "muse resume " + arg
+	case "copilot-cli", "github-copilot":
+		return "copilot --resume " + arg
+	case "hermes-agent", "hermes":
+		return "hermes --resume " + arg
+	case "pi":
+		return "pi --session " + arg
+	default:
+		return ""
+	}
+}
+
+func shellQuoteArg(value string) string {
+	safe := true
+	for _, r := range value {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' || r == ':') {
+			safe = false
+			break
+		}
+	}
+	if safe {
+		return value
+	}
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+// copyResumeButton renders a click-to-copy button for the harness-specific CLI
+// command that resumes the session.
+func copyResumeButton(sessionID, tool string) template.HTML {
+	cmd := sessionResumeCommand(sessionID, tool)
+	if cmd == "" {
+		return ""
+	}
+	escaped := template.HTMLEscapeString(cmd)
+	label := "Copy resume command: " + escaped
+	return template.HTML(`<button type="button" class="copy-id copy-resume" data-copy-value="` + escaped + `" data-copy-label="Resume" title="` + label + `" aria-label="` + label + `"><span class="copy-id-text">Resume</span></button>`)
+}
+
 // copyIDScript is the delegated click-to-copy handler for pages that render
-// copyIDButton. It prefers the async clipboard API with an execCommand
-// fallback, flips the clicked button to a brief "Copied" state, and survives
-// server-driven row updates because it listens on the document.
+// copyIDButton or copyResumeButton. It prefers the async clipboard API with an
+// execCommand fallback, flips the clicked button to a brief "Copied" state, and
+// survives server-driven row updates because it listens on the document.
 const copyIDScript = `<script>
 (() => {
   'use strict';
   const RESET_MS = 1600;
+  const timers = new WeakMap();
   const markCopied = (button) => {
     const label = button.querySelector('.copy-id-text');
+    const idle = button.getAttribute('data-copy-label') || 'Copy ID';
     button.classList.add('copied');
     if (label) label.textContent = 'Copied';
-    setTimeout(() => {
+    if (timers.has(button)) clearTimeout(timers.get(button));
+    timers.set(button, setTimeout(() => {
       button.classList.remove('copied');
-      if (label) label.textContent = 'Copy ID';
-    }, RESET_MS);
+      if (label) label.textContent = idle;
+      timers.delete(button);
+    }, RESET_MS));
   };
   const legacyCopy = (value) => {
     const field = document.createElement('textarea');
@@ -2874,6 +2939,7 @@ func NewWithConfig(store *database.Store, config Config, providers ...InsightsRe
 		},
 		"sessionDisplayName": sessionDisplayName,
 		"copyID":             copyIDButton,
+		"copyResume":         copyResumeButton,
 		"copyIDScript":       func() template.HTML { return template.HTML(copyIDScript) },
 		"exportLinks":        func(json, csv, noun string) exportMenuData { return exportMenuData{json, csv, noun} },
 		"sortableHeader":     sortableHeader,

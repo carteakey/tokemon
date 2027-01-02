@@ -341,14 +341,14 @@ func coarseAge(age time.Duration) string {
 
 func availableWindowResetLabelAt(w database.AvailableLimitWindow, now time.Time) string {
 	if w.ResetDue {
-		return "Reset passed · awaiting sample"
+		return "Reset · updates on next check"
 	}
 	if w.ResetsAt == nil || *w.ResetsAt <= 0 {
 		return ""
 	}
 	rem := time.Unix(*w.ResetsAt, 0).Sub(now)
 	if rem <= 0 {
-		return "Reset passed · awaiting sample"
+		return "Reset · updates on next check"
 	}
 	if rem >= 24*time.Hour {
 		days := int(rem.Hours() / 24)

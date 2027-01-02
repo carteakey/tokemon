@@ -1638,6 +1638,43 @@ func TestSemanticGlyphsAreStableAndKeepTheirSilhouettes(t *testing.T) {
 	}
 }
 
+func TestSessionResumeCommand(t *testing.T) {
+	cases := []struct {
+		name      string
+		sessionID string
+		tool      string
+		want      string
+	}{
+		{"claude-code", "2f6632eb-d848-4b9b-bf07-65c3cfd08433", "claude-code", "claude --resume 2f6632eb-d848-4b9b-bf07-65c3cfd08433"},
+		{"codex", "01a2ceb5-104d-76e2-939e-14d1cf68cd80", "codex", "codex resume 01a2ceb5-104d-76e2-939e-14d1cf68cd80"},
+		{"opencode", "ses_abc123", "opencode", "opencode --session ses_abc123"},
+		{"antigravity uuid", "7acbbac9-9a11-4b3c-ac9b-6168398942d5", "antigravity", "agy --conversation 7acbbac9-9a11-4b3c-ac9b-6168398942d5"},
+		{"antigravity hashed", "sha256:e427b9229c1d4411f25c06734776f7a75bbb7a79111a7ce0ca5e14dabc19c8e0", "antigravity", ""},
+		{"vibe", "a0612e09-29e6-ff41-1ab5-75c06457e526", "vibe", "vibe --resume a0612e09-29e6-ff41-1ab5-75c06457e526"},
+		{"zcode", "sess_0123456789abcdef", "zcode", "zcode --resume sess_0123456789abcdef"},
+		{"muse", "59bab6ce-2cf0-ab16-fd09-30dbd2091959", "muse", "muse resume 59bab6ce-2cf0-ab16-fd09-30dbd2091959"},
+		{"copilot-cli", "cop-1234", "copilot-cli", "copilot --resume cop-1234"},
+		{"hermes-agent", "20261206_143313_18c62647", "hermes-agent", "hermes --resume 20261206_143313_18c62647"},
+		{"pi", "pi-sess-1", "pi", "pi --session pi-sess-1"},
+		{"claude-desktop unsupported", "abc", "claude-desktop", ""},
+		{"generic-jsonl unsupported", "abc", "generic-jsonl", ""},
+		{"empty session", "", "codex", ""},
+		{"opaque sha256 skipped", "sha256:deadbeef", "codex", ""},
+		{"quotes unsafe characters", "sess with spaces", "codex", "codex resume 'sess with spaces'"},
+	}
+	for _, tc := range cases {
+		if got := sessionResumeCommand(tc.sessionID, tc.tool); got != tc.want {
+			t.Errorf("%s: sessionResumeCommand(%q, %q) = %q, want %q", tc.name, tc.sessionID, tc.tool, got, tc.want)
+		}
+	}
+	if btn := copyResumeButton("sha256:deadbeef", "antigravity"); btn != "" {
+		t.Errorf("hashed session should not render resume button, got %q", btn)
+	}
+	if btn := copyResumeButton("01a2ceb5", "codex"); !strings.Contains(string(btn), `data-copy-value="codex resume 01a2ceb5"`) || !strings.Contains(string(btn), `data-copy-label="Resume"`) {
+		t.Errorf("unexpected resume button markup: %q", btn)
+	}
+}
+
 func TestDashboardRendersFriendlyHarnessNames(t *testing.T) {
 	store, err := database.Open(t.TempDir()+"/tokemon.db", catalog.Empty())
 	if err != nil {
@@ -2406,12 +2443,19 @@ func TestCopyIDAffordanceAndTrendChartRegion(t *testing.T) {
 		{"/", []string{
 			`class="copy-id" data-copy-value="sess_0123456789abcdef"`,
 			`aria-label="Copy full session ID"`,
+			`class="copy-id copy-resume" data-copy-value="codex resume sess_0123456789abcdef"`,
 			`closest('.copy-id')`,
 		}},
 		{"/sessions", []string{
 			`class="copy-id" data-copy-value="sess_0123456789abcdef"`,
 			`aria-label="Copy full session ID"`,
+			`class="copy-id copy-resume" data-copy-value="codex resume sess_0123456789abcdef"`,
 			`closest('.copy-id')`,
+		}},
+		{"/sessions/sess_0123456789abcdef", []string{
+			`class="copy-id" data-copy-value="sess_0123456789abcdef"`,
+			`class="copy-id copy-resume" data-copy-value="codex resume sess_0123456789abcdef"`,
+			`data-copy-label="Resume"`,
 		}},
 		{"/analytics?period=30d", []string{
 			`class="trend-chart period-30d" tabindex="0" role="region" aria-label="Token volume over the selected window"`,
