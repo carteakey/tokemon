@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -898,5 +899,201 @@ func TestPlanHomeCountsOnlyCurrentMonthlySubscriptions(t *testing.T) {
 	}
 	if home.MonthlyUSD != 27.75 || len(home.Paid) != 2 || len(home.History) != 1 || len(home.Metered) != 1 || len(home.Scheduled) != 1 || len(home.Trials) != 1 || len(home.Included) != 1 {
 		t.Fatalf("unexpected billing groups: %+v", home)
+	}
+}
+
+// TestPlansAPICapGroupsJSONShape verifies that GET /api/v1/plans returns the
+// grouped cap summaries (cap_groups) on rate_limits with first_observed /
+// last_observed dates, per-group 5h/weekly medians, and the blends_groups
+// flag on legacy provider summaries when multiple groups share a provider.
+func TestPlansAPICapGroupsJSONShape(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	const acctPlus = "openai-aaaa1111"
+	const acctPro = "openai-bbbb2222"
+
+	if _, err := store.UpsertSubscription(ctx, database.Subscription{
+		ID: "sub-plus", Label: "ChatGPT Plus", Provider: "openai", AccountLabel: acctPlus,
+		BillingMode: database.BillingModeSubscription, MonthlyUSD: 20, BillingDay: 1,
+		StartDate: "2026-12-01",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpsertSubscription(ctx, database.Subscription{
+		ID: "sub-pro", Label: "ChatGPT Pro", Provider: "openai", AccountLabel: acctPro,
+		BillingMode: database.BillingModeSubscription, MonthlyUSD: 200, BillingDay: 1,
+		StartDate: "2026-12-01",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Two accounts on different tiers with very different caps.
+	ingestCapGroupWindow := func(id, accountKey string, windowEnd time.Time, tok int64, costUSD float64) {
+		anchor := windowEnd.Add(2 * time.Hour).Unix()
+		p2, p50 := 2.0, 50.0
+		samples := []usage.RateLimitSample{
+			{
+				SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", accountKey, "codex", windowEnd.Add(-20*time.Minute).Format(time.RFC3339Nano), id+"-a"),
+				ObservedAt: windowEnd.Add(-20 * time.Minute),
+				MachineID:  "m1", Provider: "openai", AccountKey: accountKey, Tool: "codex", Model: "gpt-5-codex",
+				LimitID: "codex", PlanType: "plus",
+				PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p2, PrimaryResetsAt: &anchor,
+				Source: "codex-rollout",
+			},
+			{
+				SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", accountKey, "codex", windowEnd.Format(time.RFC3339Nano), id+"-b"),
+				ObservedAt: windowEnd,
+				MachineID:  "m1", Provider: "openai", AccountKey: accountKey, Tool: "codex", Model: "gpt-5-codex",
+				LimitID: "codex", PlanType: "plus",
+				PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p50, PrimaryResetsAt: &anchor,
+				Source: "codex-rollout",
+			},
+		}
+		if _, err := store.IngestRateLimits(ctx, samples); err != nil {
+			t.Fatalf("IngestRateLimits(%s): %v", id, err)
+		}
+		event := usage.Event{
+			SchemaVersion: usage.SchemaVersion, EventID: "ev-" + id,
+			Timestamp: windowEnd.Add(-1 * time.Hour), MachineID: "m1", SessionID: "sess-" + id,
+			AccountKey: accountKey, Provider: "openai", Model: "gpt-5-codex", Tool: "codex",
+			InputTokens: usage.Int64(tok * 4 / 5), OutputTokens: usage.Int64(tok / 5), TotalTokens: usage.Int64(tok),
+			Cost: usage.Float64(costUSD), TokenAccuracy: usage.AccuracyReported,
+			Source: usage.Source{Adapter: "codex", AdapterVersion: "0.6.0"},
+		}
+		if _, err := store.Ingest(ctx, []usage.Event{event}); err != nil {
+			t.Fatalf("Ingest(%s): %v", id, err)
+		}
+	}
+
+	ingestCapGroupWindow("plus", acctPlus, time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC), 5_000_000, 7.5) // implied $15
+	ingestCapGroupWindow("pro", acctPro, time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC), 40_000_000, 60.0) // implied $120
+
+	server, err := NewWithConfig(store, Config{
+		DashboardToken:   testDashboardToken,
+		AllowLoopbackDev: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	handler := testHandler(server)
+
+	// --- JSON shape ---
+	apiRec := httptest.NewRecorder()
+	handler.ServeHTTP(apiRec, httptest.NewRequest(http.MethodGet, "/api/v1/plans?period=90d", nil))
+	if apiRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/plans = %d: %s", apiRec.Code, apiRec.Body.String())
+	}
+
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(apiRec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("unmarshal top-level: %v", err)
+	}
+	rawRL, ok := raw["rate_limits"]
+	if !ok {
+		t.Fatal("/api/v1/plans response missing rate_limits")
+	}
+	var rlMap map[string]json.RawMessage
+	if err := json.Unmarshal(rawRL, &rlMap); err != nil {
+		t.Fatalf("unmarshal rate_limits: %v", err)
+	}
+	rawGroups, ok := rlMap["cap_groups"]
+	if !ok {
+		t.Fatal("rate_limits missing cap_groups key")
+	}
+	var groups []map[string]any
+	if err := json.Unmarshal(rawGroups, &groups); err != nil {
+		t.Fatalf("unmarshal cap_groups: %v", err)
+	}
+	if len(groups) != 2 {
+		t.Fatalf("expected 2 cap_groups, got %d: %s", len(groups), string(rawGroups))
+	}
+
+	// Verify required JSON field names on each group.
+	for _, g := range groups {
+		for _, field := range []string{"provider", "dominant_model", "first_observed", "last_observed"} {
+			if _, ok := g[field]; !ok {
+				t.Errorf("cap_group missing %q field: %v", field, g)
+			}
+		}
+	}
+
+	// Verify the two tiers have distinct medians (isolation invariant).
+	medians := make(map[string]float64)
+	for _, g := range groups {
+		acct, _ := g["account_key"].(string)
+		if m, ok := g["median_5h_api_usd"].(float64); ok {
+			medians[acct] = m
+		}
+	}
+	if math.Abs(medians[acctPlus]-15.0) > 0.01 {
+		t.Errorf("Plus account median_5h_api_usd = %v, want 15", medians[acctPlus])
+	}
+	if math.Abs(medians[acctPro]-120.0) > 0.01 {
+		t.Errorf("Pro account median_5h_api_usd = %v, want 120", medians[acctPro])
+	}
+
+	// Verify blends_groups flag on the legacy provider summary.
+	rawProviders, ok := rlMap["providers"]
+	if !ok {
+		t.Fatal("rate_limits missing providers key")
+	}
+	var providers []map[string]any
+	if err := json.Unmarshal(rawProviders, &providers); err != nil {
+		t.Fatalf("unmarshal providers: %v", err)
+	}
+	var foundBlends bool
+	for _, p := range providers {
+		if p["provider"] == "openai" {
+			if b, ok := p["blends_groups"].(bool); ok && b {
+				foundBlends = true
+			}
+		}
+	}
+	if !foundBlends {
+		t.Error("openai provider summary missing blends_groups=true (two cap groups share this provider)")
+	}
+
+	// Also verify the typed response unmarshals cleanly (backwards compat).
+	var typed PlansAPIResponse
+	if err := json.Unmarshal(apiRec.Body.Bytes(), &typed); err != nil {
+		t.Fatalf("unmarshal typed PlansAPIResponse: %v", err)
+	}
+	if typed.RateLimits == nil || len(typed.RateLimits.CapGroups) != 2 {
+		t.Fatalf("typed RateLimits.CapGroups = %+v, want 2 groups", typed.RateLimits)
+	}
+
+	// --- UI rendering ---
+	pageRec := httptest.NewRecorder()
+	handler.ServeHTTP(pageRec, httptest.NewRequest(http.MethodGet, "/plans?period=90d", nil))
+	if pageRec.Code != http.StatusOK {
+		t.Fatalf("GET /plans = %d", pageRec.Code)
+	}
+	body := pageRec.Body.String()
+	for _, want := range []string{
+		`Rate limit caps`,
+		`id="rate-limit-caps"`,
+		`ChatGPT Plus`,
+		`ChatGPT Pro`,
+		`2026-12-03`,
+		`2026-12-04`,
+		`gpt-5-codex`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /plans missing %q in cap groups section", want)
+		}
+	}
+	// The blended-median warning must appear when BlendsGroups is set.
+	if !strings.Contains(body, "blend") {
+		t.Error("GET /plans missing blended-median warning for multi-group provider")
 	}
 }

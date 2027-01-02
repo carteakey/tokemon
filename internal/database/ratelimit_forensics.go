@@ -28,6 +28,7 @@ type RegimeBand struct {
 // paired with Tokemon's API-equivalent cost and token logs.
 type RateLimitForensics struct {
 	Providers       []ProviderLimitSummary `json:"providers,omitempty"`
+	CapGroups       []LimitCapGroup        `json:"cap_groups,omitempty"`
 	Windows         []LimitWindowPoint     `json:"windows,omitempty"`
 	WeeklyWindows   []LimitWindowPoint     `json:"weekly_windows,omitempty"`
 	WeeklyOnlySpans []RegimeBand           `json:"weekly_only_spans,omitempty"`
@@ -35,6 +36,45 @@ type RateLimitForensics struct {
 	TotalHits5h     int                    `json:"total_hits_5h"`
 	TotalHits7d     int                    `json:"total_hits_7d"`
 	WindowCount     int                    `json:"window_count"`
+}
+
+// capGroupDominantModelShare is the minimum share of a window's tokens (or
+// cost, for hit-boundary windows) a single model must account for before the
+// window's cap is attributed to that model's cap group. Below this share —
+// or when the model is empty/unknown — the window lands in the "mixed" group
+// rather than polluting a pure-model cap with a tie-break attribution.
+const capGroupDominantModelShare = 0.80
+
+// capGroupMixedModel is the DominantModel value used for windows without a
+// single model at or above capGroupDominantModelShare.
+const capGroupMixedModel = "mixed"
+
+// LimitCapGroup summarizes observed rate-limit cap medians for one distinct
+// (provider, plan, account, dominant model, promotion) cohort, so two accounts
+// on different tiers of the same provider never share a blended median.
+// Windows flagged MixedBoundary (a plan/promotion transition inside the
+// window) are excluded entirely, matching the legacy provider medians.
+type LimitCapGroup struct {
+	Provider              string  `json:"provider"`
+	PlanID                string  `json:"plan_id,omitempty"`
+	PlanName              string  `json:"plan_name,omitempty"`
+	PlanType              string  `json:"plan_type,omitempty"`
+	AccountKey            string  `json:"account_key,omitempty"`
+	DominantModel         string  `json:"dominant_model"`
+	PromotionID           string  `json:"promotion_id,omitempty"`
+	PromotionLabel        string  `json:"promotion_label,omitempty"`
+	FirstObserved         string  `json:"first_observed,omitempty"`
+	LastObserved          string  `json:"last_observed,omitempty"`
+	Observed5hWindows     int     `json:"observed_5h_windows,omitempty"`
+	ObservedWeeklyWindows int     `json:"observed_weekly_windows,omitempty"`
+	Median5hAPIUSD        float64 `json:"median_5h_api_usd,omitempty"`
+	Has5hAPIUSD           bool    `json:"has_5h_api_usd,omitempty"`
+	Median5hTokens        int64   `json:"median_5h_tokens,omitempty"`
+	Has5hTokens           bool    `json:"has_5h_tokens,omitempty"`
+	MedianWeeklyAPIUSD    float64 `json:"median_weekly_api_usd,omitempty"`
+	HasWeeklyAPIUSD       bool    `json:"has_weekly_api_usd,omitempty"`
+	MedianWeeklyTokens    int64   `json:"median_weekly_tokens,omitempty"`
+	HasWeeklyTokens       bool    `json:"has_weekly_tokens,omitempty"`
 }
 
 // ProviderLimitSummary aggregates rolling 5-hour allowance, 5h-to-weekly burn
@@ -54,7 +94,12 @@ type ProviderLimitSummary struct {
 	BurstsPerWeek         float64 `json:"bursts_per_week,omitempty"`
 	MedianWeeklyAPIUSD    float64 `json:"median_weekly_api_usd,omitempty"`
 	HasWeeklyAPIUSD       bool    `json:"has_weekly_api_usd,omitempty"`
-	Basis                 string  `json:"basis"`
+	// BlendsGroups is true when this provider's legacy medians aggregate two
+	// or more distinct LimitCapGroup cohorts (e.g. multiple accounts, plans,
+	// or dominant models). UIs must not present a blended provider median as
+	// a single plan's cap when this flag is set; render CapGroups instead.
+	BlendsGroups bool   `json:"blends_groups,omitempty"`
+	Basis        string `json:"basis"`
 }
 
 // LimitWindowPoint represents one observed 5-hour quota window plotted
@@ -82,17 +127,21 @@ type LimitWindowPoint struct {
 	AdjustedImpliedFull5hTokens    int64   `json:"adjusted_implied_full_5h_tokens,omitempty"`
 	HasAdjustedImpliedFull5hTokens bool    `json:"has_adjusted_implied_full_5h_tokens,omitempty"`
 	PrimaryModel                   string  `json:"primary_model,omitempty"`
-	DeltaPrimaryPct                float64 `json:"delta_primary_pct"`
-	EndPrimaryPct                  float64 `json:"end_primary_pct"`
-	DeltaWeeklyPct                 float64 `json:"delta_weekly_pct,omitempty"`
-	WeeklySharePct                 float64 `json:"weekly_share_pct,omitempty"`
-	HasWeeklyShare                 bool    `json:"has_weekly_share,omitempty"`
-	ObservedTokens                 int64   `json:"observed_tokens"`
-	ImpliedFull5hTokens            int64   `json:"implied_full_5h_tokens"`
-	ObservedAPIUSD                 float64 `json:"observed_api_usd"`
-	ImpliedFull5hUSD               float64 `json:"implied_full_5h_usd"`
-	HasAPIUSD                      bool    `json:"has_api_usd"`
-	IsFullHit                      bool    `json:"is_full_hit"`
+	// PrimaryModelShare is the fraction of the window's tokens (0..1) attributed
+	// to PrimaryModel. Cap-group attribution requires >= capGroupDominantModelShare;
+	// below that the window joins the "mixed" model group.
+	PrimaryModelShare   float64 `json:"primary_model_share,omitempty"`
+	DeltaPrimaryPct     float64 `json:"delta_primary_pct"`
+	EndPrimaryPct       float64 `json:"end_primary_pct"`
+	DeltaWeeklyPct      float64 `json:"delta_weekly_pct,omitempty"`
+	WeeklySharePct      float64 `json:"weekly_share_pct,omitempty"`
+	HasWeeklyShare      bool    `json:"has_weekly_share,omitempty"`
+	ObservedTokens      int64   `json:"observed_tokens"`
+	ImpliedFull5hTokens int64   `json:"implied_full_5h_tokens"`
+	ObservedAPIUSD      float64 `json:"observed_api_usd"`
+	ImpliedFull5hUSD    float64 `json:"implied_full_5h_usd"`
+	HasAPIUSD           bool    `json:"has_api_usd"`
+	IsFullHit           bool    `json:"is_full_hit"`
 }
 
 // ModelQuotaBurnRow quantifies how much of a 5-hour quota window one model
@@ -934,6 +983,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 							PlanType:            cl.planType,
 							AccountKey:          cl.accountKey,
 							PrimaryModel:        primaryModel,
+							PrimaryModelShare:   topTokShare,
 							DeltaPrimaryPct:     effectivePct,
 							EndPrimaryPct:       pMax,
 							DeltaWeeklyPct:      deltaS,
@@ -1127,7 +1177,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			addUniqueResetCluster(continuous7dResets, cl.provider+"\x1f"+cl.accountKey, cl.anchor, 900)
 			ps.observedWeeklyWindows++
 			wm := matchLimitWindowPlan(subs, promos, acctAliases, cl.provider, cl.accountKey, cl.obs[0].tool, cl.obs[0].machineID, lastObs.Add(-7*24*time.Hour), lastObs, loc)
-			primaryModel, _ := dominantModel(modelTok, winTok)
+			primaryModel, primaryModelShare := dominantModel(modelTok, winTok)
 			impliedTok := int64(math.Round(float64(winTok) / (effectivePct / 100.0)))
 			impliedUSD := 0.0
 			if hasCost && winCost > 0 {
@@ -1146,6 +1196,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				PlanType:            cl.planType,
 				AccountKey:          cl.accountKey,
 				PrimaryModel:        primaryModel,
+				PrimaryModelShare:   primaryModelShare,
 				DeltaPrimaryPct:     effectivePct,
 				EndPrimaryPct:       wMax,
 				ObservedTokens:      winTok,
@@ -1290,6 +1341,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				PlanType:            h.sample.planType,
 				AccountKey:          h.sample.accountKey,
 				PrimaryModel:        domModel,
+				PrimaryModelShare:   domTokShare,
 				DeltaPrimaryPct:     100.0,
 				EndPrimaryPct:       100.0,
 				ObservedTokens:      winTok,
@@ -1335,10 +1387,11 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				}
 				ps.acctAPI7d[h.sample.accountKey] = append(ps.acctAPI7d[h.sample.accountKey], winCost)
 			}
-			domModel, _ := dominantModel(modelTok, winTok)
+			domModel, domTokShare := dominantModel(modelTok, winTok)
 			if hasCost && winCost > 0 {
 				if cm, cs := dominantModelFloat(modelCost, winCost); cm != "" && cs >= 0.80 {
 					domModel = cm
+					domTokShare = cs
 				}
 			}
 			obsLocal := h.sample.observedAt.In(loc)
@@ -1350,6 +1403,7 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				PlanType:            h.sample.planType,
 				AccountKey:          h.sample.accountKey,
 				PrimaryModel:        domModel,
+				PrimaryModelShare:   domTokShare,
 				DeltaPrimaryPct:     100.0,
 				EndPrimaryPct:       100.0,
 				ObservedTokens:      winTok,
@@ -1520,11 +1574,29 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 		rawModels = rawModels[:12]
 	}
 
+	capGroups := computeCapGroups(windows, weeklyWindows)
+
+	// Flag provider summaries whose legacy medians blend multiple cap groups,
+	// so the UI never presents a blended provider median as a single plan's cap.
+	// Each LimitCapGroup has a unique cohort key, so counting rows per provider
+	// is sufficient — this catches groups split across 5h-only and weekly-only
+	// windows as well as groups sharing the same window type.
+	for i := range providers {
+		groupCount := 0
+		for _, g := range capGroups {
+			if g.Provider == providers[i].Provider {
+				groupCount++
+			}
+		}
+		providers[i].BlendsGroups = groupCount > 1
+	}
+
 	if len(windows) == 0 && len(weeklyWindows) == 0 && len(rawModels) == 0 && totalHits5h == 0 && totalHits7d == 0 {
 		return nil
 	}
 	return &RateLimitForensics{
 		Providers:       providers,
+		CapGroups:       capGroups,
 		Windows:         windows,
 		WeeklyWindows:   weeklyWindows,
 		WeeklyOnlySpans: weeklyOnlySpans,
@@ -1533,6 +1605,168 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 		TotalHits7d:     totalHits7d,
 		WindowCount:     len(windows),
 	}
+}
+
+// capGroupKey identifies one (provider, plan, account, dominant model,
+// promotion) cohort for cap-median grouping.
+type capGroupKey struct {
+	provider      string
+	planID        string
+	planType      string
+	accountKey    string
+	dominantModel string
+	promotionID   string
+}
+
+// capGroupAccum accumulates raw cap observations for one cohort before
+// medians are finalized.
+type capGroupAccum struct {
+	key         capGroupKey
+	planName    string
+	planType    string // display only: first non-empty PlanType seen; not part of the key when PlanID is set
+	promoLabel  string
+	firstObs    string
+	lastObs     string
+	fiveHourUSD []float64
+	fiveHourTok []int64
+	weeklyUSD   []float64
+	weeklyTok   []int64
+	n5h         int
+	nWeekly     int
+}
+
+// capGroupModelForWindow returns the dominant-model group key for one window
+// point: the primary model when its share clears capGroupDominantModelShare,
+// otherwise the "mixed" bucket. Empty, "unknown", and placeholder (e.g.
+// "<unknown>") models always land in "mixed" — usage events without a model
+// are normalized to "unknown" upstream, which must not form its own cap group.
+func capGroupModelForWindow(p LimitWindowPoint) string {
+	model := strings.ToLower(strings.TrimSpace(p.PrimaryModel))
+	if model == "" || model == "unknown" || strings.HasPrefix(model, "<") || p.PrimaryModelShare < capGroupDominantModelShare {
+		return capGroupMixedModel
+	}
+	return p.PrimaryModel
+}
+
+// computeCapGroups groups non-mixed-boundary window points by
+// (provider, plan, account, dominant model, promotion) and computes per-group
+// 5h/weekly cap medians with first/last observed dates. Mixed-boundary windows
+// (plan or promotion transition inside the window) are excluded, matching the
+// legacy ProviderLimitSummary medians.
+func computeCapGroups(windows, weeklyWindows []LimitWindowPoint) []LimitCapGroup {
+	accums := make(map[capGroupKey]*capGroupAccum)
+	get := func(p LimitWindowPoint) *capGroupAccum {
+		key := capGroupKey{
+			provider:      p.Provider,
+			planID:        p.PlanID,
+			accountKey:    p.AccountKey,
+			dominantModel: capGroupModelForWindow(p),
+			promotionID:   p.PromotionID,
+		}
+		// PlanType only differentiates groups when no subscription matched
+		// (PlanID == ""); otherwise the subscription ID is the authoritative
+		// plan identity and telemetry-reported plan_type strings (which vary
+		// across sources) must not split one subscription into multiple groups.
+		if p.PlanID == "" {
+			key.planType = strings.ToLower(strings.TrimSpace(p.PlanType))
+		}
+		a := accums[key]
+		if a == nil {
+			a = &capGroupAccum{key: key, planName: p.PlanName, planType: p.PlanType, promoLabel: p.PromotionLabel}
+			accums[key] = a
+		}
+		if a.planType == "" && p.PlanType != "" {
+			a.planType = p.PlanType
+		}
+		if a.firstObs == "" || (p.Date != "" && p.Date < a.firstObs) {
+			a.firstObs = p.Date
+		}
+		if p.Date != "" && p.Date > a.lastObs {
+			a.lastObs = p.Date
+		}
+		return a
+	}
+
+	for _, p := range windows {
+		if p.MixedBoundary {
+			continue
+		}
+		a := get(p)
+		a.n5h++
+		if p.HasAPIUSD && p.ImpliedFull5hUSD > 0 {
+			a.fiveHourUSD = append(a.fiveHourUSD, p.ImpliedFull5hUSD)
+		}
+		if p.ImpliedFull5hTokens > 0 {
+			a.fiveHourTok = append(a.fiveHourTok, p.ImpliedFull5hTokens)
+		}
+	}
+	for _, p := range weeklyWindows {
+		if p.MixedBoundary {
+			continue
+		}
+		a := get(p)
+		a.nWeekly++
+		if p.HasAPIUSD && p.ImpliedFull5hUSD > 0 {
+			a.weeklyUSD = append(a.weeklyUSD, p.ImpliedFull5hUSD)
+		}
+		if p.ImpliedFull5hTokens > 0 {
+			a.weeklyTok = append(a.weeklyTok, p.ImpliedFull5hTokens)
+		}
+	}
+
+	groups := make([]LimitCapGroup, 0, len(accums))
+	for _, a := range accums {
+		g := LimitCapGroup{
+			Provider:              a.key.provider,
+			PlanID:                a.key.planID,
+			PlanName:              a.planName,
+			PlanType:              a.planType,
+			AccountKey:            a.key.accountKey,
+			DominantModel:         a.key.dominantModel,
+			PromotionID:           a.key.promotionID,
+			PromotionLabel:        a.promoLabel,
+			FirstObserved:         a.firstObs,
+			LastObserved:          a.lastObs,
+			Observed5hWindows:     a.n5h,
+			ObservedWeeklyWindows: a.nWeekly,
+		}
+		if len(a.fiveHourUSD) > 0 {
+			g.Median5hAPIUSD = medianFloat64(a.fiveHourUSD)
+			g.Has5hAPIUSD = true
+		}
+		if len(a.fiveHourTok) > 0 {
+			g.Median5hTokens = medianInt64(a.fiveHourTok)
+			g.Has5hTokens = true
+		}
+		if len(a.weeklyUSD) > 0 {
+			g.MedianWeeklyAPIUSD = medianFloat64(a.weeklyUSD)
+			g.HasWeeklyAPIUSD = true
+		}
+		if len(a.weeklyTok) > 0 {
+			g.MedianWeeklyTokens = medianInt64(a.weeklyTok)
+			g.HasWeeklyTokens = true
+		}
+		groups = append(groups, g)
+	}
+	sort.Slice(groups, func(i, j int) bool {
+		if groups[i].Provider != groups[j].Provider {
+			return groups[i].Provider < groups[j].Provider
+		}
+		if groups[i].AccountKey != groups[j].AccountKey {
+			return groups[i].AccountKey < groups[j].AccountKey
+		}
+		if groups[i].PlanID != groups[j].PlanID {
+			return groups[i].PlanID < groups[j].PlanID
+		}
+		if groups[i].PlanType != groups[j].PlanType {
+			return groups[i].PlanType < groups[j].PlanType
+		}
+		if groups[i].DominantModel != groups[j].DominantModel {
+			return groups[i].DominantModel < groups[j].DominantModel
+		}
+		return groups[i].PromotionID < groups[j].PromotionID
+	})
+	return groups
 }
 
 func (s *Store) queryUsageSpanSQL(ctx context.Context, provider, accountKey string, from, to time.Time) spanUsageResult {

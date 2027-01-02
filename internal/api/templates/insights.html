@@ -836,7 +836,7 @@
   {{template "planHome" .Plans}}
   <details id="plan-analysis">
     <summary>Compare usage and value</summary>
-  {{if and $f (or (hasSubscriptionUtilization $f) (hasHarnessEconomicsRows $f))}}
+  {{if and $f (or (hasSubscriptionUtilization $f) (hasHarnessEconomicsRows $f) (and $f.RateLimits $f.RateLimits.CapGroups))}}
     {{if or (and (hasSubscriptionUtilization $f) (.ViewEnabled "ins.plan-value")) (and (hasHarnessEconomicsRows $f) (.ViewEnabled "ins.harness-roi"))}}
     <section class="plans-stack" aria-label="Plan value and harness ROI">
       {{if and (hasSubscriptionUtilization $f) (.ViewEnabled "ins.plan-value")}}
@@ -1000,6 +1000,62 @@
         <div class="fleet-kpi-sub">{{commas $fs.TotalTasks}} tasks · {{commas $fs.TotalSessions}} chats{{if gt $fs.TotalAPIUSD 0.0}} · {{money $fs.TotalAPIUSD}} API{{end}}{{if gt $fs.TotalPlanUSD 0.0}} / {{money $fs.TotalPlanUSD}}{{end}}</div>
       </article>
     </section>
+    </details>
+    {{end}}
+
+    {{if and $f.RateLimits $f.RateLimits.CapGroups}}
+    <details class="panel quota-details" id="rate-limit-caps" open>
+      <summary>Rate limit caps<span class="section-meta">Observed cap medians by plan, account, model &amp; period</span></summary>
+      <div class="forensic-body">
+        {{$blended := false}}
+        {{range $f.RateLimits.Providers}}{{if .BlendsGroups}}{{$blended = true}}{{end}}{{end}}
+        {{if $blended}}
+        <p class="calc-details" style="border:0;padding:0 0 8px">Some provider-level medians blend multiple plan/account/model groups and are not shown as a single plan&rsquo;s cap. The per-group caps below are the authoritative figures.</p>
+        {{end}}
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Rate limit cap groups table, scrollable">
+          <table class="forensic-table" aria-label="Rate limit cap groups">
+            <thead>
+              <tr>
+                <th scope="col">Plan / Account</th>
+                <th scope="col">Model</th>
+                <th scope="col">Period</th>
+                <th scope="col">5h cap (API eq.)</th>
+                <th scope="col">5h cap (tokens)</th>
+                <th scope="col">Weekly cap (API eq.)</th>
+                <th scope="col">Weekly cap (tokens)</th>
+                <th scope="col">Windows</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range $f.RateLimits.CapGroups}}
+              <tr>
+                <td>
+                  <span class="model-cell">{{providerIcon .Provider "" 16}}
+                    {{if .PlanName}}{{.PlanName}}{{else if .PlanType}}{{.PlanType}}{{else}}<span class="unknown-value">Unknown plan</span>{{end}}
+                  </span>
+                  {{if .AccountKey}}<span class="section-meta">{{.AccountKey}}</span>{{end}}
+                  <span class="section-meta">{{providerLabel .Provider}}</span>
+                </td>
+                <td>{{if eq .DominantModel "mixed"}}<span class="unknown-value">mixed</span>{{else}}{{modelDisplayName $.ModelAliases .DominantModel}}{{end}}</td>
+                <td>
+                  {{if and .FirstObserved .LastObserved}}{{.FirstObserved}} &ndash; {{.LastObserved}}{{else if .FirstObserved}}{{.FirstObserved}}{{else}}<span class="unknown-value">—</span>{{end}}
+                  {{if .PromotionLabel}}<span class="gen-badge">{{.PromotionLabel}}</span>{{end}}
+                </td>
+                <td>{{if .Has5hAPIUSD}}{{money .Median5hAPIUSD}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                <td>{{if .Has5hTokens}}{{compact .Median5hTokens}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                <td>{{if .HasWeeklyAPIUSD}}{{money .MedianWeeklyAPIUSD}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                <td>{{if .HasWeeklyTokens}}{{compact .MedianWeeklyTokens}}{{else}}<span class="unknown-value">—</span>{{end}}</td>
+                <td>{{if gt .Observed5hWindows 0}}{{.Observed5hWindows}} 5h{{end}}{{if and (gt .Observed5hWindows 0) (gt .ObservedWeeklyWindows 0)}}, {{end}}{{if gt .ObservedWeeklyWindows 0}}{{.ObservedWeeklyWindows}} wk{{end}}</td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+        <details class="calc-details">
+          <summary>How this is calculated</summary>
+          <p>Each row is one distinct combination of provider, plan, account, dominant model, and promotion period. Cap medians are the median implied full-window API-equivalent cost and tokens across observed 5-hour and weekly quota windows in that group. Windows without a single model at or above 80% token share are grouped under &ldquo;mixed&rdquo;. Windows spanning a plan or promotion boundary are excluded from all cap medians.</p>
+        </details>
+      </div>
     </details>
     {{end}}
   {{else}}
