@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -306,5 +307,584 @@ func TestRateLimitForensicsGoogleAntigravityLogAndLiveCLI(t *testing.T) {
 	}
 	if math.Abs(burn["gemini-4-neon"].RelativeBurn-5.0) > 0.1 {
 		t.Fatalf("expected 5x relative burn for neon vs hydrogen, got %.2f", burn["gemini-4-neon"].RelativeBurn)
+	}
+}
+
+// --- Plan/promotion window matching (tokemon#90) ---
+
+// ingestContinuous5hWindow records a continuous codex-rollout 5h window whose
+// last observation (the LimitWindowPoint.Timestamp) is windowEnd: two samples
+// (2% then 50%) sharing a reset anchor at windowEnd+2h, plus one usage event of
+// tok tokens costing costUSD at windowEnd-1h. At 50% effective the implied
+// full-window values are 2x the event values.
+func ingestContinuous5hWindow(t *testing.T, store *Store, id, accountKey string, windowEnd time.Time, tok int64, costUSD float64) {
+	t.Helper()
+	ctx := context.Background()
+	anchor := windowEnd.Add(2 * time.Hour).Unix()
+	p2, p50 := 2.0, 50.0
+	samples := []usage.RateLimitSample{
+		{
+			SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", accountKey, "codex", windowEnd.Add(-20*time.Minute).Format(time.RFC3339Nano), id+"-a"),
+			ObservedAt: windowEnd.Add(-20 * time.Minute),
+			MachineID:  "m1", Provider: "openai", AccountKey: accountKey, Tool: "codex", Model: "gpt-5",
+			LimitID: "codex", PlanType: "plus",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p2, PrimaryResetsAt: &anchor,
+			Source: "codex-rollout",
+		},
+		{
+			SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", accountKey, "codex", windowEnd.Format(time.RFC3339Nano), id+"-b"),
+			ObservedAt: windowEnd,
+			MachineID:  "m1", Provider: "openai", AccountKey: accountKey, Tool: "codex", Model: "gpt-5",
+			LimitID: "codex", PlanType: "plus",
+			PrimaryWindowMinutes: 300, PrimaryUsedPercent: &p50, PrimaryResetsAt: &anchor,
+			Source: "codex-rollout",
+		},
+	}
+	if _, err := store.IngestRateLimits(ctx, samples); err != nil {
+		t.Fatalf("IngestRateLimits(%s): %v", id, err)
+	}
+	event := usage.Event{
+		SchemaVersion: usage.SchemaVersion, EventID: "ev-" + id,
+		Timestamp: windowEnd.Add(-1 * time.Hour), MachineID: "m1", SessionID: "sess-" + id,
+		AccountKey: accountKey, Provider: "openai", Model: "gpt-5", Tool: "codex",
+		InputTokens: usage.Int64(tok * 4 / 5), OutputTokens: usage.Int64(tok / 5), TotalTokens: usage.Int64(tok),
+		Cost: usage.Float64(costUSD), TokenAccuracy: usage.AccuracyReported,
+		Source: usage.Source{Adapter: "codex", AdapterVersion: "0.6.0"},
+	}
+	if _, err := store.Ingest(ctx, []usage.Event{event}); err != nil {
+		t.Fatalf("Ingest(%s): %v", id, err)
+	}
+}
+
+// ingestContinuousWeeklyWindow records a continuous codex-rollout weekly
+// (10080m secondary) window whose last observation is windowEnd: two samples
+// (10% then 40%) sharing a reset anchor at windowEnd+24h, plus one usage event
+// at windowEnd-1h. At 40% effective the implied full-week values are 2.5x the
+// event values.
+func ingestContinuousWeeklyWindow(t *testing.T, store *Store, id, accountKey string, windowEnd time.Time, tok int64, costUSD float64) {
+	t.Helper()
+	ctx := context.Background()
+	anchor := windowEnd.Add(24 * time.Hour).Unix()
+	s10, s40 := 10.0, 40.0
+	samples := []usage.RateLimitSample{
+		{
+			SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", accountKey, "codex", windowEnd.Add(-20*time.Minute).Format(time.RFC3339Nano), id+"-a"),
+			ObservedAt: windowEnd.Add(-20 * time.Minute),
+			MachineID:  "m1", Provider: "openai", AccountKey: accountKey, Tool: "codex", Model: "gpt-5",
+			LimitID: "codex", PlanType: "plus",
+			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &s10, SecondaryResetsAt: &anchor,
+			Source: "codex-rollout",
+		},
+		{
+			SampleID:   usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", accountKey, "codex", windowEnd.Format(time.RFC3339Nano), id+"-b"),
+			ObservedAt: windowEnd,
+			MachineID:  "m1", Provider: "openai", AccountKey: accountKey, Tool: "codex", Model: "gpt-5",
+			LimitID: "codex", PlanType: "plus",
+			SecondaryWindowMinutes: 10080, SecondaryUsedPercent: &s40, SecondaryResetsAt: &anchor,
+			Source: "codex-rollout",
+		},
+	}
+	if _, err := store.IngestRateLimits(ctx, samples); err != nil {
+		t.Fatalf("IngestRateLimits(%s): %v", id, err)
+	}
+	event := usage.Event{
+		SchemaVersion: usage.SchemaVersion, EventID: "ev-" + id,
+		Timestamp: windowEnd.Add(-1 * time.Hour), MachineID: "m1", SessionID: "sess-" + id,
+		AccountKey: accountKey, Provider: "openai", Model: "gpt-5", Tool: "codex",
+		InputTokens: usage.Int64(tok * 4 / 5), OutputTokens: usage.Int64(tok / 5), TotalTokens: usage.Int64(tok),
+		Cost: usage.Float64(costUSD), TokenAccuracy: usage.AccuracyReported,
+		Source: usage.Source{Adapter: "codex", AdapterVersion: "0.6.0"},
+	}
+	if _, err := store.Ingest(ctx, []usage.Event{event}); err != nil {
+		t.Fatalf("Ingest(%s): %v", id, err)
+	}
+}
+
+func windowsByUnix(points []LimitWindowPoint) map[int64]LimitWindowPoint {
+	out := make(map[int64]LimitWindowPoint, len(points))
+	for _, p := range points {
+		out[p.Timestamp.Unix()] = p
+	}
+	return out
+}
+
+func providerSummaryByName(summaries []ProviderLimitSummary, provider string) *ProviderLimitSummary {
+	for i := range summaries {
+		if summaries[i].Provider == provider {
+			return &summaries[i]
+		}
+	}
+	return nil
+}
+
+// TestRateLimitForensicsSubscriptionPlanBoundaries5h covers the issue's
+// synthetic failing input: a 5h window spanning 2026-12-10T22:00:00-05:00 to
+// 2026-12-11T03:00:00-05:00 when the subscription upgrades Plus -> Pro on
+// 2026-12-11 (America/New_York). In UTC both endpoints fall on 2026-12-11, but
+// locally the window crosses the midnight boundary and MUST be flagged mixed
+// and excluded from cap medians.
+func TestRateLimitForensicsSubscriptionPlanBoundaries5h(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("tzdata unavailable: %v", err)
+	}
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), cat, ny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	const acct = "openai-a96f03a9"
+
+	plusSub, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Plus", Provider: "openai", AccountLabel: acct,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 20, BillingDay: 1,
+		StartDate: "2026-12-01", EndDate: "2026-12-10",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proSub, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Pro", Provider: "openai", AccountLabel: acct,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 200, BillingDay: 1,
+		StartDate: "2026-12-11",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plusEnd := time.Date(2026, 12, 5, 15, 0, 0, 0, time.UTC)  // 2026-12-05 10:00 EST, clean inside Plus
+	mixedEnd := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC) // 2026-12-11 03:00 EST; window starts 2026-12-10 22:00 EST
+	proEnd := time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)  // 2026-12-12 10:00 EST, clean inside Pro
+
+	ingestContinuous5hWindow(t, store, "plus", acct, plusEnd, 10_000_000, 20.0)     // implied 20M tok / $40
+	ingestContinuous5hWindow(t, store, "mixed", acct, mixedEnd, 100_000_000, 500.0) // implied 200M tok / $1000
+	ingestContinuous5hWindow(t, store, "pro", acct, proEnd, 15_000_000, 30.0)       // implied 30M tok / $60
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := ins.Forensics.RateLimits
+	if rl == nil {
+		t.Fatal("expected RateLimits forensics")
+	}
+	if len(rl.Windows) != 3 {
+		t.Fatalf("expected 3 windows, got %d: %+v", len(rl.Windows), rl.Windows)
+	}
+	byUnix := windowsByUnix(rl.Windows)
+
+	plus := byUnix[plusEnd.Unix()]
+	if plus.PlanID != plusSub.ID || plus.PlanName != "ChatGPT Plus" {
+		t.Fatalf("plus window plan = %q/%q, want %q/ChatGPT Plus", plus.PlanID, plus.PlanName, plusSub.ID)
+	}
+	if plus.MixedBoundary || plus.MixedBoundaryReason != "" {
+		t.Fatalf("plus window unexpectedly mixed: %+v", plus)
+	}
+	if plus.PromotionID != "" || plus.PromotionMultiplier != 0 {
+		t.Fatalf("plus window unexpectedly promoted: %+v", plus)
+	}
+	if plus.AccountKey != acct {
+		t.Fatalf("plus window account = %q, want %q", plus.AccountKey, acct)
+	}
+
+	mixed, ok := byUnix[mixedEnd.Unix()]
+	if !ok {
+		t.Fatalf("missing boundary-crossing window: %+v", rl.Windows)
+	}
+	if !mixed.MixedBoundary {
+		t.Fatalf("boundary-crossing window not flagged mixed: %+v", mixed)
+	}
+	if !strings.Contains(mixed.MixedBoundaryReason, "2026-12-11") {
+		t.Fatalf("mixed reason %q should name the 2026-12-11 local boundary", mixed.MixedBoundaryReason)
+	}
+	if mixed.PlanID != "" || mixed.PlanName != "" {
+		t.Fatalf("mixed window must not fabricate a single plan: %+v", mixed)
+	}
+	// Raw observed values stay exactly as measured.
+	if mixed.ObservedTokens != 100_000_000 || mixed.ImpliedFull5hTokens != 200_000_000 ||
+		mixed.ObservedAPIUSD != 500.0 || mixed.ImpliedFull5hUSD != 1000.0 {
+		t.Fatalf("mixed window raw values mutated: %+v", mixed)
+	}
+
+	pro := byUnix[proEnd.Unix()]
+	if pro.PlanID != proSub.ID || pro.PlanName != "ChatGPT Pro" || pro.MixedBoundary {
+		t.Fatalf("pro window = %+v", pro)
+	}
+
+	// Cap medians exclude the mixed window: median($40, $60) = $50 and
+	// median(20M, 30M) = 25M. Including the mixed $1000/200M would yield $60/30M.
+	summary := providerSummaryByName(rl.Providers, "openai")
+	if summary == nil {
+		t.Fatalf("missing openai summary: %+v", rl.Providers)
+	}
+	if summary.ObservedWindows != 3 {
+		t.Fatalf("ObservedWindows = %d, want 3 (mixed windows still count as observed)", summary.ObservedWindows)
+	}
+	if !summary.Has5hAPIUSD || math.Abs(summary.Median5hAPIUSD-50.0) > 0.01 {
+		t.Fatalf("Median5hAPIUSD = %v (has=%v), want 50 with the mixed $1000 excluded", summary.Median5hAPIUSD, summary.Has5hAPIUSD)
+	}
+	if summary.Median5hTokens != 25_000_000 {
+		t.Fatalf("Median5hTokens = %d, want 25000000 with the mixed 200M excluded", summary.Median5hTokens)
+	}
+}
+
+// TestRateLimitForensicsSubscriptionPlanBoundariesWeekly verifies weekly
+// windows get the same plan-boundary treatment and that mixed weekly windows
+// are excluded from MedianWeeklyAPIUSD.
+func TestRateLimitForensicsSubscriptionPlanBoundariesWeekly(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("tzdata unavailable: %v", err)
+	}
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), cat, ny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	const acct = "openai-a96f03a9"
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Plus", Provider: "openai", AccountLabel: acct,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 20, BillingDay: 1,
+		StartDate: "2026-12-01", EndDate: "2026-12-10",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Pro", Provider: "openai", AccountLabel: acct,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 200, BillingDay: 1,
+		StartDate: "2026-12-11",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Weekly window ending 2026-12-11 03:00 EST spans local dates
+	// 2026-12-04..2026-12-11 and crosses the Dec 11 midnight upgrade.
+	mixedEnd := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	// Weekly window ending 2026-12-18 03:00 EST sits entirely inside Pro.
+	proEnd := time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC)
+
+	ingestContinuousWeeklyWindow(t, store, "wk-mixed", acct, mixedEnd, 40_000_000, 800.0) // implied $2000
+	ingestContinuousWeeklyWindow(t, store, "wk-pro", acct, proEnd, 20_000_000, 100.0)     // implied $250
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := ins.Forensics.RateLimits
+	if rl == nil {
+		t.Fatal("expected RateLimits forensics")
+	}
+	if len(rl.WeeklyWindows) != 2 {
+		t.Fatalf("expected 2 weekly windows, got %d: %+v", len(rl.WeeklyWindows), rl.WeeklyWindows)
+	}
+	byUnix := windowsByUnix(rl.WeeklyWindows)
+
+	mixed := byUnix[mixedEnd.Unix()]
+	if !mixed.MixedBoundary || !strings.Contains(mixed.MixedBoundaryReason, "2026-12-11") {
+		t.Fatalf("weekly boundary-crossing window = %+v", mixed)
+	}
+	if mixed.ImpliedFull5hUSD != 2000.0 || mixed.ObservedAPIUSD != 800.0 {
+		t.Fatalf("weekly mixed window raw values mutated: %+v", mixed)
+	}
+	pro := byUnix[proEnd.Unix()]
+	if pro.PlanName != "ChatGPT Pro" || pro.MixedBoundary {
+		t.Fatalf("weekly pro window = %+v", pro)
+	}
+
+	// MedianWeeklyAPIUSD counts only the clean window: $250. Including the mixed
+	// $2000 would give median(250, 2000) = 1125.
+	summary := providerSummaryByName(rl.Providers, "openai")
+	if summary == nil {
+		t.Fatalf("missing openai summary: %+v", rl.Providers)
+	}
+	if !summary.HasWeeklyAPIUSD || math.Abs(summary.MedianWeeklyAPIUSD-250.0) > 0.01 {
+		t.Fatalf("MedianWeeklyAPIUSD = %v (has=%v), want 250 with the mixed $2000 excluded", summary.MedianWeeklyAPIUSD, summary.HasWeeklyAPIUSD)
+	}
+}
+
+// TestRateLimitForensicsPromotionWindows covers promotion interiors, pre/post
+// windows, boundary-crossing mixed windows, and the separate promotion-adjusted
+// value fields.
+func TestRateLimitForensicsPromotionWindows(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	const acct = "openai-a96f03a9"
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "ChatGPT Plus", Provider: "openai", AccountLabel: acct,
+		BillingMode: BillingModeSubscription, MonthlyUSD: 20, BillingDay: 1,
+		StartDate: "2026-12-01",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	promo, err := store.UpsertPromotion(ctx, Promotion{
+		Label: "Double Usage Weekend", Provider: "openai",
+		Start: "2026-12-05T00:00:00Z", End: "2026-12-07T00:00:00Z",
+		UsageMultiplier: 2.0, SourceURL: "https://example.com/promo",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	preEnd := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)       // strictly before the promo
+	crossStartEnd := time.Date(2026, 12, 5, 2, 0, 0, 0, time.UTC) // window [Dec 4 21:00Z, Dec 5 02:00Z] crosses promo start
+	insideEnd := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)    // window [07:00Z, 12:00Z] cleanly inside
+	crossEndEnd := time.Date(2026, 12, 7, 2, 0, 0, 0, time.UTC)   // window [Dec 6 21:00Z, Dec 7 02:00Z] crosses promo end
+	postEnd := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)      // strictly after the promo
+
+	ingestContinuous5hWindow(t, store, "pre", acct, preEnd, 10_000_000, 20.0)                  // implied $40 / 20M
+	ingestContinuous5hWindow(t, store, "cross-start", acct, crossStartEnd, 100_000_000, 500.0) // implied $1000 (excluded)
+	ingestContinuous5hWindow(t, store, "inside", acct, insideEnd, 10_000_000, 40.0)            // implied $80 / 20M -> adjusted $40 / 10M
+	ingestContinuous5hWindow(t, store, "cross-end", acct, crossEndEnd, 50_000_000, 700.0)      // implied $1400 (excluded)
+	ingestContinuous5hWindow(t, store, "post", acct, postEnd, 15_000_000, 30.0)                // implied $60 / 30M
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := ins.Forensics.RateLimits
+	if rl == nil {
+		t.Fatal("expected RateLimits forensics")
+	}
+	if len(rl.Windows) != 5 {
+		t.Fatalf("expected 5 windows, got %d: %+v", len(rl.Windows), rl.Windows)
+	}
+	byUnix := windowsByUnix(rl.Windows)
+
+	pre := byUnix[preEnd.Unix()]
+	if pre.PromotionID != "" || pre.PromotionMultiplier != 0 || pre.MixedBoundary {
+		t.Fatalf("pre-promo window unexpectedly tagged: %+v", pre)
+	}
+	if pre.PlanName != "ChatGPT Plus" {
+		t.Fatalf("pre-promo window plan = %+v", pre)
+	}
+
+	inside := byUnix[insideEnd.Unix()]
+	if inside.PromotionID != promo.ID || inside.PromotionLabel != "Double Usage Weekend" || inside.PromotionMultiplier != 2.0 {
+		t.Fatalf("interior window promotion = %+v", inside)
+	}
+	if inside.MixedBoundary {
+		t.Fatalf("interior window unexpectedly mixed: %+v", inside)
+	}
+	if inside.PlanName != "ChatGPT Plus" {
+		t.Fatalf("interior window lost its plan match: %+v", inside)
+	}
+	// Raw values untouched; adjusted values in separate fields (raw / 2.0).
+	if inside.ObservedAPIUSD != 40.0 || inside.ImpliedFull5hUSD != 80.0 || inside.ImpliedFull5hTokens != 20_000_000 {
+		t.Fatalf("interior window raw values mutated: %+v", inside)
+	}
+	if !inside.HasAdjustedImpliedFull5hUSD || math.Abs(inside.AdjustedImpliedFull5hUSD-40.0) > 0.001 {
+		t.Fatalf("interior window adjusted USD = %v (has=%v), want 40", inside.AdjustedImpliedFull5hUSD, inside.HasAdjustedImpliedFull5hUSD)
+	}
+	if !inside.HasAdjustedImpliedFull5hTokens || inside.AdjustedImpliedFull5hTokens != 10_000_000 {
+		t.Fatalf("interior window adjusted tokens = %d (has=%v), want 10000000", inside.AdjustedImpliedFull5hTokens, inside.HasAdjustedImpliedFull5hTokens)
+	}
+
+	for _, end := range []time.Time{crossStartEnd, crossEndEnd} {
+		w := byUnix[end.Unix()]
+		if !w.MixedBoundary || !strings.Contains(w.MixedBoundaryReason, "promotion") {
+			t.Fatalf("promo boundary-crossing window %s = %+v", end, w)
+		}
+		if w.PromotionID != "" {
+			t.Fatalf("boundary-crossing window must not be tagged as cleanly inside: %+v", w)
+		}
+	}
+
+	post := byUnix[postEnd.Unix()]
+	if post.PromotionID != "" || post.MixedBoundary || post.HasAdjustedImpliedFull5hUSD {
+		t.Fatalf("post-promo window unexpectedly tagged: %+v", post)
+	}
+
+	// Cap medians exclude the two mixed windows but keep the promo-interior
+	// window's raw values: median($40, $80, $60) = $60 and median(20M, 20M, 30M)
+	// = 20M. Including the mixed $1000/$1400 would shift both.
+	summary := providerSummaryByName(rl.Providers, "openai")
+	if summary == nil {
+		t.Fatalf("missing openai summary: %+v", rl.Providers)
+	}
+	if !summary.Has5hAPIUSD || math.Abs(summary.Median5hAPIUSD-60.0) > 0.01 {
+		t.Fatalf("Median5hAPIUSD = %v (has=%v), want 60", summary.Median5hAPIUSD, summary.Has5hAPIUSD)
+	}
+	if summary.Median5hTokens != 20_000_000 {
+		t.Fatalf("Median5hTokens = %d, want 20000000", summary.Median5hTokens)
+	}
+}
+
+// TestRateLimitForensicsUnknownPlanPreserved verifies an account with no
+// matching subscription row keeps its plan unknown (never fabricated), is not
+// flagged mixed, and still counts toward cap medians exactly as before.
+func TestRateLimitForensicsUnknownPlanPreserved(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(filepath.Join(t.TempDir(), "tokemon.db"), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	// A subscription for a different account must not leak onto this one.
+	if _, err := store.UpsertSubscription(ctx, Subscription{
+		Label: "Other Plan", Provider: "openai", AccountLabel: "openai-other",
+		BillingMode: BillingModeSubscription, MonthlyUSD: 20, BillingDay: 1,
+		StartDate: "2026-12-01",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	const acct = "openai-unknown-acct"
+	windowEnd := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	ingestContinuous5hWindow(t, store, "unknown", acct, windowEnd, 10_000_000, 20.0) // implied $40 / 20M
+
+	ins, err := store.Insights(ctx, AnalyticsQuery{Period: "30d", Now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rl := ins.Forensics.RateLimits
+	if rl == nil || len(rl.Windows) != 1 {
+		t.Fatalf("expected exactly 1 window, got %+v", rl)
+	}
+	w := rl.Windows[0]
+	if w.PlanID != "" || w.PlanName != "" {
+		t.Fatalf("unknown plan fabricated: %+v", w)
+	}
+	if w.PlanType != "plus" {
+		t.Fatalf("raw sample plan_type not preserved: %+v", w)
+	}
+	if w.AccountKey != acct {
+		t.Fatalf("account key = %q, want %q", w.AccountKey, acct)
+	}
+	if w.MixedBoundary || w.MixedBoundaryReason != "" || w.PromotionID != "" {
+		t.Fatalf("unknown window unexpectedly flagged: %+v", w)
+	}
+	summary := providerSummaryByName(rl.Providers, "openai")
+	if summary == nil || !summary.Has5hAPIUSD || math.Abs(summary.Median5hAPIUSD-40.0) > 0.01 || summary.Median5hTokens != 20_000_000 {
+		t.Fatalf("unknown window must still count toward medians: %+v", summary)
+	}
+}
+
+// TestMatchLimitWindowPlanBoundaries unit-tests the matcher directly,
+// including exact boundary touches and unparseable stored dates.
+func TestMatchLimitWindowPlanBoundaries(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("tzdata unavailable: %v", err)
+	}
+	mustTime := func(s string) time.Time {
+		t.Helper()
+		ts, err := timeParse(s)
+		if err != nil {
+			t.Fatalf("bad test instant %q: %v", s, err)
+		}
+		return ts
+	}
+	subs := []Subscription{
+		{ID: "sub-plus", Label: "Plus", Provider: "openai", AccountLabel: "acct-1", StartDate: "2026-12-01", EndDate: "2026-12-10"},
+		{ID: "sub-pro", Label: "Pro", Provider: "openai", AccountLabel: "acct-1", StartDate: "2026-12-11"},
+	}
+	promos := []Promotion{
+		{ID: "promo-1", Label: "Double", Provider: "openai", Start: "2026-12-05T00:00:00Z", End: "2026-12-07T00:00:00Z", UsageMultiplier: 2},
+	}
+	match := func(accountKey string, winStart, winEnd string) windowPlanMatch {
+		t.Helper()
+		return matchLimitWindowPlan(subs, promos, nil, "openai", accountKey, "codex", "m1", mustTime(winStart), mustTime(winEnd), ny)
+	}
+
+	// Clean interior: local 2026-12-03 morning, inside Plus, before the promo.
+	m := match("acct-1", "2026-12-03T10:00:00Z", "2026-12-03T15:00:00Z")
+	if !m.hasPlan || m.planID != "sub-plus" || m.mixed || m.promo != nil {
+		t.Fatalf("clean interior = %+v", m)
+	}
+
+	// The issue's synthetic case: UTC endpoints both on 2026-12-11, but the
+	// window crosses the local midnight Plus->Pro upgrade.
+	m = match("acct-1", "2026-12-11T03:00:00Z", "2026-12-11T08:00:00Z")
+	if !m.mixed || m.hasPlan || !strings.Contains(strings.Join(m.reasons, ";"), "2026-12-11") {
+		t.Fatalf("midnight-crossing window = %+v", m)
+	}
+
+	// Ending exactly at the boundary stays clean on the ending plan.
+	m = match("acct-1", "2026-12-10T20:00:00Z", "2026-12-11T05:00:00Z")
+	if !m.hasPlan || m.planID != "sub-plus" || m.mixed {
+		t.Fatalf("window ending at boundary = %+v", m)
+	}
+	// Starting exactly at the boundary is clean on the starting plan.
+	m = match("acct-1", "2026-12-11T05:00:00Z", "2026-12-11T10:00:00Z")
+	if !m.hasPlan || m.planID != "sub-pro" || m.mixed {
+		t.Fatalf("window starting at boundary = %+v", m)
+	}
+
+	// No overlap with any subscription: unknown, not mixed.
+	m = match("acct-1", "2026-11-20T10:00:00Z", "2026-11-20T15:00:00Z")
+	if m.hasPlan || m.mixed {
+		t.Fatalf("pre-subscription window = %+v", m)
+	}
+	// Unknown account: unknown, not mixed.
+	m = match("acct-unknown", "2026-12-03T10:00:00Z", "2026-12-03T15:00:00Z")
+	if m.hasPlan || m.mixed {
+		t.Fatalf("unknown account window = %+v", m)
+	}
+
+	// Promotion interior, pre, and post windows.
+	m = match("acct-1", "2026-12-06T07:00:00Z", "2026-12-06T12:00:00Z")
+	if m.promo == nil || m.promo.ID != "promo-1" || m.mixed || !m.hasPlan {
+		t.Fatalf("promo interior = %+v", m)
+	}
+	m = match("acct-1", "2026-12-03T07:00:00Z", "2026-12-03T12:00:00Z")
+	if m.promo != nil || m.mixed {
+		t.Fatalf("promo pre window = %+v", m)
+	}
+	m = match("acct-1", "2026-12-09T07:00:00Z", "2026-12-09T12:00:00Z")
+	if m.promo != nil || m.mixed {
+		t.Fatalf("promo post window = %+v", m)
+	}
+
+	// Promotion boundary crossings are mixed; exact touches stay clean.
+	m = match("acct-1", "2026-12-04T21:00:00Z", "2026-12-05T02:00:00Z")
+	if !m.mixed || m.promo != nil || !strings.Contains(strings.Join(m.reasons, ";"), "promotion") {
+		t.Fatalf("promo start crossing = %+v", m)
+	}
+	m = match("acct-1", "2026-12-06T21:00:00Z", "2026-12-07T02:00:00Z")
+	if !m.mixed || m.promo != nil {
+		t.Fatalf("promo end crossing = %+v", m)
+	}
+	m = match("acct-1", "2026-12-06T20:00:00Z", "2026-12-07T00:00:00Z")
+	if m.promo == nil || m.mixed {
+		t.Fatalf("window ending exactly at promo end = %+v", m)
+	}
+	m = match("acct-1", "2026-12-05T00:00:00Z", "2026-12-05T05:00:00Z")
+	if m.promo == nil || m.mixed {
+		t.Fatalf("window starting exactly at promo start = %+v", m)
+	}
+
+	// Unparseable stored dates are skipped, never guessed.
+	badSubs := []Subscription{
+		{ID: "sub-bad", Label: "Bad", Provider: "openai", AccountLabel: "acct-1", StartDate: "not-a-date"},
+	}
+	m = matchLimitWindowPlan(badSubs, nil, nil, "openai", "acct-1", "", "", mustTime("2026-12-03T10:00:00Z"), mustTime("2026-12-03T15:00:00Z"), ny)
+	if m.hasPlan || m.mixed {
+		t.Fatalf("unparseable subscription dates = %+v", m)
 	}
 }
