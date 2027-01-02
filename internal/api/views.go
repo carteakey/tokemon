@@ -41,6 +41,7 @@ var viewRegistry = []ViewSpec{
 
 	// Insights (/insights)
 	{ID: "ins.filters", Page: "insights", PageLabel: "Insights", Title: "Insights filters", Description: "Time window, provider, model, harness, and machine scope for forensics.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true, AlwaysEnabled: true},
+	{ID: "ins.suggestions", Page: "insights", PageLabel: "Insights", Title: "Suggestions", Description: "Up to three deterministic, evidence-backed actions to use fewer tokens, ranked by tokens involved.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},
 	{ID: "ins.rhythm-24h", Page: "insights", PageLabel: "Insights", Title: "When you work: hour", Description: "Token activity by hour of day.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true, AlwaysEnabled: true},
 	{ID: "ins.weekday", Page: "insights", PageLabel: "Insights", Title: "When you work: day", Description: "Token activity by day of the week.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true, AlwaysEnabled: true},
 	{ID: "ins.session-types", Page: "insights", PageLabel: "Insights", Title: "Events per session", Description: "Recorded events per session and model switches.", Template: "insights.html", Handler: "insightsPage", DefaultOn: true},

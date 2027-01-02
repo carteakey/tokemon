@@ -108,6 +108,12 @@ func (s *Server) mcpTools() []mcp.ToolDef {
 			InputSchema: json.RawMessage(mcpOverviewSchema),
 			Handler:     s.mcpGetRateLimitForensics,
 		},
+		{
+			Name:        "get_usage_suggestions",
+			Description: "Up to three deterministic, metadata-only suggestions to use fewer tokens, ranked by tokens involved, each with evidence and a filtered sessions URL (mirrors the Insights Suggestions section for the same query/filters).",
+			InputSchema: json.RawMessage(mcpOverviewSchema),
+			Handler:     s.mcpGetUsageSuggestions,
+		},
 	}
 }
 
@@ -524,5 +530,43 @@ func (s *Server) mcpGetRateLimitForensics(ctx context.Context, raw json.RawMessa
 		StartDate:  result.StartDate,
 		EndDate:    result.EndDate,
 		RateLimits: rl,
+	}, nil
+}
+
+type mcpUsageSuggestionsResult struct {
+	Timezone    string                  `json:"timezone"`
+	Filter      database.AnalyticsQuery `json:"filter"`
+	StartDate   string                  `json:"start_date"`
+	EndDate     string                  `json:"end_date"`
+	Suggestions []suggestionView        `json:"suggestions"`
+	Count       int                     `json:"count"`
+}
+
+func (s *Server) mcpGetUsageSuggestions(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args mcpUsageArgs
+	if err := decodeMCPArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	query, err := mcpAnalyticsQuery(args.Period, args.Dimension, args.Machine, args.Provider, args.Model, args.Tool, args.Project, args.From, args.To)
+	if err != nil {
+		return nil, err
+	}
+	// The patterns scope computes suggestions; sharing it with the Insights
+	// page keeps both surfaces on the same cached result for the same query.
+	result, err := s.cachedInsightsForScope(ctx, query, "patterns")
+	if err != nil {
+		return nil, err
+	}
+	suggestions := buildSuggestionsView(result)
+	if suggestions == nil {
+		suggestions = []suggestionView{}
+	}
+	return mcpUsageSuggestionsResult{
+		Timezone:    result.Timezone,
+		Filter:      result.Filter,
+		StartDate:   result.StartDate,
+		EndDate:     result.EndDate,
+		Suggestions: suggestions,
+		Count:       len(suggestions),
 	}, nil
 }

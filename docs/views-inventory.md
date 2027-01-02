@@ -41,6 +41,7 @@ Template: `internal/api/templates/insights.html` · Handler: `Server.insightsPag
 | ID | Title | Primary Data / DB Query | Related API | Toggleable |
 | --- | --- | --- | --- | --- |
 | `ins.filters` | Insights filters | `Store.Facets`, `InsightsDataQuality` | `GET /api/v1/insights` | Always enabled |
+| `ins.suggestions` | Suggestions (up to three, top of Patterns) | `Forensics.Suggestions` (deterministic rules over per-request `usage_events` metadata) | `GET /api/v1/insights`, MCP `get_usage_suggestions` | Yes |
 | `ins.rhythm-24h` | When you work: hour (Hour mode) | `InsightsResult.Hourly` | `GET /api/v1/insights` | Always enabled |
 | `ins.weekday` | When you work: day (Day mode) | `InsightsResult.Weekdays` | `GET /api/v1/insights` | Always enabled |
 | `ins.session-types` | Events per session (session share and known token share by event count) | `Forensics.SessionArchetypes`, `ModelSwitches` | `GET /api/v1/insights` | Yes |

@@ -342,6 +342,7 @@ type insightsPageData struct {
 	ModelAliases         map[string]string
 	MachineAliases       map[string]string
 	Patterns             patternsView
+	Suggestions          []suggestionView
 	Recap                InsightsRecap
 	ActiveTab            string // "patterns", "efficiency", "value", "reports"
 	FleetSummary         PlansFleetSummary
@@ -5017,6 +5018,7 @@ func (s *Server) renderInsightsPage(w http.ResponseWriter, r *http.Request, forc
 	}
 	if activeTab == "patterns" {
 		page.Patterns = buildPatternsView(result)
+		page.Suggestions = buildSuggestionsView(result)
 	}
 	if err := s.template.ExecuteTemplate(w, "insights", page); err != nil {
 		return
@@ -5313,8 +5315,9 @@ func (s *Server) insightsOptionsForScope(ctx context.Context, query database.Ana
 	switch scope {
 	case "patterns":
 		opts := database.InsightsOptions{
-			IncludeCards:      true,
-			IncludeArchetypes: true,
+			IncludeCards:       true,
+			IncludeArchetypes:  true,
+			IncludeSuggestions: true,
 		}
 		if analyticsRes, ok := s.freshCachedAnalytics(query); ok {
 			opts.Analytics = &analyticsRes
@@ -5332,10 +5335,11 @@ func (s *Server) insightsOptionsForScope(ctx context.Context, query database.Ana
 		return database.InsightsOptions{}
 	default:
 		opts := database.InsightsOptions{
-			IncludeCards:      true,
-			IncludeArchetypes: true,
-			IncludeEfficiency: true,
-			IncludeValue:      true,
+			IncludeCards:       true,
+			IncludeArchetypes:  true,
+			IncludeEfficiency:  true,
+			IncludeValue:       true,
+			IncludeSuggestions: true,
 		}
 		if analyticsRes, ok := s.freshCachedAnalytics(query); ok {
 			opts.Analytics = &analyticsRes
