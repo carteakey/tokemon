@@ -94,6 +94,37 @@ func HashAccountID(provider, rawID string) string {
 	return normProv + "-" + hex.EncodeToString(sum[:4])
 }
 
+// BareProviderAccountKey reports whether accountKey names only the provider
+// ("openai") instead of the opaque account form HashAccountID produces
+// ("openai-652982ec"). Provider-keyed sources such as OpenCode's auth.json
+// report these: they know which provider has a login, not which account.
+func BareProviderAccountKey(provider, accountKey string) bool {
+	key := strings.ToLower(strings.TrimSpace(accountKey))
+	if key == "" {
+		return false
+	}
+	if key == strings.ToLower(strings.TrimSpace(provider)) {
+		return true
+	}
+	normProv := NormalizeAccountProvider(provider)
+	return normProv != "" && key == normProv
+}
+
+// KeyedAccountKey reports whether accountKey identifies an account rather than
+// a provider, i.e. it carries a non-empty suffix ("openai-652982ec").
+func KeyedAccountKey(provider, accountKey string) bool {
+	key := strings.ToLower(strings.TrimSpace(accountKey))
+	if key == "" {
+		return false
+	}
+	for _, prefix := range []string{strings.ToLower(strings.TrimSpace(provider)), NormalizeAccountProvider(provider)} {
+		if prefix != "" && len(key) > len(prefix)+1 && strings.HasPrefix(key, prefix+"-") {
+			return true
+		}
+	}
+	return false
+}
+
 // NormalizeValidEmail validates and lowercases an email address strictly so
 // interleaved log corruption, whitespace, malformed domains, or invalid TLDs
 // are rejected before hashing.

@@ -99,3 +99,30 @@ func TestDetectedAccountValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestAccountKeyShape(t *testing.T) {
+	cases := []struct {
+		provider, key string
+		bare, keyed   bool
+	}{
+		{"openai", "openai", true, false},
+		{"OpenAI", " OpenAI ", true, false},
+		{"openai-codex", "openai", true, false},
+		{"openai", "openai-652982ec", false, true},
+		{"anthropic", "anthropic-1111aaaa", false, true},
+		{"openai", "openai-", false, false},
+		{"openai", "", false, false},
+		{"openai", "openai-652982ec-extra", false, true},
+		{"zai", "zai", true, false},
+		{"opencode-go", "opencode-go", true, false},
+		{"zai", "openai-652982ec", false, false},
+	}
+	for _, tc := range cases {
+		if got := BareProviderAccountKey(tc.provider, tc.key); got != tc.bare {
+			t.Fatalf("BareProviderAccountKey(%q,%q)=%v want %v", tc.provider, tc.key, got, tc.bare)
+		}
+		if got := KeyedAccountKey(tc.provider, tc.key); got != tc.keyed {
+			t.Fatalf("KeyedAccountKey(%q,%q)=%v want %v", tc.provider, tc.key, got, tc.keyed)
+		}
+	}
+}

@@ -746,3 +746,158 @@ func TestCodexRolloutCrossAccountDedupAndMigration(t *testing.T) {
 		t.Fatalf("post-migration AvailableLimits = %+v, want only openai-a96f03a9", migratedAccounts)
 	}
 }
+
+func hasAvailableAccount(accounts []AvailableLimitAccount, provider, accountKey string) bool {
+	for _, a := range accounts {
+		if a.Provider == provider && a.AccountKey == accountKey {
+			return true
+		}
+	}
+	return false
+}
+
+// TestAvailableLimitsBareProviderHintFolding covers the ghost provider-only
+// hint row from issue #98: provider-keyed sources (OpenCode's auth.json) report
+// account_key == provider ("openai"), which surfaced in AvailableLimits as a
+// bare "No live data" row next to the keyed accounts for the same provider.
+func TestAvailableLimitsBareProviderHintFolding(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	reset := now.Add(2 * time.Hour).Unix()
+
+	// bareOpenCodeRow mirrors the live #98 payload: OpenCode reports an OpenAI
+	// OAuth login keyed by the provider name alone.
+	bareOpenCodeRow := usage.DetectedAccount{
+		Provider: "openai", Tool: "opencode", AccountKey: "openai",
+		PlanName: "Openai", Source: "opencode-auth",
+	}
+	keyedRow := usage.DetectedAccount{
+		Provider: "openai", Tool: "codex", AccountKey: "openai-652982ec",
+		PlanName: "ChatGPT Pro", PlanTier: "pro", BillingMode: "subscription",
+		SuggestedUSD: 200, Source: "codex-auth",
+	}
+
+	newStore := func(t *testing.T) *Store {
+		t.Helper()
+		store, err := OpenWithLocation(filepath.Join(t.TempDir(), "tokemon.db"), catalog.Empty(), time.UTC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { store.Close() })
+		return store
+	}
+	seedDetected := func(t *testing.T, store *Store, machine string, rows ...usage.DetectedAccount) {
+		t.Helper()
+		if err := store.UpsertDetectedAccounts(ctx, machine, rows); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("folded when the keyed sibling is sampled", func(t *testing.T) {
+		store := newStore(t)
+		seedDetected(t, store, "Kartikeys-MacBook-Air-2", bareOpenCodeRow, keyedRow)
+		sample := availTestSample("Kartikeys-MacBook-Air-2", "codex-rollout", "openai", "openai-652982ec", "codex", now.Add(-5*time.Minute), "1")
+		sample.PrimaryWindowMinutes, sample.PrimaryUsedPercent, sample.PrimaryResetsAt = 300, f64p(40), &reset
+		if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{sample}); err != nil {
+			t.Fatal(err)
+		}
+
+		accounts, err := store.AvailableLimits(ctx, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hasAvailableAccount(accounts, "openai", "openai") {
+			t.Fatalf("bare provider-only row must be folded, got %+v", accounts)
+		}
+		keyed := findAvailableAccount(t, accounts, "openai", "openai-652982ec")
+		if !keyed.HasSample || keyed.PlanName != "ChatGPT Pro" {
+			t.Fatalf("keyed account must keep its sample and plan: %+v", keyed)
+		}
+	})
+
+	t.Run("folded when the keyed sibling is only a detected hint", func(t *testing.T) {
+		store := newStore(t)
+		sibling := keyedRow
+		sibling.AccountKey = "openai-1111aaaa"
+		seedDetected(t, store, "m1", bareOpenCodeRow, sibling)
+
+		accounts, err := store.AvailableLimits(ctx, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hasAvailableAccount(accounts, "openai", "openai") {
+			t.Fatalf("bare row must be folded next to a keyed hint, got %+v", accounts)
+		}
+		hint := findAvailableAccount(t, accounts, "openai", "openai-1111aaaa")
+		if hint.HasSample || len(hint.Windows) != 0 {
+			t.Fatalf("keyed hint must stay a hint: %+v", hint)
+		}
+	})
+
+	t.Run("standalone bare row is preserved", func(t *testing.T) {
+		store := newStore(t)
+		seedDetected(t, store, "m1", bareOpenCodeRow)
+
+		accounts, err := store.AvailableLimits(ctx, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept := findAvailableAccount(t, accounts, "openai", "openai")
+		if kept.HasSample || kept.PlanName != "Openai" || len(kept.Machines) != 1 || kept.Machines[0] != "m1" {
+			t.Fatalf("standalone bare row must survive intact: %+v", kept)
+		}
+	})
+
+	t.Run("kept when another machine reports the bare row alone", func(t *testing.T) {
+		store := newStore(t)
+		seedDetected(t, store, "m1", bareOpenCodeRow, keyedRow)
+		seedDetected(t, store, "m2", bareOpenCodeRow)
+
+		accounts, err := store.AvailableLimits(ctx, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept := findAvailableAccount(t, accounts, "openai", "openai")
+		if len(kept.Machines) != 2 || kept.Machines[0] != "m1" || kept.Machines[1] != "m2" {
+			t.Fatalf("bare row must survive while a machine lacks a keyed account: %+v", kept)
+		}
+	})
+
+	t.Run("bare row with live samples is kept", func(t *testing.T) {
+		store := newStore(t)
+		seedDetected(t, store, "m1", bareOpenCodeRow, keyedRow)
+		sample := availTestSample("m1", "codex-rollout", "openai", "openai", "codex", now.Add(-3*time.Minute), "bare")
+		sample.PrimaryWindowMinutes, sample.PrimaryUsedPercent, sample.PrimaryResetsAt = 300, f64p(60), &reset
+		if _, err := store.IngestRateLimits(ctx, []usage.RateLimitSample{sample}); err != nil {
+			t.Fatal(err)
+		}
+
+		accounts, err := store.AvailableLimits(ctx, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept := findAvailableAccount(t, accounts, "openai", "openai")
+		if !kept.HasSample {
+			t.Fatalf("a sampled bare row must never be dropped silently: %+v", kept)
+		}
+		window := findAvailableWindow(t, kept, "5h")
+		if window.UsedPct == nil || *window.UsedPct != 60 {
+			t.Fatalf("sampled bare window = %+v, want used_pct 60", window)
+		}
+	})
+
+	t.Run("other providers are untouched", func(t *testing.T) {
+		store := newStore(t)
+		zaiRow := usage.DetectedAccount{Provider: "zai", Tool: "zcode", AccountKey: "zai", PlanName: "GLM Coding Plan", Source: "zcode-setting"}
+		seedDetected(t, store, "m1", bareOpenCodeRow, keyedRow, zaiRow)
+
+		accounts, err := store.AvailableLimits(ctx, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept := findAvailableAccount(t, accounts, "zai", "zai")
+		if kept.HasSample || kept.PlanName != "GLM Coding Plan" {
+			t.Fatalf("provider-scoped bare row must survive: %+v", kept)
+		}
+	})
+}
