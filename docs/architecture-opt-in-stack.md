@@ -77,7 +77,7 @@ MCP JSON-RPC endpoint at `POST /mcp` on the hub behind dashboard auth
 (returning `404` when disabled). It exposes metadata-only tools
 (`get_daily_summary`, `get_quota_status`, `get_usage_overview`,
 `get_usage_breakdown`, `list_recent_sessions`, `list_machines`, `get_plans`,
-`get_available_limits`, `get_rate_limit_forensics`).
+`get_available_limits`, `get_rate_limit_forensics`, `get_usage_suggestions`).
 
 With `--profile mcp`, `tokemon-mcp` runs the `tokemon mcp` stdio bridge
 against the hub (`TOKEMON_SERVER_URL=http://tokemon:8080`, `TOKEMON_MCP_TOKEN`

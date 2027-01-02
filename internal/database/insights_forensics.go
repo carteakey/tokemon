@@ -28,6 +28,7 @@ type InsightsForensics struct {
 	ModelSwitches           ModelSwitchSummary        `json:"model_switches"`
 	RateLimits              *RateLimitForensics       `json:"rate_limits,omitempty"`
 	SubscriptionUtilization []SubscriptionUtilization `json:"subscription_utilization,omitempty"`
+	Suggestions             []UsageSuggestion         `json:"suggestions,omitempty"`
 }
 
 // CacheSurvivalReport tracks prompt cache hit rate across inter-turn idle gaps
@@ -452,7 +453,7 @@ func (s *Store) forensicRatesForModel(modelID string) forensicCacheRates {
 
 func (s *Store) insightsForensicsWithOptions(ctx context.Context, where string, args []any, query AnalyticsQuery, start, end time.Time, opts InsightsOptions) (*InsightsForensics, error) {
 	needSubsAndAcct := opts.IncludeValue
-	needSessions := opts.IncludeArchetypes || opts.IncludeEfficiency || opts.IncludeValue
+	needSessions := opts.IncludeArchetypes || opts.IncludeEfficiency || opts.IncludeValue || opts.IncludeSuggestions
 	needRates := opts.IncludeEfficiency || opts.IncludeValue
 	needUsageByProv := opts.IncludeEfficiency || opts.IncludeValue
 	needUtilEvents := opts.IncludeValue
@@ -532,7 +533,7 @@ timestamp, machine_id, tool, provider, COALESCE(account_key, ''),
 COALESCE(NULLIF(canonical_model, ''), raw_model),
 COALESCE(session_id, ''),
 input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, total_tokens, cost,
-COALESCE(user_turns, 0), COALESCE(tool_calls, 0), duration_ms
+COALESCE(user_turns, 0), COALESCE(tool_calls, 0), duration_ms, adapter
 FROM usage_events
 WHERE `+where+orderClause, args...)
 	if err != nil {
@@ -696,6 +697,11 @@ WHERE `+where+orderClause, args...)
 		curSession         sessionState
 	)
 
+	var suggestionAccum *suggestionAccumulator
+	if opts.IncludeSuggestions {
+		suggestionAccum = newSuggestionAccumulator()
+	}
+
 	getRates := func(modelID string) forensicCacheRates {
 		if r, ok := rateCache[modelID]; ok {
 			return r
@@ -747,13 +753,13 @@ WHERE `+where+orderClause, args...)
 	}
 
 	for rows.Next() {
-		var tsRaw, machine, tool, provider, accountKey, model, sessionID string
+		var tsRaw, machine, tool, provider, accountKey, model, sessionID, adapterName string
 		var input, output, cacheRead, cacheWrite, reasoning, total, durationMS sql.NullInt64
 		var userTurns, toolCalls int64
 		var cost sql.NullFloat64
 		if err := rows.Scan(&tsRaw, &machine, &tool, &provider, &accountKey, &model, &sessionID,
 			&input, &output, &cacheRead, &cacheWrite, &reasoning, &total, &cost,
-			&userTurns, &toolCalls, &durationMS); err != nil {
+			&userTurns, &toolCalls, &durationMS, &adapterName); err != nil {
 			return nil, err
 		}
 		if provider == "" {
@@ -815,6 +821,10 @@ WHERE `+where+orderClause, args...)
 			if maxObserved.IsZero() || parsedAt.After(maxObserved) {
 				maxObserved = parsedAt
 			}
+		}
+
+		if suggestionAccum != nil {
+			suggestionAccum.observe(parsedAt, parseErr, machine, tool, adapterName, sessionID, input, cacheRead, cacheWrite)
 		}
 
 		if !needSessions {
@@ -1233,6 +1243,11 @@ WHERE `+where+orderClause, args...)
 	}
 	if needSessions {
 		flushSession()
+	}
+
+	var suggestions []UsageSuggestion
+	if suggestionAccum != nil {
+		suggestions = suggestionAccum.build()
 	}
 
 	// Determine effective window length in days for 30d run-rate normalization.
@@ -1763,5 +1778,6 @@ WHERE `+where+orderClause, args...)
 		ModelSwitches:           switches,
 		RateLimits:              rateLimits,
 		SubscriptionUtilization: subUtil,
+		Suggestions:             suggestions,
 	}, nil
 }

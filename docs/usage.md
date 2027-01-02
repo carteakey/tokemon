@@ -31,7 +31,12 @@ ordinary page loads without JavaScript.
 
 ## Reading Insights
 
-- **Patterns** opens with hourly token volume in the hub’s time zone. Switch
+- **Patterns** opens with up to three **Suggestions**: deterministic,
+  metadata-only actions ranked by the tokens they involve (for example
+  starting fresh sooner when requests carry very large prompts, or trimming
+  what loads at startup). Each card shows its evidence and links to the
+  sessions behind it. The section stays hidden when the evidence is thin.
+  Below it, hourly token volume in the hub’s time zone. Switch
   to Day to compare weekdays. Select a bar for the exact total and event count.
   Open **Findings** below the charts for up to three observations and their evidence.
 - **Events per session** compares each group’s share of sessions with its share
@@ -150,3 +155,6 @@ missing pricing and cache data stay absent instead of becoming zero.
 Agents can ask Tokemon about usage through a read-only MCP server, off by
 default. See [how to turn it
 on](architecture-opt-in-stack.md#opt-in-mcp-server-and-stdio-bridge).
+`get_usage_suggestions` returns the same structured suggestions as the
+Insights Suggestions section for the same period and filters, including each
+suggestion’s evidence, tokens involved, and filtered sessions URL.

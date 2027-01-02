@@ -2531,11 +2531,12 @@ type insightAggregate struct {
 type InsightsOptions struct {
 	// Analytics optionally supplies a pre-computed (e.g. cached) Analytics result
 	// for the same query to avoid re-scanning usage_events when cards are needed.
-	Analytics         *Analytics
-	IncludeCards      bool
-	IncludeArchetypes bool
-	IncludeEfficiency bool
-	IncludeValue      bool
+	Analytics          *Analytics
+	IncludeCards       bool
+	IncludeArchetypes  bool
+	IncludeEfficiency  bool
+	IncludeValue       bool
+	IncludeSuggestions bool
 }
 
 // Insights computes deterministic, privacy-safe cards over the same window
@@ -2544,10 +2545,11 @@ type InsightsOptions struct {
 // defensible conclusion.
 func (s *Store) Insights(ctx context.Context, query AnalyticsQuery) (Insights, error) {
 	return s.InsightsWithOptions(ctx, query, InsightsOptions{
-		IncludeCards:      true,
-		IncludeArchetypes: true,
-		IncludeEfficiency: true,
-		IncludeValue:      true,
+		IncludeCards:       true,
+		IncludeArchetypes:  true,
+		IncludeEfficiency:  true,
+		IncludeValue:       true,
+		IncludeSuggestions: true,
 	})
 }
 
@@ -2596,7 +2598,7 @@ func (s *Store) InsightsWithOptions(ctx context.Context, query AnalyticsQuery, o
 	}
 
 	var forensics *InsightsForensics
-	if opts.IncludeArchetypes || opts.IncludeEfficiency || opts.IncludeValue {
+	if opts.IncludeArchetypes || opts.IncludeEfficiency || opts.IncludeValue || opts.IncludeSuggestions {
 		forensicsQuery := canonical
 		forensicsQuery.Now = query.Now
 		forensics, err = s.insightsForensicsWithOptions(ctx, where, args, forensicsQuery, start, end, opts)
