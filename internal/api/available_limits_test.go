@@ -357,3 +357,132 @@ func TestCurrencyAmount(t *testing.T) {
 		}
 	}
 }
+
+func TestLimitBarSampleAgeVisibility(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	seen := func(ago time.Duration) string { return now.Add(-ago).Format(time.RFC3339Nano) }
+	at := func(in time.Duration) *int64 { v := now.Add(in).Unix(); return &v }
+	pct := func(v float64) *float64 { return &v }
+
+	cases := []struct {
+		name      string
+		window    database.AvailableLimitWindow
+		wantNote  string
+		wantTitle string
+	}{
+		{
+			// Recharging rows stay put until resets_at, so the sample age is
+			// hover-only there; other caveats stay inline.
+			name: "spent with a future reset moves the age to the tooltip",
+			window: database.AvailableLimitWindow{Window: "5h", WindowMinutes: 300, RemainingPct: pct(0),
+				ResetsAt: at(2 * time.Hour), ObservedAt: seen(2 * 24 * time.Hour), Stale: true,
+				DataConfidence: usage.DataConfidenceEstimated},
+			wantNote:  "estimated",
+			wantTitle: "Observed 2d ago",
+		},
+		{
+			name: "usable stale bar keeps the age inline",
+			window: database.AvailableLimitWindow{Window: "7d", WindowMinutes: 10080, RemainingPct: pct(40),
+				ResetsAt: at(48 * time.Hour), ObservedAt: seen(15 * 24 * time.Hour), Stale: true,
+				DataConfidence: usage.DataConfidenceExact},
+			wantNote: "seen 15d ago",
+		},
+		{
+			name: "spent with a passed reset keeps the age inline",
+			window: database.AvailableLimitWindow{Window: "5h", WindowMinutes: 300, RemainingPct: pct(0),
+				ResetsAt: at(-time.Hour), ResetDue: true, ObservedAt: seen(3 * time.Hour), Stale: true,
+				DataConfidence: usage.DataConfidenceExact},
+			wantNote: "seen 3h ago",
+		},
+		{
+			name: "spent without a reset time keeps the age inline",
+			window: database.AvailableLimitWindow{Window: "5h", WindowMinutes: 300, RemainingPct: pct(0),
+				ObservedAt: seen(3 * time.Hour), Stale: true, DataConfidence: usage.DataConfidenceExact},
+			wantNote: "seen 3h ago",
+		},
+	}
+	for _, tc := range cases {
+		bar := limitBarFor(tc.window, now)
+		if bar.Note != tc.wantNote || bar.Title != tc.wantTitle {
+			t.Errorf("%s: note = %q, title = %q, want note %q and title %q", tc.name, bar.Note, bar.Title, tc.wantNote, tc.wantTitle)
+		}
+	}
+}
+
+func TestOverviewRechargingMovesStaleSampleAgeToHover(t *testing.T) {
+	cat, err := catalog.Load(filepath.Join("..", "..", "catalog", "models.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := database.Open(t.TempDir()+"/tokemon.db", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	exhausted := 100.0
+	weeklyUsed := 60.0
+	spentReset := now.Add(3 * time.Hour).Unix()
+	weeklyReset := now.Add(70 * time.Hour).Unix()
+	spentObserved := now.Add(-2 * 24 * time.Hour)
+	weeklyObserved := now.Add(-15 * 24 * time.Hour)
+	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{
+		{
+			SampleID:             usage.DeterministicRateLimitID("m1", "codex-rollout", "openai", "openai-spent-1", "codex", spentObserved.Format(time.RFC3339Nano), "1"),
+			ObservedAt:           spentObserved,
+			MachineID:            "m1",
+			Provider:             "openai",
+			AccountKey:           "openai-spent-1",
+			Tool:                 "codex",
+			LimitID:              "codex",
+			PrimaryWindowMinutes: 300,
+			PrimaryUsedPercent:   &exhausted,
+			PrimaryResetsAt:      &spentReset,
+			Source:               "codex-rollout",
+			DataConfidence:       usage.DataConfidenceExact,
+		},
+		{
+			SampleID:             usage.DeterministicRateLimitID("m1", "antigravity-status", "google", "google-live-1", "antigravity", weeklyObserved.Format(time.RFC3339Nano), "1"),
+			ObservedAt:           weeklyObserved,
+			MachineID:            "m1",
+			Provider:             "google",
+			AccountKey:           "google-live-1",
+			Tool:                 "antigravity",
+			LimitID:              "gemini",
+			PrimaryWindowMinutes: 10080,
+			PrimaryUsedPercent:   &weeklyUsed,
+			PrimaryResetsAt:      &weeklyReset,
+			Source:               "antigravity-status",
+			DataConfidence:       usage.DataConfidenceExact,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	srv, err := NewWithConfig(store, Config{DashboardToken: testDashboardToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	rec := httptest.NewRecorder()
+	testHandler(srv).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<summary>Recharging (1)</summary>`,
+		`title="Observed 2d ago"`,
+		`data-resets-at=`,
+		`>seen 15d ago<`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET / missing %q", want)
+		}
+	}
+	if strings.Contains(body, "seen 2d ago") {
+		t.Errorf("GET / renders the spent bar's sample age inline, want it only in the title tooltip")
+	}
+}
