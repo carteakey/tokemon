@@ -33,6 +33,22 @@
   #plan-analysis pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   #plan-analysis { padding-bottom: 10px; }
   .plan-error { color: var(--warm); grid-column: 1 / -1; margin: 6px 0; }
+  #plan-meters > summary { margin-top: 6px; }
+  .plan-meter-intro { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+  .plan-meter-list { background: var(--surface); border-radius: 8px; }
+  .plan-meter-row + .plan-meter-row { border-top: 1px solid var(--line); }
+  .plan-meter-grid { display: grid; grid-template-columns: minmax(0,1.6fr) repeat(3, minmax(0,1fr)); gap: 4px 18px; padding: 14px 16px; }
+  .plan-meter-grid > span { min-width: 0; overflow-wrap: anywhere; }
+  .plan-meter-grid small { display: block; color: var(--muted); font: 12px/1.5 var(--font-data); }
+  .plan-meter-grid strong { font-size: 15px; }
+  .plan-meter-state { font: 11px/1.6 var(--font-data); letter-spacing: .04em; text-transform: uppercase; }
+  .plan-meter-state.is-current { color: var(--accent); }
+  .plan-meter-state.is-stale { color: var(--warm); }
+  .plan-meter-notes { padding: 0 16px 14px; color: var(--muted); font-size: 12px; }
+  .plan-meter-notes p { margin: 0 0 4px; }
+  @media (max-width: 740px) {
+    .plan-meter-grid { grid-template-columns: minmax(0,1fr) auto; }
+  }
   @media (max-width: 740px) {
     .plan-strip { grid-template-columns: minmax(0,1fr) auto 10px; gap: 12px 8px; padding: 12px; }
     .plan-strip::after { grid-area: 1 / 3; }
@@ -82,6 +98,32 @@
 </div>
 {{end}}
 
+{{define "planMeters"}}
+{{with .}}<details class="plan-fold" id="plan-meters">
+  <summary>Provider meter vs local ledger <span>{{.Count}}</span></summary>
+  {{with .Summary}}<p class="plan-meter-intro">{{.}}</p>{{end}}
+  <p class="plan-meter-intro">Each provider dollar meter is compared with locally logged usage over the same billing cycle. A reading that is stale or missing stays blank rather than showing $0.</p>
+  <div class="plan-meter-list">
+    {{range .Rows}}
+    <div class="plan-meter-row" data-meter-pool="{{.Pool}}">
+      <div class="plan-meter-grid">
+        <span><strong>{{.Title}}</strong>{{if .Account}}<small>{{.Account}}</small>{{end}}{{with .Window}}<small>{{.}}</small>{{end}}<small class="plan-meter-state {{.StateClass}}">{{.State}}</small></span>
+        <span><small>Provider meter</small>{{.Provider}}</span>
+        <span><small>Local ledger</small>{{.Local}}</span>
+        <span><small>Gap{{with .GapPct}} ({{.}}){{end}}</small>{{.Gap}}</span>
+      </div>
+      {{if or .Notes .Causes}}
+      <div class="plan-meter-notes">
+        {{range .Notes}}<p>{{.}}</p>{{end}}
+        {{with .Causes}}<p>Possible causes: {{.}}</p>{{end}}
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+</details>{{end}}
+{{end}}
+
 {{define "planHome"}}
 <section id="subscriptions" data-view-id="set.subscriptions" aria-labelledby="subscriptions-title">
   {{if .Notice}}<p role="status" class="plan-notice">{{.Notice}}</p>{{end}}
@@ -90,6 +132,7 @@
     {{if .Paid}}<div><strong>{{money .MonthlyUSD}} / month</strong><span>{{money (mul .MonthlyUSD 12)}} / year at this rate</span></div>{{end}}
   </div>
   {{if .Paid}}{{template "planEntries" .Paid}}{{else}}<p class="plan-empty">No monthly subscriptions tracked. Add a plan to compare its price with your usage.</p>{{end}}
+  {{template "planMeters" .Meters}}
   {{template "planAdd" .}}
   {{with .Metered}}<details class="plan-fold"><summary>Pay as you go <span>{{len .}}</span></summary>{{template "planEntries" .}}</details>{{end}}
   {{with .Trials}}<details class="plan-fold"><summary>Trials <span>{{len .}}</span></summary>{{template "planEntries" .}}</details>{{end}}
