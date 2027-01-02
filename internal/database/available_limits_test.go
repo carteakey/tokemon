@@ -901,3 +901,151 @@ func TestAvailableLimitsBareProviderHintFolding(t *testing.T) {
 		}
 	})
 }
+
+// codexMonthlyWindowSamples seeds one Codex sample carrying a single primary
+// window of the given length, observed the given distance in the past.
+func codexMonthlyWindowSamples(store *Store, t *testing.T, now time.Time, machine, accountKey, limitID, planType string, windowMinutes int, used float64, resetAt int64, ago time.Duration, salt string) {
+	t.Helper()
+	observed := now.Add(-ago)
+	sample := availTestSample(machine, "codex-rollout", "openai", accountKey, limitID, observed, salt)
+	sample.PlanType = planType
+	sample.PrimaryWindowMinutes, sample.PrimaryUsedPercent, sample.PrimaryResetsAt = windowMinutes, f64p(used), &resetAt
+	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{sample}); err != nil {
+		t.Fatalf("ingest %s/%dm: %v", salt, windowMinutes, err)
+	}
+}
+
+func TestAvailableLimitsDropsSupersededCodexMonthlyWindow(t *testing.T) {
+	store := openCompletionTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	reset7d := now.Add(72 * time.Hour).Unix()
+	reset30d := now.Add(11 * 24 * time.Hour).Unix()
+
+	// The live #99 shape: a paid account keeps the 30d window a Free-era
+	// rollout wrote on 2026-12-10 next to the fresh 7d hit.
+	codexMonthlyWindowSamples(store, t, now, "m1", "openai-cda42fcc", "codex", "free", 43200, 60, reset30d, 13*24*time.Hour, "stale-30d")
+	codexMonthlyWindowSamples(store, t, now, "m1", "openai-cda42fcc", "codex", "plus", 10080, 45, reset7d, 3*time.Minute, "fresh-7d")
+
+	accounts, err := store.AvailableLimits(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := findAvailableAccount(t, accounts, "openai", "openai-cda42fcc")
+	if len(account.Windows) != 1 || account.Windows[0].Window != "7d" {
+		t.Fatalf("windows = %+v, want only the newer 7d", account.Windows)
+	}
+	if account.Windows[0].UsedPct == nil || *account.Windows[0].UsedPct != 45 {
+		t.Fatalf("7d window = %+v, want used_pct 45", account.Windows[0])
+	}
+	// The machine that last reported the account must stay reported even
+	// though the sample backing it was suppressed.
+	if len(account.Machines) != 1 || account.Machines[0] != "m1" {
+		t.Fatalf("machines = %v, want [m1]", account.Machines)
+	}
+
+	blob, err := json.Marshal(account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(blob), `"window":"30d"`) {
+		t.Fatalf("suppressed 30d window still serialized: %s", blob)
+	}
+}
+
+func TestAvailableLimitsKeepsSupersededCodexMonthlyWindowWhenNewer(t *testing.T) {
+	store := openCompletionTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	past5h := now.Add(-20 * 24 * time.Hour).Unix()
+	past7d := now.Add(-18 * 24 * time.Hour).Unix()
+	reset30d := now.Add(11 * 24 * time.Hour).Unix()
+
+	// Paid-era short windows, then a downgrade back to Free whose 30d sample
+	// is the newest observation: it is the account's current shape.
+	codexMonthlyWindowSamples(store, t, now, "m1", "openai-downgrade1", "codex", "plus", 300, 10, past5h, 21*24*time.Hour, "old-5h")
+	codexMonthlyWindowSamples(store, t, now, "m1", "openai-downgrade1", "codex", "plus", 10080, 70, past7d, 18*24*time.Hour, "old-7d")
+	codexMonthlyWindowSamples(store, t, now, "m1", "openai-downgrade1", "codex", "free", 43200, 60, reset30d, 15*24*time.Hour, "new-30d")
+
+	accounts, err := store.AvailableLimits(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := findAvailableAccount(t, accounts, "openai", "openai-downgrade1")
+	monthly := findAvailableWindow(t, account, "30d")
+	if monthly.UsedPct == nil || *monthly.UsedPct != 60 {
+		t.Fatalf("newer 30d window = %+v, want used_pct 60 preserved", monthly)
+	}
+	if account.PlanName != "ChatGPT Free" {
+		t.Fatalf("plan = %q, want ChatGPT Free", account.PlanName)
+	}
+}
+
+func TestAvailableLimitsKeepsSoleCodexMonthlyWindow(t *testing.T) {
+	store := openCompletionTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	reset30d := now.Add(11 * 24 * time.Hour).Unix()
+
+	// A Free account reports nothing but its 30d window; there is no newer
+	// short window to supersede it.
+	codexMonthlyWindowSamples(store, t, now, "m1", "openai-free0001", "codex", "free", 43200, 60, reset30d, 2*time.Minute, "free-30d")
+
+	accounts, err := store.AvailableLimits(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := findAvailableAccount(t, accounts, "openai", "openai-free0001")
+	if len(account.Windows) != 1 {
+		t.Fatalf("windows = %+v, want the single 30d kept", account.Windows)
+	}
+	monthly := findAvailableWindow(t, account, "30d")
+	if monthly.UsedPct == nil || *monthly.UsedPct != 60 || monthly.RemainingPct == nil || *monthly.RemainingPct != 40 {
+		t.Fatalf("free 30d window = %+v, want used 60 remaining 40", monthly)
+	}
+	if account.PlanName != "ChatGPT Free" {
+		t.Fatalf("plan = %q, want ChatGPT Free", account.PlanName)
+	}
+}
+
+func TestAvailableLimitsKeepsMonthlyWindowOutsideCodexScope(t *testing.T) {
+	store := openCompletionTestStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	reset7d := now.Add(72 * time.Hour).Unix()
+	reset30d := now.Add(8 * 24 * time.Hour).Unix()
+
+	// Another provider's monthly allowance, with a newer short window under
+	// the same limit_id, keeps its 30d: only openai is in scope.
+	vibe30d := availTestSample("m1", "mistral-billing", "mistral", "mistral-9c0d1e2f", "vibe", now.Add(-30*24*time.Hour), "vibe-30d")
+	vibe30d.PrimaryWindowMinutes, vibe30d.PrimaryUsedPercent, vibe30d.PrimaryResetsAt = 43200, f64p(38), &reset30d
+	vibe7d := availTestSample("m1", "mistral-billing", "mistral", "mistral-9c0d1e2f", "vibe", now.Add(-2*time.Minute), "vibe-7d")
+	vibe7d.PrimaryWindowMinutes, vibe7d.PrimaryUsedPercent, vibe7d.PrimaryResetsAt = 10080, f64p(12), &reset7d
+	// An OpenAI 30d window under a limit_id with no short sibling survives,
+	// proving the drop is scoped per limit_id rather than per account.
+	other30d := availTestSample("m1", "some-rollout", "openai", "openai-scope0001", "beta-budget", now.Add(-30*24*time.Hour), "beta-30d")
+	other30d.PrimaryWindowMinutes, other30d.PrimaryUsedPercent, other30d.PrimaryResetsAt = 43200, f64p(20), &reset30d
+	main7d := availTestSample("m1", "codex-rollout", "openai", "openai-scope0001", "codex", now.Add(-2*time.Minute), "main-7d")
+	main7d.PrimaryWindowMinutes, main7d.PrimaryUsedPercent, main7d.PrimaryResetsAt = 10080, f64p(50), &reset7d
+
+	if _, err := store.IngestRateLimits(context.Background(), []usage.RateLimitSample{vibe30d, vibe7d, other30d, main7d}); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+
+	accounts, err := store.AvailableLimits(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mistral := findAvailableAccount(t, accounts, "mistral", "mistral-9c0d1e2f")
+	if len(mistral.Windows) != 2 {
+		t.Fatalf("mistral windows = %+v, want 30d and 7d kept", mistral.Windows)
+	}
+	if monthly := findAvailableWindow(t, mistral, "30d"); monthly.UsedPct == nil || *monthly.UsedPct != 38 {
+		t.Fatalf("mistral 30d = %+v, want used_pct 38 kept", monthly)
+	}
+
+	openai := findAvailableAccount(t, accounts, "openai", "openai-scope0001")
+	if len(openai.Windows) != 2 {
+		t.Fatalf("openai windows = %+v, want beta 30d and codex 7d kept", openai.Windows)
+	}
+	scoped := findAvailableWindow(t, openai, "30d")
+	if scoped.LimitID != "beta-budget" {
+		t.Fatalf("kept 30d = %+v, want the beta-budget window", scoped)
+	}
+}
