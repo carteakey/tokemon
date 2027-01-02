@@ -1081,7 +1081,7 @@ func TestPlansAPICapGroupsJSONShape(t *testing.T) {
 	body := pageRec.Body.String()
 	for _, want := range []string{
 		`Rate limit caps`,
-		`data-view-id="ins.cap-groups"`,
+		`id="rate-limit-caps"`,
 		`ChatGPT Plus`,
 		`ChatGPT Pro`,
 		`2026-12-03`,

@@ -1578,29 +1578,17 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 
 	// Flag provider summaries whose legacy medians blend multiple cap groups,
 	// so the UI never presents a blended provider median as a single plan's cap.
+	// Each LimitCapGroup has a unique cohort key, so counting rows per provider
+	// is sufficient — this catches groups split across 5h-only and weekly-only
+	// windows as well as groups sharing the same window type.
 	for i := range providers {
-		var fiveHourKeys, weeklyKeys int
-		seenFiveHour := make(map[string]struct{})
-		seenWeekly := make(map[string]struct{})
+		groupCount := 0
 		for _, g := range capGroups {
-			if g.Provider != providers[i].Provider {
-				continue
-			}
-			key := g.PlanID + "\x1f" + g.PlanType + "\x1f" + g.AccountKey + "\x1f" + g.DominantModel + "\x1f" + g.PromotionID
-			if g.Observed5hWindows > 0 {
-				if _, ok := seenFiveHour[key]; !ok {
-					seenFiveHour[key] = struct{}{}
-					fiveHourKeys++
-				}
-			}
-			if g.ObservedWeeklyWindows > 0 {
-				if _, ok := seenWeekly[key]; !ok {
-					seenWeekly[key] = struct{}{}
-					weeklyKeys++
-				}
+			if g.Provider == providers[i].Provider {
+				groupCount++
 			}
 		}
-		providers[i].BlendsGroups = fiveHourKeys > 1 || weeklyKeys > 1
+		providers[i].BlendsGroups = groupCount > 1
 	}
 
 	if len(windows) == 0 && len(weeklyWindows) == 0 && len(rawModels) == 0 && totalHits5h == 0 && totalHits7d == 0 {
@@ -1635,6 +1623,7 @@ type capGroupKey struct {
 type capGroupAccum struct {
 	key         capGroupKey
 	planName    string
+	planType    string // display only: first non-empty PlanType seen; not part of the key when PlanID is set
 	promoLabel  string
 	firstObs    string
 	lastObs     string
@@ -1648,9 +1637,12 @@ type capGroupAccum struct {
 
 // capGroupModelForWindow returns the dominant-model group key for one window
 // point: the primary model when its share clears capGroupDominantModelShare,
-// otherwise the "mixed" bucket. Empty/unknown models always land in "mixed".
+// otherwise the "mixed" bucket. Empty, "unknown", and placeholder (e.g.
+// "<unknown>") models always land in "mixed" — usage events without a model
+// are normalized to "unknown" upstream, which must not form its own cap group.
 func capGroupModelForWindow(p LimitWindowPoint) string {
-	if p.PrimaryModel == "" || p.PrimaryModelShare < capGroupDominantModelShare {
+	model := strings.ToLower(strings.TrimSpace(p.PrimaryModel))
+	if model == "" || model == "unknown" || strings.HasPrefix(model, "<") || p.PrimaryModelShare < capGroupDominantModelShare {
 		return capGroupMixedModel
 	}
 	return p.PrimaryModel
@@ -1667,15 +1659,24 @@ func computeCapGroups(windows, weeklyWindows []LimitWindowPoint) []LimitCapGroup
 		key := capGroupKey{
 			provider:      p.Provider,
 			planID:        p.PlanID,
-			planType:      p.PlanType,
 			accountKey:    p.AccountKey,
 			dominantModel: capGroupModelForWindow(p),
 			promotionID:   p.PromotionID,
 		}
+		// PlanType only differentiates groups when no subscription matched
+		// (PlanID == ""); otherwise the subscription ID is the authoritative
+		// plan identity and telemetry-reported plan_type strings (which vary
+		// across sources) must not split one subscription into multiple groups.
+		if p.PlanID == "" {
+			key.planType = strings.ToLower(strings.TrimSpace(p.PlanType))
+		}
 		a := accums[key]
 		if a == nil {
-			a = &capGroupAccum{key: key, planName: p.PlanName, promoLabel: p.PromotionLabel}
+			a = &capGroupAccum{key: key, planName: p.PlanName, planType: p.PlanType, promoLabel: p.PromotionLabel}
 			accums[key] = a
+		}
+		if a.planType == "" && p.PlanType != "" {
+			a.planType = p.PlanType
 		}
 		if a.firstObs == "" || (p.Date != "" && p.Date < a.firstObs) {
 			a.firstObs = p.Date
@@ -1719,7 +1720,7 @@ func computeCapGroups(windows, weeklyWindows []LimitWindowPoint) []LimitCapGroup
 			Provider:              a.key.provider,
 			PlanID:                a.key.planID,
 			PlanName:              a.planName,
-			PlanType:              a.key.planType,
+			PlanType:              a.planType,
 			AccountKey:            a.key.accountKey,
 			DominantModel:         a.key.dominantModel,
 			PromotionID:           a.key.promotionID,

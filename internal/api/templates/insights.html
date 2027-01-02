@@ -1004,7 +1004,7 @@
     {{end}}
 
     {{if and $f.RateLimits $f.RateLimits.CapGroups}}
-    <details class="panel quota-details" data-view-id="ins.cap-groups" open>
+    <details class="panel quota-details" id="rate-limit-caps" open>
       <summary>Rate limit caps<span class="section-meta">Observed cap medians by plan, account, model &amp; period</span></summary>
       <div class="forensic-body">
         {{$blended := false}}
