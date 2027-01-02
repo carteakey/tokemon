@@ -28,7 +28,7 @@ The more you use, the further your creature evolves.
 Try it on one Linux or macOS machine:
 
 ```bash
-v=0.7.0
+v=0.8.0
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 mkdir -p tokemon-quickstart && cd tokemon-quickstart

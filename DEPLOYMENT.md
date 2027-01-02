@@ -38,9 +38,9 @@ Run the published image from a checkout of its release. The Compose files use th
 model catalog and `./data` folder in that checkout:
 
 ```bash
-git clone --branch v0.7.0 https://github.com/carteakey/tokemon.git && cd tokemon
+git clone --branch v0.8.0 https://github.com/carteakey/tokemon.git && cd tokemon
 
-export TOKEMON_VERSION=0.7.0
+export TOKEMON_VERSION=0.8.0
 # image-digest.txt reads ghcr.io/carteakey/tokemon@sha256:<digest>
 export TOKEMON_IMAGE_DIGEST="$(curl -fsSL "https://github.com/carteakey/tokemon/releases/download/v$TOKEMON_VERSION/image-digest.txt" | sed 's/.*@//')"
 export TOKEMON_INGEST_TOKEN="$(openssl rand -hex 32)"
@@ -93,7 +93,7 @@ binary without rerunning the installer:
 
 ```bash
 tokemon agent update --check           # report whether an update is available
-tokemon agent update --version 0.7.0   # install a pinned release
+tokemon agent update --version 0.8.0   # install a pinned release
 tokemon agent update --dry-run         # verify the download, change nothing
 ```
 
@@ -326,7 +326,7 @@ This needs [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/
 For example, on Linux amd64:
 
 ```bash
-v=0.7.0
+v=0.8.0
 base=https://github.com/carteakey/tokemon/releases/download/v$v
 curl -fLO "$base/tokemon_${v}_linux_amd64.tar.gz"
 curl -fLO "$base/checksums.txt"
@@ -492,7 +492,7 @@ Use the shared installer to install a checksum-verified release binary and a use
 
 ```bash
 bash deploy/install-agent.sh \
-  --version 0.7.0 \
+  --version 0.8.0 \
   --server https://tokemon.example.ts.net \
   --machine-id laptop \
   --adapters claude-code,codex \
@@ -503,7 +503,7 @@ TOKEN
 
 The installer selects the matching macOS or Linux architecture, writes a mode-`0600` configuration, preserves the local state database across upgrades, and installs launchd or systemd without requiring root. Use a private server base URL; the installer adds the API paths itself.
 
-For a locally built binary, replace `--version 0.7.0` with `--binary ./tokemon`:
+For a locally built binary, replace `--version 0.8.0` with `--binary ./tokemon`:
 
 ```bash
 bash deploy/install-agent.sh \

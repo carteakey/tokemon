@@ -1,12 +1,42 @@
-## Unreleased
+## 0.8.0
+
+Chart-led Insights and in-place dashboard navigation, `tokemon stats` on the
+CLI, provider billing meter comparisons, accurate one-hour Claude cache pricing,
+session resume commands, and Tokedex drag-and-drop.
 
 **Before upgrading:** update the hub and its model catalog first, then every
 agent. The hub database moves to schema v15 the first time it starts.
 
-### Fixed
+### Added
 
-- **Available-now windows stay paired.** Live five-hour and weekly limits keep
-  their stable order, while missing readings are shown as Unknown.
+- **`tokemon stats` CLI command.** Read-only usage summary from the terminal
+  mirroring the dashboard windows and breakdowns (`--period`, `--dimension`,
+  `--json`).
+- **Provider billing meter comparison.** Insights Plans reconciles provider
+  dollar meters against the local API-equivalent ledger, leaving local
+  estimates as Unknown when usage is not priced in USD.
+- **Session resume commands.** A **Resume** copy button next to **Copy ID** on
+  sessions copies the CLI resume command for the session's harness (`claude`,
+  `codex`, `opencode`, `agy`, `vibe`, `zcode`, `muse`, `copilot`, `hermes`,
+  `pi`), skipping opaque hashed IDs.
+- **Tokedex drag-and-drop.** Drag active model cards across tiers or reorder
+  them within a tier on the Tokedex board, saved locally alongside **Reset
+  custom tiers**.
+
+### Changed
+
+- **Chart-led Insights and in-place navigation.** Insights leads with charts
+  and starts Plans on active subscriptions; switching dashboard pages and
+  Insights tabs updates the document in place without a full reload.
+- **More compact Settings and lists.** Settings shows one task at a time,
+  detected plan editors open one at a time, long plan/model/alias lists stay
+  compact on larger hubs, and expanded quota and weekly tables scroll cleanly
+  on phones.
+- Recharging bar sample age moves to a tooltip instead of crowding the meter.
+- Public front-page README with the hatched-egg launch trailer and Claude Code
+  token accounting documentation (`docs/claude-token-accounting.md`).
+
+### Fixed
 
 - **One-hour cache writes use their own price.** Claude Code mostly writes to
   the one-hour cache, which Anthropic bills at twice the input price, but every
@@ -14,6 +44,15 @@ agent. The hub database moves to schema v15 the first time it starts.
   Agents re-read the transcripts they still have once, and existing events are
   updated, not duplicated. Older events, whose transcripts are gone, keep their
   old price.
+- **Available-now windows stay paired.** Live five-hour and weekly limits keep
+  their stable order, missing readings stay Unknown with clearer reset copy
+  (`Reset · updates on next check`), and superseded Codex 30-day windows are
+  dropped.
+- **Cleaner account and plan detection.** Bare provider-only hint rows fold
+  into keyed accounts, and fleet detected plans resolve by consensus rather
+  than whichever heartbeat arrived last.
+- **Insights "When you work" view toggle.** Navigating to Insights in place no
+  longer stacks the Hour and Day histograms together.
 
 ## 0.7.0
 
