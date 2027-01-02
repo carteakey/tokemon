@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"math"
 	"sort"
 	"strings"
@@ -64,18 +65,34 @@ type LimitWindowPoint struct {
 	Label               string    `json:"label"`
 	Provider            string    `json:"provider"`
 	PlanType            string    `json:"plan_type,omitempty"`
-	PrimaryModel        string    `json:"primary_model,omitempty"`
-	DeltaPrimaryPct     float64   `json:"delta_primary_pct"`
-	EndPrimaryPct       float64   `json:"end_primary_pct"`
-	DeltaWeeklyPct      float64   `json:"delta_weekly_pct,omitempty"`
-	WeeklySharePct      float64   `json:"weekly_share_pct,omitempty"`
-	HasWeeklyShare      bool      `json:"has_weekly_share,omitempty"`
-	ObservedTokens      int64     `json:"observed_tokens"`
-	ImpliedFull5hTokens int64     `json:"implied_full_5h_tokens"`
-	ObservedAPIUSD      float64   `json:"observed_api_usd"`
-	ImpliedFull5hUSD    float64   `json:"implied_full_5h_usd"`
-	HasAPIUSD           bool      `json:"has_api_usd"`
-	IsFullHit           bool      `json:"is_full_hit"`
+	AccountKey          string    `json:"account_key,omitempty"`
+	PlanID              string    `json:"plan_id,omitempty"`
+	PlanName            string    `json:"plan_name,omitempty"`
+	PromotionID         string    `json:"promotion_id,omitempty"`
+	PromotionLabel      string    `json:"promotion_label,omitempty"`
+	PromotionMultiplier float64   `json:"promotion_multiplier,omitempty"`
+	MixedBoundary       bool      `json:"mixed_boundary,omitempty"`
+	MixedBoundaryReason string    `json:"mixed_boundary_reason,omitempty"`
+	// AdjustedImpliedFull5hUSD/Tokens normalize the implied full-window values
+	// by the matched promotion's usage multiplier (standard-plan equivalent).
+	// For weekly points they normalize the implied full-week values. Raw
+	// observed and implied fields are never mutated.
+	AdjustedImpliedFull5hUSD       float64 `json:"adjusted_implied_full_5h_usd,omitempty"`
+	HasAdjustedImpliedFull5hUSD    bool    `json:"has_adjusted_implied_full_5h_usd,omitempty"`
+	AdjustedImpliedFull5hTokens    int64   `json:"adjusted_implied_full_5h_tokens,omitempty"`
+	HasAdjustedImpliedFull5hTokens bool    `json:"has_adjusted_implied_full_5h_tokens,omitempty"`
+	PrimaryModel                   string  `json:"primary_model,omitempty"`
+	DeltaPrimaryPct                float64 `json:"delta_primary_pct"`
+	EndPrimaryPct                  float64 `json:"end_primary_pct"`
+	DeltaWeeklyPct                 float64 `json:"delta_weekly_pct,omitempty"`
+	WeeklySharePct                 float64 `json:"weekly_share_pct,omitempty"`
+	HasWeeklyShare                 bool    `json:"has_weekly_share,omitempty"`
+	ObservedTokens                 int64   `json:"observed_tokens"`
+	ImpliedFull5hTokens            int64   `json:"implied_full_5h_tokens"`
+	ObservedAPIUSD                 float64 `json:"observed_api_usd"`
+	ImpliedFull5hUSD               float64 `json:"implied_full_5h_usd"`
+	HasAPIUSD                      bool    `json:"has_api_usd"`
+	IsFullHit                      bool    `json:"is_full_hit"`
 }
 
 // ModelQuotaBurnRow quantifies how much of a 5-hour quota window one model
@@ -145,6 +162,328 @@ type rateLimitRow struct {
 	source     string
 }
 
+// windowPlanMatch is the result of matching one limit window's UTC interval
+// against configured subscriptions and dated promotions.
+type windowPlanMatch struct {
+	planID   string
+	planName string
+	hasPlan  bool
+	promo    *Promotion
+	mixed    bool
+	reasons  []string
+}
+
+// subscriptionInstantBounds converts a subscription's inclusive YYYY-MM-DD
+// local reporting dates into a half-open instant interval [start, end) in loc.
+// An empty EndDate yields hasEnd=false (open-ended). ok is false when a stored
+// date is unparseable; such rows are treated as unknown, never guessed.
+func subscriptionInstantBounds(sub Subscription, loc *time.Location) (start, end time.Time, hasEnd, ok bool) {
+	if loc == nil {
+		loc = time.UTC
+	}
+	startDate, err := time.Parse("2006-01-02", sub.StartDate)
+	if err != nil {
+		return time.Time{}, time.Time{}, false, false
+	}
+	start = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 0, 0, 0, 0, loc)
+	if sub.EndDate == "" {
+		return start, time.Time{}, false, true
+	}
+	endDate, err := time.Parse("2006-01-02", sub.EndDate)
+	if err != nil {
+		return time.Time{}, time.Time{}, false, false
+	}
+	// EndDate is inclusive, so the exclusive bound is the next local midnight.
+	// time.Date normalizes day overflow and stays correct across DST changes.
+	end = time.Date(endDate.Year(), endDate.Month(), endDate.Day()+1, 0, 0, 0, 0, loc)
+	if !end.After(start) {
+		// Malformed stored row (end date before start date): unknown, never guessed.
+		return time.Time{}, time.Time{}, false, false
+	}
+	return start, end, true, true
+}
+
+// winnerChange records one instant where the active winner identity changed
+// between two adjacent sub-intervals of a limit window.
+type winnerChange struct {
+	at                 time.Time
+	oldLabel, newLabel string
+}
+
+// walkWinnerChanges splits [winStart, winEnd) at pts (candidate boundaries
+// strictly inside the window, sorted and deduplicated) and evaluates the
+// active winner on each resulting sub-interval. It returns the winner identity
+// ("" = none) and label per sub-interval plus every instant where the identity
+// changed, in chronological order. winnerAt(a, b) must return the winner on
+// sub-interval [a, b); activity is constant inside a sub-interval because
+// every candidate boundary lies on its edges.
+func walkWinnerChanges(winStart, winEnd time.Time, pts []time.Time, winnerAt func(a, b time.Time) (id, label string)) (ids, labels []string, changes []winnerChange) {
+	bounds := make([]time.Time, 0, len(pts)+2)
+	bounds = append(bounds, winStart)
+	bounds = append(bounds, pts...)
+	bounds = append(bounds, winEnd)
+	for i := 0; i+1 < len(bounds); i++ {
+		id, label := winnerAt(bounds[i], bounds[i+1])
+		ids = append(ids, id)
+		labels = append(labels, label)
+	}
+	for i := 1; i < len(ids); i++ {
+		if ids[i] != ids[i-1] {
+			changes = append(changes, winnerChange{
+				at: bounds[i], oldLabel: labels[i-1], newLabel: labels[i],
+			})
+		}
+	}
+	return ids, labels, changes
+}
+
+// collectBoundaryPoints returns the given instants strictly inside
+// (winStart, winEnd), sorted ascending and deduplicated.
+func collectBoundaryPoints(winStart, winEnd time.Time, times []time.Time) []time.Time {
+	var pts []time.Time
+	for _, t := range times {
+		if t.After(winStart) && t.Before(winEnd) {
+			pts = append(pts, t)
+		}
+	}
+	sort.Slice(pts, func(i, j int) bool { return pts[i].Before(pts[j]) })
+	dedup := pts[:0]
+	for _, t := range pts {
+		if len(dedup) == 0 || !t.Equal(dedup[len(dedup)-1]) {
+			dedup = append(dedup, t)
+		}
+	}
+	return dedup
+}
+
+// matchLimitWindowPlan matches a window's [winStart, winEnd] UTC interval
+// against subscriptions (YYYY-MM-DD dates interpreted in loc) and promotions
+// (RFC3339 UTC instants, half-open [start, end)). The window is split into
+// sub-intervals at every candidate boundary strictly inside it, and the active
+// winner is picked on each sub-interval with the same precedence as
+// matchSubscriptionWithAliases (non-fallback over fallback, highest scope
+// score, latest StartDate, lowest ID; promotions: latest start, lowest ID).
+// Identical winners on every sub-interval mean a clean match (all empty means
+// the plan stays unknown); any winner change flags the window mixed and
+// reports each change point once, in chronological order. This catches
+// effective plan/promotion transitions even when an older open-ended or
+// broader record covers the whole window.
+func matchLimitWindowPlan(subs []Subscription, promos []Promotion, acctAliases map[string]string, provider, accountKey, tool, machineID string, winStart, winEnd time.Time, loc *time.Location) windowPlanMatch {
+	var m windowPlanMatch
+	if loc == nil {
+		loc = time.UTC
+	}
+	if !winEnd.After(winStart) {
+		return m
+	}
+	prov := normalizeForensicProvider(provider)
+	if prov == "" {
+		return m
+	}
+	tl := strings.ToLower(strings.TrimSpace(tool))
+	mach := strings.TrimSpace(machineID)
+	acct := strings.ToLower(strings.TrimSpace(accountKey))
+	acctAlias := ""
+	if acct != "" && len(acctAliases) > 0 {
+		acctAlias = strings.TrimSpace(acctAliases[acct])
+	}
+
+	// --- Subscriptions ---
+	type subCand struct {
+		sub      Subscription
+		score    int
+		fallback bool
+		start    time.Time
+		end      time.Time
+		hasEnd   bool
+	}
+	var cands []subCand
+	var subBounds []time.Time
+	for _, sub := range subs {
+		score, isFallback, ok := subscriptionScopeScore(sub, prov, tl, mach, acct, acctAlias)
+		if !ok {
+			continue
+		}
+		st, en, hasEnd, ok := subscriptionInstantBounds(sub, loc)
+		if !ok {
+			continue
+		}
+		// Keep only candidates overlapping [winStart, winEnd) so expired or
+		// future records never shadow active ones; the exact/fallback
+		// preference is applied per sub-interval, after this filter.
+		if !st.Before(winEnd) || (hasEnd && !en.After(winStart)) {
+			continue
+		}
+		cands = append(cands, subCand{sub: sub, score: score, fallback: isFallback, start: st, end: en, hasEnd: hasEnd})
+		subBounds = append(subBounds, st)
+		if hasEnd {
+			subBounds = append(subBounds, en)
+		}
+	}
+	betterSub := func(c, cur *subCand) bool {
+		if c.score != cur.score {
+			return c.score > cur.score
+		}
+		if c.sub.StartDate != cur.sub.StartDate {
+			return c.sub.StartDate > cur.sub.StartDate
+		}
+		return c.sub.ID < cur.sub.ID
+	}
+	// subWinner returns the active subscription on [a, b), mirroring
+	// matchSubscriptionWithAliases precedence.
+	subWinner := func(a, b time.Time) *subCand {
+		var bestExact, bestFallback *subCand
+		for i := range cands {
+			c := &cands[i]
+			if c.start.After(a) || (c.hasEnd && c.end.Before(b)) {
+				continue
+			}
+			if c.fallback {
+				if bestFallback == nil || betterSub(c, bestFallback) {
+					bestFallback = c
+				}
+			} else if bestExact == nil || betterSub(c, bestExact) {
+				bestExact = c
+			}
+		}
+		if bestExact != nil {
+			return bestExact
+		}
+		return bestFallback
+	}
+	subIDs, subLabels, subChanges := walkWinnerChanges(winStart, winEnd, collectBoundaryPoints(winStart, winEnd, subBounds), func(a, b time.Time) (string, string) {
+		if w := subWinner(a, b); w != nil {
+			return w.sub.ID, w.sub.Label
+		}
+		return "", ""
+	})
+	if allSameWinner(subIDs) {
+		if subIDs[0] != "" {
+			m.hasPlan = true
+			m.planID = subIDs[0]
+			m.planName = subLabels[0]
+		}
+	} else {
+		m.mixed = true
+		parts := make([]string, 0, len(subChanges))
+		for _, ch := range subChanges {
+			parts = append(parts, fmt.Sprintf("%s (%s → %s)", ch.at.In(loc).Format("2006-01-02"), labelOrUnknown(ch.oldLabel), labelOrUnknown(ch.newLabel)))
+		}
+		m.reasons = append(m.reasons, "crosses subscription plan boundary at "+strings.Join(parts, ", "))
+	}
+
+	// --- Promotions ---
+	type promoCand struct {
+		promo *Promotion
+		start time.Time
+		end   time.Time
+	}
+	var pcands []promoCand
+	var promoBounds []time.Time
+	for i := range promos {
+		p := &promos[i]
+		if normalizeForensicProvider(p.Provider) != prov {
+			continue
+		}
+		ps, pe, ok := p.bounds()
+		if !ok {
+			continue
+		}
+		if !ps.Before(winEnd) || !pe.After(winStart) {
+			continue
+		}
+		pcands = append(pcands, promoCand{promo: p, start: ps, end: pe})
+		promoBounds = append(promoBounds, ps, pe)
+	}
+	promoWinner := func(a, b time.Time) *promoCand {
+		var best *promoCand
+		for i := range pcands {
+			c := &pcands[i]
+			if c.start.After(a) || c.end.Before(b) {
+				continue
+			}
+			if best == nil || c.start.After(best.start) || (c.start.Equal(best.start) && c.promo.ID < best.promo.ID) {
+				best = c
+			}
+		}
+		return best
+	}
+	promoIDs, _, promoChanges := walkWinnerChanges(winStart, winEnd, collectBoundaryPoints(winStart, winEnd, promoBounds), func(a, b time.Time) (string, string) {
+		if w := promoWinner(a, b); w != nil {
+			return w.promo.ID, w.promo.Label
+		}
+		return "", ""
+	})
+	if allSameWinner(promoIDs) {
+		if promoIDs[0] != "" {
+			for i := range pcands {
+				if pcands[i].promo.ID == promoIDs[0] {
+					m.promo = pcands[i].promo
+					break
+				}
+			}
+		}
+	} else {
+		m.mixed = true
+		parts := make([]string, 0, len(promoChanges))
+		for _, ch := range promoChanges {
+			parts = append(parts, fmt.Sprintf("%s (%s → %s)", ch.at.UTC().Format(time.RFC3339), labelOrUnknown(ch.oldLabel), labelOrUnknown(ch.newLabel)))
+		}
+		m.reasons = append(m.reasons, "crosses promotion boundary at "+strings.Join(parts, ", "))
+	}
+	return m
+}
+
+// allSameWinner reports whether every sub-interval winner identity is
+// identical. ids always has at least one entry (the window itself).
+func allSameWinner(ids []string) bool {
+	for _, id := range ids[1:] {
+		if id != ids[0] {
+			return false
+		}
+	}
+	return true
+}
+
+// labelOrUnknown renders an empty winner label as "unknown" for boundary
+// reasons, so transitions to or from no matching record stay explicit.
+func labelOrUnknown(label string) string {
+	if label == "" {
+		return "unknown"
+	}
+	return label
+}
+
+// applyWindowPlanMatch stamps the matched plan/promotion identity and mixed
+// boundary flag onto a window point. Raw observed and implied values are never
+// modified; promotion-adjusted values live in separate optional fields.
+func applyWindowPlanMatch(point *LimitWindowPoint, m windowPlanMatch) {
+	if m.hasPlan {
+		point.PlanID = m.planID
+		point.PlanName = m.planName
+	}
+	if m.promo != nil {
+		point.PromotionID = m.promo.ID
+		point.PromotionLabel = m.promo.Label
+		point.PromotionMultiplier = m.promo.UsageMultiplier
+		mult := m.promo.UsageMultiplier
+		if mult > 0 && mult != 1 {
+			if point.HasAPIUSD && point.ImpliedFull5hUSD > 0 {
+				point.AdjustedImpliedFull5hUSD = point.ImpliedFull5hUSD / mult
+				point.HasAdjustedImpliedFull5hUSD = true
+			}
+			if point.ImpliedFull5hTokens > 0 {
+				point.AdjustedImpliedFull5hTokens = int64(math.Round(float64(point.ImpliedFull5hTokens) / mult))
+				point.HasAdjustedImpliedFull5hTokens = true
+			}
+		}
+	}
+	if m.mixed {
+		point.MixedBoundary = true
+		point.MixedBoundaryReason = strings.Join(m.reasons, "; ")
+	}
+}
+
 func (s *Store) computeRateLimitForensics(
 	ctx context.Context,
 	query AnalyticsQuery,
@@ -212,6 +551,15 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 	}
 	if len(samples) == 0 || rows.Err() != nil {
 		return nil
+	}
+
+	// Plan/promotion context for window boundary matching. Load failures leave
+	// the lists empty so windows keep unknown plans instead of failing.
+	subs, _ := s.ListSubscriptions(ctx)
+	promos, _ := s.ListPromotions(ctx)
+	var acctAliases map[string]string
+	if aliases, err := s.DisplayAliases(ctx); err == nil {
+		acctAliases = accountAliasLookup(aliases)
 	}
 
 	// Ensure per-provider usage slices are sorted chronologically for O(log N) range queries.
@@ -354,6 +702,8 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 		observedAt      time.Time
 		provider        string
 		accountKey      string
+		machineID       string
+		tool            string
 		limitID         string
 		planType        string
 		winMins         int
@@ -382,6 +732,8 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				observedAt:      r.observedAt,
 				provider:        r.provider,
 				accountKey:      r.accountKey,
+				machineID:       r.machineID,
+				tool:            r.tool,
 				limitID:         r.limitID,
 				planType:        r.planType,
 				winMins:         r.pWin,
@@ -395,6 +747,8 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				observedAt:      r.observedAt,
 				provider:        r.provider,
 				accountKey:      r.accountKey,
+				machineID:       r.machineID,
+				tool:            r.tool,
 				limitID:         r.limitID,
 				planType:        r.planType,
 				winMins:         r.sWin,
@@ -555,24 +909,30 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				if winTok > 0 {
 					addUniqueResetCluster(continuous5hResets, cl.provider+"\x1f"+cl.accountKey, cl.anchor, 300)
 					ps.observedWindows++
+					wm := matchLimitWindowPlan(subs, promos, acctAliases, cl.provider, cl.accountKey, cl.samples[0].tool, cl.samples[0].machineID, lastObs.Add(-5*time.Hour), lastObs, loc)
 					impliedTok := int64(math.Round(float64(winTok) / (effectivePct / 100.0)))
-					ps.tok5hVals = append(ps.tok5hVals, impliedTok)
+					if !wm.mixed {
+						ps.tok5hVals = append(ps.tok5hVals, impliedTok)
+					}
 
 					impliedUSD := 0.0
 					if hasCost && winCost > 0 {
 						impliedUSD = winCost / (effectivePct / 100.0)
-						ps.api5hVals = append(ps.api5hVals, impliedUSD)
+						if !wm.mixed {
+							ps.api5hVals = append(ps.api5hVals, impliedUSD)
+						}
 						ps.acctAPI5h[cl.accountKey] = append(ps.acctAPI5h[cl.accountKey], impliedUSD)
 					}
 					// Only add to the timeline when we have >=15% signal (or >=5% high-precision or full hit).
 					if effectivePct >= 15.0 || (cl.isHighPrecision && effectivePct >= 5.0) || hasHit5h {
 						obsLocal := lastObs.In(loc)
-						windows = append(windows, LimitWindowPoint{
+						point := LimitWindowPoint{
 							Timestamp:           lastObs,
 							Date:                obsLocal.Format("2006-01-02"),
 							Label:               obsLocal.Format("Jan 2 · 15:04"),
 							Provider:            cl.provider,
 							PlanType:            cl.planType,
+							AccountKey:          cl.accountKey,
 							PrimaryModel:        primaryModel,
 							DeltaPrimaryPct:     effectivePct,
 							EndPrimaryPct:       pMax,
@@ -585,7 +945,9 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 							ImpliedFull5hUSD:    impliedUSD,
 							HasAPIUSD:           hasCost && winCost > 0,
 							IsFullHit:           hasHit5h,
-						})
+						}
+						applyWindowPlanMatch(&point, wm)
+						windows = append(windows, point)
 					}
 
 					// Pure single-model 5h window attribution (>=85% of tokens from one model).
@@ -764,21 +1126,25 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 			}
 			addUniqueResetCluster(continuous7dResets, cl.provider+"\x1f"+cl.accountKey, cl.anchor, 900)
 			ps.observedWeeklyWindows++
+			wm := matchLimitWindowPlan(subs, promos, acctAliases, cl.provider, cl.accountKey, cl.obs[0].tool, cl.obs[0].machineID, lastObs.Add(-7*24*time.Hour), lastObs, loc)
 			primaryModel, _ := dominantModel(modelTok, winTok)
 			impliedTok := int64(math.Round(float64(winTok) / (effectivePct / 100.0)))
 			impliedUSD := 0.0
 			if hasCost && winCost > 0 {
 				impliedUSD = winCost / (effectivePct / 100.0)
-				ps.weeklyAPIVals = append(ps.weeklyAPIVals, impliedUSD)
+				if !wm.mixed {
+					ps.weeklyAPIVals = append(ps.weeklyAPIVals, impliedUSD)
+				}
 				ps.acctAPI7d[cl.accountKey] = append(ps.acctAPI7d[cl.accountKey], impliedUSD)
 			}
 			obsLocal := lastObs.In(loc)
-			weeklyWindows = append(weeklyWindows, LimitWindowPoint{
+			point := LimitWindowPoint{
 				Timestamp:           lastObs,
 				Date:                obsLocal.Format("2006-01-02"),
 				Label:               obsLocal.Format("Jan 2 · 15:04"),
 				Provider:            cl.provider,
 				PlanType:            cl.planType,
+				AccountKey:          cl.accountKey,
 				PrimaryModel:        primaryModel,
 				DeltaPrimaryPct:     effectivePct,
 				EndPrimaryPct:       wMax,
@@ -788,7 +1154,9 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				ImpliedFull5hUSD:    impliedUSD,
 				HasAPIUSD:           hasCost && winCost > 0,
 				IsFullHit:           hasHit7d,
-			})
+			}
+			applyWindowPlanMatch(&point, wm)
+			weeklyWindows = append(weeklyWindows, point)
 		}
 
 		// Merge contiguous weekly-only spans (>= 2 days total, within 10d gap) into RegimeBands.
@@ -896,9 +1264,14 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				continue
 			}
 			ps.observedWindows++
-			ps.tok5hVals = append(ps.tok5hVals, winTok)
+			wm := matchLimitWindowPlan(subs, promos, acctAliases, prov, h.sample.accountKey, h.sample.tool, h.sample.machineID, h.sample.observedAt.Add(-5*time.Hour), h.sample.observedAt, loc)
+			if !wm.mixed {
+				ps.tok5hVals = append(ps.tok5hVals, winTok)
+			}
 			if hasCost && winCost > 0 {
-				ps.api5hVals = append(ps.api5hVals, winCost)
+				if !wm.mixed {
+					ps.api5hVals = append(ps.api5hVals, winCost)
+				}
 				ps.acctAPI5h[h.sample.accountKey] = append(ps.acctAPI5h[h.sample.accountKey], winCost)
 			}
 			domModel, domTokShare := dominantModel(modelTok, winTok)
@@ -909,12 +1282,13 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				}
 			}
 			obsLocal := h.sample.observedAt.In(loc)
-			windows = append(windows, LimitWindowPoint{
+			point := LimitWindowPoint{
 				Timestamp:           h.sample.observedAt,
 				Date:                obsLocal.Format("2006-01-02"),
 				Label:               obsLocal.Format("Jan 2 · 15:04"),
 				Provider:            prov,
 				PlanType:            h.sample.planType,
+				AccountKey:          h.sample.accountKey,
 				PrimaryModel:        domModel,
 				DeltaPrimaryPct:     100.0,
 				EndPrimaryPct:       100.0,
@@ -924,7 +1298,9 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				ImpliedFull5hUSD:    winCost,
 				HasAPIUSD:           hasCost && winCost > 0,
 				IsFullHit:           true,
-			})
+			}
+			applyWindowPlanMatch(&point, wm)
+			windows = append(windows, point)
 			if domModel != "" && domTokShare >= 0.80 && modelTok[domModel] > 0 {
 				mc := modelCost[domModel]
 				addModelBurn(prov, domModel, 100.0*domTokShare, modelTok[domModel], spanRes.modelMix[domModel], mc, hasCost && mc > 0, "Dominant-model 5h hits")
@@ -952,8 +1328,11 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				continue
 			}
 			ps.observedWeeklyWindows++
+			wm := matchLimitWindowPlan(subs, promos, acctAliases, prov, h.sample.accountKey, h.sample.tool, h.sample.machineID, h.sample.observedAt.Add(-7*24*time.Hour), h.sample.observedAt, loc)
 			if hasCost && winCost > 0 {
-				ps.weeklyAPIVals = append(ps.weeklyAPIVals, winCost)
+				if !wm.mixed {
+					ps.weeklyAPIVals = append(ps.weeklyAPIVals, winCost)
+				}
 				ps.acctAPI7d[h.sample.accountKey] = append(ps.acctAPI7d[h.sample.accountKey], winCost)
 			}
 			domModel, _ := dominantModel(modelTok, winTok)
@@ -963,12 +1342,13 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				}
 			}
 			obsLocal := h.sample.observedAt.In(loc)
-			weeklyWindows = append(weeklyWindows, LimitWindowPoint{
+			point := LimitWindowPoint{
 				Timestamp:           h.sample.observedAt,
 				Date:                obsLocal.Format("2006-01-02"),
 				Label:               obsLocal.Format("Jan 2 · 15:04"),
 				Provider:            prov,
 				PlanType:            h.sample.planType,
+				AccountKey:          h.sample.accountKey,
 				PrimaryModel:        domModel,
 				DeltaPrimaryPct:     100.0,
 				EndPrimaryPct:       100.0,
@@ -978,7 +1358,9 @@ ORDER BY provider ASC, limit_id ASC, observed_at ASC`, args...)
 				ImpliedFull5hUSD:    winCost,
 				HasAPIUSD:           hasCost && winCost > 0,
 				IsFullHit:           true,
-			})
+			}
+			applyWindowPlanMatch(&point, wm)
+			weeklyWindows = append(weeklyWindows, point)
 		}
 	}
 

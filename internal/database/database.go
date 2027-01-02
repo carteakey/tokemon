@@ -189,7 +189,7 @@ type TokenComposition struct {
 const activityWeeks = 53
 
 const (
-	databaseSchemaVersion = 15
+	databaseSchemaVersion = 16
 	backupRetention       = 10
 )
 
@@ -874,6 +874,18 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_subscriptions_provider_dates ON subscriptions(provider, start_date, end_date);
+CREATE TABLE IF NOT EXISTS promotions (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  provider TEXT NOT NULL COLLATE NOCASE,
+  start_at TEXT NOT NULL,
+  end_at TEXT NOT NULL,
+  usage_multiplier REAL NOT NULL DEFAULT 1 CHECK (usage_multiplier > 0),
+  source_url TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_promotions_provider_dates ON promotions(provider, start_at, end_at);
 CREATE TABLE IF NOT EXISTS detected_accounts (
   machine_id      TEXT NOT NULL,
   provider        TEXT NOT NULL,

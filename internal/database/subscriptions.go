@@ -1379,6 +1379,45 @@ func matchSubscription(subs []Subscription, eventDate, provider, tool, machineID
 	return matchSubscriptionWithAliases(subs, eventDate, provider, tool, machineID, accountKey, nil)
 }
 
+// subscriptionScopeScore scores how specifically a subscription's scope
+// (provider, account label, tool, machine) matches the given event dimensions,
+// ignoring dates. ok is false when the subscription cannot match the event at
+// all. Account-labeled subscriptions score as fallbacks when the event carries
+// no account key. prov must already be normalized; tl/mach/acct/acctAlias are
+// compared case-insensitively.
+func subscriptionScopeScore(sub Subscription, prov, tl, mach, acct, acctAlias string) (score int, isAccountFallback, ok bool) {
+	if normalizeForensicProvider(sub.Provider) != prov {
+		return 0, false, false
+	}
+	score = 1
+	if sub.AccountLabel != "" {
+		if acct != "" {
+			matchedExact := strings.EqualFold(sub.AccountLabel, acct)
+			matchedAlias := acctAlias != "" && strings.EqualFold(sub.AccountLabel, acctAlias)
+			if !matchedExact && !matchedAlias {
+				return 0, false, false
+			}
+			score += 8
+		} else {
+			isAccountFallback = true
+			score++
+		}
+	}
+	if sub.Tool != "" {
+		if tl == "" || !strings.EqualFold(sub.Tool, tl) {
+			return 0, false, false
+		}
+		score += 4
+	}
+	if sub.MachineID != "" {
+		if mach == "" || !strings.EqualFold(sub.MachineID, mach) {
+			return 0, false, false
+		}
+		score += 2
+	}
+	return score, isAccountFallback, true
+}
+
 // matchSubscriptionWithAliases matches subscriptions where account_label may
 // reference either the exact opaque account_key or its configured display alias
 // (case-insensitive).
@@ -1410,41 +1449,15 @@ func matchSubscriptionWithAliases(subs []Subscription, eventDate, provider, tool
 	fallbackStart := ""
 
 	for i, sub := range subs {
-		if normalizeForensicProvider(sub.Provider) != prov {
-			continue
-		}
 		if eventDate < sub.StartDate {
 			continue
 		}
 		if sub.EndDate != "" && eventDate > sub.EndDate {
 			continue
 		}
-		score := 1
-		isAccountFallback := false
-		if sub.AccountLabel != "" {
-			if acct != "" {
-				matchedExact := strings.EqualFold(sub.AccountLabel, acct)
-				matchedAlias := acctAlias != "" && strings.EqualFold(sub.AccountLabel, acctAlias)
-				if !matchedExact && !matchedAlias {
-					continue
-				}
-				score += 8
-			} else {
-				isAccountFallback = true
-				score++
-			}
-		}
-		if sub.Tool != "" {
-			if tl == "" || !strings.EqualFold(sub.Tool, tl) {
-				continue
-			}
-			score += 4
-		}
-		if sub.MachineID != "" {
-			if mach == "" || !strings.EqualFold(sub.MachineID, mach) {
-				continue
-			}
-			score += 2
+		score, isAccountFallback, ok := subscriptionScopeScore(sub, prov, tl, mach, acct, acctAlias)
+		if !ok {
+			continue
 		}
 		if isAccountFallback {
 			if score > fallbackScore || (score == fallbackScore && sub.StartDate > fallbackStart) {

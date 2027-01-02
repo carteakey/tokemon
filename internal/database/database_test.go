@@ -3695,3 +3695,97 @@ func TestIngestAndExportTaskCounters(t *testing.T) {
 		t.Fatalf("after refresh ev-both Metadata = %#v, want turns=4 calls=20", exported[0].Metadata)
 	}
 }
+
+// TestMigratePromotionsV15ToV16 verifies the v15 -> v16 schema bump that adds
+// the promotions table: safe on existing v15 databases, idempotent on reopen,
+// and readable through OpenReadOnly on the migrated schema.
+func TestMigratePromotionsV15ToV16(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, "tokemon.db")
+	ctx := context.Background()
+
+	store, err := Open(path, catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpsertPromotion(ctx, Promotion{
+		Label: "Transient", Provider: "openai",
+		Start: "2026-12-01T00:00:00Z", End: "2026-12-02T00:00:00Z",
+		UsageMultiplier: 2,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Rewind to a simulated v15 database: no promotions table, user_version 15.
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`DROP TABLE promotions`); err != nil {
+		raw.Close()
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`PRAGMA user_version = 15`); err != nil {
+		raw.Close()
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// The upgrade recreates the table and bumps the version.
+	upgraded, err := Open(path, catalog.Empty())
+	if err != nil {
+		t.Fatalf("Open from v15 failed: %v", err)
+	}
+	ver, err := schemaVersion(ctx, upgraded.db)
+	if err != nil || ver != databaseSchemaVersion {
+		t.Fatalf("schemaVersion = %d (err=%v), want %d", ver, err, databaseSchemaVersion)
+	}
+	if list, err := upgraded.ListPromotions(ctx); err != nil || len(list) != 0 {
+		t.Fatalf("ListPromotions after upgrade = %+v, err=%v; want empty without error", list, err)
+	}
+	saved, err := upgraded.UpsertPromotion(ctx, Promotion{
+		Label: "Kept", Provider: "openai",
+		Start: "2026-12-05T00:00:00Z", End: "2026-12-07T00:00:00Z",
+		UsageMultiplier: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := upgraded.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	backups, err := filepath.Glob(filepath.Join(directory, "backups", fmt.Sprintf("tokemon-v15-before-v%d-*.db", databaseSchemaVersion)))
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("backups = %v, err = %v", backups, err)
+	}
+
+	// Re-opening at the current version is idempotent and preserves data.
+	reopened, err := Open(path, catalog.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := reopened.ListPromotions(ctx)
+	if err != nil || len(list) != 1 || list[0].ID != saved.ID {
+		t.Fatalf("ListPromotions after reopen = %+v, err=%v", list, err)
+	}
+	if err := reopened.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Read-only readers work against the already-migrated schema.
+	ro, err := OpenReadOnly(path, catalog.Empty(), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ro.Close()
+	roList, err := ro.ListPromotions(ctx)
+	if err != nil || len(roList) != 1 || roList[0].Label != "Kept" {
+		t.Fatalf("read-only ListPromotions = %+v, err=%v", roList, err)
+	}
+}
