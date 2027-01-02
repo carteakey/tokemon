@@ -65,13 +65,15 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("command required; try: tokemon serve, agent, status, claude-statusline, mcp, import, export, inspect, discover, catalog, art, version, purge, or backup")
+		return errors.New("command required; try: tokemon serve, agent, status, stats, claude-statusline, mcp, import, export, inspect, discover, catalog, art, version, purge, or backup")
 	}
 	switch args[0] {
 	case "serve":
 		return runServe(args[1:])
 	case "status":
 		return runStatus(args[1:])
+	case "stats":
+		return runStats(args[1:])
 	case "claude-statusline":
 		return runClaudeStatusline(args[1:])
 	case "import":
@@ -1867,6 +1869,7 @@ Commands:
   serve             start the HTTP API and dashboard
   agent             scan local provider usage and upload metadata
   status            check server health, evolution stage, and token totals
+  stats             read window totals and breakdowns straight from SQLite, no server needed
   passwd            generate a bcrypt hash for the dashboard login password (at most 72 bytes)
   version           print build and platform identity
   import            ingest normalized JSONL into SQLite
@@ -1886,6 +1889,8 @@ Examples:
   tokemon agent --server http://127.0.0.1:8080 --adapters claude-code,codex --once
   tokemon agent update --check
   tokemon status --short
+  tokemon stats --period 7d
+  tokemon stats --db ./data/tokemon.db --dimension projects --json
   tokemon claude-statusline --quiet < statusline.json
   tokemon version
   tokemon import --database ./data/tokemon.db usage.jsonl
